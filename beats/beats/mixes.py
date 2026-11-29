@@ -118,7 +118,15 @@ KEEP_DAYS = 7  # how long a mix given out is kept, unless the page says otherwis
 KEEP_MOST = 90
 KEEP_SETTING = "mixes_keep_days"
 # The fixed mixes' lines.
-ABOUT = {"repeat": "Your most played, lately", "rediscover": "Old favourites, back again", "new": "Fresh finds near your taste"}
+ABOUT = {"repeat": "Your most played, lately", "rediscover": "Old favourites, back again", "new": "Fresh finds near your taste",
+         "deep": "Unplayed songs from albums you love", "forgotten": "Artists you used to play a lot"}
+# Your sound's other mixes (0.65, the owner, 26 Nov: Deep cuts, Forgotten artists).
+LOVED_TRACKS = 3  # an album is loved with this many of its songs played…
+LOVED_PLAYS = 6  # …this many times in all
+DEEP_PER_ALBUM = 3  # unplayed songs from one album, at most
+ARTIST_PLAYS = 10  # an artist forgotten had at least this many listens…
+FORGOTTEN_ARTISTS = 8  # …and this many of them come back in one mix
+PER_FORGOTTEN = 4  # songs of each: their most played, and one they never played
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS kept_mixes (
     user TEXT, key TEXT, name TEXT, about TEXT, why TEXT, songs TEXT, made REAL, PRIMARY KEY (user, key)
@@ -875,6 +883,95 @@ class Mixes:
                            "artist": self.sound.rows[row]["artist"] or "", "album": self.sound.rows[row]["album"] or "",
                            "own": own} for row, own in picked]}
 
+    def _albums(self):
+        """``({album: [rows]}, {artist: [rows]})`` of the library, each in lower case (an album by its album artist,
+        else its artist), made again when the songs change."""
+        if getattr(self, "_by", None) is None or self._by[0] != len(self.sound.ids):
+            albums, artists = {}, {}
+            for row, r in enumerate(self.sound.rows):
+                artist = (r.get("artist") or "").strip().casefold()
+                if r.get("album"):
+                    albums.setdefault(((r.get("album_artist") or r.get("artist") or "").strip().casefold(), r["album"].strip().casefold()), []).append(row)
+                if artist:
+                    artists.setdefault(artist, []).append(row)
+            self._by = (len(self.sound.ids), albums, artists)
+        return self._by[1], self._by[2]
+
+    def _your_sound(self, chosen, played, at, server, size, seed, taken, used, out, passed, before):
+        """Your sound's other mixes (0.65, the owner, 26 Nov): Deep cuts and Forgotten artists, each when it's switched on
+        and there are songs enough. ``before``: More of you's mixes made already, whose songs these leave out."""
+        mask = self.sound._mask(server)
+        ok = lambda row: (mask is None or mask[row]) and not out(row)  # noqa: E731
+        count, mixes = played["count"], []
+        in_before = {self.sound.index[s["id"]] for m in before for s in m["songs"] if s["id"] in self.sound.index}
+        per_artist = chosen["per_artist"]
+
+        # Deep cuts: the songs never played from albums the listener loves.
+        if chosen["deep"]:
+            albums, _ = self._albums()
+            loved = []
+            for album, rows in albums.items():
+                heard = [row for row in rows if row in count]
+                plays = sum(count[row] for row in heard)
+                if len(heard) >= LOVED_TRACKS and plays >= LOVED_PLAYS:
+                    loved.append((plays, album, rows))
+            loved.sort(key=lambda a: (-a[0], a[1]))
+            rng, picked = seed("deep"), []
+            for _, _, rows in loved:
+                unplayed = [row for row in rows if row not in count and row not in passed and row not in in_before and ok(row)]
+                picked += sorted(rng.sample(unplayed, min(len(unplayed), DEEP_PER_ALBUM)))
+                if len(picked) >= size * 2:
+                    break
+            picked = self.sound._pick([(row, 0.0) for row in picked], size, per_artist=max(per_artist, DEEP_PER_ALBUM))
+            if len(picked) >= A_FEW:
+                mixes.append(self._mix("deep", [(row, False) for row, _ in picked], "Songs you haven't played from albums you love.", taken, name="Deep cuts", used=used))
+
+        # Forgotten artists: artists played a lot once and not for a long while; their most played, and one more.
+        if chosen["forgotten"]:
+            _, artists = self._albums()
+            last, plays = {}, {}
+            for row, n in count.items():
+                name = (self.sound.rows[row].get("artist") or "").strip().casefold()
+                if name:
+                    plays[name] = plays.get(name, 0) + n
+                    last[name] = max(last.get(name, 0), played["last"].get(row, 0))
+            gone = sorted((name for name, n in plays.items() if n >= ARTIST_PLAYS and at - last[name] > chosen["forgotten_days"] * 86400),
+                          key=lambda name: (-plays[name], name))
+            rng, picked = seed("forgotten"), []
+            for name in gone[:FORGOTTEN_ARTISTS * 2]:
+                theirs = [row for row in artists.get(name, ()) if ok(row) and row not in in_before]
+                best = sorted((row for row in theirs if row in count), key=lambda row: (-count[row], row))[:PER_FORGOTTEN - 1]
+                never = [row for row in theirs if row not in count and row not in passed]
+                picked += [(row, True) for row in best] + [(row, False) for row in sorted(rng.sample(never, min(1, len(never))))]
+                if len({self.sound.rows[row].get("artist") for row, _ in picked}) >= FORGOTTEN_ARTISTS:
+                    break
+            rng.shuffle(picked)
+            mine = dict(picked)
+            picked = self.sound._pick([(row, 0.0) for row, _ in picked], size, per_artist=PER_FORGOTTEN)
+            if len(picked) >= A_FEW:
+                mix = self._mix("forgotten", [(row, mine[row]) for row, _ in picked], "Artists you played a lot, and not for a long while.", taken,
+                                name="Forgotten artists", used=used)
+                # The artists themselves (0.66, the owner, 26 Nov: "show actual artists instead of tracks"), most played
+                # first: the app shows them as artists, each opening on its own page, and Play plays the mix.
+                mix["people"] = self._people([row for row, _ in picked], plays, last)
+                mixes.append(mix)
+
+        return mixes
+
+    def _people(self, rows, plays, last):
+        """The artists of ``rows``, the most played first: ``[{"name", "plays", "last" (when last played, seconds),
+        "song" (one of theirs in the mix, for the app to find the artist by)}]``. ``plays`` and ``last`` are by the
+        artist's name in lower case."""
+        out, seen = [], set()
+        for row in rows:
+            name = (self.sound.rows[row].get("artist") or "").strip()
+            low = name.casefold()
+            if not name or low in seen:
+                continue
+            seen.add(low)
+            out.append({"name": name, "plays": int(plays.get(low, 0)), "last": int(last.get(low, 0)), "song": self.sound.ids[row]})
+        return sorted(out, key=lambda p: (-p["plays"], p["name"].casefold()))
+
     def _grouped(self, weights, most, k, least=1):
         """The heaviest ``most`` songs of ``weights`` (``{row: weight}``) in groups: ``[(rows heaviest first, their
         weights, the group's centre, its reach)]``, at least ``least`` of them where there are songs enough."""
@@ -1014,6 +1111,7 @@ class Mixes:
             picked = self.sound._pick([(row, 0.0) for row, _ in fresh], size, per_artist=per_artist)
             if len(picked) >= A_FEW:
                 mixes.append(self._mix("new", [(row, False) for row, _ in picked], "Never played by you, and close to what you play.", taken, name="New for you"))
+        mixes += self._your_sound(chosen, played, at, server, size, seed, taken, used, out, passed, mixes)
         if mixes:
             shelves.append({"key": "more", "title": "More of you", "note": "", "mixes": mixes})
         return {"day": ordinal, "part": part, "days": days, "said": said(part), "hours": hours(part), "basis": basis, "based": based,

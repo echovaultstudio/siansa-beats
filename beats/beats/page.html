@@ -2433,6 +2433,8 @@ var MX_PARTS = [
     {key: "repeat", name: "On repeat", on: "repeat", more: ["repeat_days"], note: (v) => `Your most played · the last ${v.repeat_days} days`},
     {key: "rediscover", name: "Rediscover", on: "rediscover", more: ["forgotten_days"], note: (v) => `Old favourites · not played for ${v.forgotten_days} days`},
     {key: "new", name: "New for you", on: "new", more: [], note: () => "Fresh finds near your taste"},
+    {key: "deep", name: "Deep cuts", on: "deep", more: [], note: () => "Unplayed songs from albums you love"},
+    {key: "forgotten", name: "Forgotten artists", on: "forgotten", more: ["forgotten_days"], note: (v) => `Artists you played a lot · not for ${v.forgotten_days} days`},
   ]],
   ["For all mixes", "", [
     {key: "in", name: "What's in a mix", more: ["size", "familiar", "per_artist"], note: (v) => `${v.size} songs · ${v.familiar}% you know · ${v.per_artist} by one artist`},

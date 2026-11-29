@@ -136,9 +136,27 @@ for you's mixes now leave them out altogether, so a mix has fewer songs the list
 a mix that would come out short (a small library, played all through) takes some, the longest unplayed first. On
 repeat is what's played lately and keeps them; set to 0 days, nothing is left out.
 
+**Forgotten artists as artists (0.66.0, the owner, 26 Nov).** The *Forgotten artists* mix also names its artists,
+the most played first (`people`: each one's name, plays, when last played, and one of their songs in the mix), so the
+app can show the artists themselves instead of the songs, each opening on its own page, with Play for the mix.
+
+**Two more mixes of your sound (0.65.0, the owner, 26 Nov).** *Your sound* has two more, each with its switch under
+*Mix settings*, both in More of you in the app:
+- **Deep cuts**: the songs you never played from albums you love (an album with at least three of its songs played,
+  six times in all), at most three from one album.
+- **Forgotten artists**: artists you played at least ten times and not for *Rediscover*'s days: a few of their most
+  played and one you never played, up to eight artists.
+
+**Your energy, Smooth run and the shape taken out (0.67.0, the owner, 27 Nov).** 0.65.0 also made *Your energy*
+(Your high energy, Your wind down) and *Smooth runs* (ordered by key and tempo), and gave every mix a `shape` for the
+app to draw; none of them is made any more. Their settings (`energy`, `smooth`, `smooth_count`) are gone, and one
+saved before is let be.
+
+**A quicker Overview (0.67.1, the owner, 28 Nov).** The Overview's numbers kept ready (genres, loudness, sound, voice and mood, servers) that are worked out again after a change are now worked out together, waiting at most half a second for them all instead of half a second for each: the page opens in well under a second, not about 3.5. The queue is still counted every time.
+
 **Mix settings on a page of their own (0.63.0).** The settings left the foot of the Mixes page: **Mix settings**, at
 its top, opens their own page. Every setting is still there, in three parts of one line each: *Mixes* (For now, Made
-for you), *Your sound* (On repeat, Rediscover, New for you) and *For all mixes* (What's in a mix, Leave out, Made
+for you), *Your sound* (On repeat, Rediscover, New for you, Deep cuts, Forgotten artists) and *For all mixes* (What's in a mix, Leave out, Made
 around, In Siansa). A mix's line has its switch and says AUTO while it's as it comes, TUNED once something of it is
 changed; a tap opens its choices under it, with **Back to automatic** for that line alone. Nothing about the settings
 themselves or `/api/v1/mixes/settings` changed.
