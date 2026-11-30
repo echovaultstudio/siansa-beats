@@ -304,11 +304,23 @@ def daylight(lat, lon, at, tz_name=None):
 
 # ---- groups of songs that sound alike ----
 
-def groups(vectors, weights, k, rounds=12, least=1):
+def two_halves(vectors, weights):
+    """``vectors`` in two halves of the same size, the rows of each: split along the line between the heaviest song and
+    the one least like it, so each half holds the songs nearer one end. For a group that can't be told apart any other
+    way (0.67.2): the same song many times, or one song apart from all the rest."""
+    first = int(np.argmax(weights))
+    other = int(np.argmin(vectors @ vectors[first]))
+    order = np.argsort(-(vectors @ (vectors[first] - vectors[other])), kind="stable")
+    half = len(order) // 2
+    return [np.sort(order[:half]), np.sort(order[half:])]
+
+
+def groups(vectors, weights, k, rounds=12, least=1, halve=True):
     """``vectors`` (rows of length one) in at most ``k`` groups that sound alike, the songs with more ``weights``
     pulling harder: ``[rows of each group]``, the heaviest group first. The same every time: it starts from the
     heaviest song and then, each time, the song least like any start so far. Groups that sound alike are joined, but
-    never to fewer than ``least`` (0.60.6: the listener asked for that many mixes)."""
+    never to fewer than ``least`` (0.60.6: the listener asked for that many mixes); ``halve`` is off when a group is
+    being halved for that, so it can't ask for its own halves."""
     n = len(vectors)
     k = max(1, min(k, n))
     starts = [int(np.argmax(weights))]
@@ -345,14 +357,17 @@ def groups(vectors, weights, k, rounds=12, least=1):
         del out[b]
     # Still fewer than asked for (a group too small to be a mix joined another): the biggest is halved, while it has
     # songs enough for two.
-    while len(out) < least:
+    # Not when this is itself the halving (``halve``): a half too small to be a mix joins the other, leaving the one
+    # group that was to be halved, which then asked for its own halves without end (0.67.2, the owner, 30 Nov: "Beats
+    # just crashed making the mixes again", RecursionError). Such a group is cut in two down its middle instead.
+    while halve and len(out) < least:
         biggest = max(range(len(out)), key=lambda g: len(out[g]))
         rows = out[biggest]
         if len(rows) < 8:
             break
-        halves = groups(vectors[rows], weights[rows], 2, least=2)
+        halves = groups(vectors[rows], weights[rows], 2, least=2, halve=False)
         if len(halves) < 2:
-            break
+            halves = two_halves(vectors[rows], weights[rows])
         out[biggest:biggest + 1] = [rows[h] for h in halves]
     return sorted(out, key=lambda rows: -float(weights[rows].sum()))
 

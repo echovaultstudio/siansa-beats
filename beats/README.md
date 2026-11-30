@@ -154,6 +154,8 @@ saved before is let be.
 
 **A quicker Overview (0.67.1, the owner, 28 Nov).** The Overview's numbers kept ready (genres, loudness, sound, voice and mood, servers) that are worked out again after a change are now worked out together, waiting at most half a second for them all instead of half a second for each: the page opens in well under a second, not about 3.5. The queue is still counted every time.
 
+**The mixes are made again when one kind of music can't be told apart (0.67.2, the owner, 30 Nov).** With more mixes asked for than the listening falls into, the biggest group of songs is halved; when one half came out too small to be a mix it joined the other, and the one group asked for its own halves without end: every request for the mixes failed (`RecursionError`), and none were made ahead. A group being halved no longer halves itself, and one that can't be told apart is cut in two down its middle, so the mixes asked for are still made.
+
 **Mix settings on a page of their own (0.63.0).** The settings left the foot of the Mixes page: **Mix settings**, at
 its top, opens their own page. Every setting is still there, in three parts of one line each: *Mixes* (For now, Made
 for you), *Your sound* (On repeat, Rediscover, New for you, Deep cuts, Forgotten artists) and *For all mixes* (What's in a mix, Leave out, Made
