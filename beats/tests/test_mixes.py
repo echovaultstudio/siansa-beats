@@ -86,6 +86,26 @@ class Groups(unittest.TestCase):
         self.assertLess(len(M.groups(vectors, weights, 6)), 6)  # one kind of music: joined to fewer
         self.assertEqual(len(M.groups(vectors, weights, 6, least=6)), 6)  # but six asked for: six
 
+    def test_a_group_that_cant_be_told_apart_is_still_halved(self):
+        """0.67.2 (the owner, 30 Nov: "Beats just crashed making the mixes again"): one song apart from many that are
+        the same is too small to be a mix, so it joined the rest, and the one group asked for its own halves without
+        end: RecursionError on every request. It's cut in two down its middle."""
+        same = np.tile(M.unit(np.array([[1.0, 0.0, 0.0]])), (11, 1))
+        vectors = np.vstack([same, M.unit(np.array([[0.0, 1.0, 0.0]]))])
+        weights = np.ones(len(vectors))
+        found = M.groups(vectors, weights, 2, least=2)
+        self.assertEqual(sorted(len(g) for g in found), [6, 6])
+        self.assertEqual(sorted(int(r) for g in found for r in g), list(range(12)))
+        # The same song a hundred times, six mixes asked for: six, every song in one of them, and it ends.
+        alike = np.tile(M.unit(np.array([[0.6, 0.8, 0.0]])), (100, 1))
+        six = M.groups(alike, np.ones(100), 6, least=6)
+        self.assertEqual(len(six), 6)
+        self.assertEqual(sorted(int(r) for g in six for r in g), list(range(100)))
+        # Too few songs for two mixes: left as one, as before.
+        self.assertEqual(len(M.groups(alike[:7], np.ones(7), 2, least=2)), 1)
+        halves = M.two_halves(vectors, weights)
+        self.assertEqual([len(h) for h in halves], [6, 6])
+
 
 class Library(unittest.TestCase):
     """Three kinds of music, 60 songs each: calm piano (low energy, dark), rock (middle), techno (high, bright)."""
