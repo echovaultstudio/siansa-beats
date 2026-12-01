@@ -147,6 +147,14 @@ app can show the artists themselves instead of the songs, each opening on its ow
 - **Forgotten artists**: artists you played at least ten times and not for *Rediscover*'s days: a few of their most
   played and one you never played, up to eight artists.
 
+**Bars that aren't known aren't sent (0.69.0, the owner, 1 Dec).** A grid's bars come from a vote of the model's
+downbeats, checked against where the music changes. The most voted beat was taken whatever its share, so a song whose
+downbeats wander gave the app a bar to blend on that was a guess. The bars now count as known only when 75 % of at
+least three downbeats agree, or the sound's changes say where they start (`bar_sure` with each song's ends); otherwise
+no bar and no phrase is sent for the song, and the app does what it does without them: a track on a grid is counted
+from its first beat, any other is laid beat on beat. From the saved beats: every song is worked out again by itself,
+nothing is analysed again. (AudioMuse-AI 3.7.6's smart fade names a bar position the same way.)
+
 **Your sound, a mix (0.68.0, the owner, 1 Dec).** More of you has **Your sound**: one mix around the middle of all
 your listening (its 150 most listened-to songs): some of those, and the songs that sound nearest them, with *What's in
 a mix* and *Leave out* as for any mix. Made for you is that listening apart, kind by kind; this is all of it as one.

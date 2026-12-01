@@ -14,7 +14,7 @@ import statistics
 
 from . import ends, features, phrase
 
-ANALYSIS_VERSION = 11  # what's worked out from the beats: older results are worked out again from their saved beats
+ANALYSIS_VERSION = 12  # what's worked out from the beats: older results are worked out again from their saved beats
 END_SECONDS = 30.0  # each end, as the plugin's beats.SECONDS
 MIN_BEATS = 8  # fewer, and there's no tempo worth reporting
 GRID_MS = 30.0  # a beat this close to the straight grid sits on it
@@ -142,6 +142,19 @@ GRID_MIN_SHARE = 0.7  # less on one steady grid (of the model's beats, or of the
 END_MIN_SHARE = 0.5  # an end that holds one tempo for less than half its beat has no steady beat
 
 
+BAR_SURE = 0.75  # this share of the model's downbeats on one beat of the bar, and the bars are known…
+BAR_MIN_VOTES = 3  # …from at least this many downbeats on the grid
+
+
+def bar_sure(share, votes, source="model"):
+    """Whether a grid's bars are known (0.69, the owner, 1 Dec, from AudioMuse-AI 3.7.6's smart fade, which names a
+    bar position only when 75 % of its downbeats agree): the model's downbeats agree on one beat of the bar
+    (:data:`BAR_SURE` of at least :data:`BAR_MIN_VOTES`), or the sound's changes say where the bars start
+    (``source`` ``"both"`` or ``"changes"``). The most voted beat was taken whatever its share: a song whose
+    downbeats wander gave the app a bar to blend on that was a guess."""
+    return source in ("both", "changes") or (votes >= BAR_MIN_VOTES and share >= BAR_SURE)
+
+
 def steady_grid(beats, downbeats, bpm, per_bar=4):
     """One even grid of beats at ``bpm`` laid over the model's ``beats``, as DJ software does for a song made at
     one tempo: it carries on through breakdowns and quiet intros where the model hears extra beats or none.
@@ -208,6 +221,8 @@ def steady_grid(beats, downbeats, bpm, per_bar=4):
         "downbeats": [round(b, 3) or 0.0 for b in grid_downs],
         "per_bar": per_bar,
         "bar_share": max(tally) / voted if voted else 0.0,
+        "bar_votes": voted,
+        "bar_sure": bar_sure(max(tally) / voted if voted else 0.0, voted),
         "first_downbeat_ms": round(grid_downs[0] * 1000.0) if grid_downs else None,
     }
 
@@ -277,6 +292,8 @@ def following_grid(beats, downbeats, bpm, per_bar=4):
         "downbeats": [round(b, 3) or 0.0 for b in grid_downs],
         "per_bar": per_bar,
         "bar_share": max(tally) / voted if voted else 0.0,
+        "bar_votes": voted,
+        "bar_sure": bar_sure(max(tally) / voted if voted else 0.0, voted),
         "first_downbeat_ms": round(grid_downs[0] * 1000.0) if grid_downs else None,
         "follows": True,
         "drift": round(drift, 4),
@@ -384,6 +401,7 @@ def with_sound(steady, levels):
     else:
         phrases, bars, origin = downs[::phrase.PHRASE_BARS], phrase.PHRASE_BARS, "bar 1"
     steady.update(
+        bar_sure=bar_sure(steady["bar_share"], steady.get("bar_votes", 0), source),
         downbeats=downs, downbeat_source=source, changes_share=details["changes_share"],
         first_downbeat_ms=round(downs[0] * 1000.0) if downs else None,
         phrases=phrases, phrase_bars=bars, phrase_source=origin,
@@ -514,6 +532,11 @@ def app_ends(steady, model_beats, duration, levels=None, end_seconds=END_SECONDS
     grid_beats, downs, phrases = steady["beats"], steady["downbeats"], steady.get("phrases") or []
     if not grid_beats:
         return None
+    # Bars that aren't known (:func:`bar_sure`) aren't sent, nor the phrases counted from them: the app then does
+    # what it does without bars, a track on a grid counted from its first beat, any other laid beat on beat.
+    sure = steady.get("bar_sure", True)
+    if not sure:
+        downs, phrases = [], []
     model_beats = sorted(model_beats)
     hits = [bool(_heard([g], model_beats)) for g in grid_beats]
     extra = ends.describe(steady, hits, duration, levels)
@@ -565,6 +588,7 @@ def app_ends(steady, model_beats, duration, levels=None, end_seconds=END_SECONDS
             f"{end}_steady": round(end_on, 3),
         })
     out.update(extra)
+    out["bar_sure"] = bool(sure)
     return out
 
 
