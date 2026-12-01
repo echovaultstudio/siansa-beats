@@ -21,6 +21,8 @@ SETTINGS = {
     "repeat": (True, "on", None, None, "More of you: On repeat"),
     "rediscover": (True, "on", None, None, "More of you: Rediscover"),
     "new": (True, "on", None, None, "More of you: New for you"),
+    # 0.68 (the owner, 1 Dec).
+    "sound": (True, "on", None, None, "More of you: Your sound, the songs nearest the sound of what you play most"),
     # 0.65 (the owner, 26 Nov).
     "deep": (True, "on", None, None, "More of you: Deep cuts, songs you haven't played from albums you love"),
     "forgotten": (True, "on", None, None, "More of you: Forgotten artists, artists you played a lot and not lately"),

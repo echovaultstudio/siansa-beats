@@ -119,8 +119,10 @@ KEEP_MOST = 90
 KEEP_SETTING = "mixes_keep_days"
 # The fixed mixes' lines.
 ABOUT = {"repeat": "Your most played, lately", "rediscover": "Old favourites, back again", "new": "Fresh finds near your taste",
+         "sound": "The sound of what you play most",
          "deep": "Unplayed songs from albums you love", "forgotten": "Artists you used to play a lot"}
 # Your sound's other mixes (0.65, the owner, 26 Nov: Deep cuts, Forgotten artists).
+SOUND_OF = 150  # Your sound's middle is that of this many songs, the most listened to
 LOVED_TRACKS = 3  # an album is loved with this many of its songs played…
 LOVED_PLAYS = 6  # …this many times in all
 DEEP_PER_ALBUM = 3  # unplayed songs from one album, at most
@@ -1126,7 +1128,21 @@ class Mixes:
             picked = self.sound._pick([(row, 0.0) for row, _ in fresh], size, per_artist=per_artist)
             if len(picked) >= A_FEW:
                 mixes.append(self._mix("new", [(row, False) for row, _ in picked], "Never played by you, and close to what you play.", taken, name="New for you"))
-        mixes += self._your_sound(chosen, played, at, server, size, seed, taken, used, out, passed, mixes)
+        # Your sound (0.68, the owner, 1 Dec: "add your sound mix to siansa beats More of you its not even there"): one
+        # mix around the middle of all the listener's listening, the heaviest SOUND_OF songs of it: some of those, and
+        # the songs that sound nearest them. Made for you is that listening apart, by kind; this is all of it as one.
+        if chosen["sound"] and len(everything) >= A_FEW:
+            top = sorted(everything, key=lambda row: (-everything[row], row))[:SOUND_OF]
+            centre, _ = self._middle(np.array(top), np.array([everything[row] for row in top], np.float32))
+            # After the others, whose songs it leaves to them (Deep cuts' are few), and shown before them.
+            others = self._your_sound(chosen, played, at, server, size, seed, taken, used, out, passed, mixes)
+            theirs = {self.sound.index[s["id"]] for m in mixes + others for s in m["songs"] if not s["own"] and s["id"] in self.sound.index}
+            picked = fill(centre, top, stale, server, size, seed("sound"), taken=theirs)
+            if len(picked) >= A_FEW:
+                mixes.append(self._mix("sound", picked, "The songs nearest the sound of what you play most.", taken, name="Your sound"))
+            mixes += others
+        else:
+            mixes += self._your_sound(chosen, played, at, server, size, seed, taken, used, out, passed, mixes)
         if mixes:
             shelves.append({"key": "more", "title": "More of you", "note": "", "mixes": mixes})
         return {"day": ordinal, "part": part, "days": days, "said": said(part), "hours": hours(part), "basis": basis, "based": based,

@@ -147,6 +147,11 @@ app can show the artists themselves instead of the songs, each opening on its ow
 - **Forgotten artists**: artists you played at least ten times and not for *Rediscover*'s days: a few of their most
   played and one you never played, up to eight artists.
 
+**Your sound, a mix (0.68.0, the owner, 1 Dec).** More of you has **Your sound**: one mix around the middle of all
+your listening (its 150 most listened-to songs): some of those, and the songs that sound nearest them, with *What's in
+a mix* and *Leave out* as for any mix. Made for you is that listening apart, kind by kind; this is all of it as one.
+It has its switch under *Mix settings* › *Your sound*, on from the start, and is `sound` in the app's API.
+
 **Your energy, Smooth run and the shape taken out (0.67.0, the owner, 27 Nov).** 0.65.0 also made *Your energy*
 (Your high energy, Your wind down) and *Smooth runs* (ordered by key and tempo), and gave every mix a `shape` for the
 app to draw; none of them is made any more. Their settings (`energy`, `smooth`, `smooth_count`) are gone, and one
@@ -158,7 +163,7 @@ saved before is let be.
 
 **Mix settings on a page of their own (0.63.0).** The settings left the foot of the Mixes page: **Mix settings**, at
 its top, opens their own page. Every setting is still there, in three parts of one line each: *Mixes* (For now, Made
-for you), *Your sound* (On repeat, Rediscover, New for you, Deep cuts, Forgotten artists) and *For all mixes* (What's in a mix, Leave out, Made
+for you), *Your sound* (On repeat, Rediscover, New for you, Your sound, Deep cuts, Forgotten artists) and *For all mixes* (What's in a mix, Leave out, Made
 around, In Siansa). A mix's line has its switch and says AUTO while it's as it comes, TUNED once something of it is
 changed; a tap opens its choices under it, with **Back to automatic** for that line alone. Nothing about the settings
 themselves or `/api/v1/mixes/settings` changed.

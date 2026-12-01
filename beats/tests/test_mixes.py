@@ -464,7 +464,7 @@ class TheMixes(Library):
                                         "size": 12, "per_artist": 1, "leave_genres": ["Piano"]})
         got = self.make()
         self.assertEqual([s["key"] for s in got["shelves"]], ["now", "more"])
-        self.assertEqual([m["id"] for m in got["shelves"][1]["mixes"]], ["new"])
+        self.assertEqual([m["id"] for m in got["shelves"][1]["mixes"]], ["new", "sound"])
         now = got["shelves"][0]["mixes"]
         self.assertEqual(len(now), 1)
         for m in now + got["shelves"][1]["mixes"]:
@@ -639,11 +639,27 @@ class YourSound(unittest.TestCase):
         self.assertTrue(all(songs[p["song"]] == p["name"] for p in people))
         self.assertEqual([p["plays"] for p in people], sorted((p["plays"] for p in people), reverse=True))
 
+    def test_your_sound_is_a_mix_of_what_is_played_most_and_what_sounds_nearest(self):
+        """0.68 (the owner, 1 Dec: "add your sound mix to siansa beats More of you its not even there")."""
+        for album in (0, 1, 2):
+            self.play(album, range(6), "2026-09-01 20:00", times=3)
+        mix = self.more()["sound"]
+        self.assertEqual((mix["name"], mix["about"]), ("Your sound", M.ABOUT["sound"]))
+        self.assertGreaterEqual(len(mix["songs"]), M.A_FEW)
+        self.assertEqual(len({s["id"] for s in mix["songs"]}), len(mix["songs"]))
+        # Some the listener plays, and some around them never played.
+        played = {f"a{a}s{n}" for a in (0, 1, 2) for n in range(6)}
+        self.assertTrue(all(s["id"] in played for s in mix["songs"] if s["own"]))
+        self.assertTrue(any(s["own"] for s in mix["songs"]) and any(not s["own"] for s in mix["songs"]))
+
+    def test_your_sound_needs_listening(self):
+        self.assertNotIn("sound", self.more())
+
     def test_each_can_be_switched_off(self):
         for album in range(6):
             self.play(album, range(10), "2026-10-01 20:00", times=2)
-        self.mixes.set_settings("max", {"deep": False, "forgotten": False})
-        self.assertFalse({"deep", "forgotten"} & set(self.more()))
+        self.mixes.set_settings("max", {"deep": False, "forgotten": False, "sound": False})
+        self.assertFalse({"deep", "forgotten", "sound"} & set(self.more()))
 
     def test_your_energy_and_smooth_runs_are_gone(self):
         """Taken out (the owner, 27 Nov): no Your energy, no Smooth run, no shape; their old settings are let be."""
