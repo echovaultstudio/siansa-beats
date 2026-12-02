@@ -31,7 +31,9 @@ You need Navidrome 0.64 or later and a running Siansa Beats that has analysed yo
    (Keep the agents you had after `siansabeats`. Without it in `ND_AGENTS`, Instant Mix and the radios stay as they
    were.)
 2. **Put the plugin in Navidrome's plugins folder** (`plugins` in its data folder, unless `ND_PLUGINS_FOLDER` says
-   otherwise): [`siansabeats-1.0.0.ndp`](../dist/siansabeats-1.0.0.ndp). Restart Navidrome.
+   otherwise): [`siansabeats.ndp`](../dist/siansabeats.ndp). Keep that file name: Navidrome names a plugin by its
+   file, and `ND_AGENTS` must say the same name (a file called `siansabeats-1.0.0.ndp` is the agent
+   `siansabeats-1.0.0`). Restart Navidrome; its log then says `Loaded plugin … plugin=siansabeats`.
 3. **In Navidrome, open Plugins** (in the menu at the top right) and then **Siansa Beats**. Enter:
    - **Siansa Beats' address**, as its page shows under Setup (`http://<the server>:8090`). Navidrome must be able
      to reach it.
@@ -52,7 +54,7 @@ listening. It changes nothing in Navidrome.
 
 ```
 make test      # the plugin's own checks
-make package   # needs TinyGo 0.39 or later: builds plugin.wasm and packs dist/siansabeats-<version>.ndp
+make package   # needs TinyGo 0.39 or later: builds plugin.wasm and packs dist/siansabeats.ndp
 ```
 
 `main.go` is the whole plugin. It uses Navidrome's plugin kit (`github.com/navidrome/navidrome/plugins/pdk/go`), at
