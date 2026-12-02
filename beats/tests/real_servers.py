@@ -198,6 +198,34 @@ def main(servers, library_path):
         check(len(like) == min(5, len(mine) - 1) and {s["item_id"] for s in like} <= mine - {one},
               f"{kind}: songs like a song come in {kind}'s own ids ({len(like)})")
         if kind == "navidrome":
+            # Siansa Beats as an OpenSubsonic server (0.70): an app signed in to Siansa Beats with Navidrome's user name
+            # and password gets Navidrome's own answers, and the songs that sound alike from here.
+            def rest(method, raw=False, **params):
+                asked = urllib.parse.urlencode({**client._params(), "c": "an-app", **params})
+                with urllib.request.urlopen(f"{base}/server/{urllib.parse.quote(name)}/rest/{method}?{asked}", timeout=60) as r:
+                    return (r, r.read()) if raw else json.loads(r.read())["subsonic-response"]
+
+            straight = client._get("getSong", id=one)["song"]
+            check(rest("ping")["status"] == "ok" and rest("getUser", username=USER)["user"]["username"] == USER,
+                  "OpenSubsonic through Siansa Beats: signed in with Navidrome's login, getUser is Navidrome's")
+            check(rest("getSong", id=one)["song"] == straight and rest("getArtists")["artists"]["index"],
+                  "OpenSubsonic through Siansa Beats: the library is Navidrome's own answer")
+            check("sonicSimilarity" in [e["name"] for e in rest("getOpenSubsonicExtensions")["openSubsonicExtensions"]],
+                  "OpenSubsonic through Siansa Beats: sonicSimilarity is offered")
+            alike = rest("getSonicSimilarTracks", id=one, count=5)["sonicMatch"]
+            check([m["entry"]["id"] for m in alike] == [s["item_id"] for s in like] and "coverArt" in alike[0]["entry"]
+                  and alike[0]["entry"]["title"], f"OpenSubsonic through Siansa Beats: getSonicSimilarTracks ({len(alike)})")
+            radio = rest("getSimilarSongs", id=one, count=5)["similarSongs"]["song"]
+            check([e["id"] for e in radio] == [s["item_id"] for s in like], "OpenSubsonic through Siansa Beats: a song's radio by its sound")
+            path = rest("findSonicPath", startSongId=one, endSongId=like[0]["item_id"], count=4)["sonicMatch"]
+            check(path[0]["entry"]["id"] == one and path[-1]["entry"]["id"] == like[0]["item_id"],
+                  f"OpenSubsonic through Siansa Beats: findSonicPath from one song to another ({len(path)})")
+            response, whole = rest("stream", raw=True, id=one, format="raw")
+            check(response.status == 200 and len(whole) > 1000, f"OpenSubsonic through Siansa Beats: a song plays ({len(whole)} bytes)")
+            response, xml = rest("getSonicSimilarTracks", raw=True, id=one, count=2, f="xml")
+            check(xml.count(b"<sonicMatch ") == 2 and b"<entry " in xml, "OpenSubsonic through Siansa Beats: in XML too")
+            check(isinstance(rest("getPlaylists")["playlists"].get("playlist", []), list),
+                  "OpenSubsonic through Siansa Beats: the playlists are answered")
             client._get("scrobble", id=one, submission="true")
         else:
             client._as_user(lambda user_id, token: client._json(

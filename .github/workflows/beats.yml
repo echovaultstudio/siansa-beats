@@ -59,6 +59,8 @@ jobs:
         run: cd beats && python3 -P tests/test_drive.py
       - name: Sung or not, whose voice, moods, danceable, from the sound kept (0.51)
         run: cd beats && python3 -P tests/test_traits.py
+      - name: An OpenSubsonic server for any app, in front of the music server (0.70)
+        run: cd beats && python3 -P tests/test_rest.py
       - name: Mixes made from a listener's own listening (0.53)
         run: cd beats && python3 -P tests/test_mixes.py
       - name: The AI service that names the mixes (0.54)

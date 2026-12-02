@@ -23,6 +23,9 @@ changed on the server or in your files.
 - **Your listening history.** Siansa sends it your listens ("Scrobble to Siansa Beats"); its Listening page is a
   time machine of any month or year: top songs, artists and albums, hours, when you listen, records. It takes in
   exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm.
+- **Other apps.** Any OpenSubsonic app can sign in to Siansa Beats instead of the music server and get the same
+  library with Siansa Beats' similar songs, song paths and mixes
+  ([how](beats/README.md#other-apps-siansa-beats-as-an-opensubsonic-server)).
 - **Housekeeping.** Songs removed from the server are forgotten; new ones are analysed as they arrive.
 
 It reads Navidrome, Emby and Jellyfin, several servers and several users of one, without changing anything on them
