@@ -359,6 +359,35 @@ background, and the page shows which library is being read and how far.
 - **Listening** says, beside a listener's name, which music server's login it is (or where its listens came from),
   so two listeners of one name can be told apart.
 
+### Other apps: Siansa Beats as an OpenSubsonic server
+
+Any app that plays from an OpenSubsonic server can use Siansa Beats (0.70). In the app, give **Siansa Beats' address**
+as the server (`http://<the server>:8090`) and sign in with the **user name and password of your music server**.
+Setup › Connect another app shows the address.
+
+| The app asks for | Answered by |
+|---|---|
+| Browsing, search, playing, covers, playlists, favourites, ratings, `getUser`, everything else | Your music server: each call is passed on as it came and its answer comes back untouched |
+| `getOpenSubsonicExtensions` | The server's list, with `sonicSimilarity` added once songs have their sound here |
+| `getSonicSimilarTracks`, `findSonicPath` | Siansa Beats: songs that sound like one (with how alike, 1 the same song), and a path of songs from one to another |
+| `getSimilarSongs`, `getSimilarSongs2` for a song | Siansa Beats: the song's radio by its sound. For an album or an artist, or a song not heard yet: the server's own answer |
+| `getPlaylists`, `getPlaylist` | The server's playlists, and your mixes of now as playlists (they change with the time of day, and can't be edited: copy a mix's songs to a playlist of your own to keep them) |
+| `scrobble` | Passed on, and kept as a listen here, so your mixes and Listening learn from any app |
+
+- **Your music server checks the login on every call.** Siansa Beats keeps no password for this and adds no user of
+  its own: whoever can sign in to the music server can sign in here, with what that user may do there. The page's
+  password and the app's key are for the page and the Siansa app, and aren't asked for on this side.
+- **The music server must speak OpenSubsonic itself** (Navidrome and the like). Emby and Jellyfin aren't answered
+  this way yet.
+- **Several music servers:** the address alone is the default server; another is
+  `http://<the server>:8090/server/<its name>`.
+- **Mixes** are made for someone with listens here: from the Siansa app, from an export, or from an app signed in
+  this way. A new listener has none until a few songs were played.
+- Song entries are the server's own, asked with your login, so favourites, ratings and play counts are yours.
+- JSON, JSONP and XML, as the app asks; parameters in the address or in a form (`formPost`).
+- Listens from the Siansa app aren't counted twice: it tells Siansa Beats what it played itself.
+- To switch this side off: `BEATS_OPENSUBSONIC=off` ([Settings](#settings)).
+
 ### What songs sound like
 
 Siansa asks for songs like a song, a path from one song to another, a blend of songs, mood radios, "your sound",
@@ -724,6 +753,7 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 | `BEATS_FLOAT16` | `0` | `1`: half precision on a GPU. |
 | `BEATS_THREADS` | `0` (all) | The model's CPU threads. |
 | `BEATS_CPUS` | `4` | (docker-compose) The cores the container may use. |
+| `BEATS_OPENSUBSONIC` | `on` | `off`: Siansa Beats doesn't answer as an OpenSubsonic server ([Other apps](#other-apps-siansa-beats-as-an-opensubsonic-server)). |
 | `BEATS_SECRET_KEY` | empty | The key the kept secrets are encrypted with, to keep it out of the data folder. Without it, a key file (`secret.key`) is made there. Changing it means entering the servers' passwords again. |
 | `BEATS_RESET_ACCESS` | empty | `yes`: takes the page's password and the app's key away at the start, when the password is forgotten. Take it off again afterwards. Simpler, and without a restart: `docker exec siansa-beats python -m beats.reset` (below). |
 

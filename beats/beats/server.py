@@ -99,7 +99,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import gzip
 
-from . import __version__, api_v1, grid, loudness
+from . import __version__, api_v1, grid, loudness, rest
 from .checks import Checks
 from .clean import Cleaner
 from .servers import KINDS, MAIN, Servers, folders_key
@@ -154,6 +154,8 @@ class Config:
         self.models_dir = env.get("MODELS_DIR", "/models")
         self.port = int(env.get("PORT", "8090"))
         self.log_level = env.get("LOG_LEVEL", "info")
+        # Siansa Beats as an OpenSubsonic server for other apps (0.70, beats.rest): on unless switched off.
+        self.opensubsonic = env.get("BEATS_OPENSUBSONIC", "on").strip().lower() not in ("0", "false", "no", "off")
 
 
 class Kept:
@@ -322,6 +324,7 @@ class App:
 
         self.ai = Ai(self.store, self.vault)  # names the mixes (0.54), with the AI service set on the page
         self.mixes = Mixes(self.store, self.sound, self.listens, self.traits, self.arousal, ai=self.ai)
+        self.rest = rest.Rest(self)  # the OpenSubsonic side (0.70)
         self._mixes_ahead()
         self.listens.warm(self.default_listener(), self._listening_zone)
         self.cleaner = Cleaner(self)  # tidying the database (0.40): looked at first, removed as shown
@@ -1496,7 +1499,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET()
 
+    def do_OPTIONS(self):  # a browser app asking whether it may call the OpenSubsonic side
+        if rest.match(self.path):
+            return self._send(HTTPStatus.NO_CONTENT, b"", "text/plain", {
+                "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, HEAD, OPTIONS",
+                "Access-Control-Allow-Headers": self.headers.get("Access-Control-Request-Headers") or "*",
+                "Access-Control-Max-Age": "86400"})
+        return self._send(HTTPStatus.METHOD_NOT_ALLOWED, b"", "text/plain")
+
     def do_GET(self):
+        # The OpenSubsonic side (0.70): the music server checks the login on every call, not this page's password.
+        route = rest.match(self.path)
+        if route:
+            return self.app.rest.answer(self, route)
         if self.path == "/api/health":  # always open, for Docker's health check
             return self._json({"status": "ok", "version": __version__, "model": self.app.config.model,
                                "model_loaded": self.app.tracker_loaded()})
@@ -1665,6 +1680,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(HTTPStatus.BAD_GATEWAY, str(e))
 
     def do_POST(self):
+        route = rest.match(self.path)
+        if route:
+            return self.app.rest.answer(self, route)
         path = self.path.split("?", 1)[0]
         if path == "/api/signin":  # open: it's how a browser gets in
             if not self.app.access().get("password"):
@@ -1758,8 +1776,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(HTTPStatus.BAD_REQUEST, "from and to needed: whose listens, and whose they become")
                 return self._json({"moved": app.listens.rename(body["from"], body["to"])})
             if path == "/api/listens/remove":  # a listener's listens from one source (a file brought in by mistake)
-                if "user" not in body or body.get("source") not in ("koito", "lastfm", "listenbrainz", "siansa", "all"):
-                    return self._error(HTTPStatus.BAD_REQUEST, "user and source needed: koito, lastfm, listenbrainz, siansa or all")
+                if "user" not in body or body.get("source") not in ("koito", "lastfm", "listenbrainz", "siansa", "opensubsonic", "all"):
+                    return self._error(HTTPStatus.BAD_REQUEST, "user and source needed: koito, lastfm, listenbrainz, siansa, opensubsonic or all")
                 gone = app.listens.remove(str(body["user"]), None if body["source"] == "all" else body["source"])
                 app.store.event(f"Removed {gone} listens of {body['user'] or 'the listener'} ({body['source']})")
                 return self._json({"removed": gone})

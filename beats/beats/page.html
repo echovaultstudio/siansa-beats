@@ -1370,6 +1370,17 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         </ol>
         <p class="sub">For developers: the app's API is described in <a href="api/v1/openapi.json" target="_blank" rel="noopener">openapi.json</a>; <a href="api/v1/capabilities" target="_blank" rel="noopener">capabilities</a> shows what it answers now.</p>
       </div>
+      <!-- Siansa Beats as an OpenSubsonic server (0.70, beats.rest). -->
+      <div class="card" data-fold>
+        <h3>Connect another app (OpenSubsonic)</h3>
+        <p class="sub">Any app that plays from an OpenSubsonic server can sign in to Siansa Beats instead of your music server. It gets your whole library as before, and from Siansa Beats: songs that sound alike, song radios, song paths, and your mixes as playlists. What you play there counts for your mixes.</p>
+        <ol class="steps">
+          <li>In the app, add a server (OpenSubsonic or Subsonic).</li>
+          <li>Address: <code id="rest-address"></code></li>
+          <li>User name and password: the ones you sign in to your music server with.</li>
+        </ol>
+        <p class="sub">Your music server checks the password on every request: Siansa Beats keeps none for this, and this page's password isn't asked for. With several music servers this address is the default one's; for another, add <code>/server/its name</code>. It needs a music server that speaks OpenSubsonic itself (Navidrome and the like): not Emby or Jellyfin.</p>
+      </div>
     </section>
 
     <!-- Debug report (0.43: a page of its own, under Troubleshooting) -->
@@ -3329,8 +3340,8 @@ $("tm-import").addEventListener("submit", async (e) => {
   } catch (err) { $("tm-import-go").disabled = false; $("tm-import-state").textContent = err.message; }
 });
 $("tm-remove").addEventListener("click", async () => {
-  const names = {all: "all of them", siansa: "those from the Siansa app", koito: "those from Koito's export", lastfm: "those from Last.fm's export", listenbrainz: "those from ListenBrainz's export"};
-  const source = (prompt(`Remove which listens of ${tm.user || "this listener"}? Type one of: all, siansa, koito, lastfm, listenbrainz`) || "").trim().toLowerCase();
+  const names = {all: "all of them", siansa: "those from the Siansa app", opensubsonic: "those from other apps (OpenSubsonic)", koito: "those from Koito's export", lastfm: "those from Last.fm's export", listenbrainz: "those from ListenBrainz's export"};
+  const source = (prompt(`Remove which listens of ${tm.user || "this listener"}? Type one of: all, siansa, opensubsonic, koito, lastfm, listenbrainz`) || "").trim().toLowerCase();
   if (!names[source] || !confirm(`Remove ${names[source]} for ${tm.user || "this listener"}? This can't be undone.`)) return;
   try { await api("api/listens/remove", {method: "POST", body: JSON.stringify({user: tm.user || "", source})}); tm.year = tm.month = null; tm.picked = false; refreshListening(); }
   catch (e) { banner(e.message); }
@@ -3456,7 +3467,7 @@ setInterval(refreshLog, 3000);
 
 // Where a listener's listens are from (the owner, 14 Nov: two listeners called max): the music servers whose login
 // has that very name, else what brought the listens in (a file, Last.fm, the app).
-const SOURCE_NAMES = {siansa: "the app", lastfm: "Last.fm", listenbrainz: "ListenBrainz", koito: "Koito", maloja: "Maloja"};
+const SOURCE_NAMES = {siansa: "the app", opensubsonic: "another app", lastfm: "Last.fm", listenbrainz: "ListenBrainz", koito: "Koito", maloja: "Maloja"};
 function listenerFrom(u) {
   const servers = ((status && status.servers) || []).filter((s) => s.user && s.user === u.user).map((s) => s.name || s.kind);
   if (servers.length) return ` (${[...new Set(servers)].join(", ")})`;
@@ -3587,6 +3598,7 @@ function drawSetup(s) {
     ["Version", esc(s.version)], ["Running for", `${Math.floor((s.uptime_seconds || 0) / 3600)} h ${Math.floor((s.uptime_seconds || 0) % 3600 / 60)} min`],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
   $("setup-address").textContent = location.origin + location.pathname.replace(/\/$/, "");
+  $("rest-address").textContent = location.origin + location.pathname.replace(/\/$/, "");
   $("setup-key").innerHTML = cn.api_key ? "Key: the app's key made under Access (make a new one there if you no longer have it)." : cn.password ? "Key: this page's password (or make the app a key of its own under Access)." : "Key: none needed (no password is set).";
 }
 

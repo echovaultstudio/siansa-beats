@@ -671,7 +671,7 @@ class Listens:
         user = self.who(user)
         rows = list(rows)
         latest, year = self.now() + 86400, datetime.datetime(FIRST_YEAR, 1, 1, tzinfo=datetime.timezone.utc).timestamp()
-        by_id = self.store.resolve([str(r["id"]) for r in rows if r.get("id")], server) if source == "siansa" else {}
+        by_id = self.store.resolve([str(r["id"]) for r in rows if r.get("id")], server) if source in ("siansa", "opensubsonic") else {}
         songs = None
         relay = 0 if source == "siansa" and self.relays(user) else None
         values, skipped = [], 0
