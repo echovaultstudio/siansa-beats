@@ -44,7 +44,10 @@ You need Navidrome 0.64 or later and a running Siansa Beats that has analysed yo
 
    Switch the plugin on.
 
-To check: in Navidrome's own page, a song's **Instant Mix** now plays songs that sound like it. Navidrome keeps what
+To check: in Navidrome's own page, a song's **Instant Mix** now plays songs that sound like it, and Navidrome's log
+has a line for each thing it asked Siansa Beats, at its usual log level:
+`[Siansa Beats] songs like "Landing" by Bram Example: 5 found`. A problem (Siansa Beats not reached, a wrong key) is a
+warning there, in the same words. Navidrome keeps what
 it learnt about an artist for a day, so similar artists show a day later for artists you've already opened.
 
 ## What it sends

@@ -38,7 +38,8 @@ var (
 	_ sonicsimilarity.SonicSimilarity       = (*plugin)(nil)
 )
 
-// Navidrome starts the module anew for every call: nothing is logged or kept here.
+// Navidrome starts the module anew for every call: nothing is kept here, and nothing is logged at the start (that
+// would be a line for every call). Each ask of Siansa Beats is one line in Navidrome's log, and each failure a warning.
 func init() {
 	metadata.Register(&plugin{})
 	sonicsimilarity.Register(&plugin{})
@@ -104,6 +105,19 @@ func ask(path string, query url.Values, out any) error {
 // errNotKnown: Siansa Beats hasn't heard this song (or artist) yet. Navidrome then asks its next agent.
 var errNotKnown = errors.New("Siansa Beats doesn't know this one yet")
 
+// said writes one line to Navidrome's log: what was asked of Siansa Beats and how many came back, or why none did
+// (the owner, 2 Dec: with nothing in the log there was no telling whether Navidrome asked at all).
+func said(what string, found int, err error) {
+	switch {
+	case err == nil:
+		pdk.Log(pdk.LogInfo, fmt.Sprintf("[Siansa Beats] %s: %d found", what, found))
+	case errors.Is(err, errNotKnown):
+		pdk.Log(pdk.LogInfo, fmt.Sprintf("[Siansa Beats] %s: not known to Siansa Beats yet", what))
+	default:
+		pdk.Log(pdk.LogWarn, fmt.Sprintf("[Siansa Beats] %s: %v", what, err))
+	}
+}
+
 func count(asked int32, fallback int) string {
 	if asked <= 0 {
 		return strconv.Itoa(fallback)
@@ -163,6 +177,7 @@ func similarArtists(name string, limit string) ([]artist, error) {
 // GetSimilarSongsByTrack: a song's radio (Instant Mix, getSimilarSongs with a song).
 func (p *plugin) GetSimilarSongsByTrack(input metadata.SimilarSongsByTrackRequest) (*metadata.SimilarSongsResponse, error) {
 	found, err := similarSongs(input.ID, count(input.Count, defaultSongs))
+	said(fmt.Sprintf("songs like \"%s\" by %s", input.Name, input.Artist), len(found), err)
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +190,7 @@ func (p *plugin) GetSimilarSongsByArtist(input metadata.SimilarSongsByArtistRequ
 	wanted, _ := strconv.Atoi(count(input.Count, defaultSongs))
 	artists, err := similarArtists(input.Name, "10")
 	if err != nil {
+		said(fmt.Sprintf("an artist radio for %s", input.Name), 0, err)
 		return nil, err
 	}
 	seen, out := map[string]bool{}, []types.SongRef{}
@@ -205,14 +221,17 @@ func (p *plugin) GetSimilarSongsByArtist(input metadata.SimilarSongsByArtistRequ
 		}
 	}
 	if len(out) == 0 {
+		said(fmt.Sprintf("an artist radio for %s", input.Name), 0, errNotKnown)
 		return nil, errNotKnown
 	}
+	said(fmt.Sprintf("an artist radio for %s", input.Name), len(out), nil)
 	return &metadata.SimilarSongsResponse{Songs: out}, nil
 }
 
 // GetSimilarArtists: artists who sound like this one (getArtistInfo2's similarArtist).
 func (p *plugin) GetSimilarArtists(input metadata.SimilarArtistsRequest) (*metadata.SimilarArtistsResponse, error) {
 	artists, err := similarArtists(input.Name, count(input.Limit, defaultArtists))
+	said(fmt.Sprintf("artists like %s", input.Name), len(artists), err)
 	if err != nil {
 		return nil, err
 	}
@@ -228,6 +247,7 @@ func (p *plugin) GetSimilarArtists(input metadata.SimilarArtistsRequest) (*metad
 // GetSonicSimilarTracks: OpenSubsonic's getSonicSimilarTracks.
 func (p *plugin) GetSonicSimilarTracks(input sonicsimilarity.GetSonicSimilarTracksRequest) (sonicsimilarity.SonicSimilarityResponse, error) {
 	found, err := similarSongs(input.Song.ID, count(input.Count, 10))
+	said(fmt.Sprintf("songs that sound like \"%s\" (getSonicSimilarTracks)", input.Song.Name), len(found), err)
 	if err != nil {
 		return sonicsimilarity.SonicSimilarityResponse{}, err
 	}
@@ -243,7 +263,9 @@ func (p *plugin) FindSonicPath(input sonicsimilarity.FindSonicPathRequest) (soni
 		Path []song `json:"path"`
 	}
 	query := url.Values{"start_song_id": {input.StartSong.ID}, "end_song_id": {input.EndSong.ID}, "max_steps": {count(input.Count, defaultPath)}}
-	if err := ask("/api/v1/sound/path", query, &answer); err != nil {
+	err := ask("/api/v1/sound/path", query, &answer)
+	said(fmt.Sprintf("a path from \"%s\" to \"%s\" (findSonicPath)", input.StartSong.Name, input.EndSong.Name), len(answer.Path), err)
+	if err != nil {
 		return sonicsimilarity.SonicSimilarityResponse{}, err
 	}
 	return matches(answer.Path), nil
