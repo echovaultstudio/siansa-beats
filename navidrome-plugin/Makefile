@@ -13,7 +13,7 @@ build:
 
 package: build
 	zip -j siansabeats.ndp manifest.json plugin.wasm
-	cp siansabeats.ndp ../dist/siansabeats-$(VERSION).ndp
+	cp siansabeats.ndp ../dist/siansabeats.ndp
 
 clean:
 	rm -f plugin.wasm siansabeats.ndp
