@@ -18,6 +18,8 @@ your mixes as playlists. Use this one when you'd rather keep your apps signed in
 
 ## Install
 
+**Download:** [siansabeats.ndp](https://github.com/echovaultstudio/siansa-beats/raw/main/dist/siansabeats.ndp) (the link is in [DOWNLOAD.txt](DOWNLOAD.txt) too).
+
 You need Navidrome 0.64 or later and a running Siansa Beats that has analysed your Navidrome's songs.
 
 1. **Switch plugins on in Navidrome**, and put Siansa Beats first among its agents. With Docker Compose:

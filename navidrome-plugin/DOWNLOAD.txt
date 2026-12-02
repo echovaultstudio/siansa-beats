@@ -1,0 +1,10 @@
+Siansa Beats for Navidrome: download
+
+The plugin file:
+
+    https://github.com/echovaultstudio/siansa-beats/raw/main/dist/siansabeats.ndp
+
+Save it as siansabeats.ndp (keep that name) in Navidrome's plugins folder, then restart Navidrome.
+
+How to set it up: README.md in this folder, or
+https://github.com/echovaultstudio/siansa-beats/blob/main/navidrome-plugin/README.md
