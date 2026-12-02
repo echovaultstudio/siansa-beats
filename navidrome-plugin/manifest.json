@@ -3,7 +3,7 @@
   "id": "siansabeats",
   "author": "Siansa",
   "website": "https://github.com/echovaultstudio/siansa-beats",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Songs that sound alike, song paths and similar artists from Siansa Beats, for every app that plays from this server",
   "permissions": {
     "config": {
@@ -11,7 +11,9 @@
     },
     "http": {
       "reason": "To ask Siansa Beats which songs sound alike",
-      "requiredHosts": ["*"]
+      "requiredHosts": [
+        "*"
+      ]
     }
   },
   "config": {
@@ -34,14 +36,28 @@
           "description": "Only when Siansa Beats reads several music servers: the name this one has there (Setup › Music servers). Empty: its default server."
         }
       },
-      "required": ["url"]
+      "required": [
+        "url"
+      ]
     },
     "uiSchema": {
       "type": "VerticalLayout",
       "elements": [
-        {"type": "Control", "scope": "#/properties/url"},
-        {"type": "Control", "scope": "#/properties/key", "options": {"format": "password"}},
-        {"type": "Control", "scope": "#/properties/server"}
+        {
+          "type": "Control",
+          "scope": "#/properties/url"
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/key",
+          "options": {
+            "format": "password"
+          }
+        },
+        {
+          "type": "Control",
+          "scope": "#/properties/server"
+        }
       ]
     }
   }
