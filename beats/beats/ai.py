@@ -34,8 +34,9 @@ PROVIDERS = {
                "An API key from Google AI Studio (aistudio.google.com)."),
     "MISTRAL": ("Mistral", "https://api.mistral.ai/v1", "mistral-small-latest", True, "An API key from console.mistral.ai."),
     "GROQ": ("Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", True, "An API key from console.groq.com."),
-    "HETZNER": ("Hetzner", "https://inference.hetzner.com/v1", "", True,
-                "An API token from Hetzner's console (AI inference). Test lists its models; GLM 5.3 Flash suits naming best."),
+    "HETZNER": ("Hetzner", "https://inference.hetzner.com/v1", "zai-org/GLM-5.3-Flash", True,
+                "An inference token from Hetzner's console (your project › Inference › Create Inference Token; it starts with hit_). "
+                "The model is its id, as Test lists them: zai-org/GLM-5.3-Flash suits naming best."),
     "OLLAMA": ("Ollama", "", "llama3.2", False,
                "Ollama on your own network: its address, like 192.168.1.10:11434. No key, and nothing leaves your network."),
     "OTHER": ("Other", "", "", False,
@@ -44,8 +45,11 @@ PROVIDERS = {
 # Services whose models may think before they answer (GLM, Qwen, Kolibri on vLLM): asked not to (0.71, the owner's
 # Hetzner, 2 Dec: it answered, but every token of the answer went on thinking and no names came). Others refuse a field
 # they don't know, so only these are sent it; one that refuses it anyway is asked again without it.
-NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False, "thinking": False}}
-QUIET = ("HETZNER", "OTHER")
+# How each is asked (0.72): Hetzner ignores fields it doesn't know and has its own, reasoning_effort (GLM 5.3 Flash
+# doesn't think at "low", the lowest GLM takes; Kolibri takes "none" but "low" too); vLLM and the like, the template's.
+NO_THINKING = {"HETZNER": {"reasoning_effort": "low"},
+               "OTHER": {"chat_template_kwargs": {"enable_thinking": False, "thinking": False}}}
+QUIET = tuple(NO_THINKING)
 ROOM = 400  # tokens for an answer
 ROOM_AFTER_THINKING = 4000  # once more, when a model thought anyway and ran out before answering
 SETTING = "ai"
@@ -182,7 +186,7 @@ class Ai:
         asked = {"model": s.get("model") or PROVIDERS[provider][2], "temperature": 0.9, "max_tokens": room,
                  "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         if quiet:
-            asked.update(NO_THINKING)
+            asked.update(NO_THINKING[provider])
         body = json.dumps(asked).encode()
         headers = {"Content-Type": "application/json", "User-Agent": "siansa-beats"}
         if key:
@@ -197,7 +201,11 @@ class Ai:
             text = e.read().decode("utf-8", "replace") if e.fp else ""
             if quiet and e.code in (400, 422) and re.search(r"chat_template_kwargs|enable_thinking|extra", text, re.I):
                 raise _Refused() from None
-            raise AiError(f"{label}: {_error_of(text) or f'HTTP {e.code}'}") from None
+            said = _error_of(text) or f"HTTP {e.code}"
+            if provider == "HETZNER" and e.code == 401 and "inference error" in said.lower():
+                # Hetzner's way of saying the token is fine but the model isn't one it has (or the token may use).
+                said = f"the token works, but not the model \"{asked['model']}\": use its id, like zai-org/GLM-5.3-Flash (Test lists them)"
+            raise AiError(f"{label}: {said}") from None
         except (urllib.error.URLError, OSError, ValueError) as e:
             raise AiError(f"{label} can't be reached: {getattr(e, 'reason', e)}") from None
         try:

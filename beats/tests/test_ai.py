@@ -137,8 +137,6 @@ class TheService(unittest.TestCase):
         self.assertIn("can't be reached", self.ai.settings()["error"])
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class Thinking(unittest.TestCase):
@@ -158,21 +156,28 @@ class Thinking(unittest.TestCase):
         self.assertEqual(A.without_thinking(None), ("", False))
 
     def test_hetzner_is_asked_not_to_think_and_its_models_are_listed(self):
-        self.fake.models = ["BAAI/bge-m3", "zai-org/GLM-5.3-Flash", "Kolibri-1"]
-        self.ai.save(on=True, provider="HETZNER", key="hz-token")
-        # No model yet: the test says which there are, embeddings last.
+        self.fake.models = ["BAAI/bge-m3", "zai-org/GLM-5.3-Flash", "Aleph-Alpha/Kolibri-1"]
+        self.ai.save(on=True, provider="HETZNER", key="hit_token")
+        self.assertEqual(self.ai.settings()["model"], "zai-org/GLM-5.3-Flash")  # the one it starts with
+        # The test says which models there are, embeddings last.
         got = self.ai.test()
-        self.assertEqual((got["ok"], got["models"]), (False, ["zai-org/GLM-5.3-Flash", "Kolibri-1", "BAAI/bge-m3"]))
-        self.assertIn("zai-org/GLM-5.3-Flash", got["said"])
-        self.ai.save(model="zai-org/GLM-5.3-Flash")
+        self.assertEqual((got["ok"], got["models"]), (True, ["zai-org/GLM-5.3-Flash", "Aleph-Alpha/Kolibri-1", "BAAI/bge-m3"]))
         self.assertEqual(self.ai.test()["said"], "ready")
         url, headers, body = self.fake.sent[-1]
-        self.assertEqual((url, headers["Authorization"]), ("https://inference.hetzner.com/v1/chat/completions", "Bearer hz-token"))
-        self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False, "thinking": False})
+        self.assertEqual((url, headers["Authorization"]), ("https://inference.hetzner.com/v1/chat/completions", "Bearer hit_token"))
+        self.assertEqual(body["reasoning_effort"], "low")  # Hetzner's own switch: it ignores the template's
+        self.assertNotIn("chat_template_kwargs", body)
         # Others aren't sent a field they don't know.
         self.ai.save(provider="OPENAI", model="gpt-4.1-mini", key="sk")
         self.ai.complete("sys", "hi")
         self.assertNotIn("chat_template_kwargs", self.fake.sent[-1][2])
+
+    def test_a_model_name_hetzner_doesnt_have_is_said_plainly(self):
+        # The owner, 2 Dec: "GLM 5.3 Flash" (the console's name) got "inference error: Unauthorized - unauthorized".
+        self.fake.fail = urllib.error.HTTPError("u", 401, "Unauthorized", {}, io.BytesIO(b'{"error": {"message": "inference error: Unauthorized - unauthorized"}}'))
+        self.ai.save(on=True, provider="HETZNER", model="GLM 5.3 Flash", key="hit_token")
+        with self.assertRaisesRegex(A.AiError, 'token works, but not the model "GLM 5.3 Flash": use its id, like zai-org/GLM-5.3-Flash'):
+            self.ai.complete("sys", "hi")
 
     def test_a_model_that_thinks_anyway_is_given_room_once(self):
         def reply(body):
@@ -240,3 +245,7 @@ class Plans(unittest.TestCase):
         with self.assertRaises(A.AiError):
             self.ai.plan("Time slot: Morning")
         self.assertIn("quota", self.ai.last_error)
+
+
+if __name__ == "__main__":
+    unittest.main()
