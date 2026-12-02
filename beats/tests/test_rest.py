@@ -2,7 +2,6 @@
 password. Everything is the music server's own answer, passed on; similar songs, song paths and the mixes are made
 here. The music server is tests/fakes.py's Navidrome."""
 
-import hashlib
 import json
 import os
 import sys
@@ -16,6 +15,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from beats import rest  # noqa: E402
+from beats.subsonic import Subsonic  # noqa: E402
 from fakes import PASSWORD, SECOND_PASSWORD, USER  # noqa: E402
 from test_service import CATALOG, Service  # noqa: E402
 from test_sound import kept_row, track  # noqa: E402
@@ -48,9 +48,9 @@ class Render(unittest.TestCase):
 
 
 class OpenSubsonic(Service):
-    def login(self, user=USER, password=PASSWORD, salt="abc123", **more):
-        return {"u": user, "t": hashlib.md5((password + salt).encode()).hexdigest(), "s": salt, "v": "1.16.1",
-                "c": "an-app", "f": "json", **more}
+    def login(self, user=USER, password=PASSWORD, **more):
+        # The login as an app says it (Subsonic's token and salt), made by the service's own client.
+        return {**Subsonic("", user, password)._params(), "c": "an-app", **more}
 
     def ask(self, method, raw=False, base="", data=None, headers=None, **params):
         said = urllib.parse.urlencode(self.login(**params), doseq=True)
