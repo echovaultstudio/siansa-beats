@@ -1,5 +1,5 @@
 # The Navidrome plugin (navidrome-plugin/): its own checks, and that it still builds with TinyGo. The packed plugin
-# people install is dist/siansabeats-<version>.ndp, built with `make package`; this run's is kept as an artifact.
+# people install is dist/siansabeats.ndp (its file name is the plugin's name in Navidrome), built with `make package`; this run's is kept as an artifact.
 name: Navidrome plugin
 
 on:
@@ -47,7 +47,8 @@ jobs:
           assert sorted(names) == ["manifest.json", "plugin.wasm"], names
           version = json.load(open("manifest.json"))["version"]
           import os
-          assert os.path.exists(f"../dist/siansabeats-{version}.ndp"), f"dist/siansabeats-{version}.ndp isn't there: run make package"
+          packed = json.loads(zipfile.ZipFile("../dist/siansabeats.ndp").read("manifest.json"))
+          assert packed["version"] == version, f"dist/siansabeats.ndp is {packed['version']}, the manifest {version}: run make package"
           PY
       - uses: actions/upload-artifact@v4
         with:
