@@ -50,6 +50,7 @@ QUIET = tuple(NO_THINKING)
 # Before 0.72 Hetzner had its own entry: kept as Other at its address.
 FORMER = {"HETZNER": ("OTHER", "https://inference.hetzner.com/v1")}
 ROOM = 400  # tokens for an answer
+ROOM_START, ROOM_A_MIX = 150, 90  # for mixes' names: the JSON around them, and each mix's name and line
 ROOM_AFTER_THINKING = 4000  # once more, when a model thought anyway and ran out before answering
 SETTING = "ai"
 TIMEOUT = 45
@@ -137,20 +138,22 @@ class Ai:
 
     # ---- asking ----
 
-    def complete(self, system, user, saved=None):
-        """One chat completion's text, without any thinking the model wrote out."""
+    def complete(self, system, user, saved=None, room=None):
+        """One chat completion's text, without any thinking the model wrote out. ``room``: tokens for the answer
+        (:data:`ROOM` without it)."""
+        room = max(ROOM, int(room or 0))
         s = saved or self._saved()
         provider = s.get("provider") or "OPENROUTER"
         quiet = provider in QUIET
         try:
-            content, thought = self._ask(system, user, s, ROOM, quiet)
+            content, thought = self._ask(system, user, s, room, quiet)
         except _Refused:
-            content, thought = self._ask(system, user, s, ROOM, False)
+            content, thought = self._ask(system, user, s, room, False)
             quiet = False
         if not content and thought:
             # It thought anyway (asking it not to isn't understood everywhere) and ran out before answering.
             _log.info("%s thought for its whole answer: asked again with more room", PROVIDERS.get(provider, ("AI",))[0])
-            content, thought = self._ask(system, user, s, ROOM_AFTER_THINKING, quiet)
+            content, thought = self._ask(system, user, s, max(ROOM_AFTER_THINKING, room), quiet)
         label = PROVIDERS.get(provider, ("AI",))[0]
         if not content:
             raise AiError(f"{label} only thought and gave no answer: choose a model without thinking, or one that "
@@ -296,7 +299,9 @@ class Ai:
             user += "\nNames the listener's playlists have now or had lately, so use none of them or anything close: " + \
                 ", ".join(sorted(set(taken)))
         try:
-            text = self.complete(system, user)
+            # Room for every mix's name and line (0.72.1, the owner's report of 2 Dec: twelve mixes' names were cut off
+            # at 400 tokens, so none could be read and the mixes were named only at the second asking).
+            text = self.complete(system, user, room=ROOM_START + ROOM_A_MIX * len(described))
         except AiError as e:
             self.last_error = str(e)
             _log.warning("The mixes weren't named by the AI: %s", e)

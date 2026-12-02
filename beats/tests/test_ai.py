@@ -184,6 +184,15 @@ class Thinking(unittest.TestCase):
         with self.assertRaisesRegex(A.AiError, 'token works, but not the model "GLM 5.3 Flash": use its id, like zai-org/GLM-5.3-Flash'):
             self.ai.complete("sys", "hi")
 
+    def test_many_mixes_get_room_for_all_their_names(self):
+        # The owner's report, 2 Dec: twelve mixes' names were cut off at 400 tokens and none could be read.
+        self.fake.reply = "{}"
+        self.ai.save(on=True, provider="OPENAI", model="gpt-4.1-mini", key="sk")
+        self.ai.name_mixes([{"id": f"m{i}", "genres": ["Folk"]} for i in range(12)])
+        self.ai.name_mixes([{"id": "m1", "genres": ["Folk"]}])
+        self.assertEqual([b["max_tokens"] for _, _, b in self.fake.sent], [A.ROOM_START + 12 * A.ROOM_A_MIX, A.ROOM])
+        self.assertGreater(A.ROOM_START + 12 * A.ROOM_A_MIX, 1200)
+
     def test_a_model_that_thinks_anyway_is_given_room_once(self):
         def reply(body):
             if body["max_tokens"] < A.ROOM_AFTER_THINKING:  # all of it went on thinking
