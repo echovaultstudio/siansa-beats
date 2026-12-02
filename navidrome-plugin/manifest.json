@@ -1,0 +1,48 @@
+{
+  "name": "Siansa Beats",
+  "id": "siansabeats",
+  "author": "Siansa",
+  "website": "https://github.com/echovaultstudio/siansa-beats",
+  "version": "1.0.0",
+  "description": "Songs that sound alike, song paths and similar artists from Siansa Beats, for every app that plays from this server",
+  "permissions": {
+    "config": {
+      "reason": "To read Siansa Beats' address and key"
+    },
+    "http": {
+      "reason": "To ask Siansa Beats which songs sound alike",
+      "requiredHosts": ["*"]
+    }
+  },
+  "config": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "title": "Siansa Beats' address",
+          "description": "Where Siansa Beats answers, as its page shows under Setup (for example http://192.168.1.10:8090)."
+        },
+        "key": {
+          "type": "string",
+          "title": "Key",
+          "description": "The app's key from Siansa Beats (Setup › Access), or its page's password. Leave empty when Siansa Beats has no password."
+        },
+        "server": {
+          "type": "string",
+          "title": "Music server's name in Siansa Beats",
+          "description": "Only when Siansa Beats reads several music servers: the name this one has there (Setup › Music servers). Empty: its default server."
+        }
+      },
+      "required": ["url"]
+    },
+    "uiSchema": {
+      "type": "VerticalLayout",
+      "elements": [
+        {"type": "Control", "scope": "#/properties/url"},
+        {"type": "Control", "scope": "#/properties/key", "options": {"format": "password"}},
+        {"type": "Control", "scope": "#/properties/server"}
+      ]
+    }
+  }
+}
