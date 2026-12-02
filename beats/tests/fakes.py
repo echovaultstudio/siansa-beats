@@ -122,6 +122,21 @@ class FakeServer:
                 by_id = {s["id"]: s for s in fake.songs}
                 if method == "ping":
                     return self.subsonic()
+                # What an OpenSubsonic app asks of the server itself (0.70: passed on by Siansa Beats' own /rest).
+                if method == "getOpenSubsonicExtensions":
+                    return self.subsonic({"openSubsonicExtensions": [{"name": "formPost", "versions": [1]}]})
+                if method == "getUser":
+                    return self.subsonic({"user": {"username": q.get("username"), "scrobblingEnabled": True,
+                                                   "adminRole": False, "streamRole": True, "playlistRole": True}})
+                if method == "getPlaylists":
+                    return self.subsonic({"playlists": {"playlist": [{"id": "pl-1", "name": "Mine", "owner": q.get("u"),
+                                                                      "songCount": 1}]}})
+                if method == "getPlaylist":
+                    return self.subsonic({"playlist": {"id": q.get("id"), "name": "Mine", "entry": [entry(fake.songs[0])]}})
+                if method in ("getSimilarSongs", "getSimilarSongs2"):
+                    return self.subsonic({method[3].lower() + method[4:]: {"song": [entry(fake.songs[-1])]}})
+                if method == "scrobble":
+                    return self.subsonic()
                 if method == "getMusicFolders":
                     return self.subsonic({"musicFolders": {"musicFolder": [{"id": 1, "name": "Music"},
                                                                            {"id": 2, "name": "Compilations"}]}})
@@ -182,6 +197,11 @@ class FakeServer:
                 return self.subsonic(error=f"Unknown method {method}")
 
             def do_POST(self):
+                if self.path.startswith("/rest/") and "urlencoded" in self.headers.get("Content-Type", ""):
+                    # OpenSubsonic's formPost: the parameters in the body, answered as if they were in the address.
+                    said = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+                    self.path += ("&" if "?" in self.path else "?") + said
+                    return self.do_GET()
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
                 fake.requests.append((self.path, {}))
                 if self.path == "/auth/login" and fake.native:

@@ -16,6 +16,7 @@ import urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from beats import __version__, grid  # noqa: E402
+from beats import ai as A  # noqa: E402
 from beats.server import App, Config, make_server  # noqa: E402
 from beats.store import Store  # noqa: E402
 from beats.worker import Worker  # noqa: E402
@@ -683,7 +684,7 @@ class ServiceTest(Service):
         """0.54: set on the page, its key never sent back; a test with what's typed; refused when wrong."""
         self.start()
         first = self.call("/api/ai")
-        self.assertEqual((first["on"], first["has_key"], first["ready"], len(first["providers"])), (False, False, False, 8))
+        self.assertEqual((first["on"], first["has_key"], first["ready"], len(first["providers"])), (False, False, False, len(A.PROVIDERS)))
         saved = self.call("/api/ai", "POST", {"on": True, "provider": "OLLAMA", "address": "127.0.0.1:9", "model": "llama3.2"})
         self.assertEqual((saved["ready"], saved["provider"]), (True, "OLLAMA"))
         saved = self.call("/api/ai", "POST", {"provider": "OPENAI", "key": "sk-never-shown"})

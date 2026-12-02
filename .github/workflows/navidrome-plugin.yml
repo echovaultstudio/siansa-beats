@@ -1,0 +1,56 @@
+# The Navidrome plugin (navidrome-plugin/): its own checks, and that it still builds with TinyGo. The packed plugin
+# people install is dist/siansabeats-<version>.ndp, built with `make package`; this run's is kept as an artifact.
+name: Navidrome plugin
+
+on:
+  push:
+    branches: [main, dev]
+    paths: ["navidrome-plugin/**", ".github/workflows/navidrome-plugin.yml"]
+  pull_request:
+    paths: ["navidrome-plugin/**", ".github/workflows/navidrome-plugin.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: navidrome-plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TINYGO_VERSION: 0.39.0
+
+jobs:
+  build:
+    name: Checks and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.25"
+          cache: false
+      - name: The plugin's own checks
+        run: cd navidrome-plugin && make test
+      - name: TinyGo
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tinygo.tgz" "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz"
+          tar -xzf "$RUNNER_TEMP/tinygo.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/tinygo/bin" >> "$GITHUB_PATH"
+      - name: Build and pack
+        run: |
+          cd navidrome-plugin && make build && zip -j siansabeats.ndp manifest.json plugin.wasm
+          python3 - <<'PY'
+          import json, zipfile
+          names = zipfile.ZipFile("siansabeats.ndp").namelist()
+          assert sorted(names) == ["manifest.json", "plugin.wasm"], names
+          version = json.load(open("manifest.json"))["version"]
+          import os
+          assert os.path.exists(f"../dist/siansabeats-{version}.ndp"), f"dist/siansabeats-{version}.ndp isn't there: run make package"
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siansabeats-navidrome-plugin
+          path: navidrome-plugin/siansabeats.ndp
+          retention-days: 14

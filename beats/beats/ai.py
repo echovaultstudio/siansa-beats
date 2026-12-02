@@ -37,8 +37,21 @@ PROVIDERS = {
     "OLLAMA": ("Ollama", "", "llama3.2", False,
                "Ollama on your own network: its address, like 192.168.1.10:11434. No key, and nothing leaves your network."),
     "OTHER": ("Other", "", "", False,
-              "Any other service with an OpenAI-style API, like LM Studio, LocalAI or vLLM: its address, and a key if it asks for one."),
+              "Any other service with an OpenAI-style API, like Hetzner (https://inference.hetzner.com/v1), LM Studio, LocalAI or "
+              "vLLM: its address, a key if it asks for one, and a model's id (Test lists them)."),
 }
+# Other services' models may think before they answer (GLM, Qwen, Kolibri): asked not to (0.71, the owner's Hetzner,
+# 2 Dec: every token of the answer went on thinking and no names came). Both ways are sent (0.72): the OpenAI one,
+# reasoning_effort, which Hetzner reads (GLM 5.3 Flash doesn't think at "low", the lowest GLM takes), and the template's,
+# which vLLM and the like read. A service ignores what it doesn't know; one that refuses it is asked again without.
+# The big providers aren't sent either: they refuse fields they don't know.
+NO_THINKING = {"OTHER": {"reasoning_effort": "low", "chat_template_kwargs": {"enable_thinking": False, "thinking": False}}}
+QUIET = tuple(NO_THINKING)
+# Before 0.72 Hetzner had its own entry: kept as Other at its address.
+FORMER = {"HETZNER": ("OTHER", "https://inference.hetzner.com/v1")}
+ROOM = 400  # tokens for an answer
+ROOM_START, ROOM_A_MIX = 150, 90  # for mixes' names: the JSON around them, and each mix's name and line
+ROOM_AFTER_THINKING = 4000  # once more, when a model thought anyway and ran out before answering
 SETTING = "ai"
 TIMEOUT = 45
 MOST_NAME = 28  # characters in a name
@@ -79,7 +92,11 @@ class Ai:
     # ---- the settings ----
 
     def _saved(self):
-        return self.store.setting(SETTING, {}) or {}
+        s = self.store.setting(SETTING, {}) or {}
+        if s.get("provider") in FORMER:
+            provider, address = FORMER[s["provider"]]
+            s = {**s, "provider": provider, "address": s.get("address") or address}
+        return s
 
     def settings(self):
         """As the page shows them, without the key: ``{"on", "provider", "address", "model", "has_key", "ready",
@@ -121,9 +138,49 @@ class Ai:
 
     # ---- asking ----
 
-    def complete(self, system, user, saved=None):
-        """One chat completion's text."""
+    def complete(self, system, user, saved=None, room=None):
+        """One chat completion's text, without any thinking the model wrote out. ``room``: tokens for the answer
+        (:data:`ROOM` without it)."""
+        room = max(ROOM, int(room or 0))
         s = saved or self._saved()
+        provider = s.get("provider") or "OPENROUTER"
+        quiet = provider in QUIET
+        try:
+            content, thought = self._ask(system, user, s, room, quiet)
+        except _Refused:
+            content, thought = self._ask(system, user, s, room, False)
+            quiet = False
+        if not content and thought:
+            # It thought anyway (asking it not to isn't understood everywhere) and ran out before answering.
+            _log.info("%s thought for its whole answer: asked again with more room", PROVIDERS.get(provider, ("AI",))[0])
+            content, thought = self._ask(system, user, s, max(ROOM_AFTER_THINKING, room), quiet)
+        label = PROVIDERS.get(provider, ("AI",))[0]
+        if not content:
+            raise AiError(f"{label} only thought and gave no answer: choose a model without thinking, or one that "
+                          "can switch it off" if thought else f"{label} sent an empty answer")
+        return content
+
+    def models(self, saved=None):
+        """The models the service offers (its ``/models``): their ids, chat models first. Empty when it can't say."""
+        s = saved or self._saved()
+        provider = s.get("provider") or "OPENROUTER"
+        url = completions_url(provider, s.get("address"))
+        if url is None:
+            return []
+        key = self.vault.open(s.get("key")) if s.get("key") else ""
+        headers = {"User-Agent": "siansa-beats", **({"Authorization": "Bearer " + key} if key else {})}
+        try:
+            with self.opener(urllib.request.Request(url.rsplit("/chat/completions", 1)[0] + "/models", headers=headers),
+                             timeout=TIMEOUT) as response:
+                found = json.loads(response.read().decode("utf-8", "replace"))
+        except (urllib.error.URLError, OSError, ValueError):
+            return []
+        ids = [m.get("id") for m in (found.get("data") if isinstance(found, dict) else None) or [] if isinstance(m, dict) and m.get("id")]
+        return sorted(ids, key=lambda i: bool(re.search(r"embed|bge|rerank|whisper|tts", i, re.I)))
+
+    def _ask(self, system, user, s, room, quiet):
+        """(the answer's text, whether the model thought) of one call; :class:`_Refused` when the service won't take
+        the request not to think."""
         provider = s.get("provider") or "OPENROUTER"
         url = completions_url(provider, s.get("address"))
         label = PROVIDERS.get(provider, ("AI",))[0]
@@ -132,8 +189,11 @@ class Ai:
         key = self.vault.open(s.get("key")) if s.get("key") else ""
         if PROVIDERS[provider][3] and not key:
             raise AiError(f"No {label} key set")
-        body = json.dumps({"model": s.get("model") or PROVIDERS[provider][2], "temperature": 0.9, "max_tokens": 400,
-                           "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}).encode()
+        asked = {"model": s.get("model") or PROVIDERS[provider][2], "temperature": 0.9, "max_tokens": room,
+                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if quiet:
+            asked.update(NO_THINKING[provider])
+        body = json.dumps(asked).encode()
         headers = {"Content-Type": "application/json", "User-Agent": "siansa-beats"}
         if key:
             headers["Authorization"] = "Bearer " + key
@@ -145,7 +205,13 @@ class Ai:
                 text = response.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             text = e.read().decode("utf-8", "replace") if e.fp else ""
-            raise AiError(f"{label}: {_error_of(text) or f'HTTP {e.code}'}") from None
+            if quiet and e.code in (400, 422) and re.search(r"chat_template_kwargs|enable_thinking|reasoning_effort|extra", text, re.I):
+                raise _Refused() from None
+            said = _error_of(text) or f"HTTP {e.code}"
+            if e.code == 401 and "inference error" in said.lower():
+                # Hetzner's way of saying the token is fine but the model isn't one it has (or the token may use).
+                said = f"the token works, but not the model \"{asked['model']}\": use its id, like zai-org/GLM-5.3-Flash (Test lists them)"
+            raise AiError(f"{label}: {said}") from None
         except (urllib.error.URLError, OSError, ValueError) as e:
             raise AiError(f"{label} can't be reached: {getattr(e, 'reason', e)}") from None
         try:
@@ -156,21 +222,28 @@ class Ai:
         if error:
             raise AiError(f"{label}: {error}")
         try:
-            content = answer["choices"][0]["message"]["content"]
+            message = answer["choices"][0]["message"] or {}
         except (KeyError, IndexError, TypeError):
-            content = None
-        if not content or not str(content).strip():
-            raise AiError(f"{label} sent an empty answer")
-        return str(content)
+            message = {}
+        content, inline = without_thinking(message.get("content") if isinstance(message, dict) else None)
+        thought = inline or bool(isinstance(message, dict) and (message.get("reasoning_content") or message.get("reasoning")))
+        return content, thought
 
     def test(self, **trying):
-        """A short call with the settings as they are, or as ``trying`` would make them (not saved): ``{"ok", "said"}``."""
+        """A short call with the settings as they are, or as ``trying`` would make them (not saved): ``{"ok", "said",
+        "models"}``; ``models``: what the service offers, when it says (to pick one from)."""
         s = dict(self._saved())
         for k in ("provider", "address", "model"):
             if trying.get(k) is not None:
                 s[k] = trying[k]
         if trying.get("key"):
             s["key"] = self.vault.seal(trying["key"])
+        models = self.models(s)
+        if not (s.get("model") or PROVIDERS.get(s.get("provider") or "OPENROUTER", PROVIDERS["OTHER"])[2]):
+            return {"ok": False, "said": "Choose a model" + (": " + ", ".join(models[:12]) if models else ""), "models": models}
+        return {**self._test(s), "models": models}
+
+    def _test(self, s):
         try:
             said = self.complete("Answer in one short word.", "Say ready.", s).strip()[:60]
             return {"ok": True, "said": said}
@@ -226,7 +299,9 @@ class Ai:
             user += "\nNames the listener's playlists have now or had lately, so use none of them or anything close: " + \
                 ", ".join(sorted(set(taken)))
         try:
-            text = self.complete(system, user)
+            # Room for every mix's name and line (0.72.1, the owner's report of 2 Dec: twelve mixes' names were cut off
+            # at 400 tokens, so none could be read and the mixes were named only at the second asking).
+            text = self.complete(system, user, room=ROOM_START + ROOM_A_MIX * len(described))
         except AiError as e:
             self.last_error = str(e)
             _log.warning("The mixes weren't named by the AI: %s", e)
@@ -310,6 +385,25 @@ def clean_names(text, ids, moments=(), artists=None, taken=()):
         about = tidy(given.get("about")) if isinstance(given, dict) else ""
         out[mix_id] = {"name": name, **({"about": about} if about and len(about) <= MOST_ABOUT and not BANNED.search(about) else {})}
     return out
+
+
+class _Refused(Exception):
+    """The service wouldn't take the request not to think."""
+
+
+THINKING = re.compile(r"<(think|thinking|reasoning)>.*?</\1>", re.S | re.I)
+
+
+def without_thinking(text):
+    """(``text`` without any thinking a model wrote into its answer, whether it had some): ``<think>…</think>``, or an
+    opened one never closed (it ran out while thinking: nothing to use)."""
+    if not isinstance(text, str):
+        return "", False
+    clean = THINKING.sub("", text)
+    opened = re.search(r"<(think|thinking|reasoning)>", clean, re.I)
+    if opened:
+        clean = clean[:opened.start()]
+    return clean.strip(), bool(opened) or THINKING.search(text) is not None
 
 
 def _error_of(answer):
