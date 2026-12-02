@@ -1297,7 +1297,8 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           <label class="toggle"><input type="checkbox" id="ai-on"> Use AI</label>
           <div class="form">
             <label>Service<select id="ai-provider"></select></label>
-            <label>Model <input type="text" id="ai-model" autocapitalize="none" spellcheck="false"></label>
+            <label>Model <input type="text" id="ai-model" list="ai-models" autocapitalize="none" spellcheck="false"></label>
+            <datalist id="ai-models"></datalist>
             <label class="wide" id="ai-address-row" hidden>Address <input type="text" id="ai-address" placeholder="192.168.1.10:11434" autocapitalize="none" spellcheck="false"></label>
             <label class="wide" id="ai-key-row">API key <input type="password" id="ai-key" autocomplete="new-password"></label>
           </div>
@@ -2607,7 +2608,12 @@ $("ai-form").addEventListener("submit", async (e) => {
 });
 $("ai-test").addEventListener("click", async () => {
   $("ai-note").textContent = "Asking…";
-  try { const got = await api("api/ai/test", {method: "POST", body: JSON.stringify(aiTyped())}); $("ai-note").textContent = got.ok ? `Works: it said "${got.said}"` : got.said; }
+  try {
+    const got = await api("api/ai/test", {method: "POST", body: JSON.stringify(aiTyped())});
+    $("ai-note").textContent = got.ok ? `Works: it said "${got.said}"` : got.said;
+    // The service's models, to pick one from in the Model box (0.71).
+    $("ai-models").innerHTML = (got.models || []).map((m) => `<option value="${esc(m)}"></option>`).join("");
+  }
   catch (err) { $("ai-note").textContent = err.message; }
 });
 

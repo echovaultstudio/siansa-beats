@@ -19,12 +19,21 @@ class FakeAi:
     """An AI service's stand-in: answers ``reply`` (or raises ``fail``), and keeps what it was sent."""
 
     def __init__(self, reply="ready", fail=None):
-        self.reply, self.fail, self.sent = reply, fail, []
+        self.reply, self.fail, self.sent, self.models = reply, fail, [], []
 
     def __call__(self, request, timeout=None):
+        if request.full_url.endswith("/models"):  # what the service offers: not one of the calls kept
+            if self.fail:
+                raise self.fail
+            return io.BytesIO(json.dumps({"data": [{"id": m} for m in self.models]}).encode())
         self.sent.append((request.full_url, dict(request.header_items()), json.loads(request.data)))
         if self.fail:
             raise self.fail
+        if callable(self.reply):
+            reply = self.reply(json.loads(request.data))
+            if isinstance(reply, Exception):
+                raise reply
+            return io.BytesIO(json.dumps(reply).encode())
         body = self.reply if isinstance(self.reply, str) and self.reply.startswith('{"error') else \
             json.dumps({"choices": [{"message": {"content": self.reply}}]})
         return io.BytesIO(body.encode())
@@ -32,7 +41,8 @@ class FakeAi:
 
 class Providers(unittest.TestCase):
     def test_the_apps_providers_and_their_addresses(self):
-        self.assertEqual(list(A.PROVIDERS), ["OPENROUTER", "OPENAI", "ANTHROPIC", "GEMINI", "MISTRAL", "GROQ", "OLLAMA", "OTHER"])
+        self.assertEqual(list(A.PROVIDERS), ["OPENROUTER", "OPENAI", "ANTHROPIC", "GEMINI", "MISTRAL", "GROQ", "HETZNER", "OLLAMA", "OTHER"])
+        self.assertEqual(A.completions_url("HETZNER"), "https://inference.hetzner.com/v1/chat/completions")
         self.assertEqual(A.completions_url("OPENROUTER"), "https://openrouter.ai/api/v1/chat/completions")
         self.assertEqual(A.completions_url("ANTHROPIC"), "https://api.anthropic.com/v1/chat/completions")
         self.assertEqual(A.completions_url("GEMINI"), "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
@@ -68,7 +78,7 @@ class TheService(unittest.TestCase):
         first = self.ai.settings()
         self.assertEqual((first["on"], first["provider"], first["model"], first["has_key"], first["ready"]),
                          (False, "OPENROUTER", "google/gemini-2.5-flash", False, False))
-        self.assertEqual(len(first["providers"]), 8)
+        self.assertEqual(len(first["providers"]), 9)
         saved = self.ai.save(on=True, provider="OPENAI", model="gpt-4.1-mini", key="sk-secret")
         self.assertEqual((saved["has_key"], saved["ready"]), (True, True))
         self.assertNotIn("sk-secret", json.dumps(saved))
@@ -92,11 +102,11 @@ class TheService(unittest.TestCase):
         with self.assertRaisesRegex(A.AiError, "OpenRouter: Invalid key"):
             self.ai.complete("sys", "hi")
         self.fake.fail = urllib.error.URLError("refused")
-        self.assertEqual(self.ai.test(), {"ok": False, "said": "OpenRouter can't be reached: refused"})
+        self.assertEqual(self.ai.test(), {"ok": False, "said": "OpenRouter can't be reached: refused", "models": []})
 
     def test_a_test_with_what_is_typed_before_it_is_saved(self):
         got = self.ai.test(provider="GROQ", key="gsk-typed")
-        self.assertEqual(got, {"ok": True, "said": "ready"})
+        self.assertEqual(got, {"ok": True, "said": "ready", "models": []})
         self.assertEqual(self.fake.sent[0][1]["Authorization"], "Bearer gsk-typed")
         self.assertFalse(self.ai.settings()["has_key"])  # nothing saved
         self.assertEqual(A.Ai(self.store, Vault(self.folder.name), opener=self.fake).test(provider="OPENAI")["said"], "No OpenAI key set")
@@ -129,6 +139,64 @@ class TheService(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Thinking(unittest.TestCase):
+    """Models that think before they answer (the owner's Hetzner, 2 Dec: it answered, but no names came)."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.store = Store(os.path.join(self.folder.name, "beats.db"))
+        self.fake = FakeAi()
+        self.ai = A.Ai(self.store, Vault(self.folder.name), opener=self.fake)
+
+    def test_thinking_written_into_the_answer_is_left_out(self):
+        self.assertEqual(A.without_thinking('<think>Names... maybe "Copper"</think>\n{"m1": "Copper Wires"}\n'), ('{"m1": "Copper Wires"}', True))
+        self.assertEqual(A.without_thinking('{"m1": "Copper Wires"}\n'), ('{"m1": "Copper Wires"}', False))
+        self.assertEqual(A.without_thinking("<think>It ran out while thinking"), ("", True))
+        self.assertEqual(A.without_thinking(None), ("", False))
+
+    def test_hetzner_is_asked_not_to_think_and_its_models_are_listed(self):
+        self.fake.models = ["BAAI/bge-m3", "zai-org/GLM-5.3-Flash", "Kolibri-1"]
+        self.ai.save(on=True, provider="HETZNER", key="hz-token")
+        # No model yet: the test says which there are, embeddings last.
+        got = self.ai.test()
+        self.assertEqual((got["ok"], got["models"]), (False, ["zai-org/GLM-5.3-Flash", "Kolibri-1", "BAAI/bge-m3"]))
+        self.assertIn("zai-org/GLM-5.3-Flash", got["said"])
+        self.ai.save(model="zai-org/GLM-5.3-Flash")
+        self.assertEqual(self.ai.test()["said"], "ready")
+        url, headers, body = self.fake.sent[-1]
+        self.assertEqual((url, headers["Authorization"]), ("https://inference.hetzner.com/v1/chat/completions", "Bearer hz-token"))
+        self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False, "thinking": False})
+        # Others aren't sent a field they don't know.
+        self.ai.save(provider="OPENAI", model="gpt-4.1-mini", key="sk")
+        self.ai.complete("sys", "hi")
+        self.assertNotIn("chat_template_kwargs", self.fake.sent[-1][2])
+
+    def test_a_model_that_thinks_anyway_is_given_room_once(self):
+        def reply(body):
+            if body["max_tokens"] < A.ROOM_AFTER_THINKING:  # all of it went on thinking
+                return {"choices": [{"message": {"content": None, "reasoning_content": "Let me think about names"}, "finish_reason": "length"}]}
+            return {"choices": [{"message": {"content": '{"m1": {"name": "Copper Wires"}}', "reasoning_content": "Done"}}]}
+        self.fake.reply = reply
+        self.ai.save(on=True, provider="HETZNER", model="zai-org/GLM-5.3", key="hz")
+        self.assertEqual(self.ai.name_mixes([{"id": "m1", "genres": ["Folk"]}]), {"m1": {"name": "Copper Wires"}})
+        self.assertEqual([b["max_tokens"] for _, _, b in self.fake.sent], [A.ROOM, A.ROOM_AFTER_THINKING])
+        # One that only ever thinks says so, rather than "empty".
+        self.fake.reply = lambda body: {"choices": [{"message": {"content": "<think>still going"}}]}
+        with self.assertRaisesRegex(A.AiError, "only thought"):
+            self.ai.complete("sys", "hi")
+
+    def test_a_service_that_refuses_the_field_is_asked_again_without_it(self):
+        def reply(body):
+            if "chat_template_kwargs" in body:
+                return urllib.error.HTTPError("u", 400, "Bad", {}, io.BytesIO(b'{"error": {"message": "Unrecognized request argument: chat_template_kwargs"}}'))
+            return {"choices": [{"message": {"content": "ready"}}]}
+        self.fake.reply = reply
+        self.ai.save(on=True, provider="OTHER", address="http://lm.local:1234/v1", model="m")
+        self.assertEqual(self.ai.complete("sys", "hi"), "ready")
+        self.assertEqual(["chat_template_kwargs" in b for _, _, b in self.fake.sent], [True, False])
 
 
 class Plans(unittest.TestCase):
