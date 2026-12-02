@@ -89,7 +89,7 @@ the app reads the same from `GET /api/v1/mixes?user=&tz=&at=&lat=&lon=&part=&day
 capabilities). The app's own mixes stay as they are.
 
 **Mix names by AI, and mixes made ahead (0.54).** On Setup, **AI for mix names** takes the same AI services as the
-Siansa app (OpenRouter, OpenAI, Anthropic, Google Gemini, Mistral, Groq, Hetzner, Ollama, or any other with an OpenAI-style
+Siansa app (OpenRouter, OpenAI, Anthropic, Google Gemini, Mistral, Groq, Ollama, or any other with an OpenAI-style
 API; `beats/ai.py`): the mixes of a kind of music are then named by it, like a streaming service's editors would
 ("Velvet Undertow"), from their genres, energy, mood and three artists only, never the listening. Names that promise
 weather or a time of day are thrown away, and the names are kept for the day; until they come a mix shows its sound's
@@ -181,14 +181,16 @@ asks gets the same mixes with the same names. And the AI's names are no longer r
 (it's asked not to, which is enough): that left a whole morning's mixes with their own names. When it gives none that
 can be used, the log says so.
 
-**Hetzner, and models that think (0.71, the owner, 2 Dec).** **Hetzner** is one of the AI services (its AI
-inference, `https://inference.hetzner.com/v1`, with an API token from its console). **Test** lists the models a service
-offers, to pick one in the Model box. Some models think before they answer (GLM, Qwen, Kolibri): with only room for a
-short answer, all of it went on thinking and no names came. Hetzner and *Other* services are asked not to think
-(`chat_template_kwargs`: `enable_thinking` off); one that refuses that is asked again without it. Thinking a model writes
-into its answer (`<think>…</think>`) is left out, and a model that thinks anyway and runs out is asked once more with
-room for both. One that only ever thinks says so on the page, rather than "an empty answer". For naming, a quick model
-without thinking does best: GLM 5.3 Flash on Hetzner.
+**Models that think, and Hetzner (0.71 and 0.72, the owner, 2 Dec).** Some models think before they answer (GLM,
+Qwen, Kolibri): with room only for a short answer, all of it went on thinking and no names came. *Other* services are
+asked not to think, both ways there are (`reasoning_effort: low`, which Hetzner reads, and `chat_template_kwargs` with
+`enable_thinking` off, which vLLM and the like read); one that refuses that is asked again without it. Thinking a model
+writes into its answer (`<think>…</think>`) is left out, and a model that thinks anyway and runs out is asked once more
+with room for both. One that only ever thinks says so on the page. **Test** lists the models a service offers, to pick
+one in the Model box. Hetzner's AI inference is set up as *Other*: address `https://inference.hetzner.com/v1`, an
+inference token from its console (it starts with `hit_`), and a model's id, such as `zai-org/GLM-5.3-Flash` (the console's
+"GLM 5.3 Flash"), which names mixes best. A name it doesn't know gets Hetzner's "inference error: Unauthorized", which
+the page says plainly. Hetzner set up in 0.71 is kept as *Other* at its address.
 
 **AI names that suit the moment, and no artists (0.61.2).** With *Names and lines from the AI service* on, the AI names
 For now and Made for you: creative names that suit the music, never a mood word and a genre, never an artist (Artist

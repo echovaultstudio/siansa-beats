@@ -34,22 +34,21 @@ PROVIDERS = {
                "An API key from Google AI Studio (aistudio.google.com)."),
     "MISTRAL": ("Mistral", "https://api.mistral.ai/v1", "mistral-small-latest", True, "An API key from console.mistral.ai."),
     "GROQ": ("Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", True, "An API key from console.groq.com."),
-    "HETZNER": ("Hetzner", "https://inference.hetzner.com/v1", "zai-org/GLM-5.3-Flash", True,
-                "An inference token from Hetzner's console (your project › Inference › Create Inference Token; it starts with hit_). "
-                "The model is its id, as Test lists them: zai-org/GLM-5.3-Flash suits naming best."),
     "OLLAMA": ("Ollama", "", "llama3.2", False,
                "Ollama on your own network: its address, like 192.168.1.10:11434. No key, and nothing leaves your network."),
     "OTHER": ("Other", "", "", False,
-              "Any other service with an OpenAI-style API, like LM Studio, LocalAI or vLLM: its address, and a key if it asks for one."),
+              "Any other service with an OpenAI-style API, like Hetzner (https://inference.hetzner.com/v1), LM Studio, LocalAI or "
+              "vLLM: its address, a key if it asks for one, and a model's id (Test lists them)."),
 }
-# Services whose models may think before they answer (GLM, Qwen, Kolibri on vLLM): asked not to (0.71, the owner's
-# Hetzner, 2 Dec: it answered, but every token of the answer went on thinking and no names came). Others refuse a field
-# they don't know, so only these are sent it; one that refuses it anyway is asked again without it.
-# How each is asked (0.72): Hetzner ignores fields it doesn't know and has its own, reasoning_effort (GLM 5.3 Flash
-# doesn't think at "low", the lowest GLM takes; Kolibri takes "none" but "low" too); vLLM and the like, the template's.
-NO_THINKING = {"HETZNER": {"reasoning_effort": "low"},
-               "OTHER": {"chat_template_kwargs": {"enable_thinking": False, "thinking": False}}}
+# Other services' models may think before they answer (GLM, Qwen, Kolibri): asked not to (0.71, the owner's Hetzner,
+# 2 Dec: every token of the answer went on thinking and no names came). Both ways are sent (0.72): the OpenAI one,
+# reasoning_effort, which Hetzner reads (GLM 5.3 Flash doesn't think at "low", the lowest GLM takes), and the template's,
+# which vLLM and the like read. A service ignores what it doesn't know; one that refuses it is asked again without.
+# The big providers aren't sent either: they refuse fields they don't know.
+NO_THINKING = {"OTHER": {"reasoning_effort": "low", "chat_template_kwargs": {"enable_thinking": False, "thinking": False}}}
 QUIET = tuple(NO_THINKING)
+# Before 0.72 Hetzner had its own entry: kept as Other at its address.
+FORMER = {"HETZNER": ("OTHER", "https://inference.hetzner.com/v1")}
 ROOM = 400  # tokens for an answer
 ROOM_AFTER_THINKING = 4000  # once more, when a model thought anyway and ran out before answering
 SETTING = "ai"
@@ -92,7 +91,11 @@ class Ai:
     # ---- the settings ----
 
     def _saved(self):
-        return self.store.setting(SETTING, {}) or {}
+        s = self.store.setting(SETTING, {}) or {}
+        if s.get("provider") in FORMER:
+            provider, address = FORMER[s["provider"]]
+            s = {**s, "provider": provider, "address": s.get("address") or address}
+        return s
 
     def settings(self):
         """As the page shows them, without the key: ``{"on", "provider", "address", "model", "has_key", "ready",
@@ -199,10 +202,10 @@ class Ai:
                 text = response.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             text = e.read().decode("utf-8", "replace") if e.fp else ""
-            if quiet and e.code in (400, 422) and re.search(r"chat_template_kwargs|enable_thinking|extra", text, re.I):
+            if quiet and e.code in (400, 422) and re.search(r"chat_template_kwargs|enable_thinking|reasoning_effort|extra", text, re.I):
                 raise _Refused() from None
             said = _error_of(text) or f"HTTP {e.code}"
-            if provider == "HETZNER" and e.code == 401 and "inference error" in said.lower():
+            if e.code == 401 and "inference error" in said.lower():
                 # Hetzner's way of saying the token is fine but the model isn't one it has (or the token may use).
                 said = f"the token works, but not the model \"{asked['model']}\": use its id, like zai-org/GLM-5.3-Flash (Test lists them)"
             raise AiError(f"{label}: {said}") from None
