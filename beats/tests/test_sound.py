@@ -94,6 +94,36 @@ class SoundTest(Base):
         ids = self.ids(sound.Sound(self.store).similar("t5", 10))
         self.assertTrue(("t2" in ids) != ("t9" in ids), ids)
 
+    def test_a_live_or_remastered_version_of_the_song_is_left_out(self):
+        # Siansa issue #1516: another version of the song asked about, or of one in the answer, isn't another song.
+        versions = [
+            song("v1", "Rise (Live)", "Ana", "Alive", "trance", wobble=14),  # another recording, sounds apart
+            song("v2", "Rise - Live at Wembley", "Ana", "Alive", "trance", wobble=15),
+            song("v3", "Lift (2011 Remaster)", "Ana", "Best Of", "trance", wobble=16),
+        ]
+        filled(self.store, songs=versions)
+        ids = self.ids(sound.Sound(self.store).similar("t2", 30))
+        self.assertNotIn("v1", ids)
+        self.assertNotIn("v2", ids)
+        # Of "Lift" and its remaster, one at most.
+        self.assertLessEqual(sum(1 for i in ids if i in ("t1", "t6", "v3")), 1)
+
+    def test_the_same_recording_as_the_song_asked_about_is_left_out(self):
+        twin = song("t9", "Rise (Remastered)", "Zed", "Again", "trance", wobble=2)  # t2's sound, another name
+        filled(self.store, songs=[twin])
+        self.assertNotIn("t9", self.ids(sound.Sound(self.store).similar("t2", 10)))
+
+    def test_a_songs_title_without_what_tells_its_versions_apart(self):
+        from beats.similarity import song_title
+        for title in ("Aozora (Live)", "Aozora [Live at Wembley 2014]", "Aozora - Live", "Aozora – Live in Perth",
+                      "Aozora (2011 Remaster)", "Aozora - Remastered 2011", "Aozora (Acoustic)", "Aozora (Demo)",
+                      "Aozora (Radio Edit)", "Aozora (Album Version)", "Aozora (Live) [Remastered]", "AOZORA"):
+            self.assertEqual("aozora", song_title(title), title)
+        self.assertEqual("aozora (remix)", song_title("Aozora (Remix)"))
+        self.assertEqual("live and let die", song_title("Live and Let Die"))
+        self.assertEqual("eat you alive", song_title("Eat You Alive"))
+        self.assertEqual("(live)", song_title("(Live)"))  # never nothing
+
     def test_same_mood_keeps_only_songs_that_feel_alike(self):
         self.assertIn("h1", self.ids(self.sound.similar("h2", 10)))
         self.assertNotIn("h1", self.ids(self.sound.similar("h2", 10, same_mood=True)))  # much happier than Swing

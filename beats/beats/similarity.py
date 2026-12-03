@@ -27,6 +27,25 @@ _EDITION = re.compile(
 )
 
 
+# What tells versions of one song apart in its title (Siansa Beats 0.73.0, Siansa issue #1516): "(Live)", "[Live at
+# Wembley]", "- Live", "(2011 Remaster)", "(Acoustic)", "(Demo)", "(Radio Edit)", "(Album Version)", "(Mono)". A remix
+# stays its own song: it sounds another way.
+_VERSION_WORDS = r"\b(live|remaster(ed)?|acoustic|demo|unplugged|session|version|edit|mono|stereo|take|explicit|clean)\b"
+_SONG_VERSION = re.compile(r"\s*[\(\[][^\)\]]*" + _VERSION_WORDS + r"[^\)\]]*[\)\]]\s*$", re.IGNORECASE)
+_SONG_VERSION_DASH = re.compile(r"\s+[-\u2013\u2014]\s+[^-\u2013\u2014]*" + _VERSION_WORDS + r"[^-\u2013\u2014]*$", re.IGNORECASE)
+
+
+def song_title(title):
+    """A song's title without what tells its versions apart, so "Aozora (Live)", "Aozora - Live at Wembley" and
+    "Aozora (2011 Remaster)" are the same song as "Aozora"."""
+    title = str(title or "")
+    while True:
+        stripped = _SONG_VERSION_DASH.sub("", _SONG_VERSION.sub("", title))
+        if stripped == title or not stripped.strip():
+            return norm(title)
+        title = stripped
+
+
 def norm(text):
     """Lower case, single spaces: how names are compared."""
     return " ".join(str(text or "").casefold().split())
