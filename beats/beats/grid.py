@@ -14,6 +14,9 @@ import statistics
 
 from . import ends, features, phrase
 
+# What a version changed (0.77): results worked out by the version before that this holds for come out the same, so
+# they're only marked as the new version, not worked out again. 12 only gave songs without a grid their ends' own grids.
+UNCHANGED_FOR = {12: "grid_bpm IS NOT NULL"}
 ANALYSIS_VERSION = 12  # what's worked out from the beats: older results are worked out again from their saved beats (12, 0.75: each end's own grid for a song without one)
 END_SECONDS = 30.0  # each end, as the plugin's beats.SECONDS
 MIN_BEATS = 8  # fewer, and there's no tempo worth reporting

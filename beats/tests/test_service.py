@@ -190,6 +190,24 @@ class LogTest(unittest.TestCase):
 
 
 class StoreTest(unittest.TestCase):
+    def test_an_update_marks_what_it_didnt_change_and_only_the_ends_are_measured_again(self):
+        """0.77: results an update didn't change are marked, not worked out again; a song measured before gets only its
+        ends' key and sound, its loudness kept."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(os.path.join(folder, "beats.db"))
+        for song_id, grid_bpm in (("gridded", 128.0), ("no-grid", None)):
+            store.db.execute("INSERT INTO results (song_id, model, beats, analysis_version, grid_bpm) VALUES (?,?,?,?,?)",
+                             (song_id, "final0", "[1.0, 2.0]", 11, grid_bpm))
+        self.assertEqual(store.mark_unchanged({12: "grid_bpm IS NOT NULL"}, 12), 1)
+        self.assertEqual(store.stale_results(12), [("no-grid", "final0")])
+        self.assertEqual(store.mark_unchanged({}, 12), 0)
+        store.save_measure("a", {"ref_lufs": -9.0, "key": "A", "scale": "minor"}, 1)
+        store.save_ends("a", {"outro_key": "C", "outro_scale": "major", "intro_sound": [1.0, -1.0]}, 2)
+        kept = store.measure("a")
+        self.assertEqual((kept["ref_lufs"], kept["key"], kept["version"], kept["outro_key"]), (-9.0, "A", 2, "C"))
+        self.assertEqual(store.measures(["a"])["a"]["intro_sound"], [1.0, -1.0])
+
     def test_the_ends_are_kept_and_the_typical_end_is_their_mean(self):
         """0.74: each end's key and sound are kept with the loudness; the library's typical end is the mean of the
         ends' sounds, once there are 20 of them."""

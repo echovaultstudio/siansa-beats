@@ -750,7 +750,13 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   16 kHz, each band's level in dB about their mean, less the library's typical end, so what sets an end apart is
   what's compared). Silence after a song ends, or before it starts, is left out. They're measured with the loudness
   and key, from the same decode: songs measured before are measured once more, one at a time when nothing else is
-  being done (the loudness, fades and key stay in use until then).
+  being done (the loudness, fades and key stay in use until then). Since 0.77 only their first and last 30 seconds
+  are decoded for it, not the whole song, with a short rest between songs, and not while older results are worked
+  out again.
+- **An update is gentle** (0.77): results an update doesn't change are only marked, not worked out again (0.75's end
+  grids changed only songs without a grid of their own), and those worked out again rest a moment after each song,
+  so the app's questions are answered meanwhile (after 0.75, the owner's DJ mixes took 30 s to start while 47,000
+  songs were worked out again).
 - **Breakdowns and drops** (0.49.0): a song's page lists where Beats found the bass dropping out (a breakdown) and
   coming back (a drop), as the app gets them, each with how much the bass falls or rises (10 dB or more is clear,
   under that faint; it takes 6 dB to count), tap one to hear it. They show on the beat strip and the tempo chart

@@ -129,6 +129,21 @@ def measure(samples, rate):
     return out
 
 
+def measure_ends(intro, outro, rate):
+    """:func:`measure`'s fields from a song's first and last :data:`EDGE_SECONDS` read on their own (0.77: songs
+    measured before, so the whole song isn't decoded again)."""
+    out = dict.fromkeys(("intro_key", "intro_scale", "outro_key", "outro_scale", "intro_sound", "outro_sound"))
+    for name, part in (("intro", intro), ("outro", outro)):
+        part = np.asarray(part, dtype=np.float32)
+        if part.size < MIN_SECONDS * rate:
+            continue
+        found = clear_key(part, rate)
+        if found:
+            out[f"{name}_key"], out[f"{name}_scale"] = found
+        out[f"{name}_sound"] = sound(part, rate)
+    return out
+
+
 def flow(outro, intro):
     """How alike an end and a start sound, -1..1 (the cosine of their shapes); ``None`` when either isn't known."""
     if not outro or not intro or len(outro) != len(intro):

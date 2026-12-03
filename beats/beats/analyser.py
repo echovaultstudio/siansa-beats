@@ -29,6 +29,24 @@ def decode(path, rate=RATE):
     return samples
 
 
+def decode_ends(path, seconds, rate=RATE):
+    """``(start, end)``: only the first and last ``seconds`` of the song at ``path``, mono float32 at ``rate`` (0.77),
+    each read by ffmpeg on its own, so a song isn't decoded whole for its ends."""
+    import numpy as np
+
+    parts = []
+    for where in (["-t", str(seconds)], ["-sseof", f"-{seconds}"]):
+        seek = where if where[0] == "-sseof" else []
+        length = where if where[0] == "-t" else []
+        command = ["ffmpeg", "-nostdin", "-v", "error", *seek, "-i", path, *length, "-vn", "-ac", "1", "-ar", str(rate),
+                   "-f", "f32le", "-"]
+        done = subprocess.run(command, capture_output=True, timeout=120)
+        if done.returncode != 0:
+            raise RuntimeError("ffmpeg couldn't read the song: " + done.stderr.decode(errors="replace").strip()[-300:])
+        parts.append(np.frombuffer(done.stdout, dtype=np.float32))
+    return parts[0], parts[1]
+
+
 def resolve_device(requested, cuda_available, gpu_count=0):
     """``(device, note)``: where the model runs for BEATS_DEVICE ``requested`` (``auto``, ``cpu``, ``cuda`` or
     ``cuda:N``). ``auto`` takes the GPU when there is one. A GPU asked for but not there falls back to the CPU, with a
