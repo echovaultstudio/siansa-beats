@@ -266,6 +266,8 @@ class App:
         self._take_from_container()
         self.tracker = tracker or analyser.BeatThis(config.model, config.device, config.models_dir, config.threads,
                                                     config.float16)
+        if hasattr(self.tracker, "follow"):  # 0.75: Setup's Follow tempo changes (beats.casm), off by default
+            self.tracker.follow = self.follows_tempo
         # The style model (0.39): the one chosen in Setup, Discogs-EffNet unless MAEST was picked (and is in the image).
         chosen = self.store.setting("style_model") or style_module.DEFAULT_MODEL
         spec = style_module.MODELS.get(chosen, style_module.MODELS[style_module.DEFAULT_MODEL])
@@ -983,6 +985,19 @@ class App:
             out[asked] = entry
         return out
 
+    FOLLOW_SETTING = "beats_follow_tempo"
+
+    def follows_tempo(self):
+        """Whether the beats follow a changing tempo (0.75, :mod:`beats.casm`): Setup's Follow tempo changes, off by
+        default. Read before each song, so it applies to the songs analysed from then on."""
+        return self.store.setting(self.FOLLOW_SETTING) == "1"
+
+    def set_follow_tempo(self, on):
+        self.store.set_setting(self.FOLLOW_SETTING, "1" if on else "0")
+        self.store.event("Follow tempo changes: " + (
+            "on: songs analysed from now on follow a tempo that moves; Start over › Beats again does the rest"
+            if on else "off: songs analysed from now on are read beat by beat"))
+
     def style_models(self):
         """The style models to choose from (0.39): each with its name, what it's like, what it costs and whether the
         image has it; and which is in use."""
@@ -1588,6 +1603,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.genre_songs(name, limit, server))
             if path == "/api/loudness":
                 return self._json(app.loudness_report(server))
+            if path == "/api/beats/follow":  # Follow tempo changes (0.75, beats.casm): {"on"}
+                return self._json({"on": app.follows_tempo()})
             if path == "/api/vocals":  # where the vocals are, for DJ blends (0.60): the finder's numbers and its setting
                 return self._json(app.vocals.status(fresh=True))
             if path == "/api/voice":  # the Voice and mood page (0.52)
@@ -1711,6 +1728,9 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
                 return self._json({"doubted": doubted, **app.style_models()})
+            if path == "/api/beats/follow":  # {"on": bool}: Follow tempo changes (0.75, beats.casm)
+                app.set_follow_tempo(bool(body.get("on")))
+                return self._json({"on": app.follows_tempo()})
             if path == "/api/vocals":  # {"only_sung": bool}: separate only the songs the voice model calls sung (0.60)
                 if "on" in body:  # {"on": bool}: find vocals at all (0.61; off until switched on, as it's slow)
                     if body["on"] and not app.vocals.available:

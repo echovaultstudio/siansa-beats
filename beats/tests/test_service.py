@@ -758,6 +758,16 @@ class ServiceTest(Service):
         self.assertEqual(caught.exception.code, 400)
         self.assertEqual(self.call("/api/status")["loudness"]["measured"], 2)
 
+    def test_follow_tempo_changes_is_off_until_switched_on(self):
+        """0.75: Setup's Follow tempo changes (beats.casm), read by the tracker before each song."""
+        self.start()
+        self.assertEqual(self.call("/api/beats/follow"), {"on": False})
+        self.assertEqual(self.call("/api/beats/follow", "POST", {"on": True}), {"on": True})
+        self.assertTrue(self.app.follows_tempo())
+        if hasattr(self.app.tracker, "follow"):
+            self.assertTrue(self.app.tracker.follow())
+        self.assertEqual(self.call("/api/beats/follow", "POST", {"on": False}), {"on": False})
+
     def test_the_loudness_dashboard(self):
         self.start()
         self.call("/api/libraries", "POST", {"ids": ["1"]})

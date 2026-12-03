@@ -14,7 +14,7 @@ import statistics
 
 from . import ends, features, phrase
 
-ANALYSIS_VERSION = 11  # what's worked out from the beats: older results are worked out again from their saved beats
+ANALYSIS_VERSION = 12  # what's worked out from the beats: older results are worked out again from their saved beats (12, 0.75: each end's own grid for a song without one)
 END_SECONDS = 30.0  # each end, as the plugin's beats.SECONDS
 MIN_BEATS = 8  # fewer, and there's no tempo worth reporting
 GRID_MS = 30.0  # a beat this close to the straight grid sits on it
@@ -569,6 +569,43 @@ def app_ends(steady, model_beats, duration, levels=None, end_seconds=END_SECONDS
 
 
 BEATLESS_OUTRO_SECONDS = 16.0  # this long without a beat at the end is a beatless outro, as the plugin reads it
+END_GRID_SHARE = 0.8  # an end's own grid is kept when this share of its beats sit on it (0.75)
+
+
+def end_grids(beats, downbeats, duration, end_seconds=END_SECONDS):
+    """Each end's own grid, for a song with no grid of its own (0.75): a live band that speeds up, a song that changes
+    tempo. Its middle can't be matched, but each end usually holds one tempo for its 30 seconds, and the next song is
+    blended there. An end whose beats sit on one even grid (:data:`END_GRID_SHARE` of them) gets the fields
+    :func:`app_ends` gives (tempo, first or last beat and bar, rhythm and share on the grid; no phrases, no lock);
+    ``None`` when neither end has one."""
+    beats, downbeats = sorted(beats), sorted(downbeats)
+    out, found = {}, False
+    for end, lo, hi in (("intro", 0.0, end_seconds), ("outro", max(0.0, duration - end_seconds), duration + 1.0)):
+        part = [b for b in beats if lo <= b <= hi]
+        bpm, _, _ = end_tempo(beats, lo, hi)
+        own = steady_grid(part, [d for d in downbeats if lo - 0.05 <= d <= hi + 0.05], bpm) if bpm else None
+        fields = dict.fromkeys(f"{end}_{k}" for k in ("bpm", "beat_ms", "bar_ms", "phrase_ms", "phrase_bars", "rhythm", "steady"))
+        if own and own["on_grid"] >= END_GRID_SHARE:
+            grid_beats, downs = own["beats"], own["downbeats"]
+            beat = grid_beats[0] if end == "intro" else grid_beats[-1]
+            bar = (next((d for d in downs if d >= beat - 0.05), None) if end == "intro"
+                   else max((d for d in downs if d <= beat + 0.05), default=None))
+            fields.update({
+                f"{end}_bpm": round(own["bpm"], 3),
+                f"{end}_beat_ms": round(beat * 1000.0, 1),
+                f"{end}_bar_ms": round(bar * 1000.0, 1) if bar is not None else None,
+                f"{end}_rhythm": round(_heard(grid_beats, part) / len(grid_beats), 3) if grid_beats else 0.0,
+                f"{end}_steady": round(own["on_grid"], 3),
+            })
+            found = True
+        out.update(fields)
+    if not found:
+        return None
+    last_heard = beats[-1] if beats else None
+    beatless = last_heard is not None and duration - last_heard >= BEATLESS_OUTRO_SECONDS
+    out["beats_until_ms"] = round(last_heard * 1000.0, 1) if beatless else None
+    out["end_grids"] = True  # each end's own grid: the song as a whole has none
+    return out
 
 
 def analyse(beats, downbeats, duration, levels=None):
@@ -621,7 +658,7 @@ def analyse(beats, downbeats, duration, levels=None):
         "grid_counted": "same" if steady else None,
         "phrase_source": steady.get("phrase_source"),
         "from_mix": steady.get("from_mix"),
-        "ends": app_ends(steady, beats, duration, levels) if steady else None,
+        "ends": app_ends(steady, beats, duration, levels) if steady else end_grids(beats, downbeats, duration),
         "changes_share": steady.get("changes_share"),
         "phrase_first_ms": round(steady["phrases"][0] * 1000.0) if steady.get("phrases") else None,
         "phrase_count": len(steady["phrases"]) if steady.get("phrases") is not None and levels else None,

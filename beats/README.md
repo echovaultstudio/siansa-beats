@@ -510,6 +510,17 @@ same recording twice. Whose work the models and methods are is said under [Credi
      (more is a real tempo change, and gets no grid). Its row says "The grid follows a drifting tempo (0.8 %)", each
      end then carries the tempo it plays at there, and the CSV has `grid_drift`. A song whose even grid holds takes
      the following one only when clearly more of its beats sit on it;
+   - **a song that really changes tempo** (0.75: a live band that speeds up, a song that slows into its outro) has no
+     grid of its own, but each end usually holds one tempo for its 30 seconds: each end then gets **its own grid**
+     there (when 80 % of its beats sit on it), so the app can still blend it on the beat. No phrases or lock for
+     those ends. Older results get it too, worked out again from their saved beats;
+   - **Follow tempo changes** (0.75, Setup, off by default): Beats reads the model's beat scores as one line that
+     follows a moving tempo, instead of beat by beat: each beat's place against the local beat length (read from the
+     scores themselves), soft where that length is unsure, so a tempo that moves is followed and a soft beat isn't
+     lost (CASM, after Zhanhong He, Hanyu Meng and Yaolong Ju). When its count of beats is far from the plain
+     reading's, the plain one is kept. The bars are read the same way, every 2nd to 7th beat, with a cost for
+     changing the bar's length. It applies to songs analysed from then on; **Start over › Beats again** reads the
+     others again;
      Pick **the model's beats** to hear what Beat This! heard; the other set shows as small ticks along the bottom
      of the beat view;
    - **bars and phrases come from the sound too.** While a song is analysed, Siansa Beats measures how loud its sub

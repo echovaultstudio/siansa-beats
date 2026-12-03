@@ -311,7 +311,7 @@ def record(base, app, songs):
         return value
 
     for path in ("/api/status", "/api/libraries", "/api/bad-blends", "/api/analysis/checks", "/api/clean/preview", "/api/mixes/settings",
-                 "/api/ai", "/api/listens/import", "/api/genres", "/api/vocals", "/api/style/models", "/api/loudness", "/api/voice",
+                 "/api/ai", "/api/listens/import", "/api/genres", "/api/vocals", "/api/beats/follow", "/api/style/models", "/api/loudness", "/api/voice",
                  "/api/servers", "/api/v1/capabilities", "/api/log?after=0&limit=1000"):
         keep(path)
     # The table: every song once, and which of them each of the page's filters shows.
@@ -433,7 +433,7 @@ def write(out, answers, details, at, name="beats-demo"):
 ADDRESSES = {
     # answered from what the made-up service said
     "answered": {"api/status", "api/libraries", "api/bad-blends", "api/analysis/checks", "api/clean/preview", "api/mixes/settings",
-                 "api/ai", "api/listens/import", "api/genres", "api/vocals", "api/style/models", "api/loudness", "api/voice",
+                 "api/ai", "api/listens/import", "api/genres", "api/vocals", "api/beats/follow", "api/style/models", "api/loudness", "api/voice",
                  "api/servers", "api/log", "api/songs", "api/songs/", "api/listens", "api/listens/profile", "api/listens/artist",
                  "api/mixes", "api/voice/songs", "api/v1/similar/"},
     # made in the browser: pictures drawn, a sound for each song
