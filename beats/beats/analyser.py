@@ -64,6 +64,8 @@ class BeatThis:
         self._lock = threading.Lock()
         self._tracker = None
         self.load_seconds = None
+        # Whether the beats follow a changing tempo (0.75, beats.casm): read from Setup before each song.
+        self.follow = lambda: False
 
     @property
     def loaded(self):
@@ -114,7 +116,16 @@ class BeatThis:
         import torch
 
         with torch.inference_mode():
-            beats, downbeats = tracker(samples, rate)
+            if self.follow():
+                # The model's frame scores, read as one path that follows the tempo (beats.casm), not peak by peak.
+                from beat_this.inference import Audio2Frames
+
+                from . import casm
+
+                beat_logits, downbeat_logits = Audio2Frames.__call__(tracker, samples, rate)
+                beats, downbeats = casm.decode(beat_logits.float().cpu().numpy(), downbeat_logits.float().cpu().numpy())
+            else:
+                beats, downbeats = tracker(samples, rate)
         if self.device and self.device.startswith("cuda"):
             torch.cuda.empty_cache()  # a long song's memory, handed back before the next
         return [float(b) for b in beats], [float(d) for d in downbeats]

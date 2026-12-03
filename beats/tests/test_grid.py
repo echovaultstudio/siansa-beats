@@ -191,6 +191,26 @@ class SteadyGridTest(unittest.TestCase):
         beats = beats_at(120, 100) + [100 + b for b in beats_at(150, 120, start=0.0)]
         self.assertIsNone(grid.steady_grid(beats, beats[::4], 120.0))
 
+    def test_a_song_that_changes_tempo_gets_each_ends_own_grid(self):
+        """0.75: no grid for the song, but each end holds one tempo for its 30 seconds, and is blended there."""
+        beats = beats_at(120, 100) + [100 + b for b in beats_at(150, 120, start=0.0)]
+        result = grid.analyse(beats, beats[::4], 220.0)
+        self.assertIsNone(result["grid_bpm"])
+        ends = result["ends"]
+        self.assertTrue(ends["end_grids"])
+        self.assertAlmostEqual(ends["intro_bpm"], 120.0, delta=0.2)
+        self.assertAlmostEqual(ends["outro_bpm"], 150.0, delta=0.2)
+        self.assertAlmostEqual(ends["intro_beat_ms"], 500.0, delta=30)
+        self.assertGreater(ends["intro_steady"], 0.9)
+        self.assertGreater(ends["outro_rhythm"], 0.9)
+        self.assertIsNotNone(ends["intro_bar_ms"])
+        self.assertIsNone(ends["intro_phrase_ms"])
+
+    def test_no_end_grids_without_a_beat_at_either_end(self):
+        rng = random.Random(4)
+        scattered = sorted(rng.uniform(0, 200) for _ in range(300))
+        self.assertIsNone(grid.end_grids(scattered, scattered[::4], 200.0))
+
     def test_an_end_without_a_steady_beat_has_no_tempo(self):
         rng = random.Random(3)
         scattered = sorted(rng.uniform(0, 30) for _ in range(60))  # as 1111's outro, read at 365

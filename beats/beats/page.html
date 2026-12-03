@@ -1346,6 +1346,13 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           <li><b>After:</b> the old model's genres are gone. Going back means hearing every song again.</li>
         </ul>
       </div>
+      <!-- Follow tempo changes (0.75, beats.casm): off by default. -->
+      <div class="card" data-fold id="follow-card">
+        <h3>Tempo changes</h3>
+        <p class="sub">For songs whose tempo moves: a live band that speeds up, a ballad that breathes. Beats then reads the beats as one line that follows the tempo, instead of beat by beat, so fewer beats are missed or added there. Songs at one steady tempo come out the same.</p>
+        <label class="toggle"><input type="checkbox" id="follow-on"> Follow tempo changes</label>
+        <p class="sub">It applies to songs analysed from now on. To read your other songs again, use <b style="display:inline">Start over › Beats again</b> under Libraries.</p>
+      </div>
       <!-- Where the vocals are (0.60): so a DJ blend never lets two singers be heard at once. -->
       <div class="card" data-fold id="vocals-card">
         <h3>Vocals for DJ blends</h3>
@@ -2329,7 +2336,7 @@ function showView(view, keepHash) {
   }
   if (view === "listening") refreshListening();
   if (view === "mixes") refreshMixes();
-  if (view === "setup") { refreshAi(); refreshVocals(); }
+  if (view === "setup") { refreshAi(); refreshVocals(); refreshFollow(); }
   if (view === "mix") {  // part of Mixes: its menu entry stays marked
     document.querySelector('.nav [data-view="mixes"]')?.setAttribute("aria-current", "page");
     $("page-name").textContent = "Mixes · " + (mx.open || "Mix");
@@ -3705,6 +3712,16 @@ $("vocals-on").addEventListener("change", async () => {
   await refreshVocals();
   refreshStatus();
   if (status) drawStart(status);
+});
+// Follow tempo changes (0.75): one switch.
+async function refreshFollow() {
+  try { const f = await api("api/beats/follow"); if (document.activeElement !== $("follow-on")) $("follow-on").checked = !!f.on; }
+  catch (e) { /* an older service: the box stays as it is */ }
+}
+$("follow-on").addEventListener("change", async () => {
+  try { await api("api/beats/follow", {method: "POST", body: JSON.stringify({on: $("follow-on").checked})}); }
+  catch (e) { banner(e.message); }
+  refreshFollow();
 });
 $("vocals-only").addEventListener("change", async () => {
   try { await api("api/vocals", {method: "POST", body: JSON.stringify({only_sung: $("vocals-only").checked})}); refreshVocals(); }
