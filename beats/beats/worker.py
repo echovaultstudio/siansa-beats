@@ -24,6 +24,7 @@ import tempfile
 import threading
 import time
 
+from . import edges
 from . import features
 from . import genres
 from . import grid
@@ -59,6 +60,10 @@ def measure_sound(path, samples, rate):
         values.update(key_finder.find(samples, rate) or {})
     except Exception as e:  # the loudness still counts without the key
         _log.debug("Finding the key failed: %s", e)
+    try:  # 0.74: the key and sound of each end, for ordering a DJ mix
+        values.update(edges.measure(samples, rate))
+    except Exception as e:
+        _log.debug("Measuring the ends failed: %s", e)
     return values
 
 

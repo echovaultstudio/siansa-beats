@@ -95,7 +95,10 @@ def fake_sound(path, samples, rate):
     if song_id == "t96w":
         raise RuntimeError("ffmpeg couldn't read the song for its loudness: nope")
     return {"ref_lufs": -9.5 if song_id == "t140" else -12.25, "start_ramp": "xAAA", "end_ramp": "xAAB",
-            "duration_ms": int(samples.seconds * 1000), "key": "A", "scale": "minor", "key_strength": 0.8}
+            "duration_ms": int(samples.seconds * 1000), "key": "A", "scale": "minor", "key_strength": 0.8,
+            # 0.74: each end's key and sound; the start's key isn't clear
+            "intro_key": None, "intro_scale": None, "outro_key": "C", "outro_scale": "major",
+            "intro_sound": [1.5, -1.5], "outro_sound": [-0.5, 0.5]}
 
 
 class FakeTracker:
@@ -187,6 +190,23 @@ class LogTest(unittest.TestCase):
 
 
 class StoreTest(unittest.TestCase):
+    def test_the_ends_are_kept_and_the_typical_end_is_their_mean(self):
+        """0.74: each end's key and sound are kept with the loudness; the library's typical end is the mean of the
+        ends' sounds, once there are 20 of them."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(os.path.join(folder, "beats.db"))
+        store.save_measure("a", {"ref_lufs": -9.0, "intro_key": "C", "intro_scale": "major", "intro_sound": [1.0, -1.0],
+                                 "outro_sound": [3.0, -3.0]}, 2)
+        kept = store.measures(["a"])["a"]
+        self.assertEqual((kept["intro_key"], kept["intro_scale"], kept["outro_key"]), ("C", "major", None))
+        self.assertEqual((kept["intro_sound"], kept["outro_sound"]), ([1.0, -1.0], [3.0, -3.0]))
+        self.assertIsNone(store.end_sound_mean())  # one song's two ends: too few
+        for n in range(9):
+            store.save_measure(f"s{n}", {"intro_sound": [1.0, -1.0], "outro_sound": [3.0, -3.0]}, 2)
+        store._end_sound_mean = None  # kept for hours: worked out again here
+        self.assertEqual(store.end_sound_mean(), [2.0, -2.0])
+
     def test_the_trials_marks_go_and_the_pages_stay(self):
         """0.51.1: a database from 0.50 has the breakdowns and drops tapped in Siansa Dev (mark_kinds); they go, with
         their table, and marks set on the page stay."""
@@ -726,6 +746,9 @@ class ServiceTest(Service):
         self.assertEqual((p["key"], p["scale"], p["beat_grid"]), ("A", "minor", "siansa_beats"))
         self.assertAlmostEqual(p["intro_bpm"], 140.0, delta=0.1)
         self.assertNotIn("beats_until_ms", p)  # nulls are left out, as the plugin did
+        # 0.74: each end's key and sound, those not known left out
+        self.assertEqual((p["outro_key"], p["outro_scale"], p["intro_sound"], p["outro_sound"]), ("C", "major", [1.5, -1.5], [-0.5, 0.5]))
+        self.assertNotIn("intro_key", p)
         grid_only = profiles["t96w"]  # its beats, without loudness: the app levels it by its tags
         self.assertEqual((grid_only["ref_lufs"], grid_only["start_ramp"], grid_only["duration_ms"]), (None, "", 0))
         self.assertNotIn("key", grid_only)

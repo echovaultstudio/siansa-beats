@@ -2536,6 +2536,20 @@
             "type": "number",
             "description": "Loudness of this end against the song (dB) (intro)"
           },
+          "intro_key": {
+            "type": "string",
+            "description": "Key of this end (its 30 s), when clear (0.74) (intro)"
+          },
+          "intro_scale": {
+            "type": "string",
+            "enum": ["major", "minor"],
+            "description": "Scale of this end (0.74) (intro)"
+          },
+          "intro_sound": {
+            "type": "array",
+            "items": {"type": "number"},
+            "description": "Spectral shape of this end: 24 mel bands in dB about their mean, less the library's typical end (0.74) (intro)"
+          },
           "outro_bpm": {
             "type": "number",
             "description": "Tempo at this end (outro)"
@@ -2575,6 +2589,20 @@
           "outro_energy": {
             "type": "number",
             "description": "Loudness of this end against the song (dB) (outro)"
+          },
+          "outro_key": {
+            "type": "string",
+            "description": "Key of this end (its 30 s), when clear (0.74) (outro)"
+          },
+          "outro_scale": {
+            "type": "string",
+            "enum": ["major", "minor"],
+            "description": "Scale of this end (0.74) (outro)"
+          },
+          "outro_sound": {
+            "type": "array",
+            "items": {"type": "number"},
+            "description": "Spectral shape of this end: 24 mel bands in dB about their mean, less the library's typical end (0.74) (outro)"
           },
           "beats_until_ms": {
             "type": "number",
