@@ -224,6 +224,14 @@ title, sound search, line and sound words to steer by of its vibes, Today's mix,
 needs no AI service of its own, and switches its own off. Only what the app writes in the brief is sent: the moment,
 the time slot or the listener's words, recent plays and the sound words the search knows, never a name.
 
+**The AI's pick for close DJ blends (0.76).** When the app's Smart blends find two or more ways to mix one song into the
+next that fit about as well (a bass swap, a drop swap, a long blend, a filter fade), and the listener has switched on
+*Let AI pick close blends* in the app, it asks the AI set up here which sounds most natural (`POST /api/v1/blend-pick`;
+`features.blend_picks`). Only numbers about where the two songs meet are sent (tempos, how well the keys mix, how sure
+the beat is, the bars without bass or voice at each end, how loud each end is) with each way's name, bars and why;
+never a song, artist or listener. The AI answers with an id, at temperature 0. The app asks a minute ahead and plays
+its own first choice whenever there's no answer in time, or no AI.
+
 **Where the vocals are, for DJ blends (0.60).** So a blend never lets two singers be heard at once, Beats pulls
 the voice out of each song's first and last 96 seconds (the whole song when it's short) with Hybrid Demucs, and marks
 bar by bar where someone sings. The app gets, with each song's profile (`/api/v1/profiles`): `vocals`

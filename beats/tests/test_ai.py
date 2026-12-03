@@ -261,5 +261,25 @@ class Plans(unittest.TestCase):
         self.assertIn("quota", self.ai.last_error)
 
 
+    def test_a_blend_picked_among_those_that_fit(self):
+        """0.76: the app's options for one DJ blend; the AI answers with an id, at temperature 0, told only numbers."""
+        options = [{"id": 0, "technique": "bass swap", "bars": 16, "why": "the usual"},
+                   {"id": 1, "technique": "drop swap", "bars": 16, "why": "the next song's drop lands where the old one goes"}]
+        facts = {"tempo_out": 124.0, "tempo_in": 125.0, "keys": 0.9}
+        with self.assertRaises(A.AiError):
+            self.ai.pick_blend(options, facts)  # not set up
+        self.ai.save(on=True, provider="OPENAI", key="sk-secret")
+        self.fake.reply = "1"
+        self.assertEqual(self.ai.pick_blend(options, facts), 1)
+        _, _, body = self.fake.sent[-1]
+        self.assertEqual(body["temperature"], 0.0)
+        self.assertIn('"tempo_out":124.0', body["messages"][1]["content"])
+        self.fake.reply = "Id 0, as the bass swap is safest."
+        self.assertEqual(self.ai.pick_blend(options, facts), 0)
+        self.fake.reply = "7"  # not one of them
+        self.assertIsNone(self.ai.pick_blend(options, facts))
+        self.assertEqual(self.ai.pick_blend(options[:1], facts), 0)  # one option: nothing to ask
+
+
 if __name__ == "__main__":
     unittest.main()
