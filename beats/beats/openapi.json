@@ -2239,6 +2239,50 @@
         }
       }
     },
+    "/api/v1/blend-pick": {
+      "post": {
+        "summary": "Which of the app's DJ blends that fit about as well sounds most natural, by the AI set up on Siansa Beats (0.76). Only numbers about the two songs are sent to the AI, no names",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["options"],
+                "properties": {
+                  "options": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "required": ["id"],
+                      "properties": {
+                        "id": {"type": "integer"},
+                        "technique": {"type": "string", "description": "long blend, bass swap, drop swap, filter fade, quick swap"},
+                        "bars": {"type": "integer"},
+                        "why": {"type": "string"}
+                      }
+                    }
+                  },
+                  "facts": {"type": "object", "description": "Numbers about where the two songs meet: tempos, keys, how sure the beat is, bars without bass or voice, how loud each end is"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The pick: one of the ids, or null when the AI's answer wasn't one",
+            "content": {"application/json": {"schema": {"type": "object", "properties": {
+              "schema_version": {"type": "integer"}, "pick": {"type": ["integer", "null"]}}}}}
+          },
+          "400": {"description": "No options, or not 2 to 8 with integer ids"},
+          "502": {"description": "The AI service failed"},
+          "503": {"description": "No AI service is set up"}
+        }
+      }
+    },
     "/api/v1/plan": {
       "post": {
         "summary": "A plan for one of the app's playlists (0.57): its title, the search for its sound, a line for the listener and the sound words to steer by, by the AI set up on Siansa Beats",

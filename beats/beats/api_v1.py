@@ -22,6 +22,7 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     GET  /api/v1/mixes/settings?user=  what goes into a listener's mixes, each setting described (0.56)
     POST /api/v1/mixes/settings        {"user", "settings": {name: value}}: changes the ones named
     POST /api/v1/plan                  {"brief"}: a playlist's title, sound search, line and steering, by the AI set up here (0.57)
+    POST /api/v1/blend-pick            {"options", "facts"}: which of the app's DJ blends that fit about as well, by the AI (0.76)
     POST /api/v1/bad-blends            {"from_id", "to_id", "technique", "details"}: a song change marked as bad
     GET  /api/v1/openapi.json          this API described
 
@@ -116,6 +117,8 @@ def capabilities(app, server=None):
             # Plans for the app's own playlists (0.57): its vibes, Today's mix, Flow's words and the mood radios, by the
             # AI set up here (POST /api/v1/plan). While it's available the app uses no AI of its own.
             "plans": {"available": app.ai.ready},
+            # The AI's pick among DJ blends that fit about as well (0.76, POST /api/v1/blend-pick).
+            "blend_picks": {"available": app.ai.ready},
             "scrobbling": {"available": True, "listens": kept["listens"], "most_at_once": listens_module.MOST_AT_ONCE,
                            "totals": True,  # /api/v1/listens/totals (0.33)
                            "skips": True},  # POST /api/v1/skips (0.64): songs left before they counted, for the mixes
@@ -365,6 +368,19 @@ def post(handler, path, body, server=None):
             return handler._json({"schema_version": SCHEMA_VERSION, **handler.app.ai.plan(brief)}) or True
         except AiError as e:
             return handler._error(HTTPStatus.BAD_GATEWAY, str(e)) or True
+    if path == "/api/v1/blend-pick":  # {"options", "facts"}: the AI's pick among blends that fit about as well (0.76)
+        options = body.get("options")
+        if not isinstance(options, list) or not 2 <= len(options) <= 8 or \
+                not all(isinstance(o, dict) and isinstance(o.get("id"), int) for o in options):
+            return handler._error(HTTPStatus.BAD_REQUEST, "options needed: 2 to 8, each with an integer id") or True
+        facts = body.get("facts") if isinstance(body.get("facts"), dict) else {}
+        if not handler.app.ai.ready:
+            return handler._error(HTTPStatus.SERVICE_UNAVAILABLE, "No AI service is set up on Siansa Beats") or True
+        try:
+            picked = handler.app.ai.pick_blend(options, facts)
+        except AiError as e:
+            return handler._error(HTTPStatus.BAD_GATEWAY, str(e)) or True
+        return handler._json({"schema_version": SCHEMA_VERSION, "pick": picked}) or True
     if path == "/api/v1/bad-blends":
         answer, problem = add_bad_blend(handler.app, body, server)
         if problem:

@@ -646,6 +646,14 @@ class ServiceTest(Service):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call("/api/v1/plan", "POST", body)
             self.assertEqual(caught.exception.code, code, body)
+        # 0.76: the AI's pick among blends, the same way.
+        self.assertEqual(self.call("/api/v1/capabilities")["features"]["blend_picks"], {"available": False})
+        two = [{"id": 0, "technique": "bass swap"}, {"id": 1, "technique": "drop swap"}]
+        for body, code in (({}, 400), ({"options": two[:1]}, 400), ({"options": [{"id": "a"}, {"id": 1}]}, 400),
+                           ({"options": two, "facts": {"tempo_out": 124}}, 503)):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call("/api/v1/blend-pick", "POST", body)
+            self.assertEqual(caught.exception.code, code, body)
 
     def test_mixes_for_the_page_and_the_app(self):
         """0.53: mixes made from a listener's own listening. The stand-in's songs have no sound, so there are none to
