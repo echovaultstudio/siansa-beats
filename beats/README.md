@@ -724,6 +724,14 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   stays out (`intro_bass_bars`, `outro_bass_bars`), how loud it is next to the song (`intro_energy`,
   `outro_energy`, dB), and the song where the bass drops out and comes back (`breakdowns_ms`, `drops_ms`), for the
   app to choose how to blend.
+- **How each end sounds and its key** (0.74, for ordering a DJ mix): the app matches the end of one song with the
+  start of the next, so each song's first and last 30 seconds get a key of their own (`intro_key`, `intro_scale`,
+  `outro_key`, `outro_scale`; only a clear one: the best key has to beat every key but its relative by 0.06, else
+  it's left out and the app uses the song's) and a sound (`intro_sound`, `outro_sound`: 24 bands from 40 Hz to
+  16 kHz, each band's level in dB about their mean, less the library's typical end, so what sets an end apart is
+  what's compared). Silence after a song ends, or before it starts, is left out. They're measured with the loudness
+  and key, from the same decode: songs measured before are measured once more, one at a time when nothing else is
+  being done (the loudness, fades and key stay in use until then).
 - **Breakdowns and drops** (0.49.0): a song's page lists where Beats found the bass dropping out (a breakdown) and
   coming back (a drop), as the app gets them, each with how much the bass falls or rises (10 dB or more is clear,
   under that faint; it takes 6 dB to count), tap one to hear it. They show on the beat strip and the tempo chart

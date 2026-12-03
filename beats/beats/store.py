@@ -37,6 +37,8 @@ from . import match
 _activity = log.get("activity")
 _LOG_LEVEL = {"info": 20, "warn": 30, "error": 40}
 
+# The key and sound of each end of a song (0.74, beats.edges), kept with its loudness; the sounds as JSON lists.
+END_FIELDS = ("intro_key", "intro_scale", "outro_key", "outro_scale", "intro_sound", "outro_sound")
 SCHEMA_VERSION = 4  # 2: bpm_fit, main_share (0.3.0); 3: the steady grid (0.4.0); 4: levels, phrases (0.5.0)
 EVENTS_KEPT = 500
 
@@ -161,6 +163,10 @@ class Store:
                 self.db.execute("ALTER TABLE sound ADD COLUMN again INTEGER")
             if "source" not in {r[1] for r in self.db.execute("PRAGMA table_info(measures)")}:
                 self.db.execute("ALTER TABLE measures ADD COLUMN source TEXT")  # 0.20.0's first builds had none
+            columns = {r[1] for r in self.db.execute("PRAGMA table_info(measures)")}
+            for column in END_FIELDS:  # 0.74: the key and sound of each end (beats.edges)
+                if column not in columns:
+                    self.db.execute(f"ALTER TABLE measures ADD COLUMN {column} TEXT")
             if "folder" not in {r[1] for r in self.db.execute("PRAGMA table_info(songs)")}:
                 self.db.execute("ALTER TABLE songs ADD COLUMN folder TEXT")
             if "artists" not in {r[1] for r in self.db.execute("PRAGMA table_info(songs)")}:
@@ -993,13 +999,44 @@ class Store:
         ``error`` when the song couldn't be measured, so it isn't tried again and again. ``source``: "beats" (measured
         here) or "plugin" (taken from AudioMuse-AI's Siansa plugin)."""
         self.measure_changes += 1
+        ends = [json.dumps(values.get(f)) if f.endswith("_sound") and values.get(f) is not None else values.get(f)
+                for f in END_FIELDS]
         with self._write():
             self.db.execute(
                 "INSERT OR REPLACE INTO measures (song_id, ref_lufs, start_ramp, end_ramp, duration_ms, key, scale, "
-                "key_strength, version, measured_at, error, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                f"key_strength, version, measured_at, error, source, {', '.join(END_FIELDS)}) "
+                f"VALUES (?,?,?,?,?,?,?,?,?,?,?,?,{','.join('?' for _ in END_FIELDS)})",
                 (song_id, values.get("ref_lufs"), values.get("start_ramp"), values.get("end_ramp"),
                  values.get("duration_ms"), values.get("key"), values.get("scale"), values.get("key_strength"),
-                 version, time.time(), (error or None) and str(error)[:300], source))
+                 version, time.time(), (error or None) and str(error)[:300], source, *ends))
+
+    END_SOUND_KEEP = 6 * 3600  # how long the library's typical end (end_sound_mean) is kept before it's worked out again
+
+    def end_sound_mean(self):
+        """The library's typical end (0.74): the mean of every measured end's sound (:mod:`beats.edges`), both ends of
+        every song; ``None`` with fewer than 20. Kept :data:`END_SOUND_KEEP` seconds."""
+        kept = getattr(self, "_end_sound_mean", None)
+        if kept is not None and time.time() - kept[0] < self.END_SOUND_KEEP:
+            return kept[1]
+        total, n = None, 0
+        for r in self._rows("SELECT intro_sound, outro_sound FROM measures WHERE error IS NULL AND "
+                            "(intro_sound IS NOT NULL OR outro_sound IS NOT NULL)"):
+            for text in (r["intro_sound"], r["outro_sound"]):
+                try:
+                    values = json.loads(text) if text else None
+                except ValueError:
+                    values = None
+                if not values:
+                    continue
+                if total is None:
+                    total = [0.0] * len(values)
+                if len(values) != len(total):
+                    continue
+                total = [a + b for a, b in zip(total, values)]
+                n += 1
+        mean = [v / n for v in total] if total is not None and n >= 20 else None
+        self._end_sound_mean = (time.time(), mean)
+        return mean
 
     def measure(self, song_id):
         """One song's row of ``measures`` (with ``error`` and ``source``), or None."""
@@ -1020,14 +1057,21 @@ class Store:
         return {"rows": rows, "failed": failed}
 
     def measures(self, song_ids):
-        """``{song_id: {"ref_lufs", "start_ramp", "end_ramp", "duration_ms", "key", "scale"}}`` of the songs among
-        ``song_ids`` that were measured (not those that failed)."""
+        """``{song_id: {"ref_lufs", "start_ramp", "end_ramp", "duration_ms", "key", "scale", and the ends'
+        (:data:`END_FIELDS`, the sounds as lists)}}`` of the songs among ``song_ids`` that were measured (not those
+        that failed)."""
         out = {}
         ids = list(dict.fromkeys(song_ids))
         for start in range(0, len(ids), 500):
             chunk = ids[start:start + 500]
-            for r in self._rows("SELECT song_id, ref_lufs, start_ramp, end_ramp, duration_ms, key, scale FROM measures "
+            for r in self._rows("SELECT song_id, ref_lufs, start_ramp, end_ramp, duration_ms, key, scale, "
+                                f"{', '.join(END_FIELDS)} FROM measures "
                                 f"WHERE error IS NULL AND song_id IN ({', '.join('?' for _ in chunk)})", chunk):
+                for f in ("intro_sound", "outro_sound"):
+                    try:
+                        r[f] = json.loads(r[f]) if r[f] else None
+                    except ValueError:
+                        r[f] = None
                 out[r.pop("song_id")] = r
         return out
 

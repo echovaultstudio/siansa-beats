@@ -44,6 +44,7 @@ from . import listens as listens_module
 from . import traits as traits_module
 from . import __version__
 from . import loudness
+from . import store as store_module
 from .ai import AiError
 
 API = 1
@@ -132,6 +133,7 @@ def profiles(app, ids, server=None):
     here = app.store.resolve(ids, server)
     measures = app.store.measures(here.values())
     grids = app.store.ends(here.values(), app.config.model)
+    typical = app.store.end_sound_mean()  # 0.74: the library's typical end, what each end's sound is told from
     from . import vocals as vocals_module
 
     sung = app.store.vocals(here.values())
@@ -149,6 +151,13 @@ def profiles(app, ids, server=None):
             profile["duration_ms"] = profile["duration_ms"] or 0
             if sound.get("key"):
                 profile.update(key=sound["key"], scale=sound.get("scale"))
+            # 0.74: the key and sound of each end (beats.edges), for ordering a DJ mix; left out while not known.
+            profile.update({f: sound[f] for f in store_module.END_FIELDS if sound.get(f) is not None})
+            # Each end's sound against the library's typical end, so what sets it apart is what's compared: most
+            # songs share a falling spectrum, which alone makes any two ends look alike.
+            for f in ("intro_sound", "outro_sound"):
+                if f in profile and typical and len(typical) == len(profile[f]):
+                    profile[f] = [round(v - t, 1) for v, t in zip(profile[f], typical)]
         else:
             profile.update(ref_lufs=None, start_ramp="", end_ramp="", duration_ms=0)
         if grid is not None:
