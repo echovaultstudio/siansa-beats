@@ -49,6 +49,7 @@ PATHS_AGAIN_SECONDS = 7 * 24 * 3600
 STYLE_KEEP = 15  # the top styles kept for each song (beats.style.KEEP)
 STYLE_RATE = 16_000  # the style model's sample rate: songs analysed before are decoded again at it
 STYLE_REPORT_EVERY = 500  # the agreement with the tags is worked out again after this many more songs
+MEASURE_REST = 0.5  # seconds between songs measured again in the background (0.77), so they don't crowd the rest
 SONGS_AT_ONCE_MOST = 2  # the most songs a pass may hold (beats.style.SONGS_AT_ONCE_GPU): this many fetched ahead, twice
 
 
@@ -87,6 +88,11 @@ class Worker:
         self.measure = measure or features.measure
         self.tracker = tracker  # (samples) -> (beats, downbeats)
         self.decode = decode  # (path) -> samples
+        # Only a song's ends, for songs measured before whose ends are new (0.77): with the real decoder; None in the
+        # tests' stand-ins (the whole song is decoded then).
+        from . import analyser
+
+        self.decode_ends = analyser.decode_ends if decode is analyser.decode else None
         self.decode_rate = 22_050  # the rate decode gives (Beat This!'s)
         try:  # analyser.decode takes a rate; a test's stand-in may not
             import inspect
@@ -379,8 +385,16 @@ class Worker:
                 else:
                     _log.exception("Reading the libraries went wrong")
 
+    REGRID_REST = 0.01  # seconds rested after each song worked out again, so the app's questions are answered meanwhile
+
     def regrid(self):
-        """Works out again, from their saved beats, the results of an older Siansa Beats (no model needed)."""
+        """Works out again, from their saved beats, the results of an older Siansa Beats (no model needed). Results
+        an update didn't change are only marked (:data:`beats.grid.UNCHANGED_FOR`), and each song worked out is
+        followed by a short rest (:data:`REGRID_REST`): it's plain Python, and without the rest it held up every answer
+        to the app while it ran (the owner's DJ mixes took 30 s to start after 0.75, 3 Dec)."""
+        kept = self.store.mark_unchanged(grid.UNCHANGED_FOR, grid.ANALYSIS_VERSION)
+        if kept:
+            self.store.event(f"{kept} songs come out the same after the update: kept as they are")
         stale = self.store.stale_results(grid.ANALYSIS_VERSION)
         if stale:
             self.store.event(f"Working out {len(stale)} songs again from their saved beats (an update changed how)…")
@@ -398,6 +412,7 @@ class Worker:
                 _log.debug("Working out %s again failed", song_id, exc_info=True)
                 self.store.event(f"Couldn't work out {song_id} again: {e}", "warn")
             self.regridding["done"] += 1
+            self._stop.wait(self.REGRID_REST)
         self.regridding = None
         if stale:
             self.store.event(f"Worked out {len(stale)} songs again from their saved beats in "
@@ -706,16 +721,18 @@ class Worker:
         """Measures the loudness, fades and key of songs analysed before 0.20, one at a time, while nothing else is
         being done (new songs get them on the way)."""
         while not self._stop.wait(3.0):
-            if self.paused or self.current or self.preparing or self.styling or self.store.counts().get("queued"):
+            if self.paused or self.current or self.preparing or self.styling or self.regridding or \
+                    self.store.counts().get("queued"):
                 continue
             waiting = self.store.without_measure(loudness.VERSION, limit=20)
             if not waiting:
                 self._stop.wait(self.MEASURE_IDLE_SECONDS)
                 continue
             for song_id in waiting:
-                if self._stop.is_set() or self.paused or self.styling or self.store.counts().get("queued"):
+                if self._stop.is_set() or self.paused or self.styling or self.regridding or self.store.counts().get("queued"):
                     break
                 self._measure_again(song_id)
+                self._stop.wait(MEASURE_REST)
 
     def _measure_again(self, song_id):
         self.last_work = time.time()
@@ -726,6 +743,13 @@ class Worker:
             fd, path = tempfile.mkstemp(prefix="loudness-", dir=self.data_dir)
             os.close(fd)
             self.download(song_id, path)
+            kept = self.store.measure(song_id)
+            if kept and kept.get("error") is None and kept.get("version") == 1 and loudness.VERSION == 2 and \
+                    self.decode_ends is not None and (song.get("duration") or 0) >= 2 * edges.EDGE_SECONDS:
+                # 0.77: measured before, only its ends are new: just the first and last 30 s are decoded.
+                intro, outro = self.decode_ends(path, edges.EDGE_SECONDS, self.decode_rate)
+                self.store.save_ends(song_id, edges.measure_ends(intro, outro, self.decode_rate), loudness.VERSION)
+                return
             samples = self.decode(path)
             self._measure(song, path, samples, self.decode_rate)
         except Exception as e:  # Navidrome away, a file ffmpeg can't read: kept, so it isn't tried again and again

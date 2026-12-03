@@ -1,7 +1,9 @@
 """The key and sound of a song's first and last 30 seconds (beats.edges), for ordering a DJ mix."""
 
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 
 import numpy as np
@@ -71,6 +73,35 @@ class EdgesTest(unittest.TestCase):
         empty = edges.measure(np.zeros(RATE * 40, np.float32), RATE)
         self.assertTrue(all(v is None for v in empty.values()))
         self.assertTrue(all(v is None for v in edges.measure(chord(C_MAJOR, 3), RATE).values()))
+
+
+    def test_the_ends_read_on_their_own_measure_as_the_whole_song_does(self):
+        """0.77: a song measured before gets only its ends decoded (beats.analyser.decode_ends)."""
+        song = np.concatenate([chord(C_MAJOR, 30), chord(A_MINOR, 60), chord(F_SHARP_MAJOR, 30)])
+        whole = edges.measure(song, RATE)
+        apart = edges.measure_ends(song[:30 * RATE], song[-30 * RATE:], RATE)
+        self.assertEqual(apart, whole)
+        self.assertTrue(all(v is None for v in edges.measure_ends(np.zeros(10), np.zeros(10), RATE).values()))
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_decode_ends_reads_only_the_first_and_last_seconds(self):
+        import wave
+
+        from beats import analyser
+
+        song = np.concatenate([chord(C_MAJOR, 30), chord(A_MINOR, 60), chord(F_SHARP_MAJOR, 30)])
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "song.wav")
+            with wave.open(path, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(RATE)
+                w.writeframes((np.clip(song, -1, 1) * 32767).astype("<i2").tobytes())
+            intro, outro = analyser.decode_ends(path, 30, RATE)
+        self.assertAlmostEqual(intro.size / RATE, 30, delta=0.1)
+        self.assertAlmostEqual(outro.size / RATE, 30, delta=0.1)
+        found = edges.measure_ends(intro, outro, RATE)
+        self.assertEqual((found["intro_key"], found["outro_key"]), ("C", "F#"))
 
 
 if __name__ == "__main__":

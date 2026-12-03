@@ -953,6 +953,26 @@ class Store:
         """``[{"id", "error"}]`` of the songs that couldn't be analysed."""
         return self._rows("SELECT song_id AS id, error FROM jobs WHERE state='failed'")
 
+    def mark_unchanged(self, unchanged_for, version):
+        """Results one version behind that ``unchanged_for[version]`` (an SQL condition) says come out the same are
+        marked as ``version`` without being worked out again (0.77); how many."""
+        condition = unchanged_for.get(version)
+        if not condition:
+            return 0
+        with self._write():
+            return self.db.execute(f"UPDATE results SET analysis_version=? WHERE analysis_version=? AND ({condition})",
+                                   (version, version - 1)).rowcount
+
+    def save_ends(self, song_id, values, version):
+        """Only the key and sound of each end (0.77, :mod:`beats.edges`) for a song whose loudness is kept, marked as
+        measured by ``version``."""
+        ends = [json.dumps(values.get(f)) if f.endswith("_sound") and values.get(f) is not None else values.get(f)
+                for f in END_FIELDS]
+        self.measure_changes += 1
+        with self._write():
+            self.db.execute(f"UPDATE measures SET {', '.join(f'{f}=?' for f in END_FIELDS)}, version=?, measured_at=? "
+                            "WHERE song_id=?", (*ends, version, time.time(), song_id))
+
     def stale_results(self, version):
         """``(song_id, model)`` of results worked out by an older Siansa Beats (``analysis_version`` below
         ``version``), to be worked out again from their beats."""
