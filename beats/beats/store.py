@@ -1123,7 +1123,8 @@ class Store:
         """Songs analysed for their beats without a map by this ``version`` (0.78); failed ones aren't asked for
         again."""
         return [r["song_id"] for r in self._rows(
-            f"SELECT j.song_id FROM jobs j LEFT JOIN song_maps p ON p.song_id = j.song_id WHERE j.state IN {HAS_BEATS} "
+            f"SELECT j.song_id FROM jobs j JOIN songs s ON s.id = j.song_id LEFT JOIN song_maps p ON p.song_id = j.song_id "
+            f"WHERE j.state IN {HAS_BEATS} "
             f"AND (p.song_id IS NULL OR (p.version < ? AND p.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')} "
             "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, limit))]
 
@@ -1155,8 +1156,8 @@ class Store:
             "SELECT SUM(CASE WHEN p.error IS NULL AND p.version >= ? THEN 1 ELSE 0 END) AS done, "
             "SUM(CASE WHEN p.error IS NOT NULL THEN 1 ELSE 0 END) AS failed, "
             "SUM(CASE WHEN p.song_id IS NULL OR (p.version < ? AND p.error IS NULL) THEN 1 ELSE 0 END) AS waiting "
-            f"FROM jobs j LEFT JOIN song_maps p ON p.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
-            f"NOT {skipped('loudness', 'j.song_id')}", (version, version))[0]
+            f"FROM jobs j JOIN songs s ON s.id = j.song_id LEFT JOIN song_maps p ON p.song_id = j.song_id "
+            f"WHERE j.state IN {HAS_BEATS} AND NOT {skipped('loudness', 'j.song_id')}", (version, version))[0]
         return {k: int(row[k] or 0) for k in ("done", "failed", "waiting")}
 
     def measure_counts(self, version, server=None):

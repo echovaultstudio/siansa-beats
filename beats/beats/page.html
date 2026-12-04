@@ -3500,7 +3500,7 @@ function tile(href, k, v, of, s, meter) {
 function kindsOf(s) {
   const c = s.counts || {}, total = (c.songs || 0) - (c.skipped || 0), done = c.done || 0, failed = c.failed || 0;
   const waiting = (c.queued || 0) + BUSY.reduce((n, k) => n + (c[k] || 0), 0);
-  const l = s.loudness || {}, st = s.styles || {}, so = s.sound || {}, soFailed = (so.sources || {}).failed || 0, tr = s.traits || {}, vo = s.vocals || {};
+  const l = s.loudness || {}, st = s.styles || {}, so = s.sound || {}, soFailed = (so.sources || {}).failed || 0, tr = s.traits || {}, vo = s.vocals || {}, fp = s.fingerprints || {};
   const where = s.device_name && s.device_name !== "CPU" ? ` on the GPU` : "";
   return [
     {id: "beats", href: "#songs", name: "Beats", what: "Tempo, every beat and the phrases: what DJ blends are laid on.",
@@ -3539,6 +3539,13 @@ function kindsOf(s) {
       // Waiting for the rest: it only runs when nothing else is analysed, unless Only vocals.
       // Waiting for the rest, as the finder says (0.60.3), not guessed from the other counts.
       waits: !vo.working && (vo.waiting || 0) > 0 && vo.state === "waits for the rest of the analysis"},
+    // 0.78.1 (the owner, 4 Dec: under Libraries but not on the Overview): each song's map, a fingerprint every few
+    // seconds with its loudness and percussion, for where DJ mixes meet. Made when nothing else is being worked out.
+    {id: "fingerprints", href: "#libraries", name: "Fingerprints", what: "How each song sounds every few seconds, with its loudness and percussion: so DJ mixes join songs where they sound alike.",
+      by: fp.available ? `<b>Neural music fingerprint</b> (Araz, Serra and Bogdanov, 2025) on the ${esc(fp.device === "cuda" ? "GPU" : "CPU")}` : `<b>None</b>: ${esc(fp.problem || "this image has no fingerprint model")}`,
+      done: fp.done || 0, total: fp.available ? fp.total || 0 : null, failed: fp.failed || 0, busy: 0,
+      now: fp.working ? "fingerprinting a song now" : "", left: fp.waiting || 0, off: !fp.available,
+      waits: !fp.working && (fp.waiting || 0) > 0 && (waiting > 0 || !!s.current)},
   ];
 }
 const AGAIN_ASK = {
