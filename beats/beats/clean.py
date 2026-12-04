@@ -78,6 +78,12 @@ class Cleaner:
             groups.append(self._group("unlinked", "Linked to no server", self._named_songs(unlinked),
                                       detail="Nothing says which server or library these are from, so they're never "
                                              "read again and never updated."))
+        # Fingerprints of songs whose libraries now leave them out (0.78.4: a library of DJ mixes, say).
+        unmapped = app.store.maps_left_out()
+        if unmapped:
+            groups.append(self._group("maps-left-out", "Fingerprints left out", self._named_songs(unmapped),
+                                      detail="Their libraries are left out of Fingerprints now: only the fingerprints "
+                                             "go, the songs and all else found in them stay."))
         # Songs that couldn't be analysed.
         failed = [r["id"] for r in app.store.failed()]
         if failed:
@@ -135,12 +141,16 @@ class Cleaner:
             raise ValueError(f"The look didn't show {', '.join(unknown)}")
         app = self.app
         backup = self._backup()
-        removed, by_group = 0, {}
+        removed, maps, by_group = 0, 0, {}
         for group in groups:
             keys = offer["groups"][group]
             if not keys:
                 continue
-            if group.startswith("gone:") or group.startswith("left-out:"):
+            if group == "maps-left-out":
+                maps = app.store.remove_maps(keys)
+                by_group[group] = maps
+                continue
+            elif group.startswith("gone:") or group.startswith("left-out:"):
                 n = app.store.remove_items(server, keys)
                 if group.startswith("left-out:"):
                     app.store.remove_folder(group.split(":", 1)[1], server)  # its links too, every one
@@ -153,12 +163,13 @@ class Cleaner:
             by_group[group] = n
             removed += n
         integrity = app.store.integrity()
-        app.store.event(f"Tidied the database: {removed} songs removed ("
+        app.store.event(f"Tidied the database: {removed} songs removed"
+                        + (f", the fingerprints of {maps} songs left out cleared" if maps else "") + " ("
                         + ", ".join(f"{g}: {n}" for g, n in by_group.items()) + ")"
                         + (f"; a copy from before is {BACKUP}" if backup else "")
                         + f"; SQLite quick_check {integrity['quick_check']}", "warn" if integrity["quick_check"] != "ok" else "info")
         app.worker.wake()
-        return {"removed": removed, "groups": by_group, "backup": backup, "integrity": integrity}
+        return {"removed": removed, "maps_cleared": maps, "groups": by_group, "backup": backup, "integrity": integrity}
 
     def _backup(self):
         """A copy of the database from before, beside it (the previous copy is replaced). Its name, or None when there

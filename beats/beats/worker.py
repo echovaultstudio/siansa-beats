@@ -185,7 +185,7 @@ class Worker:
         found = self.servers.get(server)
         return f" on {found['name']}" if found and self.servers.several() else ""
 
-    TASK_NAMES = {"beats": "beats", "loudness": "loudness and key", "sound": "sound", "styles": "genres by sound"}
+    TASK_NAMES = {"beats": "beats", "loudness": "loudness and key", "sound": "sound", "styles": "genres by sound", "vocals": "vocals", "maps": "fingerprints"}
 
     def choose(self, ids, server=None, background=False, skips=None):
         """Analyses ``server``'s libraries ``ids`` (and none of its others): reads them now; the others' songs not yet
