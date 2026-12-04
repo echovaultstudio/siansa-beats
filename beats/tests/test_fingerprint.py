@@ -111,8 +111,10 @@ class StoreTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         store = Store(os.path.join(folder, "beats.db"))
         with store._write():
-            for song_id in ("a", "b", "c"):
+            for song_id in ("a", "b", "c", "gone"):
                 store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', ?)", (song_id, 1.0))
+                if song_id != "gone":  # a song no longer on any server: neither printed nor counted
+                    store.db.execute("INSERT INTO songs (id, title) VALUES (?, ?)", (song_id, song_id))
         self.assertEqual(sorted(store.without_maps(fp.VERSION)), ["a", "b", "c"])
         made = fp.song_map(FakePrinter(lambda s: basis(1)), tone(20))
         store.save_map("a", made, fp.VERSION)
