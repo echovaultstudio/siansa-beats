@@ -145,6 +145,10 @@ class LoudnessApartFromEndsTest(unittest.TestCase):
         store.save_measure("new", {"ref_lufs": -9.0}, loudness.VERSION)
         counts = store.measure_counts(loudness.VERSION)
         self.assertEqual((counts["whole"], counts["measured"], counts["total"]), (2, 1, 3))
+        self.assertFalse(store.has_queued())
+        with store._write():
+            store.db.execute("UPDATE jobs SET state='queued' WHERE song_id='none'")
+        self.assertTrue(store.has_queued())
 
 
 class FetchAheadTest(unittest.TestCase):
@@ -157,6 +161,7 @@ class FetchAheadTest(unittest.TestCase):
         w.data_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, w.data_dir, ignore_errors=True)
         w.download = download
+        w.fingerprinter = None  # no model: downloaded, not decoded
         return w
 
     def test_the_next_song_is_had_in_the_background(self):
@@ -165,8 +170,9 @@ class FetchAheadTest(unittest.TestCase):
                 f.write(song_id)
 
         w = self.worker(download)
-        path = w._fetch_ahead("t1").result(timeout=5)
+        path, samples = w._fetch_ahead("t1").result(timeout=5)
         self.assertEqual(open(path).read(), "t1")
+        self.assertIsNone(samples)
 
     def test_one_that_cant_be_had_is_asked_for_again_in_its_turn(self):
         def download(song_id, path):

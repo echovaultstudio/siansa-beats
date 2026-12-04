@@ -762,8 +762,9 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   loudest, and how much of it is percussion (about 11 KB for a four-minute song). `POST /api/v1/meet` answers how the
   end of each of some songs meets the start of each of others: the best pair of windows by cosine, and where each
   starts. Songs get their maps one at a time when nothing else is being done; a song still due its ends' key and
-  sound gets both from one download. Since 0.78.2 the next song is downloaded while one is worked on, and the
-  percussion comes from one spectrogram of the whole song, about seven times quicker.
+  sound gets both from one download. Since 0.78.2 the next song is downloaded and decoded while one is worked on,
+  the percussion comes from one spectrogram of the whole song (about seven times quicker), and the check for songs
+  waiting for their beats is a quick one: about a day and a half for 45,000 songs on a small GPU, where 0.78 took three.
 - **An update is gentle** (0.77): results an update doesn't change are only marked, not worked out again (0.75's end
   grids changed only songs without a grid of their own), and those worked out again rest a moment after each song,
   so the app's questions are answered meanwhile (after 0.75, the owner's DJ mixes took 30 s to start while 47,000

@@ -917,6 +917,11 @@ class Store:
                 self.db.execute("UPDATE jobs SET state=?, step=NULL, finished_at=?, error=? WHERE song_id=?",
                                 (state, now, error, song_id))
 
+    def has_queued(self):
+        """Whether any song waits for its beats (0.78.2): asked before each song given its map, where :meth:`counts`
+        took a few tenths of a second on a big library."""
+        return bool(self._rows("SELECT EXISTS (SELECT 1 FROM jobs WHERE state='queued') AS q")[0]["q"])
+
     def counts(self, server=None):
         """``{state: songs, "songs": all}`` of the queue (``server``'s songs only, when given)."""
         of, value = self._of(server, "song_id")
