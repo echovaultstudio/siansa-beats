@@ -1116,13 +1116,25 @@ class Store:
             self.measure_changes += 1
         return n
 
-    def without_measure(self, version, limit=20):
+    def without_measure(self, version, limit=20, maps_version=None):
         """Songs analysed for their beats but not yet measured by this ``version`` (failed ones aren't asked for again,
-        unless measured by an older version)."""
+        unless measured by an older version). With ``maps_version`` (0.78.3), a song measured before and still due its
+        map by that version is left out: the maps' loop measures it again from the same download, so the two loops never
+        work on one song."""
+        leave, args = "", [version]
+        if maps_version is not None:
+            leave = (" AND NOT (m.song_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM song_maps p WHERE p.song_id = j.song_id "
+                     "AND (p.version >= ? OR p.error IS NOT NULL)))")
+            args.append(maps_version)
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j LEFT JOIN measures m ON m.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
-            f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')} "
-            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, limit))]
+            f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')}{leave} "
+            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (*args, limit))]
+
+    def has_map(self, song_id, version):
+        """Whether ``song_id`` has its map by ``version``, or is known to have none (it failed): nothing to make."""
+        return bool(self._rows("SELECT EXISTS (SELECT 1 FROM song_maps WHERE song_id=? AND (version >= ? OR error IS NOT NULL)) AS m",
+                               (song_id, version))[0]["m"])
 
     def without_maps(self, version, limit=20):
         """Songs analysed for their beats without a map by this ``version`` (0.78); failed ones aren't asked for

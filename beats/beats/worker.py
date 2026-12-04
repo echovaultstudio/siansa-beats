@@ -732,7 +732,10 @@ class Worker:
             if self.paused or self.current or self.preparing or self.styling or self.regridding or \
                     self.store.has_queued():
                 continue
-            waiting = self.store.without_measure(loudness.VERSION, limit=20)
+            # While the fingerprint model works, songs due their map are the maps' loop's (0.78.3): it measures their
+            # ends from the same download, so one song is never downloaded and mapped by both loops at once.
+            maps = fingerprint.VERSION if self.fingerprinter is not None and getattr(self.fingerprinter, "available", False) else None
+            waiting = self.store.without_measure(loudness.VERSION, limit=20, maps_version=maps)
             if not waiting:
                 self._stop.wait(self.MEASURE_IDLE_SECONDS)
                 continue
@@ -760,7 +763,8 @@ class Worker:
                 # 0.77: measured before, only its ends are new: just the first and last 30 s are decoded.
                 intro, outro = self.decode_ends(path, edges.EDGE_SECONDS, self.decode_rate)
                 self.store.save_ends(song_id, edges.measure_ends(intro, outro, self.decode_rate), loudness.VERSION)
-                self._print_from(song_id, path, prints)  # 0.78: the same download gives the song's map, when wanted
+                if not self.store.has_map(song_id, fingerprint.VERSION):
+                    self._print_from(song_id, path, prints)  # 0.78: the same download gives the song's map, when wanted
                 return
             samples = self.decode(path)
             self._measure(song, path, samples, self.decode_rate)
