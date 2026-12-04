@@ -752,7 +752,8 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   and key, from the same decode: songs measured before are measured once more, one at a time when nothing else is
   being done (the loudness, fades and key stay in use until then). Since 0.77 only their first and last 30 seconds
   are decoded for it, not the whole song, with a short rest between songs, and not while older results are worked
-  out again.
+  out again. Since 0.78.2 they have their own bar, *Song ends*: a song measured before has its loudness and key
+  counted under *Loudness & key* while its ends are still due.
 - **Each song's map, by neural fingerprint** (0.78, for DJ mixes; its own bar, *Fingerprints*, on the Overview): the
   whole song at 8 kHz, a 128-number fingerprint for each second, from Araz, Serra and Bogdanov's neural music
   fingerprint ("Enhancing Neural Audio Fingerprint Robustness to Audio Degradation for Music Identification", ISMIR
@@ -761,7 +762,8 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   loudest, and how much of it is percussion (about 11 KB for a four-minute song). `POST /api/v1/meet` answers how the
   end of each of some songs meets the start of each of others: the best pair of windows by cosine, and where each
   starts. Songs get their maps one at a time when nothing else is being done; a song still due its ends' key and
-  sound gets both from one download.
+  sound gets both from one download. Since 0.78.2 the next song is downloaded while one is worked on, and the
+  percussion comes from one spectrogram of the whole song, about seven times quicker.
 - **An update is gentle** (0.77): results an update doesn't change are only marked, not worked out again (0.75's end
   grids changed only songs without a grid of their own), and those worked out again rest a moment after each song,
   so the app's questions are answered meanwhile (after 0.75, the owner's DJ mixes took 30 s to start while 47,000

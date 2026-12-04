@@ -2068,7 +2068,11 @@ function drawWork(s) {
     jobs.push(job("styles", "Genres by sound", st.done || 0, st.total || 0, st.current ? who(st.current) : "", st.failed || 0));
   }
   // Every thing that's measured has its bar, also when it's done (the owner, 14 Nov), so the page says what's complete.
-  jobs.push(job("loudness", "Loudness & key", l.measured || 0, l.total ?? ((l.measured || 0) + (l.waiting || 0) + (l.failed || 0)), l.measuring ? who(l.measuring) : "", l.failed || 0));
+  // Loudness and key known (0.78.2, the owner, 4 Dec: "why is loudness and keys being done again?"): a song whose ends
+  // are still due has its loudness and key all the same, so the ends have their own bar.
+  const lTotal = l.total ?? ((l.measured || 0) + (l.waiting || 0) + (l.failed || 0)), lWhole = l.whole ?? l.measured ?? 0;
+  jobs.push(job("loudness", "Loudness & key", lWhole, lTotal, l.measuring && lWhole < lTotal ? who(l.measuring) : "", l.failed || 0));
+  if (l.whole != null && l.whole > (l.measured || 0)) jobs.push(job("ends", "Song ends", l.measured || 0, lTotal, l.measuring ? who(l.measuring) : "", l.failed || 0));
   if (so.hears !== false) jobs.push(job("sound", "Sound", so.heard ?? so.sound ?? 0, so.wanted ?? so.songs ?? 0, so.hearing ? who(so.hearing) : "", (so.sources || {}).failed || 0));
   // Where the vocals are (0.60): the songs done (separated, or instrumental by the voice model) of those with beats.
   const v = s.vocals;
@@ -3510,7 +3514,16 @@ function kindsOf(s) {
       by: `<b>No AI model</b>: loudness by the broadcast standard (ITU-R BS.1770), the key by Krumhansl–Kessler profiles`,
       // Of every song a library wants the loudness for, beats or no beats (0.47.1): a library left out of Beats only
       // (DJ mixes) still counts here.
-      done: l.measured || 0, total: l.total ?? done, failed: l.failed || 0, busy: 0, now: l.measuring ? "measuring a song now" : "", left: l.waiting || 0},
+      // Known once measured at all (0.78.2): the ends' key and sound, measured again after, are the Song ends card's.
+      done: l.whole ?? l.measured ?? 0, total: l.total ?? done, failed: l.failed || 0, busy: 0,
+      now: l.measuring && (l.whole ?? l.measured ?? 0) < (l.total ?? done) ? "measuring a song now" : "",
+      left: Math.max(0, (l.total ?? done) - (l.whole ?? l.measured ?? 0) - (l.failed || 0))},
+    ...(l.whole != null && l.whole > (l.measured || 0) ? [{id: "ends", href: "#libraries", name: "Song ends",
+      what: "The key and sound of each song's first and last 30 seconds: so DJ mixes join an end to a start that suits it.",
+      by: "<b>No AI model</b>: the key by Krumhansl–Kessler profiles, the sound by its spectrum", done: l.measured || 0,
+      total: l.total ?? done, failed: l.failed || 0, busy: 0, now: l.measuring ? "measuring a song's ends now" : "",
+      left: Math.max(0, (l.whole || 0) - (l.measured || 0)),
+      waits: !l.measuring && (waiting > 0 || !!s.current)}] : []),
     {id: "genres", href: "#genres", name: "Genres", what: "The 400 Discogs styles each song sounds like: the genre list and genre radios.",
       by: st.available ? `<b>${esc(st.model_name || "Discogs-EffNet")}</b> on the ${esc(st.device || "CPU")}` : "<b>None</b>: this image has no genre model",
       done: st.done || 0, total: st.available ? st.total || 0 : null, failed: st.failed || 0, busy: 0,

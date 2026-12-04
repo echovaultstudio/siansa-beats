@@ -18,6 +18,7 @@ new songs, the default server first: a song another server has too is found by i
 again (:mod:`beats.match`). A song is downloaded from the server it was first found on, or any other that has it.
 """
 
+import concurrent.futures
 import os
 import queue
 import tempfile
@@ -740,15 +741,17 @@ class Worker:
                 self._measure_again(song_id)
                 self._stop.wait(MEASURE_REST)
 
-    def _measure_again(self, song_id):
+    def _measure_again(self, song_id, fetched=None):
+        """Measures a song again; ``fetched``, a download of it already made (0.78.2), saves getting it here."""
         self.last_work = time.time()
         song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
         self.measuring = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
-        path = None
+        path = fetched
         try:
-            fd, path = tempfile.mkstemp(prefix="loudness-", dir=self.data_dir)
-            os.close(fd)
-            self.download(song_id, path)
+            if path is None:
+                fd, path = tempfile.mkstemp(prefix="loudness-", dir=self.data_dir)
+                os.close(fd)
+                self.download(song_id, path)
             kept = self.store.measure(song_id)
             if kept and kept.get("error") is None and kept.get("version") == 1 and loudness.VERSION == 2 and \
                     self.decode_ends is not None and (song.get("duration") or 0) >= 2 * edges.EDGE_SECONDS:
@@ -785,23 +788,54 @@ class Worker:
             if not waiting:
                 self._stop.wait(self.PRINT_IDLE_SECONDS)
                 continue
-            for song_id in waiting:
-                if self._stop.is_set() or self.paused or self.styling or self.regridding or self.store.counts().get("queued"):
-                    break
-                kept = self.store.measure(song_id)
-                if kept and kept.get("error") is None and (kept.get("version") or 0) < loudness.VERSION:
-                    self._measure_again(song_id)  # its ends' key and sound too, from one download
-                else:
-                    self._print_again(song_id)
-                self._stop.wait(MEASURE_REST)
+            # The next song is downloaded while this one is worked on (0.78.2): the network and the work overlap.
+            ahead = None
+            try:
+                for i, song_id in enumerate(waiting):
+                    if self._stop.is_set() or self.paused or self.styling or self.regridding or self.store.counts().get("queued"):
+                        break
+                    fetched = ahead.result() if ahead is not None else None
+                    ahead = self._fetch_ahead(waiting[i + 1]) if i + 1 < len(waiting) else None
+                    kept = self.store.measure(song_id)
+                    if kept and kept.get("error") is None and (kept.get("version") or 0) < loudness.VERSION:
+                        self._measure_again(song_id, fetched)  # its ends' key and sound too, from one download
+                    else:
+                        self._print_again(song_id, fetched)
+                    self._stop.wait(MEASURE_REST)
+            finally:
+                if ahead is not None:  # stopped with one downloaded: let it go
+                    left = ahead.result()
+                    if left and os.path.exists(left):
+                        os.remove(left)
 
-    def _print_again(self, song_id):
+    def _fetch_ahead(self, song_id):
+        """A download of ``song_id`` started now, in the background: its path once in, None if it couldn't be had
+        (asked for again then, when its turn comes)."""
+        result = concurrent.futures.Future()
+
+        def fetch():
+            path = None
+            try:
+                fd, path = tempfile.mkstemp(prefix="ahead-", dir=self.data_dir)
+                os.close(fd)
+                self.download(song_id, path)
+                result.set_result(path)
+            except Exception:
+                if path and os.path.exists(path):
+                    os.remove(path)
+                result.set_result(None)
+
+        threading.Thread(target=fetch, name="beats-prints-ahead", daemon=True).start()
+        return result
+
+    def _print_again(self, song_id, fetched=None):
         self.last_work = time.time()
-        path = None
+        path = fetched
         try:
-            fd, path = tempfile.mkstemp(prefix="prints-", dir=self.data_dir)
-            os.close(fd)
-            self.download(song_id, path)
+            if path is None:
+                fd, path = tempfile.mkstemp(prefix="prints-", dir=self.data_dir)
+                os.close(fd)
+                self.download(song_id, path)
             self._print_from(song_id, path)
         except Exception as e:  # Navidrome away, a file ffmpeg can't read: kept, so it isn't tried again and again
             song = self.store.song(song_id) or {}

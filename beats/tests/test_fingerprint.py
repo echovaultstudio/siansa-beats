@@ -127,6 +127,56 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(store.map_counts(fp.VERSION), {"done": 1, "failed": 1, "waiting": 1})
 
 
+class LoudnessApartFromEndsTest(unittest.TestCase):
+    """0.78.2 (the owner, 4 Dec: "why is loudness and keys being done again?"): a song measured before its ends were
+    has its loudness and key all the same; only its ends are still due."""
+
+    def test_measured_at_all_counts_apart_from_its_ends(self):
+        from beats import loudness
+
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(os.path.join(folder, "beats.db"))
+        with store._write():
+            for song_id in ("old", "new", "none"):
+                store.db.execute("INSERT INTO songs (id, title) VALUES (?, ?)", (song_id, song_id))
+                store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', ?)", (song_id, 1.0))
+        store.save_measure("old", {"ref_lufs": -9.0}, 1)
+        store.save_measure("new", {"ref_lufs": -9.0}, loudness.VERSION)
+        counts = store.measure_counts(loudness.VERSION)
+        self.assertEqual((counts["whole"], counts["measured"], counts["total"]), (2, 1, 3))
+
+
+class FetchAheadTest(unittest.TestCase):
+    """0.78.2: the next song is downloaded while one is worked on."""
+
+    def worker(self, download):
+        from beats.worker import Worker
+
+        w = object.__new__(Worker)
+        w.data_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, w.data_dir, ignore_errors=True)
+        w.download = download
+        return w
+
+    def test_the_next_song_is_had_in_the_background(self):
+        def download(song_id, path):
+            with open(path, "w") as f:
+                f.write(song_id)
+
+        w = self.worker(download)
+        path = w._fetch_ahead("t1").result(timeout=5)
+        self.assertEqual(open(path).read(), "t1")
+
+    def test_one_that_cant_be_had_is_asked_for_again_in_its_turn(self):
+        def download(song_id, path):
+            raise OSError("away")
+
+        w = self.worker(download)
+        self.assertIsNone(w._fetch_ahead("t1").result(timeout=5))
+        self.assertEqual(os.listdir(w.data_dir), [])  # nothing left behind
+
+
 @unittest.skipUnless(WEIGHTS and os.path.exists(os.path.join(WEIGHTS, fp.WEIGHTS_FILE)), "needs the model's weights")
 class ModelTest(unittest.TestCase):
     def test_it_matches_the_authors_model_and_tells_songs_apart(self):
