@@ -254,7 +254,7 @@ class App:
     """Everything the handler needs, so the tests can make one with stand-ins."""
 
     def __init__(self, config, tracker=None, decode=None, measure=None, style=None, sound=None, words=None,
-                 hearer=None, style_factory=None):
+                 hearer=None, style_factory=None, fingerprinter=None):
         from . import analyser
         from . import style as style_module
 
@@ -291,8 +291,12 @@ class App:
         from .traits import Traits
 
         self.traits = Traits(config.models_dir, self.store, config.threads)
+        # Each end's neural fingerprint (0.78, beats.fingerprint): runs when its weights are in the image.
+        from .fingerprint import Fingerprinter
+
+        self.fingerprinter = fingerprinter if fingerprinter is not None else Fingerprinter(config.models_dir, config.device)
         self.worker = Worker(self.store, self.servers, self.tracker, decode or analyser.decode,
-                             config.data_dir, config.model, measure, self.style, sound, self.hearer)
+                             config.data_dir, config.model, measure, self.style, sound, self.hearer, self.fingerprinter)
         # Where each song's vocals are at its ends (0.60, beats.vocals): separated when nothing else is being done.
         from .vocals import Separator, Vocals
 
@@ -926,6 +930,8 @@ class App:
             "loudness": {**measured,
                          "measuring": dict(worker.measuring) if worker.measuring else None},
             "regridding": dict(worker.regridding) if worker.regridding else None,
+            # Each end's neural fingerprint (0.78): the Overview's own bar for it (the owner, 4 Dec).
+            "fingerprints": timed("fingerprints", self.fingerprint_status),
             "reading": dict(worker.reading) if worker.reading else None,
             "sound": sound,
             # Voice and mood (0.52): how many of the songs with a sound are scored, for the Overview's card.
@@ -984,6 +990,19 @@ class App:
                 entry["gated"] = [(l.partition("---")[2] or l, w) for l, w in fam.gated(had, scores["share"])[:8]]
             out[asked] = entry
         return out
+
+    def fingerprint_status(self):
+        """``{"available", "loaded", "device", "problem", "done", "failed", "waiting", "total", "working",
+        "seconds"}`` of the ends' fingerprints (0.78)."""
+        from . import fingerprint
+
+        model, worker = self.fingerprinter, self.worker
+        counts = self.store.print_counts(fingerprint.VERSION)
+        return {"available": bool(model is not None and model.available), "loaded": bool(model and model.loaded),
+                "device": getattr(model, "device", None), "problem": getattr(model, "problem", None), **counts,
+                "total": counts["done"] + counts["failed"] + counts["waiting"],
+                "working": dict(worker.printing) if worker.printing else None,
+                "seconds": round(worker.fingerprint_seconds, 2) if worker.fingerprint_seconds else None}
 
     FOLLOW_SETTING = "beats_follow_tempo"
 

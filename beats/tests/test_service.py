@@ -13,6 +13,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import numpy as np
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from beats import __version__, grid  # noqa: E402
@@ -783,6 +785,31 @@ class ServiceTest(Service):
             self.call("/api/v1/profiles?ids=" + ",".join(str(n) for n in range(501)))
         self.assertEqual(caught.exception.code, 400)
         self.assertEqual(self.call("/api/status")["loudness"]["measured"], 2)
+
+        # 0.78: how each end meets each start, by the ends' fingerprints; only songs with them.
+        from beats import fingerprint as fp
+
+        rng = np.random.default_rng(6)
+        shared = rng.standard_normal(fp.SIZE).astype(np.float32)
+        def ends(lead):
+            v = rng.standard_normal((5, fp.SIZE)).astype(np.float32)
+            v[lead] = shared
+            return fp.pack([0.0, 1.0, 2.0, 3.0, 4.0], v / np.linalg.norm(v, axis=1, keepdims=True))
+        self.app.store.save_prints("t140", ends(0), ends(3), fp.VERSION)
+        self.app.store.save_prints("t96w", ends(2), ends(1), fp.VERSION)
+        answer = self.call("/api/v1/meet", "POST", {"from": ["t140", "nope"], "to": ["t96w", "t140"]})
+        self.assertEqual(len(answer["pairs"]), 1)  # not a song with itself, nor one without fingerprints
+        pair = answer["pairs"][0]
+        self.assertEqual((pair["from"], pair["to"]), ("t140", "t96w"))
+        self.assertGreater(pair["score"], 0.99)
+        song = self.app.store.song("t140")
+        self.assertEqual(pair["out_ms"], round((max(0.0, song["duration"] - fp.EDGE_SECONDS) + 3.0) * 1000))
+        self.assertEqual(pair["in_ms"], 2000)
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/v1/meet", "POST", {"from": "t140"})
+        self.assertEqual(caught.exception.code, 400)
+        self.assertEqual(self.call("/api/status")["fingerprints"]["done"], 2)
+        self.assertFalse(self.call("/api/v1/capabilities")["features"]["meet"]["available"])  # no weights here
 
     def test_follow_tempo_changes_is_off_until_switched_on(self):
         """0.75: Setup's Follow tempo changes (beats.casm), read by the tracker before each song."""

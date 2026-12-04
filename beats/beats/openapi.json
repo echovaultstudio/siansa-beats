@@ -2239,6 +2239,24 @@
         }
       }
     },
+    "/api/v1/meet": {
+      "post": {
+        "summary": "How the end of each song in from meets the start of each in to, by the ends' neural fingerprints (0.78): the best pair of 4-second windows, their likeness and where each starts",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["from", "to"], "properties": {
+          "from": {"type": "array", "maxItems": 120, "items": {"type": "string"}},
+          "to": {"type": "array", "maxItems": 120, "items": {"type": "string"}}}}}}},
+        "responses": {
+          "200": {"description": "Only pairs whose ends both have fingerprints; not a song with itself", "content": {"application/json": {"schema": {"type": "object", "properties": {
+            "schema_version": {"type": "integer"},
+            "pairs": {"type": "array", "items": {"type": "object", "properties": {
+              "from": {"type": "string"}, "to": {"type": "string"},
+              "score": {"type": "number", "description": "cosine of the best windows, -1..1"},
+              "out_ms": {"type": "integer", "description": "where the best window of the first song's end starts, from the song's start"},
+              "in_ms": {"type": "integer", "description": "where the best window of the second song's start starts"}}}}}}}}},
+          "400": {"description": "from and to aren't lists of ids, or more than 120 on a side"}
+        }
+      }
+    },
     "/api/v1/blend-pick": {
       "post": {
         "summary": "Which of the app's DJ blends that fit about as well sounds most natural, by the AI set up on Siansa Beats (0.76). Only numbers about the two songs are sent to the AI, no names",
