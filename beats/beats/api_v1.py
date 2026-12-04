@@ -22,6 +22,7 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     GET  /api/v1/mixes/settings?user=  what goes into a listener's mixes, each setting described (0.56)
     POST /api/v1/mixes/settings        {"user", "settings": {name: value}}: changes the ones named
     POST /api/v1/plan                  {"brief"}: a playlist's title, sound search, line and steering, by the AI set up here (0.57)
+    POST /api/v1/cues                  {"from", "to"}: where to leave one song and come into the next, anywhere (0.79)
     POST /api/v1/meet                  {"from", "to"}: how each song's end meets each one's start, by fingerprint (0.78)
     POST /api/v1/blend-pick            {"options", "facts"}: which of the app's DJ blends that fit about as well, by the AI (0.76)
     POST /api/v1/bad-blends            {"from_id", "to_id", "technique", "details"}: a song change marked as bad
@@ -118,6 +119,8 @@ def capabilities(app, server=None):
             # Plans for the app's own playlists (0.57): its vibes, Today's mix, Flow's words and the mood radios, by the
             # AI set up here (POST /api/v1/plan). While it's available the app uses no AI of its own.
             "plans": {"available": app.ai.ready},
+            # Where to leave one song and come into the next, anywhere in them (0.79, POST /api/v1/cues).
+            "cues": {"available": bool(getattr(app, "fingerprinter", None) and app.fingerprinter.available)},
             # How each end meets each start, by the ends' fingerprints (0.78, POST /api/v1/meet).
             "meet": {"available": bool(getattr(app, "fingerprinter", None) and app.fingerprinter.available)},
             # The AI's pick among DJ blends that fit about as well (0.76, POST /api/v1/blend-pick).
@@ -371,6 +374,11 @@ def post(handler, path, body, server=None):
             return handler._json({"schema_version": SCHEMA_VERSION, **handler.app.ai.plan(brief)}) or True
         except AiError as e:
             return handler._error(HTTPStatus.BAD_GATEWAY, str(e)) or True
+    if path == "/api/v1/cues":  # {"from", "to"}: where to leave one song and come into the next, anywhere (0.79)
+        answer, problem = cues(handler.app, body, server)
+        if problem:
+            return handler._error(HTTPStatus.BAD_REQUEST, problem) or True
+        return handler._json(answer) or True
     if path == "/api/v1/meet":  # {"from": [ids], "to": [ids]}: how each end meets each start, by fingerprint (0.78)
         answer, problem = meet(handler.app, body, server)
         if problem:
@@ -685,3 +693,34 @@ def meet(app, body, server=None):
                 pairs.append({"from": a, "to": b, "score": met["score"],
                               "out_ms": round(met["out_s"] * 1000), "in_ms": round(met["in_s"] * 1000)})
     return {"schema_version": SCHEMA_VERSION, "pairs": pairs}, None
+
+
+def cues(app, body, server=None):
+    """Where to leave the song ``from`` and come into ``to`` (0.79, :func:`beats.cues.plan`), for a DJ mix that may
+    mix them anywhere: ``({"schema_version", "cue": {"leave_ms", "enter_ms", "score", "natural", "better",
+    "both_percussive", "why"} or None}, None)``, or ``(None, why not)``. ``leave_ms`` is where the blend starts in the
+    song going out, ``enter_ms`` where the next comes in; the app takes it only when ``better``."""
+    from . import cues as cues_module
+
+    a_id, b_id = body.get("from"), body.get("to")
+    if not isinstance(a_id, str) or not isinstance(b_id, str) or not a_id or not b_id:
+        return None, "from and to: song ids"
+    resolved = app.store.resolve([a_id, b_id], server)
+    here = [resolved.get(a_id), resolved.get(b_id)]
+    if None in here or here[0] == here[1]:
+        return {"schema_version": SCHEMA_VERSION, "cue": None}, None
+    maps = app.store.maps(here)
+    songs = []
+    for song_id in here:
+        song = app.store.song(song_id) or {}
+        result = app.store.result(song_id, app.config.model)
+        duration = float(song.get("duration") or 0)
+        songs.append({"map": maps.get(song_id), "duration": duration,
+                      "grid": cues_module.grid_of(result, duration),
+                      "drops": [ms / 1000.0 for ms in ((result or {}).get("ends") or {}).get("drops_ms") or []]})
+    found = cues_module.plan(*songs)
+    if found is None:
+        return {"schema_version": SCHEMA_VERSION, "cue": None}, None
+    cue = {"leave_ms": round(found["leave_s"] * 1000), "enter_ms": round(found["enter_s"] * 1000),
+           **{k: found[k] for k in ("score", "natural", "better", "both_percussive", "why")}}
+    return {"schema_version": SCHEMA_VERSION, "cue": cue}, None
