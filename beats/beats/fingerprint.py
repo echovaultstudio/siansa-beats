@@ -235,22 +235,35 @@ class Fingerprinter:
         return np.asarray(heard) / RATE, np.concatenate(out)
 
 
-def _percussive_share(samples):
-    """How much of a window's sound is percussion, 0..1: its spectrogram split into what's steady in time (harmonic)
-    and what's steady in frequency (percussive) by median filters, the percussive part's share of the energy."""
+PERCUSSION_FFT = 256  # 32 ms at 8 kHz: drum hits stay sharp (0.78.2; 512 with filters of 17 gave the same shares
+PERCUSSION_HOP = 128  # within a point of 100, seven times slower)
+PERCUSSION_SPAN = 9  # frames and bins the median filters span
+
+
+def _percussive_shares(samples, count, step, width):
+    """How much of each window's sound is percussion, 0..1: ``count`` windows of ``width`` samples every ``step``. The
+    song's spectrogram, made once, is split into what's steady in time (harmonic) and what's steady in frequency
+    (percussive) by median filters; each window's share is the percussive part's of the energy in its frames."""
     from scipy.ndimage import median_filter
 
     samples = np.asarray(samples, dtype=np.float32)
-    if samples.size < 512:
-        return 0.0
-    frames = np.lib.stride_tricks.sliding_window_view(samples, 512)[::128] * np.hanning(512).astype(np.float32)
-    power = np.abs(np.fft.rfft(frames, axis=1)) ** 2  # time x frequency
-    if power.sum() <= 0:
-        return 0.0
-    harmonic = median_filter(power, size=(17, 1), mode="nearest")
-    percussive = median_filter(power, size=(1, 17), mode="nearest")
+    shares = np.zeros(count)
+    if count == 0 or samples.size < PERCUSSION_FFT:
+        return shares
+    frames = np.lib.stride_tricks.sliding_window_view(samples, PERCUSSION_FFT)[::PERCUSSION_HOP] * \
+        np.hanning(PERCUSSION_FFT).astype(np.float32)
+    power = (np.abs(np.fft.rfft(frames, axis=1)) ** 2).astype(np.float32)  # time x frequency
+    harmonic = median_filter(power, size=(PERCUSSION_SPAN, 1), mode="nearest")
+    percussive = median_filter(power, size=(1, PERCUSSION_SPAN), mode="nearest")
     mask = percussive ** 2 / (harmonic ** 2 + percussive ** 2 + 1e-20)
-    return float((power * mask).sum() / power.sum())
+    beaten = np.concatenate([[0.0], np.cumsum((power * mask).sum(axis=1), dtype=np.float64)])
+    total = np.concatenate([[0.0], np.cumsum(power.sum(axis=1), dtype=np.float64)])
+    for w in range(count):
+        first = (w * step) // PERCUSSION_HOP
+        last = max(first + 1, min(len(frames), (w * step + width - PERCUSSION_FFT) // PERCUSSION_HOP + 1))
+        energy = total[last] - total[first]
+        shares[w] = (beaten[last] - beaten[first]) / energy if energy > 0 else 0.0
+    return shares
 
 
 def song_map(fingerprinter, samples):
@@ -266,8 +279,8 @@ def song_map(fingerprinter, samples):
     count = max(0, int((samples.size / RATE - WINDOW_SECONDS) // MAP_HOP_SECONDS) + 1)
     vectors = np.zeros((count, SIZE), np.float32)
     loud = np.full(count, -200.0)
-    beats = np.zeros(count)
     width = int(WINDOW_SECONDS * RATE)
+    beats = _percussive_shares(samples, count, int(MAP_HOP_SECONDS * RATE), width)
     for w in range(count):
         rows = [at.get(w * step + k) for k in range(per_window)]
         if all(r is not None for r in rows):
@@ -278,7 +291,6 @@ def song_map(fingerprinter, samples):
         part = samples[int(w * MAP_HOP_SECONDS * RATE):int(w * MAP_HOP_SECONDS * RATE) + width]
         rms = float(np.sqrt(np.mean(part.astype(np.float64) ** 2))) if part.size else 0.0
         loud[w] = 20 * np.log10(rms) if rms > 0 else -200.0
-        beats[w] = _percussive_share(part)
     top = loud.max() if count else 0.0
     energy = np.clip(np.rint(loud - top), FLOOR_DB, 0).astype(np.int8)
     return {"hop": MAP_HOP_SECONDS, "window": WINDOW_SECONDS, "count": count,

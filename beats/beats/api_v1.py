@@ -87,9 +87,9 @@ def capabilities(app, server=None):
                   "waiting": sum(counts.get(s, 0) for s in ("queued", "downloading", "decoding", "ready", "analysing"))},
         "features": {
             "beat_grids": {"available": True, "songs": counts.get("done", 0), "model": app.config.model},
-            "loudness": {"available": True, "songs": measured["measured"], "waiting": measured["waiting"],
+            "loudness": {"available": True, "songs": measured.get("whole", measured["measured"]), "waiting": measured["waiting"],
                          "version": loudness.VERSION},
-            "keys": {"available": True, "songs": measured["measured"]},
+            "keys": {"available": True, "songs": measured.get("whole", measured["measured"])},
             "genres": {"available": bool(styles.get("available")), "styles": kept["genres"],
                        "per_song": True},  # /api/v1/songs/genres (0.32)
             "genre_about": {"available": True, "source": "Wikipedia"},

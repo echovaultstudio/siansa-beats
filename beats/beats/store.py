@@ -917,6 +917,11 @@ class Store:
                 self.db.execute("UPDATE jobs SET state=?, step=NULL, finished_at=?, error=? WHERE song_id=?",
                                 (state, now, error, song_id))
 
+    def has_queued(self):
+        """Whether any song waits for its beats (0.78.2): asked before each song given its map, where :meth:`counts`
+        took a few tenths of a second on a big library."""
+        return bool(self._rows("SELECT EXISTS (SELECT 1 FROM jobs WHERE state='queued') AS q")[0]["q"])
+
     def counts(self, server=None):
         """``{state: songs, "songs": all}`` of the queue (``server``'s songs only, when given)."""
         of, value = self._of(server, "song_id")
@@ -1161,10 +1166,14 @@ class Store:
         return {k: int(row[k] or 0) for k in ("done", "failed", "waiting")}
 
     def measure_counts(self, version, server=None):
-        """``{"measured", "failed", "waiting"}`` for the page and the capabilities (``server``'s songs, when given)."""
+        """``{"measured", "whole", "failed", "waiting", "total"}`` for the page and the capabilities (``server``'s songs,
+        when given): ``measured`` by this ``version`` (with its ends' key and sound), ``whole`` measured at all (its
+        loudness and key known)."""
         of, value = self._of(server, "j.song_id")
         row = self._rows(
             "SELECT SUM(CASE WHEN m.error IS NULL AND m.version >= ? THEN 1 ELSE 0 END) AS measured, "
+            # Measured at all (0.78.2): its loudness and key are known, whatever its ends are still due.
+            "SUM(CASE WHEN m.error IS NULL AND m.version >= 1 THEN 1 ELSE 0 END) AS whole, "
             "SUM(CASE WHEN m.error IS NOT NULL THEN 1 ELSE 0 END) AS failed, "
             "SUM(CASE WHEN m.song_id IS NULL OR (m.version < ? AND m.error IS NULL) THEN 1 ELSE 0 END) AS waiting "
             f"FROM jobs j LEFT JOIN measures m ON m.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
@@ -1174,7 +1183,7 @@ class Store:
         of, value = self._of(server)
         total = self._rows("SELECT COUNT(*) AS n FROM songs s LEFT JOIN jobs j ON j.song_id=s.id "
                            f"WHERE COALESCE(j.state, '') != 'failed' AND NOT {skipped('loudness', 's.id')}{of}", value)[0]["n"]
-        return {**{k: row[k] or 0 for k in ("measured", "failed", "waiting")}, "total": total}
+        return {**{k: row[k] or 0 for k in ("measured", "whole", "failed", "waiting")}, "total": total}
 
     def overview(self, model, find=None, state=None, limit=None, song_id=None, server=None):
         """The songs with their job and result (no beats), for the table: those whose name, artist,
