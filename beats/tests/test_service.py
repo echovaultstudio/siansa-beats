@@ -13,6 +13,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import numpy as np
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from beats import __version__, grid  # noqa: E402
@@ -783,6 +785,33 @@ class ServiceTest(Service):
             self.call("/api/v1/profiles?ids=" + ",".join(str(n) for n in range(501)))
         self.assertEqual(caught.exception.code, 400)
         self.assertEqual(self.call("/api/status")["loudness"]["measured"], 2)
+
+        # 0.78: how each end meets each start, by the songs' maps; only songs with them.
+        from beats import fingerprint as fp
+
+        def song_map(which, seconds):
+            n = int((seconds - fp.WINDOW_SECONDS) // fp.MAP_HOP_SECONDS) + 1
+            v = np.zeros((n, fp.SIZE), np.float32)
+            for i in range(n):
+                v[i, which(i * fp.MAP_HOP_SECONDS)] = 1.0
+            return {"hop": fp.MAP_HOP_SECONDS, "window": fp.WINDOW_SECONDS, "count": n,
+                    "codes": (v * 127).astype(np.int8).tobytes(), "energy": np.zeros(n, np.int8).tobytes(),
+                    "percussive": np.zeros(n, np.uint8).tobytes()}
+        length = self.app.store.song("t140")["duration"]
+        self.app.store.save_map("t140", song_map(lambda s: 5 if s >= length - 20 else 1, length), fp.VERSION)
+        self.app.store.save_map("t96w", song_map(lambda s: 5 if 6 <= s < 12 else 2, 60), fp.VERSION)
+        answer = self.call("/api/v1/meet", "POST", {"from": ["t140", "nope"], "to": ["t96w", "t140"]})
+        self.assertEqual(len(answer["pairs"]), 1)  # not a song with itself, nor one without a map
+        pair = answer["pairs"][0]
+        self.assertEqual((pair["from"], pair["to"]), ("t140", "t96w"))
+        self.assertGreater(pair["score"], 0.99)
+        self.assertGreaterEqual(pair["out_ms"], (length - 20) * 1000 - fp.MAP_HOP_SECONDS * 1000)
+        self.assertIn(pair["in_ms"], (6000, 9000))
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/v1/meet", "POST", {"from": "t140"})
+        self.assertEqual(caught.exception.code, 400)
+        self.assertEqual(self.call("/api/status")["fingerprints"]["done"], 2)
+        self.assertFalse(self.call("/api/v1/capabilities")["features"]["meet"]["available"])  # no weights here
 
     def test_follow_tempo_changes_is_off_until_switched_on(self):
         """0.75: Setup's Follow tempo changes (beats.casm), read by the tracker before each song."""

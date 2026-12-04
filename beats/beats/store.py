@@ -71,6 +71,12 @@ CREATE TABLE IF NOT EXISTS measures (
     song_id TEXT PRIMARY KEY, ref_lufs REAL, start_ramp TEXT, end_ramp TEXT, duration_ms INTEGER, key TEXT, scale TEXT,
     key_strength REAL, version INTEGER, measured_at REAL, error TEXT, source TEXT
 );
+-- Each song's map (0.78, beats.fingerprint.song_map): a window every few seconds, its fingerprint, loudness and
+-- percussion, for DJ mixes.
+CREATE TABLE IF NOT EXISTS song_maps (
+    song_id TEXT PRIMARY KEY, hop REAL, window REAL, count INTEGER, codes BLOB, energy BLOB, percussive BLOB,
+    version INTEGER, error TEXT, at REAL
+);
 CREATE TABLE IF NOT EXISTS bad_blends (
     id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, from_id TEXT, to_id TEXT, technique TEXT, details TEXT
 );
@@ -1112,6 +1118,46 @@ class Store:
             f"SELECT j.song_id FROM jobs j LEFT JOIN measures m ON m.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
             f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')} "
             "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, limit))]
+
+    def without_maps(self, version, limit=20):
+        """Songs analysed for their beats without a map by this ``version`` (0.78); failed ones aren't asked for
+        again."""
+        return [r["song_id"] for r in self._rows(
+            f"SELECT j.song_id FROM jobs j LEFT JOIN song_maps p ON p.song_id = j.song_id WHERE j.state IN {HAS_BEATS} "
+            f"AND (p.song_id IS NULL OR (p.version < ? AND p.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')} "
+            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, limit))]
+
+    def save_map(self, song_id, song_map, version, error=None):
+        """A song's map (:func:`beats.fingerprint.song_map`), or why it has none."""
+        m = song_map or {}
+        with self._write():
+            self.db.execute("INSERT OR REPLACE INTO song_maps (song_id, hop, window, count, codes, energy, percussive, "
+                            "version, error, at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                            (song_id, m.get("hop"), m.get("window"), m.get("count"), m.get("codes"), m.get("energy"),
+                             m.get("percussive"), version, (error or None) and str(error)[:300], time.time()))
+
+    def maps(self, song_ids):
+        """``{song_id: map}`` of the songs among ``song_ids`` that have one."""
+        out = {}
+        ids = list(dict.fromkeys(song_ids))
+        for start in range(0, len(ids), 500):
+            chunk = ids[start:start + 500]
+            for r in self._rows("SELECT song_id, hop, window, count, codes, energy, percussive FROM song_maps WHERE "
+                                f"error IS NULL AND count > 0 AND song_id IN ({', '.join('?' for _ in chunk)})", chunk):
+                out[r["song_id"]] = {"hop": r["hop"], "window": r["window"], "count": r["count"],
+                                     "codes": bytes(r["codes"]), "energy": bytes(r["energy"]),
+                                     "percussive": bytes(r["percussive"])}
+        return out
+
+    def map_counts(self, version):
+        """``{"done", "failed", "waiting"}`` of the songs' maps, for the Overview's bar."""
+        row = self._rows(
+            "SELECT SUM(CASE WHEN p.error IS NULL AND p.version >= ? THEN 1 ELSE 0 END) AS done, "
+            "SUM(CASE WHEN p.error IS NOT NULL THEN 1 ELSE 0 END) AS failed, "
+            "SUM(CASE WHEN p.song_id IS NULL OR (p.version < ? AND p.error IS NULL) THEN 1 ELSE 0 END) AS waiting "
+            f"FROM jobs j LEFT JOIN song_maps p ON p.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
+            f"NOT {skipped('loudness', 'j.song_id')}", (version, version))[0]
+        return {k: int(row[k] or 0) for k in ("done", "failed", "waiting")}
 
     def measure_counts(self, version, server=None):
         """``{"measured", "failed", "waiting"}`` for the page and the capabilities (``server``'s songs, when given)."""

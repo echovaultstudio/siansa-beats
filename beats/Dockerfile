@@ -11,6 +11,19 @@ RUN pip install tensorflow-cpu==2.15.1 tf2onnx==1.16.1 "numpy<2"
 COPY arousal_model.py /tmp/arousal_model.py
 RUN python /tmp/arousal_model.py /emomusic-msd-musicnn-2.onnx && ls -la /emomusic-msd-musicnn-2.onnx
 
+# Each end's neural fingerprint (0.78): Araz, Serra and Bogdanov's model (ISMIR 2025; AGPL-3.0), published as a
+# TensorFlow checkpoint with its code. Restored here with their code at a fixed commit and written out as plain arrays,
+# with a probe of what their model makes of random input; the service runs it with PyTorch and checks the probe.
+FROM python:3.11-slim-bookworm AS fingerprint
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
+ARG NMFP_COMMIT=52c6c6df61e3045c78b9009e3f26037c553a0fb0
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* \
+ && git init -q /nmfp-code && git -C /nmfp-code fetch -q --depth 1 https://github.com/raraz15/neural-music-fp "$NMFP_COMMIT" \
+ && git -C /nmfp-code checkout -q FETCH_HEAD
+RUN pip install tensorflow-cpu==2.15.1 "numpy<2" pyyaml==6.0.2
+COPY fingerprint_model.py /tmp/fingerprint_model.py
+RUN python /tmp/fingerprint_model.py /nmfp-code /nmfp-triplet.npz && ls -la /nmfp-triplet.npz
+
 FROM python:3.12-slim-bookworm
 
 LABEL org.opencontainers.image.source="https://github.com/echovaultstudio/siansa-beats" \
@@ -186,6 +199,7 @@ print('vocal separation model loads:', sum(p.numel() for p in m.parameters()), '
 
 # Everything that doesn't change with Beats' own code comes before it, so an update is the layers from here on only.
 COPY --from=arousal /emomusic-msd-musicnn-2.onnx /models/emomusic-msd-musicnn-2.onnx
+COPY --from=fingerprint /nmfp-triplet.npz /models/nmfp-triplet.npz
 RUN useradd --uid 1000 --create-home beats && mkdir -p /data && chown beats /data
 
 WORKDIR /app
@@ -201,6 +215,13 @@ c = numpy.frombuffer(a['clap'], numpy.float32); assert abs(float(numpy.linalg.no
 assert a['moods'].count(':') == 5 and a['other'].startswith('danceable:0.') and 0 < a['energy'] < 1, a; \
 print('heard:', a['moods'], '|', a['other'], '| energy', round(a['energy'], 3), '| models loaded in', h.load_seconds, 's')" \
  && rm /tmp/heard.flac
+# The fingerprint model for real (0.78): its reading of the weights matches the authors' model on the probe, and a
+# made-up song's end gets its windows.
+RUN python -c "import numpy; from beats import fingerprint as fp; m = fp.Fingerprinter('/models', 'cpu'); m.load(); \
+t = numpy.arange(40 * fp.RATE) / fp.RATE; x = (0.3 * numpy.sin(2 * numpy.pi * 330 * t)).astype(numpy.float32); \
+s = fp.song_map(m, x); st, v, e, p = fp.unpack(s); assert s['count'] == 13 and v.shape == (13, 128), (s['count'], v.shape); \
+assert abs(float(numpy.linalg.norm(v[0])) - 1) < 0.02 and e.max() == 0, (numpy.linalg.norm(v[0]), e); \
+print('song map:', s['count'], 'windows of', v.shape[1], '| percussive', round(float(p.mean()), 2))"
 # The text model for real: words that mean alike land together, and steering moves a query towards its concept.
 RUN python -c "import numpy; from beats.words import Words; w = Words('/models'); assert w.available and w.steers; \
 a, b, c = w.embed('calm quiet soft piano'), w.embed('gentle peaceful piano music'), w.embed('aggressive heavy metal'); \

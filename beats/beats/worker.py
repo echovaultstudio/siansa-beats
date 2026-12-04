@@ -25,6 +25,7 @@ import threading
 import time
 
 from . import edges
+from . import fingerprint
 from . import features
 from . import genres
 from . import grid
@@ -71,8 +72,12 @@ def measure_sound(path, samples, rate):
 class Worker:
     MEASURE_IDLE_SECONDS = 60.0  # between looks for songs to measure, when there were none
     def __init__(self, store, navidrome, tracker, decode, data_dir, model_name, measure=None, style=None,
-                 sound=None, hearer=None):
+                 sound=None, hearer=None, fingerprinter=None):
         self.store = store
+        # Each end's neural fingerprint (0.78, beats.fingerprint.Fingerprinter), or None.
+        self.fingerprinter = fingerprinter
+        self.printing = None  # {"id", "title", "artist", "since"}: a song getting its ends' fingerprints
+        self.fingerprint_seconds = None  # how long the last song's took
         # How a song sounds (beats.hear.Hearer: AudioMuse-AI's vectors and moods, made here), or None.
         self.hearer = hearer
         self.hearing = None  # {"id", "title", "artist", "since"}: a song analysed before, being heard for its sound
@@ -123,7 +128,8 @@ class Worker:
         if not self._threads:
             for target, name in ((self._prepare_loop, "beats-prepare"), (self._run, "beats-model"),
                                  (self._library_loop, "beats-library"), (self._style_loop, "beats-style"),
-                                 (self._measure_loop, "beats-loudness"), (self._hear_loop, "beats-sound")):
+                                 (self._measure_loop, "beats-loudness"), (self._hear_loop, "beats-sound"),
+                                 (self._print_loop, "beats-prints")):
                 thread = threading.Thread(target=target, name=name, daemon=True)
                 thread.start()
                 self._threads.append(thread)
@@ -749,6 +755,7 @@ class Worker:
                 # 0.77: measured before, only its ends are new: just the first and last 30 s are decoded.
                 intro, outro = self.decode_ends(path, edges.EDGE_SECONDS, self.decode_rate)
                 self.store.save_ends(song_id, edges.measure_ends(intro, outro, self.decode_rate), loudness.VERSION)
+                self._print_from(song_id, path)  # 0.78: the same download gives the song's map, when wanted
                 return
             samples = self.decode(path)
             self._measure(song, path, samples, self.decode_rate)
@@ -760,11 +767,78 @@ class Worker:
             if path and os.path.exists(path):
                 os.remove(path)
 
+    # ---- each song's map (0.78): fingerprints, loudness and percussion ----
+
+    PRINT_IDLE_SECONDS = 60.0
+
+    def _print_loop(self):
+        """Gives songs their maps (fingerprints, loudness and percussion every few seconds), one at a time, while nothing else is being done. A song still due its
+        ends' key and sound gets them from the same download."""
+        while not self._stop.wait(3.0):
+            if self.fingerprinter is None or not self.fingerprinter.available:
+                self._stop.wait(self.PRINT_IDLE_SECONDS)
+                continue
+            if self.paused or self.current or self.preparing or self.styling or self.regridding or \
+                    self.store.counts().get("queued"):
+                continue
+            waiting = self.store.without_maps(fingerprint.VERSION, limit=20)
+            if not waiting:
+                self._stop.wait(self.PRINT_IDLE_SECONDS)
+                continue
+            for song_id in waiting:
+                if self._stop.is_set() or self.paused or self.styling or self.regridding or self.store.counts().get("queued"):
+                    break
+                kept = self.store.measure(song_id)
+                if kept and kept.get("error") is None and (kept.get("version") or 0) < loudness.VERSION:
+                    self._measure_again(song_id)  # its ends' key and sound too, from one download
+                else:
+                    self._print_again(song_id)
+                self._stop.wait(MEASURE_REST)
+
+    def _print_again(self, song_id):
+        self.last_work = time.time()
+        path = None
+        try:
+            fd, path = tempfile.mkstemp(prefix="prints-", dir=self.data_dir)
+            os.close(fd)
+            self.download(song_id, path)
+            self._print_from(song_id, path)
+        except Exception as e:  # Navidrome away, a file ffmpeg can't read: kept, so it isn't tried again and again
+            song = self.store.song(song_id) or {}
+            _log.warning("%s – %s: couldn't get its ends' fingerprints: %s", song.get("artist"), song.get("title"), e)
+            self.store.save_map(song_id, None, fingerprint.VERSION, str(e) or e.__class__.__name__)
+        finally:
+            if path and os.path.exists(path):
+                os.remove(path)
+
+    def _print_from(self, song_id, path):
+        """The map of the song at ``path`` (downloaded), saved; nothing without the model."""
+        if self.fingerprinter is None or not self.fingerprinter.available or self.decode_ends is None:
+            return
+        song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
+        self.printing = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
+        started = time.monotonic()
+        try:
+            from . import analyser
+
+            samples = analyser.decode(path, fingerprint.RATE)  # the whole song, at 8 kHz: quick
+            song_map = fingerprint.song_map(self.fingerprinter, samples)
+            self.store.save_map(song_id, song_map, fingerprint.VERSION)
+            self.fingerprint_seconds = time.monotonic() - started
+            _log.debug("%s – %s: its map (%d windows) in %.2fs", song.get("artist"), song.get("title"),
+                       song_map["count"], self.fingerprint_seconds)
+        except Exception as e:
+            _log.warning("%s – %s: couldn't make its map: %s", song.get("artist"), song.get("title"), e)
+            self.store.save_map(song_id, None, fingerprint.VERSION, str(e) or e.__class__.__name__)
+        finally:
+            self.printing = None
+
     # ---- memory (0.34): the models go when there's nothing to analyse ----
 
     def busy(self):
         """Whether a song is being worked on right now, in any of the ways."""
-        return bool(self.current or self.preparing or self.styling or self.hearing or self.measuring or self.regridding)
+        return bool(self.current or self.preparing or self.styling or self.hearing or self.measuring or self.regridding
+                    or getattr(self, "printing", None))
 
     def let_models_go_if_idle(self, now=None, idle=memory.MODELS_IDLE):
         """Lets Beat This!, the style model and the models that hear a song go after ``idle`` seconds without a song
@@ -774,7 +848,8 @@ class Worker:
             return False
         before = memory.rss_mb()
         gone = [name for name, model in (("Beat This!", self.tracker), ("the style model", self.style),
-                                         ("the models that hear a song", self.hearer))
+                                         ("the models that hear a song", self.hearer),
+                                         ("the fingerprint model", getattr(self, "fingerprinter", None)))
                 if model is not None and callable(getattr(model, "unload", None)) and model.unload()]
         if not gone:
             return False
