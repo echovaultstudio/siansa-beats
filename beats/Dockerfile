@@ -218,9 +218,10 @@ print('heard:', a['moods'], '|', a['other'], '| energy', round(a['energy'], 3), 
 # The fingerprint model for real (0.78): its reading of the weights matches the authors' model on the probe, and a
 # made-up song's end gets its windows.
 RUN python -c "import numpy; from beats import fingerprint as fp; m = fp.Fingerprinter('/models', 'cpu'); m.load(); \
-t = numpy.arange(20 * fp.RATE) / fp.RATE; x = (0.3 * numpy.sin(2 * numpy.pi * 330 * t)).astype(numpy.float32); \
-s, p = m.fingerprints(x); w = fp.windows(s, p); assert p.shape[1] == 128 and len(w[0]) > 10, (p.shape, len(w[0])); \
-print('fingerprints:', p.shape, len(w[0]), 'windows')"
+t = numpy.arange(40 * fp.RATE) / fp.RATE; x = (0.3 * numpy.sin(2 * numpy.pi * 330 * t)).astype(numpy.float32); \
+s = fp.song_map(m, x); st, v, e, p = fp.unpack(s); assert s['count'] == 13 and v.shape == (13, 128), (s['count'], v.shape); \
+assert abs(float(numpy.linalg.norm(v[0])) - 1) < 0.02 and e.max() == 0, (numpy.linalg.norm(v[0]), e); \
+print('song map:', s['count'], 'windows of', v.shape[1], '| percussive', round(float(p.mean()), 2))"
 # The text model for real: words that mean alike land together, and steering moves a query towards its concept.
 RUN python -c "import numpy; from beats.words import Words; w = Words('/models'); assert w.available and w.steers; \
 a, b, c = w.embed('calm quiet soft piano'), w.embed('gentle peaceful piano music'), w.embed('aggressive heavy metal'); \
