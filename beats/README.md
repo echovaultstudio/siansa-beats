@@ -602,8 +602,10 @@ their loudness is still measured on its own. A song two servers have is left out
 it's in leaves it out. Putting a task back queues the songs for it. The Overview's cards count each thing over the
 songs a library wants it for (0.47.1): a library with only Loudness on is in **Loudness & key**'s "of" and not in
 **Beats**', **Sound**'s or **Genres**', and the numbers follow a change at once.
-**Fingerprints** (0.78.4): a library of long DJ mixes can be left out of the song maps; Tidy up's *Fingerprints left out*
-clears the maps it already has, and nothing else of its songs.
+**Fingerprints** (0.78.4): a library of long DJ mixes can be left out of the song maps. Since 0.78.5 a library
+switched off gets no new maps either, and Tidy up clears, analysis by analysis (*Left out of Sound*, *Left out of
+Genres*, *Left out of Fingerprints*…), what songs still have of an analysis their libraries now leave them out of:
+a library of DJ mixes ticked with Loudness alone keeps its loudness, its songs and their files' tags.
 
 **Tidy the database (0.40).** Under Libraries, **Look for what's gone** asks the server for every ticked library right
 now and shows, by name, songs the server no longer has, songs of libraries left out, songs linked to no server and songs

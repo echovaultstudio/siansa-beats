@@ -1133,35 +1133,92 @@ class Store:
             f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')}{leave} "
             "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (*args, limit))]
 
-    def maps_left_out(self):
-        """Songs with a map that every library of theirs now leaves out of fingerprints (0.78.4): what Tidy up offers
-        to clear."""
-        return [r["song_id"] for r in self._rows(
-            f"SELECT p.song_id FROM song_maps p WHERE {skipped('maps', 'p.song_id')} ORDER BY p.song_id")]
+    # What each analysis keeps of a song, for clearing it from songs left out of it (0.78.5): the table, and the rows of
+    # it that are that analysis's. The beats' marks and the listening are the listener's, never cleared.
+    TASK_DATA = {
+        "beats": (("results", ""),),
+        "loudness": (("measures", ""),),
+        "sound": (("sound", ""), ("traits", ""), ("arousal", "")),
+        "styles": (("genres", " AND source IN ('sound', 'sound-doubted')"),),
+        "vocals": (("vocals", ""),),
+        "maps": (("song_maps", ""),),
+    }
 
-    def remove_maps(self, song_ids):
-        """Forgets the maps of ``song_ids``, nothing else of them. How many went."""
+    def _tables(self):
+        return {r["name"] for r in self._rows("SELECT name FROM sqlite_master WHERE type='table'")}
+
+    def data_left_out(self, task):
+        """Songs that still have ``task``'s results though every library of theirs now leaves them out of it (0.78.5):
+        what Tidy up offers to clear, task by task."""
+        assert task in self.TASK_DATA, task
+        have = self._tables()
+        found = set()
+        for table, rows in self.TASK_DATA[task]:
+            if table in have:
+                found.update(r["song_id"] for r in self._rows(
+                    f"SELECT DISTINCT t.song_id FROM {table} t WHERE {skipped(task, 't.song_id')}{rows.replace('source', 't.source')}"))
+        return sorted(found)
+
+    def remove_data(self, task, song_ids):
+        """Forgets ``task``'s results of ``song_ids``, nothing else of them; their beats, cleared, are left out from then
+        on. How many songs had some."""
+        assert task in self.TASK_DATA, task
         ids = list(dict.fromkeys(song_ids))
-        gone = 0
+        have = self._tables()
+        touched = set()
         with self._write():
             for start in range(0, len(ids), 400):
                 chunk = ids[start:start + 400]
-                gone += self.db.execute(f"DELETE FROM song_maps WHERE song_id IN ({', '.join('?' for _ in chunk)})", chunk).rowcount
-        return gone
+                marks = ", ".join("?" for _ in chunk)
+                for table, rows in self.TASK_DATA[task]:
+                    if table not in have:
+                        continue
+                    touched.update(r[0] for r in self.db.execute(
+                        f"SELECT DISTINCT song_id FROM {table} WHERE song_id IN ({marks}){rows}", chunk))
+                    self.db.execute(f"DELETE FROM {table} WHERE song_id IN ({marks}){rows}", chunk)
+                if task == "beats":
+                    self.db.execute(f"UPDATE jobs SET state='skipped' WHERE state='done' AND song_id IN ({marks})", chunk)
+        if task in ("styles", "sound"):
+            self.genre_changes += 1
+        if task == "sound":
+            self.sound_changes += 1
+        if task == "loudness":
+            self.measure_changes += 1
+        return len(touched)
+
+    def maps_left_out(self):
+        """Songs with a map that every library of theirs leaves out of fingerprints (0.78.4)."""
+        return self.data_left_out("maps")
+
+    def remove_maps(self, song_ids):
+        """Forgets the maps of ``song_ids``, nothing else of them. How many went."""
+        return self.remove_data("maps", song_ids)
 
     def has_map(self, song_id, version):
         """Whether ``song_id`` has its map by ``version``, or is known to have none (it failed): nothing to make."""
         return bool(self._rows("SELECT EXISTS (SELECT 1 FROM song_maps WHERE song_id=? AND (version >= ? OR error IS NOT NULL)) AS m",
                                (song_id, version))[0]["m"])
 
-    def without_maps(self, version, limit=20):
+    def _ticked(self, ticked, song):
+        """SQL and its values: the song is in one of ``ticked`` (``[(server, folder)]``), or nothing when it's None."""
+        if ticked is None:
+            return "", ()
+        if not ticked:
+            return " AND 0", ()
+        pairs = " OR ".join("(lk.server=? AND lk.folder=?)" for _ in ticked)
+        return (f" AND EXISTS (SELECT 1 FROM links lk WHERE lk.song_id={song} AND ({pairs}))",
+                tuple(v for pair in ticked for v in (pair[0], str(pair[1]))))
+
+    def without_maps(self, version, limit=20, ticked=None):
         """Songs analysed for their beats without a map by this ``version`` (0.78); failed ones aren't asked for
-        again."""
+        again. With ``ticked`` (``[(server, folder)]``, 0.78.5), only songs in a library that's ticked: a library
+        switched off gets no new maps."""
+        only, values = self._ticked(ticked, "j.song_id")
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j JOIN songs s ON s.id = j.song_id LEFT JOIN song_maps p ON p.song_id = j.song_id "
             f"WHERE j.state IN {HAS_BEATS} "
-            f"AND (p.song_id IS NULL OR (p.version < ? AND p.error IS NULL)) AND NOT {skipped('maps', 'j.song_id')} "
-            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, limit))]
+            f"AND (p.song_id IS NULL OR (p.version < ? AND p.error IS NULL)) AND NOT {skipped('maps', 'j.song_id')}{only} "
+            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, *values, limit))]
 
     def save_map(self, song_id, song_map, version, error=None):
         """A song's map (:func:`beats.fingerprint.song_map`), or why it has none."""
@@ -1185,14 +1242,16 @@ class Store:
                                      "percussive": bytes(r["percussive"])}
         return out
 
-    def map_counts(self, version):
-        """``{"done", "failed", "waiting"}`` of the songs' maps, for the Overview's bar."""
+    def map_counts(self, version, ticked=None):
+        """``{"done", "failed", "waiting"}`` of the songs' maps, for the Overview's bar (of songs in ``ticked``
+        libraries, when given)."""
+        only, values = self._ticked(ticked, "j.song_id")
         row = self._rows(
             "SELECT SUM(CASE WHEN p.error IS NULL AND p.version >= ? THEN 1 ELSE 0 END) AS done, "
             "SUM(CASE WHEN p.error IS NOT NULL THEN 1 ELSE 0 END) AS failed, "
             "SUM(CASE WHEN p.song_id IS NULL OR (p.version < ? AND p.error IS NULL) THEN 1 ELSE 0 END) AS waiting "
             f"FROM jobs j JOIN songs s ON s.id = j.song_id LEFT JOIN song_maps p ON p.song_id = j.song_id "
-            f"WHERE j.state IN {HAS_BEATS} AND NOT {skipped('maps', 'j.song_id')}", (version, version))[0]
+            f"WHERE j.state IN {HAS_BEATS} AND NOT {skipped('maps', 'j.song_id')}{only}", (version, version, *values))[0]
         return {k: int(row[k] or 0) for k in ("done", "failed", "waiting")}
 
     def measure_counts(self, version, server=None):
