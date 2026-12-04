@@ -789,7 +789,7 @@ class Worker:
                 continue
             if self.paused or self.current or self.preparing or self.styling or self.regridding or self.store.has_queued():
                 continue
-            waiting = self.store.without_maps(fingerprint.VERSION, limit=20)
+            waiting = self.store.without_maps(fingerprint.VERSION, limit=20, ticked=self.ticked())
             if not waiting:
                 self._stop.wait(self.PRINT_IDLE_SECONDS)
                 continue
@@ -841,6 +841,10 @@ class Worker:
 
         threading.Thread(target=fetch, name="beats-prints-ahead", daemon=True).start()
         return result
+
+    def ticked(self):
+        """``[(server, folder)]`` of every ticked library, on every server (0.78.5): what new maps are made for."""
+        return [(s["id"], folder) for s in self.servers.all() for folder in self.chosen(s["id"])]
 
     def _print_again(self, song_id, fetched=None):
         self.last_work = time.time()

@@ -20,6 +20,9 @@ from .subsonic import ServerError
 _log = logging.getLogger("beats.clean")
 
 OFFER_SECONDS = 15 * 60  # a preview is good for this long
+# What can be cleared from songs left out of it, by its name on the page (Libraries' chips).
+LEFT_OUT_NAMES = {"beats": "Beats", "loudness": "Loudness", "sound": "Sound", "styles": "Genres", "vocals": "Vocals",
+                  "maps": "Fingerprints"}
 BACKUP = "beats-before-clean.db"
 NAMED = 200  # songs named in each group of the preview; the rest are counted
 FEWER_WARNING = 0.5  # a library listing under half the songs it had is more likely a server mid-scan than a clear-out
@@ -78,12 +81,14 @@ class Cleaner:
             groups.append(self._group("unlinked", "Linked to no server", self._named_songs(unlinked),
                                       detail="Nothing says which server or library these are from, so they're never "
                                              "read again and never updated."))
-        # Fingerprints of songs whose libraries now leave them out (0.78.4: a library of DJ mixes, say).
-        unmapped = app.store.maps_left_out()
-        if unmapped:
-            groups.append(self._group("maps-left-out", "Fingerprints left out", self._named_songs(unmapped),
-                                      detail="Their libraries are left out of Fingerprints now: only the fingerprints "
-                                             "go, the songs and all else found in them stay."))
+        # What songs still have of an analysis their libraries now leave them out of (0.78.4 fingerprints, 0.78.5 every
+        # one; the owner, 4 Dec: a library of DJ mixes keeps its loudness, the rest goes).
+        for task, name in LEFT_OUT_NAMES.items():
+            songs = app.store.data_left_out(task)
+            if songs:
+                groups.append(self._group(f"data:{task}", f"Left out of {name}", self._named_songs(songs),
+                                          detail=f"Their libraries leave them out of {name} now: only their {name.lower()} "
+                                                 "goes, the songs and everything else found in them stay."))
         # Songs that couldn't be analysed.
         failed = [r["id"] for r in app.store.failed()]
         if failed:
@@ -146,9 +151,10 @@ class Cleaner:
             keys = offer["groups"][group]
             if not keys:
                 continue
-            if group == "maps-left-out":
-                maps = app.store.remove_maps(keys)
-                by_group[group] = maps
+            if group.startswith("data:"):
+                n = app.store.remove_data(group.split(":", 1)[1], keys)
+                maps += n
+                by_group[group] = n
                 continue
             elif group.startswith("gone:") or group.startswith("left-out:"):
                 n = app.store.remove_items(server, keys)
@@ -164,12 +170,12 @@ class Cleaner:
             removed += n
         integrity = app.store.integrity()
         app.store.event(f"Tidied the database: {removed} songs removed"
-                        + (f", the fingerprints of {maps} songs left out cleared" if maps else "") + " ("
+                        + (f", what {maps} songs had of analyses they're left out of cleared" if maps else "") + " ("
                         + ", ".join(f"{g}: {n}" for g, n in by_group.items()) + ")"
                         + (f"; a copy from before is {BACKUP}" if backup else "")
                         + f"; SQLite quick_check {integrity['quick_check']}", "warn" if integrity["quick_check"] != "ok" else "info")
         app.worker.wake()
-        return {"removed": removed, "maps_cleared": maps, "groups": by_group, "backup": backup, "integrity": integrity}
+        return {"removed": removed, "cleared": maps, "groups": by_group, "backup": backup, "integrity": integrity}
 
     def _backup(self):
         """A copy of the database from before, beside it (the previous copy is replaced). Its name, or None when there

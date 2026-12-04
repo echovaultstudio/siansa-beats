@@ -368,12 +368,54 @@ class TidyTest(Service):
         self.assertNotIn("t96w", self.app.store.without_maps(fp.VERSION, limit=100))
         look = self.call("/api/clean/preview")
         by = {g["id"]: g for g in look["groups"]}
-        self.assertEqual(by["maps-left-out"]["count"], 1)
-        r = self.call("/api/clean", "POST", {"token": look["token"], "groups": ["maps-left-out"]})
-        self.assertEqual((r["removed"], r["maps_cleared"]), (0, 1))
+        self.assertEqual(by["data:maps"]["count"], 1)
+        r = self.call("/api/clean", "POST", {"token": look["token"], "groups": ["data:maps"]})
+        self.assertEqual((r["removed"], r["cleared"]), (0, 1))
         self.assertEqual(set(self.app.store.maps(["t96w", "t140"])), {"t140"})
         self.assertIn("t96w", [s["id"] for s in self.call("/api/songs")])  # the song and its beats stay
-        self.assertIn("fingerprints of 1 songs left out cleared", " ".join(e["message"] for e in self.call("/api/status")["events"]))
+        self.assertIn("what 1 songs had of analyses they're left out of cleared", " ".join(e["message"] for e in self.call("/api/status")["events"]))
+
+    def test_a_library_kept_for_its_loudness_alone_has_the_rest_cleared_and_keeps_its_loudness(self):
+        """0.78.5 (the owner, 4 Dec): a library of DJ mixes ticked with Loudness alone; Tidy up clears its sound and
+        genres, task by task, and its loudness stays."""
+        for song in self.fake.songs:
+            song["library"] = "2" if song["id"] in ("t96w",) else "1"
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1", "2"]})
+        self.wait_done()
+        store = self.app.store
+        with store._write():
+            store.db.execute("INSERT OR REPLACE INTO genres (song_id, source, label, weight) VALUES ('t96w', 'sound', 'Electronic---House', 0.9)")
+            store.db.execute("INSERT OR REPLACE INTO genres (song_id, source, label, weight) VALUES ('t96w', 'tag', 'House', 1.0)")
+        loud_before = store.measure("t96w")
+        self.call("/api/libraries", "POST", {"ids": ["1", "2"], "skips": {"2": ["beats", "sound", "styles", "vocals", "maps"]}})
+        look = self.call("/api/clean/preview")
+        by = {g["id"]: g for g in look["groups"]}
+        self.assertNotIn("left-out:2", by)  # the library is ticked: its songs stay
+        self.assertNotIn("data:loudness", by)
+        self.assertIn("data:styles", by)
+        r = self.call("/api/clean", "POST", {"token": look["token"], "groups": [g for g in by if g.startswith("data:")]})
+        self.assertEqual(r["removed"], 0)
+        labels = {(row["source"], row["label"]) for row in store._rows("SELECT source, label FROM genres WHERE song_id='t96w'")}
+        self.assertEqual({s for s, _ in labels}, {"tag"})  # what the sound said is gone; the file's own tags stay
+        self.assertEqual(store.measure("t96w"), loud_before)  # its loudness stays
+        self.assertEqual(store._rows("SELECT COUNT(*) AS n FROM results WHERE song_id='t96w'")[0]["n"], 0)
+        self.assertIn("t96w", [s["id"] for s in self.call("/api/songs")])
+
+    def test_a_library_switched_off_gets_no_new_maps(self):
+        """0.78.5: maps are made, and counted, only for songs in a ticked library."""
+        from beats import fingerprint as fp
+
+        for song in self.fake.songs:
+            song["library"] = "2" if song["id"] in ("t96w",) else "1"
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1", "2"]})
+        self.wait_done()
+        everywhere = set(self.app.store.without_maps(fp.VERSION, limit=100))
+        self.assertIn("t96w", everywhere)
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.assertNotIn("t96w", self.app.store.without_maps(fp.VERSION, limit=100, ticked=self.app.worker.ticked()))
+        self.assertEqual(self.app.store.map_counts(fp.VERSION, ticked=[])["waiting"], 0)
 
     def test_a_library_the_server_suddenly_lists_half_empty_is_warned_about(self):
         self.start(style=FakeStyle(os.path.join(self.tmp, "models")))

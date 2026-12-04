@@ -997,7 +997,7 @@ class App:
         from . import fingerprint
 
         model, worker = self.fingerprinter, self.worker
-        counts = self.store.map_counts(fingerprint.VERSION)
+        counts = self.store.map_counts(fingerprint.VERSION, ticked=worker.ticked())
         return {"available": bool(model is not None and model.available), "loaded": bool(model and model.loaded),
                 "device": getattr(model, "device", None), "problem": getattr(model, "problem", None), **counts,
                 "total": counts["done"] + counts["failed"] + counts["waiting"],
