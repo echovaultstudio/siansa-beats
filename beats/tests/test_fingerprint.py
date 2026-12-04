@@ -16,11 +16,6 @@ from beats.store import Store  # noqa: E402
 WEIGHTS = os.environ.get("FINGERPRINT_MODELS_DIR", "")
 
 
-def unit(rng, n=fp.SIZE):
-    v = rng.standard_normal(n).astype(np.float32)
-    return v / np.linalg.norm(v)
-
-
 class FrontEndTest(unittest.TestCase):
     def test_a_second_becomes_the_models_patch(self):
         t = np.arange(fp.SEGMENT) / fp.RATE
@@ -31,8 +26,8 @@ class FrontEndTest(unittest.TestCase):
         # 440 Hz is loudest in its own band, near the bottom of 160 Hz..4 kHz
         self.assertLess(int(np.argmax(patch.mean(axis=1))), fp.BANDS // 2)
 
-    def test_segments_every_half_second(self):
-        self.assertEqual(list(fp.segment_starts(3 * fp.RATE)), [0, 4000, 8000, 12000, 16000])
+    def test_a_segment_every_second(self):
+        self.assertEqual(list(fp.segment_starts(3 * fp.RATE)), [0, 8000, 16000])
         self.assertEqual(len(fp.segment_starts(fp.SEGMENT - 1)), 0)
 
     def test_tensorflows_same_padding(self):
@@ -41,66 +36,93 @@ class FrontEndTest(unittest.TestCase):
         self.assertEqual(fp._tf_same(256, 1, 1), (0, 0))
 
 
-class WindowsTest(unittest.TestCase):
-    def test_windows_every_second_of_heard_segments(self):
-        rng = np.random.default_rng(1)
-        starts = np.arange(0, 29.5, 0.5)
-        prints = np.stack([unit(rng) for _ in starts])
-        at, vectors = fp.windows(starts, prints)
-        self.assertEqual(at[:3], [0.0, 1.0, 2.0])
-        self.assertEqual(at[-1], 26.0)  # the last window of 4 s that the 30 s hold
-        self.assertTrue(np.allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-5))
-        # A silent stretch (its segments left out) has no window over it.
-        kept = (starts < 10) | (starts >= 14)
-        at, _ = fp.windows(starts[kept], prints[kept])
-        self.assertFalse(any(6.5 < a < 14 for a in at))
-        self.assertEqual(fp.windows([], np.zeros((0, fp.SIZE)))[0], [])
+class FakePrinter:
+    """Stands in for the model: each second's fingerprint is set by a function of its start (seconds)."""
 
-    def test_packed_in_8_bits_and_back(self):
-        rng = np.random.default_rng(2)
-        vectors = np.stack([unit(rng) for _ in range(5)])
-        packed = fp.pack([0.0, 1.0, 2.0, 3.0, 4.0], vectors)
-        self.assertEqual(len(packed["codes"]), 5 * fp.SIZE)
-        starts, back = fp.unpack(packed)
-        self.assertEqual(starts, [0.0, 1.0, 2.0, 3.0, 4.0])
-        self.assertGreater(float(np.min(np.sum(vectors * back, axis=1))), 0.999)
+    def __init__(self, which):
+        self.which = which
 
-    def test_an_end_meets_the_start_that_sounds_most_like_it(self):
-        rng = np.random.default_rng(3)
-        shared = unit(rng)
-        outro = np.stack([unit(rng) for _ in range(10)])
-        outro[7] = shared
-        alike = np.stack([unit(rng) for _ in range(10)])
-        alike[2] = shared
-        other = np.stack([unit(rng) for _ in range(10)])
-        at = [float(i) for i in range(10)]
-        met = fp.meet(fp.pack(at, outro), fp.pack(at, alike))
-        self.assertEqual((met["out_s"], met["in_s"]), (7.0, 2.0))  # where one leaves and the other comes in
+    def fingerprints(self, samples):
+        starts = fp.segment_starts(len(samples)) / fp.RATE
+        heard = [s for s in starts if np.abs(samples[int(s * fp.RATE):int(s * fp.RATE) + fp.SEGMENT]).max() >= fp.SILENT]
+        return np.asarray(heard), np.stack([self.which(s) for s in heard]) if heard else np.zeros((0, fp.SIZE))
+
+
+def basis(i):
+    v = np.zeros(fp.SIZE, np.float32)
+    v[i % fp.SIZE] = 1.0
+    return v
+
+
+def tone(seconds, hz=330, level=0.3):
+    t = np.arange(int(seconds * fp.RATE)) / fp.RATE
+    return (level * np.sin(2 * np.pi * hz * t)).astype(np.float32)
+
+
+class SongMapTest(unittest.TestCase):
+    def test_a_window_every_three_seconds_with_its_loudness_and_percussion(self):
+        song = np.concatenate([tone(30), tone(30, level=0.03)])
+        clicks = np.zeros(30 * fp.RATE, np.float32)
+        clicks[::fp.RATE // 4] = 0.9  # four hits a second
+        song = np.concatenate([song, clicks])
+        m = fp.song_map(FakePrinter(lambda s: basis(int(s // 30))), song)
+        self.assertEqual(m["count"], int((90 - fp.WINDOW_SECONDS) // fp.MAP_HOP_SECONDS) + 1)
+        starts, vectors, energy, percussive = fp.unpack(m)
+        self.assertEqual(list(starts[:3]), [0.0, 3.0, 6.0])
+        self.assertTrue(np.allclose(vectors[0], basis(0)))  # the first part's seconds
+        self.assertTrue(np.allclose(vectors[12], basis(1)))  # the quieter part's (from 36 s)
+        self.assertAlmostEqual(energy[12] - energy[0], -20.0, delta=1.0)  # a tenth as loud
+        self.assertLess(percussive[0], 0.2)  # a steady tone
+        self.assertGreater(percussive[-1], 0.6)  # clicks
+
+    def test_silence_has_no_fingerprint_and_the_floor_as_loudness(self):
+        song = np.concatenate([tone(12), np.zeros(12 * fp.RATE, np.float32)])
+        starts, vectors, energy, _ = fp.unpack(fp.song_map(FakePrinter(lambda s: basis(1)), song))
+        self.assertEqual(float(np.abs(vectors[-1]).sum()), 0.0)
+        self.assertEqual(energy[-1], fp.FLOOR_DB)
+        self.assertEqual(fp.unpack(None)[0].size, 0)
+
+
+class MeetTest(unittest.TestCase):
+    def maps(self):
+        printer_a = FakePrinter(lambda s: basis(7) if s >= 110 else basis(2))  # a's last part sounds like 7
+        printer_b = FakePrinter(lambda s: basis(7) if 6 <= s < 14 else basis(3))  # b has 7 just after its start
+        return fp.song_map(printer_a, tone(130)), fp.song_map(printer_b, tone(120))
+
+    def test_an_end_meets_the_start_that_sounds_like_it_and_where(self):
+        a, b = self.maps()
+        met = fp.meet(a, b, 130)
         self.assertGreater(met["score"], 0.99)
-        self.assertLess(fp.meet(fp.pack(at, outro), fp.pack(at, other))["score"], met["score"])
-        self.assertIsNone(fp.meet(None, fp.pack(at, alike)))
+        self.assertGreaterEqual(met["out_s"], 110)
+        self.assertTrue(6 <= met["in_s"] <= 10)  # where b starts to sound like a's end
+        self.assertLess(fp.meet(b, a, 120)["score"], 0.5)  # b's end and a's start don't
+        self.assertIsNone(fp.meet(None, b, 130))
+
+    def test_the_best_pair_anywhere_in_two_songs(self):
+        a, b = self.maps()
+        score, at_a, at_b = fp.best_pair(fp.unpack(a), b, (0, 130), (0, 120))
+        self.assertGreater(score, 0.99)
+        self.assertIsNone(fp.best_pair(a, b, (200, 300), (0, 120)))
 
 
 class StoreTest(unittest.TestCase):
-    def test_fingerprints_are_kept_and_counted(self):
+    def test_maps_are_kept_and_counted(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         store = Store(os.path.join(folder, "beats.db"))
         with store._write():
             for song_id in ("a", "b", "c"):
                 store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', ?)", (song_id, 1.0))
-        self.assertEqual(sorted(store.without_prints(fp.VERSION)), ["a", "b", "c"])
-        rng = np.random.default_rng(4)
-        packed = fp.pack([0.0, 1.0], np.stack([unit(rng), unit(rng)]))
-        store.save_prints("a", packed, None, fp.VERSION)
-        store.save_prints("b", None, None, fp.VERSION, "ffmpeg couldn't read it")
-        kept = store.prints(["a", "b"])
+        self.assertEqual(sorted(store.without_maps(fp.VERSION)), ["a", "b", "c"])
+        made = fp.song_map(FakePrinter(lambda s: basis(1)), tone(20))
+        store.save_map("a", made, fp.VERSION)
+        store.save_map("b", None, fp.VERSION, "ffmpeg couldn't read it")
+        kept = store.maps(["a", "b"])
         self.assertEqual(list(kept), ["a"])
-        self.assertEqual(kept["a"]["intro"]["starts"], [0.0, 1.0])
-        self.assertEqual(kept["a"]["intro"]["codes"], packed["codes"])
-        self.assertIsNone(kept["a"]["outro"])
-        self.assertEqual(store.without_prints(fp.VERSION), ["c"])
-        self.assertEqual(store.print_counts(fp.VERSION), {"done": 1, "failed": 1, "waiting": 1})
+        self.assertEqual(kept["a"]["codes"], made["codes"])
+        self.assertEqual(kept["a"]["count"], made["count"])
+        self.assertEqual(store.without_maps(fp.VERSION), ["c"])
+        self.assertEqual(store.map_counts(fp.VERSION), {"done": 1, "failed": 1, "waiting": 1})
 
 
 @unittest.skipUnless(WEIGHTS and os.path.exists(os.path.join(WEIGHTS, fp.WEIGHTS_FILE)), "needs the model's weights")

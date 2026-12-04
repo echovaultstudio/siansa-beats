@@ -755,7 +755,7 @@ class Worker:
                 # 0.77: measured before, only its ends are new: just the first and last 30 s are decoded.
                 intro, outro = self.decode_ends(path, edges.EDGE_SECONDS, self.decode_rate)
                 self.store.save_ends(song_id, edges.measure_ends(intro, outro, self.decode_rate), loudness.VERSION)
-                self._print_from(song_id, path)  # 0.78: the same download gives the fingerprints, when wanted
+                self._print_from(song_id, path)  # 0.78: the same download gives the song's map, when wanted
                 return
             samples = self.decode(path)
             self._measure(song, path, samples, self.decode_rate)
@@ -767,12 +767,12 @@ class Worker:
             if path and os.path.exists(path):
                 os.remove(path)
 
-    # ---- each end's neural fingerprint (0.78) ----
+    # ---- each song's map (0.78): fingerprints, loudness and percussion ----
 
     PRINT_IDLE_SECONDS = 60.0
 
     def _print_loop(self):
-        """Gives songs their ends' fingerprints, one at a time, while nothing else is being done. A song still due its
+        """Gives songs their maps (fingerprints, loudness and percussion every few seconds), one at a time, while nothing else is being done. A song still due its
         ends' key and sound gets them from the same download."""
         while not self._stop.wait(3.0):
             if self.fingerprinter is None or not self.fingerprinter.available:
@@ -781,7 +781,7 @@ class Worker:
             if self.paused or self.current or self.preparing or self.styling or self.regridding or \
                     self.store.counts().get("queued"):
                 continue
-            waiting = self.store.without_prints(fingerprint.VERSION, limit=20)
+            waiting = self.store.without_maps(fingerprint.VERSION, limit=20)
             if not waiting:
                 self._stop.wait(self.PRINT_IDLE_SECONDS)
                 continue
@@ -806,31 +806,30 @@ class Worker:
         except Exception as e:  # Navidrome away, a file ffmpeg can't read: kept, so it isn't tried again and again
             song = self.store.song(song_id) or {}
             _log.warning("%s – %s: couldn't get its ends' fingerprints: %s", song.get("artist"), song.get("title"), e)
-            self.store.save_prints(song_id, None, None, fingerprint.VERSION, str(e) or e.__class__.__name__)
+            self.store.save_map(song_id, None, fingerprint.VERSION, str(e) or e.__class__.__name__)
         finally:
             if path and os.path.exists(path):
                 os.remove(path)
 
     def _print_from(self, song_id, path):
-        """The fingerprints of each end of the song at ``path`` (downloaded), saved; nothing without the model."""
+        """The map of the song at ``path`` (downloaded), saved; nothing without the model."""
         if self.fingerprinter is None or not self.fingerprinter.available or self.decode_ends is None:
             return
         song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
         self.printing = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
         started = time.monotonic()
         try:
-            packed = {}
-            ends = self.decode_ends(path, fingerprint.EDGE_SECONDS, fingerprint.RATE)
-            for name, part in zip(("intro", "outro"), ends):
-                starts, prints = self.fingerprinter.fingerprints(part)
-                packed[name] = fingerprint.pack(*fingerprint.windows(starts, prints)) if len(starts) else None
-            self.store.save_prints(song_id, packed["intro"], packed["outro"], fingerprint.VERSION)
+            from . import analyser
+
+            samples = analyser.decode(path, fingerprint.RATE)  # the whole song, at 8 kHz: quick
+            song_map = fingerprint.song_map(self.fingerprinter, samples)
+            self.store.save_map(song_id, song_map, fingerprint.VERSION)
             self.fingerprint_seconds = time.monotonic() - started
-            _log.debug("%s – %s: ends' fingerprints in %.2fs", song.get("artist"), song.get("title"),
-                       self.fingerprint_seconds)
+            _log.debug("%s – %s: its map (%d windows) in %.2fs", song.get("artist"), song.get("title"),
+                       song_map["count"], self.fingerprint_seconds)
         except Exception as e:
-            _log.warning("%s – %s: couldn't make its ends' fingerprints: %s", song.get("artist"), song.get("title"), e)
-            self.store.save_prints(song_id, None, None, fingerprint.VERSION, str(e) or e.__class__.__name__)
+            _log.warning("%s – %s: couldn't make its map: %s", song.get("artist"), song.get("title"), e)
+            self.store.save_map(song_id, None, fingerprint.VERSION, str(e) or e.__class__.__name__)
         finally:
             self.printing = None
 

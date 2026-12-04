@@ -753,15 +753,15 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   being done (the loudness, fades and key stay in use until then). Since 0.77 only their first and last 30 seconds
   are decoded for it, not the whole song, with a short rest between songs, and not while older results are worked
   out again.
-- **Each end's neural fingerprint** (0.78, for DJ mixes; its own bar, *Fingerprints*, on the Overview): the first and
-  last 30 seconds of a song, at 8 kHz, a 128-number fingerprint for each second every half second, from Araz, Serra
-  and Bogdanov's neural music fingerprint ("Enhancing Neural Audio Fingerprint Robustness to Audio Degradation for
-  Music Identification", ISMIR 2025; their triplet model, AGPL-3.0, written out while the image is built and run
-  with PyTorch, on the GPU when there is one). They're kept as 4-second windows every second (about 7 KB a song).
-  `POST /api/v1/meet` answers how the end of each of some songs meets the start of each of others: the best pair of
-  windows by cosine, and where each starts, which is where one song can leave and the next come in. Songs get them
-  one at a time when nothing else is being done; a song still due its ends' key and sound gets both from one
-  download.
+- **Each song's map, by neural fingerprint** (0.78, for DJ mixes; its own bar, *Fingerprints*, on the Overview): the
+  whole song at 8 kHz, a 128-number fingerprint for each second, from Araz, Serra and Bogdanov's neural music
+  fingerprint ("Enhancing Neural Audio Fingerprint Robustness to Audio Degradation for Music Identification", ISMIR
+  2025; their triplet model, AGPL-3.0, written out while the image is built and run with PyTorch, on the GPU when there
+  is one). Kept as a map: a 4-second window every 3 seconds with its fingerprint, how loud it is against the song's
+  loudest, and how much of it is percussion (about 11 KB for a four-minute song). `POST /api/v1/meet` answers how the
+  end of each of some songs meets the start of each of others: the best pair of windows by cosine, and where each
+  starts. Songs get their maps one at a time when nothing else is being done; a song still due its ends' key and
+  sound gets both from one download.
 - **An update is gentle** (0.77): results an update doesn't change are only marked, not worked out again (0.75's end
   grids changed only songs without a grid of their own), and those worked out again rest a moment after each song,
   so the app's questions are answered meanwhile (after 0.75, the owner's DJ mixes took 30 s to start while 47,000

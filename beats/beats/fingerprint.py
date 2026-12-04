@@ -1,19 +1,19 @@
-"""How each end of a song sounds, second by second (0.78): the neural music fingerprint of Araz, Serra and Bogdanov
+"""How a song sounds, second by second, the whole song (0.78): the neural music fingerprint of Araz, Serra and Bogdanov
 ("Enhancing Neural Audio Fingerprint Robustness to Audio Degradation for Music Identification", ISMIR 2025; their
 triplet model, AGPL-3.0, https://github.com/raraz15/neural-music-fp). It's trained so that a second of a song sounds
 the same to it whether clean or through a room and a phone, and different from any other second: two ends whose
 seconds lie close sound alike where they meet.
 
-- **What's read.** The first and last :data:`EDGE_SECONDS` of a song, at 8 kHz mono, cut into one-second segments every
-  :data:`HOP_SECONDS`. Each is turned into the model's mel patch (:func:`mel_patch`: 256 bands from 160 Hz to 4 kHz,
+- **What's read.** The whole song, at 8 kHz mono, cut into one-second segments every :data:`HOP_SECONDS`. Each is turned into the model's mel patch (:func:`mel_patch`: 256 bands from 160 Hz to 4 kHz,
   1024-sample Hann frames every 256 samples, centred, 33 frames; magnitude, in dB against the segment's own loudest,
   floored at -80 dB and scaled to -1..1, as the authors' Essentia front end does) and then a 128-number fingerprint of
   length one. A silent segment gets none.
-- **What's kept.** Each end's fingerprints, averaged over :data:`WINDOW_SECONDS` windows every
-  :data:`WINDOW_HOP_SECONDS` (:func:`windows`), rounded to 8 bits a number: about 27 windows, 3.5 KB, an end. The app's question, how well the end of one
-  song meets the start of another, is answered by Siansa Beats (:func:`meet`): the best pair of windows, the outro's
-  against the intro's, by cosine, and where each window starts, which is where the one song can leave and the other
-  come in.
+- **What's kept: the song's map** (:func:`song_map`). On a grid of :data:`WINDOW_SECONDS` windows every
+  :data:`MAP_HOP_SECONDS`: each window's fingerprint (the mean of its seconds', 8 bits a number), how loud it is (dB
+  against the song's loudest window) and how much of it is percussion (the share of its sound that's short hits, by
+  harmonic/percussive separation of its spectrogram). About 11 KB for a four-minute song. It's what the DJ mixes go
+  by: how the end of one song meets the start of the next (:func:`meet`), and, for mixing at any point of two songs,
+  where one can leave and the other come in (:mod:`beats.cues`).
 - **The model** runs in PyTorch from the authors' weights (written out at build time, :file:`fingerprint_model.py`),
   on the GPU when there is one. Its reading is checked against what their own TensorFlow model made of a probe before
   it's used: a mismatch, and no fingerprints are made.
@@ -30,10 +30,11 @@ _log = logging.getLogger(__name__)
 VERSION = 1  # of the fingerprints kept: a newer one makes them again
 RATE = 8000
 SEGMENT = RATE  # one second
-HOP_SECONDS = 0.5
-EDGE_SECONDS = 30.0
+HOP_SECONDS = 1.0  # a segment every second
+EDGE_SECONDS = 30.0  # a song's start and end, for how one ends into the next starts
 WINDOW_SECONDS = 4.0
-WINDOW_HOP_SECONDS = 1.0  # windows kept every second: close enough for a cue, and half the room
+MAP_HOP_SECONDS = 3.0  # windows every 3 s: a cue snaps to the song's bars anyway
+FLOOR_DB = -60.0  # a window this far under the song's loudest, or quieter, counts as this
 N_FFT, STFT_HOP, BANDS, FRAMES = 1024, 256, 256, 33
 F_MIN, F_MAX = 160.0, 4000.0
 AMIN, DYNAMIC_RANGE = 1e-5, 80.0
@@ -234,55 +235,94 @@ class Fingerprinter:
         return np.asarray(heard) / RATE, np.concatenate(out)
 
 
-def windows(starts, prints, length=None):
-    """Each :data:`WINDOW_SECONDS` window's start (seconds, from the end's start) and its fingerprint: the mean of its
-    segments' fingerprints, of length one again; windows every :data:`WINDOW_HOP_SECONDS` whose segments were all
-    heard."""
-    starts = np.asarray(starts, dtype=np.float64)
-    prints = np.asarray(prints, dtype=np.float32)
-    if starts.size == 0:
-        return [], np.zeros((0, SIZE), np.float32)
-    span = int(round((WINDOW_SECONDS - SEGMENT / RATE) / HOP_SECONDS)) + 1  # segments a window holds
-    at = {round(s / HOP_SECONDS): i for i, s in enumerate(starts)}
-    last = int(round(starts.max() / HOP_SECONDS)) if length is None else int(round((length - WINDOW_SECONDS) / HOP_SECONDS))
-    out_starts, out = [], []
-    step = max(1, int(round(WINDOW_HOP_SECONDS / HOP_SECONDS)))
-    for first in range(0, last - span + 2, step):
-        rows = [at.get(first + k) for k in range(span)]
-        if any(r is None for r in rows):
-            continue
-        mean = prints[rows].mean(axis=0)
-        norm = np.linalg.norm(mean)
-        if norm > 0:
-            out_starts.append(round(first * HOP_SECONDS, 2))
-            out.append(mean / norm)
-    return out_starts, (np.stack(out).astype(np.float32) if out else np.zeros((0, SIZE), np.float32))
+def _percussive_share(samples):
+    """How much of a window's sound is percussion, 0..1: its spectrogram split into what's steady in time (harmonic)
+    and what's steady in frequency (percussive) by median filters, the percussive part's share of the energy."""
+    from scipy.ndimage import median_filter
+
+    samples = np.asarray(samples, dtype=np.float32)
+    if samples.size < 512:
+        return 0.0
+    frames = np.lib.stride_tricks.sliding_window_view(samples, 512)[::128] * np.hanning(512).astype(np.float32)
+    power = np.abs(np.fft.rfft(frames, axis=1)) ** 2  # time x frequency
+    if power.sum() <= 0:
+        return 0.0
+    harmonic = median_filter(power, size=(17, 1), mode="nearest")
+    percussive = median_filter(power, size=(1, 17), mode="nearest")
+    mask = percussive ** 2 / (harmonic ** 2 + percussive ** 2 + 1e-20)
+    return float((power * mask).sum() / power.sum())
 
 
-def pack(starts, vectors):
-    """``{"starts": [...], "codes": bytes}``: each window's numbers rounded to 8 bits (-1..1 as -127..127)."""
-    vectors = np.asarray(vectors, dtype=np.float32)
-    codes = np.clip(np.rint(vectors * 127), -127, 127).astype(np.int8)
-    return {"starts": [float(s) for s in starts], "codes": codes.tobytes()}
+def song_map(fingerprinter, samples):
+    """The song's map (mono ``samples`` at :data:`RATE`): ``{"hop", "window", "count", "codes", "energy",
+    "percussive"}``, one entry a window on a grid of :data:`WINDOW_SECONDS` every :data:`MAP_HOP_SECONDS` from 0. A
+    window with silence in it has a zero fingerprint; ``energy`` is dB against the loudest window, as 8 bits
+    (:data:`FLOOR_DB` and under as its floor), ``percussive`` a share as 0..100."""
+    samples = np.asarray(samples, dtype=np.float32)
+    starts, prints = fingerprinter.fingerprints(samples)
+    at = {int(round(s / HOP_SECONDS)): i for i, s in enumerate(starts)}
+    per_window = int(round((WINDOW_SECONDS - SEGMENT / RATE) / HOP_SECONDS)) + 1
+    step = int(round(MAP_HOP_SECONDS / HOP_SECONDS))
+    count = max(0, int((samples.size / RATE - WINDOW_SECONDS) // MAP_HOP_SECONDS) + 1)
+    vectors = np.zeros((count, SIZE), np.float32)
+    loud = np.full(count, -200.0)
+    beats = np.zeros(count)
+    width = int(WINDOW_SECONDS * RATE)
+    for w in range(count):
+        rows = [at.get(w * step + k) for k in range(per_window)]
+        if all(r is not None for r in rows):
+            mean = prints[rows].mean(axis=0)
+            norm = np.linalg.norm(mean)
+            if norm > 0:
+                vectors[w] = mean / norm
+        part = samples[int(w * MAP_HOP_SECONDS * RATE):int(w * MAP_HOP_SECONDS * RATE) + width]
+        rms = float(np.sqrt(np.mean(part.astype(np.float64) ** 2))) if part.size else 0.0
+        loud[w] = 20 * np.log10(rms) if rms > 0 else -200.0
+        beats[w] = _percussive_share(part)
+    top = loud.max() if count else 0.0
+    energy = np.clip(np.rint(loud - top), FLOOR_DB, 0).astype(np.int8)
+    return {"hop": MAP_HOP_SECONDS, "window": WINDOW_SECONDS, "count": count,
+            "codes": np.clip(np.rint(vectors * 127), -127, 127).astype(np.int8).tobytes(),
+            "energy": energy.tobytes(), "percussive": np.clip(np.rint(beats * 100), 0, 100).astype(np.uint8).tobytes()}
 
 
-def unpack(packed):
-    """``(starts, vectors)`` back from :func:`pack`, each of length one again."""
-    if not packed or not packed.get("codes"):
-        return [], np.zeros((0, SIZE), np.float32)
-    vectors = np.frombuffer(packed["codes"], dtype=np.int8).astype(np.float32).reshape(-1, SIZE) / 127.0
+def unpack(song):
+    """``(starts, vectors, energy, percussive)`` of a song's map: each window's start (s), its fingerprint (of length
+    one, or zero for one with silence), dB against the loudest, percussive share 0..1."""
+    if not song or not song.get("count"):
+        return np.zeros(0), np.zeros((0, SIZE), np.float32), np.zeros(0), np.zeros(0)
+    n = int(song["count"])
+    vectors = np.frombuffer(song["codes"], dtype=np.int8).astype(np.float32).reshape(n, SIZE) / 127.0
     norms = np.linalg.norm(vectors, axis=1, keepdims=True)
-    return list(packed.get("starts") or []), vectors / np.maximum(norms, 1e-9)
+    vectors = np.where(norms > 0, vectors / np.maximum(norms, 1e-9), 0.0)
+    starts = np.arange(n) * float(song.get("hop") or MAP_HOP_SECONDS)
+    energy = np.frombuffer(song["energy"], dtype=np.int8).astype(np.float64)
+    percussive = np.frombuffer(song["percussive"], dtype=np.uint8).astype(np.float64) / 100.0
+    return starts, vectors.astype(np.float32), energy, percussive
 
 
-def meet(outro, intro):
-    """How the end of one song (``outro``, packed) meets the start of another (``intro``): ``{"score", "out_s",
-    "in_s"}``, the cosine of the best pair of windows and where each starts (seconds into that end), or ``None`` when
-    either isn't known."""
-    out_starts, out_vectors = unpack(outro)
-    in_starts, in_vectors = unpack(intro)
-    if not len(out_starts) or not len(in_starts):
+def best_pair(a, b, a_span, b_span):
+    """The best pair of windows, one of song map ``a`` starting within ``a_span`` (seconds, (from, to)) and one of
+    ``b`` within ``b_span``, by cosine: ``(score, a_start, b_start)``, or ``None`` when either has none there. Each
+    map as stored, or already :func:`unpack`-ed (a tuple), when one is asked about many times."""
+    a_starts, a_vectors, _, _ = a if isinstance(a, tuple) else unpack(a)
+    b_starts, b_vectors, _, _ = b if isinstance(b, tuple) else unpack(b)
+    ia = np.flatnonzero((a_starts >= a_span[0]) & (a_starts <= a_span[1]) & (np.abs(a_vectors).sum(axis=1) > 0))
+    ib = np.flatnonzero((b_starts >= b_span[0]) & (b_starts <= b_span[1]) & (np.abs(b_vectors).sum(axis=1) > 0))
+    if not ia.size or not ib.size:
         return None
-    scores = out_vectors @ in_vectors.T
+    scores = a_vectors[ia] @ b_vectors[ib].T
     i, j = np.unravel_index(int(np.argmax(scores)), scores.shape)
-    return {"score": round(float(scores[i, j]), 3), "out_s": out_starts[i], "in_s": in_starts[j]}
+    return float(scores[i, j]), float(a_starts[ia[i]]), float(b_starts[ib[j]])
+
+
+def meet(a, b, a_seconds):
+    """How the end of song ``a`` (its map, ``a_seconds`` long) meets the start of ``b``: ``{"score", "out_s", "in_s"}``,
+    the best windows of a's last :data:`EDGE_SECONDS` and b's first, and where each starts (from each song's start), or
+    ``None`` when either isn't known."""
+    found = best_pair(a, b, (max(0.0, a_seconds - EDGE_SECONDS - WINDOW_SECONDS), a_seconds),
+                      (0.0, EDGE_SECONDS - WINDOW_SECONDS))
+    if found is None:
+        return None
+    score, out_s, in_s = found
+    return {"score": round(score, 3), "out_s": out_s, "in_s": in_s}

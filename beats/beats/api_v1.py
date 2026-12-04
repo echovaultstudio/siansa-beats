@@ -656,7 +656,8 @@ def meet(app, body, server=None):
     """How the end of each song in ``from`` meets the start of each in ``to`` (0.78, :func:`beats.fingerprint.meet`):
     ``({"schema_version", "pairs": [{"from", "to", "score", "out_ms", "in_ms"}]}, None)``, or ``(None, why not)``.
     Only pairs both of whose ends have fingerprints; a song with itself is left out. ``out_ms`` is where the best
-    window of the first song's end starts, ``in_ms`` where the second's does, both from the start of the song."""
+    window of the first song's end starts, ``in_ms`` where the second's does, both from the start of the song (from
+    each song's map, :func:`beats.fingerprint.meet`)."""
     from . import fingerprint
 
     ids_from, ids_to = body.get("from"), body.get("to")
@@ -667,20 +668,20 @@ def meet(app, body, server=None):
         return None, f"at most {MEET_MOST} songs on each side"
     resolved = app.store.resolve(list(dict.fromkeys(ids_from + ids_to)), server)
     here = {i: resolved.get(i) for i in ids_from + ids_to}
-    prints = app.store.prints({v for v in here.values() if v})
-    songs = {i: app.store.song(i) or {} for i in prints}
+    stored = app.store.maps({v for v in here.values() if v})
+    maps = {k: fingerprint.unpack(v) for k, v in stored.items()}  # once a song, however many pairs it's in
     pairs = []
     for a in ids_from:
-        outro = (prints.get(here[a]) or {}).get("outro")
-        if not outro:
+        song_a = maps.get(here[a])
+        if not song_a:
             continue
-        length = float(songs.get(here[a], {}).get("duration") or 0)
-        offset = max(0.0, length - fingerprint.EDGE_SECONDS)
+        length = float((app.store.song(here[a]) or {}).get("duration") or 0) or \
+            (stored[here[a]]["count"] - 1) * stored[here[a]]["hop"] + stored[here[a]]["window"]
         for b in ids_to:
-            if b == a:
+            if b == a or here[b] == here[a] or not maps.get(here[b]):
                 continue
-            met = fingerprint.meet(outro, (prints.get(here[b]) or {}).get("intro"))
+            met = fingerprint.meet(song_a, maps[here[b]], length)
             if met:
                 pairs.append({"from": a, "to": b, "score": met["score"],
-                              "out_ms": round((offset + met["out_s"]) * 1000), "in_ms": round(met["in_s"] * 1000)})
+                              "out_ms": round(met["out_s"] * 1000), "in_ms": round(met["in_s"] * 1000)})
     return {"schema_version": SCHEMA_VERSION, "pairs": pairs}, None

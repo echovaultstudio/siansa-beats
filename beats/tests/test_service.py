@@ -786,25 +786,27 @@ class ServiceTest(Service):
         self.assertEqual(caught.exception.code, 400)
         self.assertEqual(self.call("/api/status")["loudness"]["measured"], 2)
 
-        # 0.78: how each end meets each start, by the ends' fingerprints; only songs with them.
+        # 0.78: how each end meets each start, by the songs' maps; only songs with them.
         from beats import fingerprint as fp
 
-        rng = np.random.default_rng(6)
-        shared = rng.standard_normal(fp.SIZE).astype(np.float32)
-        def ends(lead):
-            v = rng.standard_normal((5, fp.SIZE)).astype(np.float32)
-            v[lead] = shared
-            return fp.pack([0.0, 1.0, 2.0, 3.0, 4.0], v / np.linalg.norm(v, axis=1, keepdims=True))
-        self.app.store.save_prints("t140", ends(0), ends(3), fp.VERSION)
-        self.app.store.save_prints("t96w", ends(2), ends(1), fp.VERSION)
+        def song_map(which, seconds):
+            n = int((seconds - fp.WINDOW_SECONDS) // fp.MAP_HOP_SECONDS) + 1
+            v = np.zeros((n, fp.SIZE), np.float32)
+            for i in range(n):
+                v[i, which(i * fp.MAP_HOP_SECONDS)] = 1.0
+            return {"hop": fp.MAP_HOP_SECONDS, "window": fp.WINDOW_SECONDS, "count": n,
+                    "codes": (v * 127).astype(np.int8).tobytes(), "energy": np.zeros(n, np.int8).tobytes(),
+                    "percussive": np.zeros(n, np.uint8).tobytes()}
+        length = self.app.store.song("t140")["duration"]
+        self.app.store.save_map("t140", song_map(lambda s: 5 if s >= length - 20 else 1, length), fp.VERSION)
+        self.app.store.save_map("t96w", song_map(lambda s: 5 if 6 <= s < 12 else 2, 60), fp.VERSION)
         answer = self.call("/api/v1/meet", "POST", {"from": ["t140", "nope"], "to": ["t96w", "t140"]})
-        self.assertEqual(len(answer["pairs"]), 1)  # not a song with itself, nor one without fingerprints
+        self.assertEqual(len(answer["pairs"]), 1)  # not a song with itself, nor one without a map
         pair = answer["pairs"][0]
         self.assertEqual((pair["from"], pair["to"]), ("t140", "t96w"))
         self.assertGreater(pair["score"], 0.99)
-        song = self.app.store.song("t140")
-        self.assertEqual(pair["out_ms"], round((max(0.0, song["duration"] - fp.EDGE_SECONDS) + 3.0) * 1000))
-        self.assertEqual(pair["in_ms"], 2000)
+        self.assertGreaterEqual(pair["out_ms"], (length - 20) * 1000 - fp.MAP_HOP_SECONDS * 1000)
+        self.assertIn(pair["in_ms"], (6000, 9000))
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.call("/api/v1/meet", "POST", {"from": "t140"})
         self.assertEqual(caught.exception.code, 400)
