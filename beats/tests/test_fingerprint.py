@@ -151,6 +151,31 @@ class LoudnessApartFromEndsTest(unittest.TestCase):
         self.assertTrue(store.has_queued())
 
 
+class OneLoopASongTest(unittest.TestCase):
+    """0.78.3: while the maps are made, a song measured before and still due its map is the maps' loop's alone; the
+    loudness loop takes the rest, as before."""
+
+    def test_the_loudness_loop_leaves_songs_due_their_map(self):
+        from beats import loudness
+
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(os.path.join(folder, "beats.db"))
+        with store._write():
+            for song_id in ("old_unmapped", "old_mapped", "never"):
+                store.db.execute("INSERT INTO songs (id, title) VALUES (?, ?)", (song_id, song_id))
+                store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', ?)", (song_id, 1.0))
+        store.save_measure("old_unmapped", {"ref_lufs": -9.0}, 1)
+        store.save_measure("old_mapped", {"ref_lufs": -9.0}, 1)
+        store.save_map("old_mapped", fp.song_map(FakePrinter(lambda s: basis(1)), tone(20)), fp.VERSION)
+        self.assertEqual(sorted(store.without_measure(loudness.VERSION)), ["never", "old_mapped", "old_unmapped"])
+        self.assertEqual(sorted(store.without_measure(loudness.VERSION, maps_version=fp.VERSION)), ["never", "old_mapped"])
+        self.assertTrue(store.has_map("old_mapped", fp.VERSION))
+        self.assertFalse(store.has_map("old_unmapped", fp.VERSION))
+        store.save_map("old_unmapped", None, fp.VERSION, "ffmpeg couldn't read it")
+        self.assertTrue(store.has_map("old_unmapped", fp.VERSION))  # failed: nothing left to make
+
+
 class FetchAheadTest(unittest.TestCase):
     """0.78.2: the next song is downloaded while one is worked on."""
 
