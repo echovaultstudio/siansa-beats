@@ -238,9 +238,9 @@ class LibraryTasksTest(Service):
         db.link_songs("main", "1", [song])
         db.link_songs("emby", "2", [song])  # the same song on a second server (a song is in one library of a server)
         self.assertEqual(db.set_skips("main", "1", ["beats"]), None)  # the other library still wants them
-        self.assertEqual(db.wanted("x"), {"beats", "loudness", "sound", "styles", "vocals"})
+        self.assertEqual(db.wanted("x"), {"beats", "loudness", "sound", "styles", "vocals", "maps"})
         self.assertEqual(db.set_skips("emby", "2", ["beats", "sound"]), {"skipped": 1, "queued": 0})
-        self.assertEqual(db.wanted("x"), {"loudness", "sound", "styles", "vocals"})  # sound: the first library still wants it
+        self.assertEqual(db.wanted("x"), {"loudness", "sound", "styles", "vocals", "maps"})  # sound: the first library still wants it
         self.assertEqual(db.set_skips("main", "1", []), {"skipped": 0, "queued": 1})
         self.assertEqual(db.skips("emby"), {"2": ["beats", "sound"]})
         self.assertFalse(db.set_skips("emby", "2", ["nonsense"]))  # unknown tasks are ignored
@@ -344,6 +344,36 @@ class TidyTest(Service):
             self.call("/api/clean", "POST", {"token": look["token"], "groups": ["gone:1"]})
         self.assertEqual(e.exception.code, 409)
         self.assertIn("Tidied the database: 2 songs removed", " ".join(e["message"] for e in self.call("/api/status")["events"]))
+
+    def test_a_library_left_out_of_fingerprints_has_its_fingerprints_cleared_and_keeps_its_songs(self):
+        """0.78.4 (the owner, 4 Dec: a library of DJ mixes): a library can be left out of Fingerprints; Tidy up clears
+        the fingerprints it already has, and nothing else."""
+        import numpy as np
+        from beats import fingerprint as fp
+
+        for song in self.fake.songs:
+            song["library"] = "2" if song["id"] in ("t96w",) else "1"
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1", "2"]})
+        self.wait_done()
+        n = 3
+        made = {"hop": fp.MAP_HOP_SECONDS, "window": fp.WINDOW_SECONDS, "count": n,
+                "codes": np.zeros((n, fp.SIZE), np.int8).tobytes(), "energy": np.zeros(n, np.int8).tobytes(),
+                "percussive": np.zeros(n, np.uint8).tobytes()}
+        for song_id in ("t96w", "t140"):
+            self.app.store.save_map(song_id, made, fp.VERSION)
+        before = self.app.store.map_counts(fp.VERSION)
+        self.call("/api/libraries", "POST", {"ids": ["1", "2"], "skips": {"2": ["maps"]}})
+        self.assertEqual(self.app.store.map_counts(fp.VERSION)["done"], before["done"] - 1)  # no longer counted
+        self.assertNotIn("t96w", self.app.store.without_maps(fp.VERSION, limit=100))
+        look = self.call("/api/clean/preview")
+        by = {g["id"]: g for g in look["groups"]}
+        self.assertEqual(by["maps-left-out"]["count"], 1)
+        r = self.call("/api/clean", "POST", {"token": look["token"], "groups": ["maps-left-out"]})
+        self.assertEqual((r["removed"], r["maps_cleared"]), (0, 1))
+        self.assertEqual(set(self.app.store.maps(["t96w", "t140"])), {"t140"})
+        self.assertIn("t96w", [s["id"] for s in self.call("/api/songs")])  # the song and its beats stay
+        self.assertIn("fingerprints of 1 songs left out cleared", " ".join(e["message"] for e in self.call("/api/status")["events"]))
 
     def test_a_library_the_server_suddenly_lists_half_empty_is_warned_about(self):
         self.start(style=FakeStyle(os.path.join(self.tmp, "models")))

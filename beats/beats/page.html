@@ -1592,11 +1592,11 @@ async function refreshLibraries() {
 const savedIds = () => libraries.filter((l) => l.on).map((l) => l.id);
 // What each ticked library gets (0.40): a library of two-hour mixes wants its loudness, not its beats. Each chip is
 // a task; a crossed-out one is left out. Kept in skips (library id → the tasks left out) until Start analysis.
-const TASKS = [["beats", "Beats", "Tempo, beats and phrases (Beat This!): what the DJ blends need. Slow on very long songs."], ["loudness", "Loudness & key", "LUFS, fades and the key: what the app levels the volume and mixes in key by."], ["sound", "Sound", "Moods, energy and what sounds alike (MusiCNN, CLAP): similar music and the search by words."], ["styles", "Genres", "The 400 Discogs styles by sound: the genre radios."], ["vocals", "Vocals", "Where the vocals are, bar by bar (each song's ends separated): so DJ blends never lay two voices over each other. Slow on a CPU."]];
+const TASKS = [["beats", "Beats", "Tempo, beats and phrases (Beat This!): what the DJ blends need. Slow on very long songs."], ["loudness", "Loudness & key", "LUFS, fades and the key: what the app levels the volume and mixes in key by."], ["sound", "Sound", "Moods, energy and what sounds alike (MusiCNN, CLAP): similar music and the search by words."], ["styles", "Genres", "The 400 Discogs styles by sound: the genre radios."], ["vocals", "Vocals", "Where the vocals are, bar by bar (each song's ends separated): so DJ blends never lay two voices over each other. Slow on a CPU."], ["maps", "Fingerprints", "How each song sounds every few seconds, with its loudness and drums: where DJ mixes join songs. Leave out a library of long DJ mixes."]];
 let skips = null;
 const savedSkips = () => Object.fromEntries(libraries.filter((l) => l.skip && l.skip.length).map((l) => [l.id, [...l.skip]]));
 // The four things a library can get, as chips in line under (or beside) its name; short names so four fit a phone.
-const TASK_SHORT = {beats: "Beats", loudness: "Loudness", sound: "Sound", styles: "Genres", vocals: "Vocals"};
+const TASK_SHORT = {beats: "Beats", loudness: "Loudness", sound: "Sound", styles: "Genres", vocals: "Vocals", maps: "Fingerprints"};
 function taskChips(l, current) {
   return `<div class="gets" role="group" aria-label="What ${esc(l.name)} gets">` + TASKS.map(([id, name, hint]) => {
     const out = (current[l.id] || []).includes(id);
