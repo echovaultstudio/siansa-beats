@@ -2257,6 +2257,29 @@
         }
       }
     },
+    "/api/v1/grid-reports": {
+      "post": {
+        "summary": "Song ends the app heard off their beat grid in a DJ blend (0.80): after blends with two songs, each end gets one fix (its grid moved, or the song analysed again); still off after that, it's sent as not steady and blended without beat-matching",
+        "parameters": [{"$ref": "#/components/parameters/Server"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["reports"], "properties": {
+          "reports": {"type": "array", "maxItems": 50, "items": {"type": "object", "required": ["id", "partner", "end", "off_ms", "kicks"], "properties": {
+            "id": {"type": "string", "description": "the song whose grid was off"},
+            "partner": {"type": "string", "description": "the song it was blended with"},
+            "end": {"type": "string", "enum": ["intro", "outro"]},
+            "off_ms": {"type": "number", "description": "where its kicks landed against the grid, their middle (ms, later when positive)"},
+            "kicks": {"type": "integer", "description": "how many kicks were heard near the grid's beats"},
+            "beat_ms": {"type": "number", "description": "the end's beat_ms the app blended by: a report against an older grid is left out"}}}}}}}}},
+        "responses": {
+          "200": {"description": "Kept", "content": {"application/json": {"schema": {"type": "object", "properties": {
+            "schema_version": {"type": "integer"}, "kept": {"type": "integer"},
+            "fixed": {"type": "array", "items": {"type": "object", "properties": {
+              "id": {"type": "string"}, "end": {"type": "string"},
+              "state": {"type": "string", "enum": ["shifted", "redone", "untrusted"]},
+              "shift_ms": {"type": "number", "nullable": true}}}}}}}}},
+          "400": {"description": "Not a list of reports, or more than 50"}
+        }
+      }
+    },
     "/api/v1/blend-pick": {
       "post": {
         "summary": "Which of the app's DJ blends that fit about as well sounds most natural, by the AI set up on Siansa Beats (0.76). Only numbers about the two songs are sent to the AI, no names",
