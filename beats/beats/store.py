@@ -95,6 +95,12 @@ CREATE TABLE IF NOT EXISTS sound (
 -- model, "failed"), and the bar-snapped summary the app blends by (JSON).
 CREATE TABLE IF NOT EXISTS vocals (song_id TEXT PRIMARY KEY, how TEXT, summary TEXT, version INTEGER, seconds REAL,
     error TEXT, at REAL);
+-- The app's grid check (0.80, beats.gridfix): each end of a song reported off its grid in a blend, and the one fix
+-- each end gets ("shifted" by shift_ms, "redone", or "untrusted").
+CREATE TABLE IF NOT EXISTS grid_reports (song_id TEXT, end_name TEXT, partner TEXT, off_ms REAL, kicks INTEGER, at REAL);
+CREATE INDEX IF NOT EXISTS grid_reports_song ON grid_reports (song_id, end_name, at);
+CREATE TABLE IF NOT EXISTS grid_fixes (song_id TEXT, end_name TEXT, state TEXT, shift_ms REAL, at REAL,
+    PRIMARY KEY (song_id, end_name));
 CREATE TABLE IF NOT EXISTS library_skips (server TEXT, folder TEXT, task TEXT, PRIMARY KEY (server, folder, task));
 CREATE INDEX IF NOT EXISTS links_by_song ON links (song_id, server);
 CREATE INDEX IF NOT EXISTS links_by_server ON links (server, song_id);
@@ -716,7 +722,9 @@ class Store:
     GONE_WITH_A_SONG = (("songs", "id"), ("genres", "song_id"), ("jobs", "song_id"), ("results", "song_id"),
                         ("marks", "song_id"), ("measures", "song_id"), ("links", "song_id"), ("sound", "song_id"),
                         # 0.78.4: a song's map goes with it (they stayed behind before).
-                        ("song_maps", "song_id"))
+                        ("song_maps", "song_id"),
+                        # 0.80: what the app's grid check said of it, and how its grid was fixed.
+                        ("grid_reports", "song_id"), ("grid_fixes", "song_id"))
 
     def remove(self, song_id):
         self.genre_changes += 1
@@ -1355,6 +1363,37 @@ class Store:
                             (EVENTS_KEPT,))
 
     # ---- bad blends: song changes marked as bad in the app ----
+
+    # ---- grid fixes (0.80, beats.gridfix) ----
+
+    def add_grid_report(self, song_id, end, partner, off_ms, kicks):
+        with self._write():
+            self.db.execute("INSERT INTO grid_reports (song_id, end_name, partner, off_ms, kicks, at) VALUES (?,?,?,?,?,?)",
+                            (song_id, end, partner, off_ms, kicks, time.time()))
+
+    def grid_reports(self, song_id, end, since=0.0):
+        """``song_id``'s reports at ``end`` made after ``since``, oldest first."""
+        return self._rows("SELECT partner, off_ms, kicks, at FROM grid_reports WHERE song_id=? AND end_name=? AND at>? "
+                          "ORDER BY at, rowid", (song_id, end, since))
+
+    def grid_fixes(self, song_ids):
+        """``{song_id: {end: {"state", "shift_ms", "at"}}}`` of the songs among ``song_ids`` with a fix."""
+        out, ids = {}, list(dict.fromkeys(song_ids))
+        for start in range(0, len(ids), 500):
+            chunk = ids[start:start + 500]
+            for r in self._rows(f"SELECT * FROM grid_fixes WHERE song_id IN ({', '.join('?' for _ in chunk)})", chunk):
+                out.setdefault(r["song_id"], {})[r["end_name"]] = {"state": r["state"], "shift_ms": r["shift_ms"], "at": r["at"]}
+        return out
+
+    def set_grid_fix(self, song_id, end, state, shift_ms):
+        with self._write():
+            self.db.execute("INSERT OR REPLACE INTO grid_fixes (song_id, end_name, state, shift_ms, at) VALUES (?,?,?,?,?)",
+                            (song_id, end, state, shift_ms, time.time()))
+
+    def analysed_at(self, song_id, model):
+        """When ``song_id``'s beats were last analysed with ``model``; None when they weren't."""
+        rows = self._rows("SELECT analysed_at FROM results WHERE song_id=? AND model=?", (song_id, model))
+        return rows[0]["analysed_at"] if rows else None
 
     def add_bad_blend(self, from_id, to_id, technique, details):
         with self._write():

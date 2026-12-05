@@ -25,6 +25,7 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     POST /api/v1/meet                  {"from", "to"}: how each song's end meets each one's start, by fingerprint (0.78)
     POST /api/v1/blend-pick            {"options", "facts"}: which of the app's DJ blends that fit about as well, by the AI (0.76)
     POST /api/v1/bad-blends            {"from_id", "to_id", "technique", "details"}: a song change marked as bad
+    POST /api/v1/grid-reports          {"reports": [{"id", "partner", "end", "off_ms", "kicks", "beat_ms"}]}: grids heard off (0.80)
     GET  /api/v1/openapi.json          this API described
 
 Song ids are the music server's own (the app's, when it plays from that server). With several servers (0.23.0:
@@ -143,6 +144,8 @@ def profiles(app, ids, server=None):
     from . import vocals as vocals_module
 
     sung = app.store.vocals(here.values())
+    from . import gridfix
+    fixes = app.store.grid_fixes(here.values())  # 0.80: grids moved or given up on by the app's grid check
     out, pending = [], []
     for song_id in ids:
         sound, grid = measures.get(here.get(song_id)), grids.get(here.get(song_id))
@@ -169,6 +172,7 @@ def profiles(app, ids, server=None):
         if grid is not None:
             profile.update({k: v for k, v in grid.items() if v is not None})
             profile["beat_grid"] = "siansa_beats"
+            gridfix.apply(profile, fixes.get(here.get(song_id)))
         # Where the vocals are at each end (0.60, beats.vocals): "vocals" is "separated" (with the fields) or "none"
         # (instrumental, by the voice model); missing while not known.
         voice = vocals_module.fields(sung.get(here.get(song_id)))
@@ -389,6 +393,12 @@ def post(handler, path, body, server=None):
         except AiError as e:
             return handler._error(HTTPStatus.BAD_GATEWAY, str(e)) or True
         return handler._json({"schema_version": SCHEMA_VERSION, "pick": picked}) or True
+    if path == "/api/v1/grid-reports":  # the app's grid check: song ends heard off their grid in a blend (0.80)
+        from . import gridfix
+        answer, problem = gridfix.add_reports(handler.app, body, server)
+        if problem:
+            return handler._error(HTTPStatus.BAD_REQUEST, problem) or True
+        return handler._json({"schema_version": SCHEMA_VERSION, **answer}) or True
     if path == "/api/v1/bad-blends":
         answer, problem = add_bad_blend(handler.app, body, server)
         if problem:

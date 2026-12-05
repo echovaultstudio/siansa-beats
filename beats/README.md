@@ -155,6 +155,18 @@ no bar and no phrase is sent for the song, and the app does what it does without
 from its first beat, any other is laid beat on beat. From the saved beats: every song is worked out again by itself,
 nothing is analysed again. (AudioMuse-AI 3.7.6's smart fade names a bar position the same way.)
 
+**Grids fixed from the app's ears (0.80.0, the owner, 5 Dec).** During a DJ blend the app listens to each song's
+kicks and measures how far they land off the grid it was sent. A grid more than 20 ms off over at least 8 kicks is
+reported (`POST /api/v1/grid-reports`), for the end it blended at and the song it blended with. Each end of a song
+gets **one** fix, never more, so nothing loops:
+- After blends with **two** different songs, so it's this song's grid and not the other's: when the reports agree
+  within 10 ms, its grid is moved by their middle offset; when they don't, the song is analysed again.
+- Still off after that, again in blends with two songs: that end is sent as not steady (`<end>_grid_trusted`
+  false), so the app gives it a short blend without beat-matching. Nothing is tried again.
+
+A report made against an older grid than the one sent now (the app keeps profiles for hours) is left out. Each fix
+shows in the events.
+
 **Your sound, a mix (0.68.0, the owner, 1 Dec).** More of you has **Your sound**: one mix around the middle of all
 your listening (its 150 most listened-to songs): some of those, and the songs that sound nearest them, with *What's in
 a mix* and *Leave out* as for any mix. Made for you is that listening apart, kind by kind; this is all of it as one.
