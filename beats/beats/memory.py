@@ -40,6 +40,34 @@ def rss_mb():
     return None
 
 
+def limit_mb(paths=("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes")):
+    """The most memory the container may hold (MB), or None when it has no limit or the system doesn't say."""
+    for path in paths:
+        try:
+            with open(path, encoding="ascii") as f:
+                text = f.read().strip()
+        except OSError:
+            continue
+        if not text.isdigit():
+            return None  # "max": no limit
+        mb = int(text) / (1024.0 * 1024.0)
+        return round(mb) if mb < NO_LIMIT_MB else None  # cgroup v1 says "no limit" as a huge number
+    return None
+
+
+NO_LIMIT_MB = 1_000_000
+ENOUGH_MB = 3072  # what every model loaded and two songs at once come to, with room
+TIGHT_SHARE = 0.75  # of the container's limit: from here the next song isn't decoded while one is with the model
+
+
+def tight(held=None, limit=None, share=TIGHT_SHARE):
+    """Whether the memory held is close to the container's limit (0.80.1): then one song at a time, not the next one
+    decoded and heard while the model has this one, which is what goes over the limit."""
+    held = rss_mb() if held is None else held
+    limit = limit_mb() if limit is None else limit
+    return bool(held and limit and held >= limit * share)
+
+
 _libc = None
 
 
