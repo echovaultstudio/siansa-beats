@@ -17,7 +17,8 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg git build-essential \
  && rm -rf /var/lib/apt/lists/*
 
-RUN pip install torch==2.0.0 torchaudio==2.0.1 --index-url https://download.pytorch.org/whl/cpu
+# PyTorch from its own index, what it needs from PyPI (its index has no build tools).
+RUN pip install torch==2.0.0+cpu torchaudio==2.0.1+cpu --extra-index-url https://download.pytorch.org/whl/cpu
 RUN pip install natten==0.14.6+torch200cpu -f https://shi-labs.com/natten/wheels
 # madmom's last release doesn't build on today's Python: its repository does. Cython and numpy first, as it asks.
 RUN pip install "numpy<1.24" "cython<3.1" \
