@@ -12,8 +12,10 @@ milliseconds), so no index is built or kept. It's read again when the table chan
 
 The answers follow AudioMuse-AI's (so the app reads them the same, and can be compared with it), with its defaults:
 
-- **like a song**: the nearest songs, without the song itself or another copy of it (same title and artist), without
-  songs that are the same recording again (closer than :data:`SAME_RECORDING` to one already in the answer), at most
+- **like a song**: the nearest songs, without the song itself or another copy or version of it (same title and
+  artist, the title without "(Live)", "(Remastered)" and the like: :func:`beats.similarity.song_title`), without
+  songs that are the same recording again (closer than :data:`SAME_RECORDING` to the song or one already in the
+  answer), at most
   :data:`PER_ARTIST` by one artist; with ``same_mood``, only songs whose mood (danceable, aggressive, happy, party,
   relaxed, sad) is within :data:`MOOD_APART` of the song's;
 - **a path**: the line between the two songs in steps; at each step the nearest song not used yet;
@@ -147,10 +149,11 @@ class Sound:
         top = top[np.argsort(-scores[top], kind="stable")]
         return [(int(i), float(1.0 - scores[i])) for i in top if np.isfinite(scores[i])]
 
-    def _pick(self, found, n, taken=(), per_artist=PER_ARTIST, mood_of=None, away=None):
+    def _pick(self, found, n, taken=(), per_artist=PER_ARTIST, mood_of=None, away=None, asked=None):
         """From ``found`` (``[(row, distance)]``, nearest first) the first ``n`` that make a varied answer: no song
         twice (by title and artist, nor one of ``taken``'s), no recording again, at most ``per_artist`` by one artist;
-        with ``mood_of`` (a row), only songs in its mood; with ``away`` (vectors), none near one of them."""
+        with ``mood_of`` (a row), only songs in its mood; with ``away`` (vectors), none near one of them; with ``asked``
+        (vectors), none that is the same recording as one of them."""
         signatures = {self._signature(i) for i in taken}
         artists, picked = {}, []
         for row, distance in found:
@@ -162,6 +165,9 @@ class Sound:
             if signature in signatures:
                 continue
             if picked and 1.0 - float((self.matrix[[r for r, _ in picked]] @ self.matrix[row]).max()) < SAME_RECORDING:
+                continue
+            # The same recording as the song asked about, under another title ("Aozora (Remastered)" for "Aozora").
+            if asked is not None and len(asked) and 1.0 - float((asked @ self.matrix[row]).max()) < SAME_RECORDING:
                 continue
             artist = signature[1]
             if per_artist and artists.get(artist, 0) >= per_artist:
@@ -177,7 +183,7 @@ class Sound:
 
     def _signature(self, row):
         r = self.rows[row]
-        return (similarity.norm(r["title"]), similarity.norm(r["artist"]))
+        return (similarity.song_title(r["title"]), similarity.norm(r["artist"]))
 
     def _songs(self, picked):
         """An answer's songs, as AudioMuse-AI gives them (``item_id`` is this service's id: the caller turns it into
@@ -194,7 +200,8 @@ class Sound:
         here = self.index[song_id]
         n = max(1, min(MOST, int(n)))
         found = self.near(vector, server, wanted=min(len(self.ids), n * 8 + 50))
-        return self._songs(self._pick(found, n, taken={here}, mood_of=here if same_mood else None))
+        return self._songs(self._pick(found, n, taken={here}, mood_of=here if same_mood else None,
+                                      asked=self.matrix[[here]]))
 
     def around(self, vector, n=50, server=None):
         """Songs nearest a point in the sound (a mood's centre, an average)."""
@@ -316,7 +323,7 @@ class Sound:
         for i in top:
             if len(picked) >= n or not np.isfinite(scores[i]):
                 break
-            signature = (similarity.norm(rows[i]["title"]), similarity.norm(rows[i]["artist"]))
+            signature = (similarity.song_title(rows[i]["title"]), similarity.norm(rows[i]["artist"]))
             if signature in signatures or (per_artist and artists.get(signature[1], 0) >= per_artist):
                 continue
             if picked and 1.0 - float((matrix[picked] @ matrix[i]).max()) < SAME_RECORDING:

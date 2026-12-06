@@ -254,7 +254,7 @@ class App:
     """Everything the handler needs, so the tests can make one with stand-ins."""
 
     def __init__(self, config, tracker=None, decode=None, measure=None, style=None, sound=None, words=None,
-                 hearer=None, style_factory=None):
+                 hearer=None, style_factory=None, fingerprinter=None):
         from . import analyser
         from . import style as style_module
 
@@ -266,6 +266,8 @@ class App:
         self._take_from_container()
         self.tracker = tracker or analyser.BeatThis(config.model, config.device, config.models_dir, config.threads,
                                                     config.float16)
+        if hasattr(self.tracker, "follow"):  # 0.75: Setup's Follow tempo changes (beats.casm), off by default
+            self.tracker.follow = self.follows_tempo
         # The style model (0.39): the one chosen in Setup, Discogs-EffNet unless MAEST was picked (and is in the image).
         chosen = self.store.setting("style_model") or style_module.DEFAULT_MODEL
         spec = style_module.MODELS.get(chosen, style_module.MODELS[style_module.DEFAULT_MODEL])
@@ -289,15 +291,19 @@ class App:
         from .traits import Traits
 
         self.traits = Traits(config.models_dir, self.store, config.threads)
+        # Each end's neural fingerprint (0.78, beats.fingerprint): runs when its weights are in the image.
+        from .fingerprint import Fingerprinter
+
+        self.fingerprinter = fingerprinter if fingerprinter is not None else Fingerprinter(config.models_dir, config.device)
         self.worker = Worker(self.store, self.servers, self.tracker, decode or analyser.decode,
-                             config.data_dir, config.model, measure, self.style, sound, self.hearer)
+                             config.data_dir, config.model, measure, self.style, sound, self.hearer, self.fingerprinter)
         # Where each song's vocals are at its ends (0.60, beats.vocals): separated when nothing else is being done.
         from .vocals import Separator, Vocals
 
         self.vocals = Vocals(self.store, Separator(config.models_dir, config.device, config.threads), self.worker.download,
                              self.vocal_grid, lambda ids: {k: v["voice"] for k, v in self.traits.of(ids).items()},
                              # Only vocals (0.60.2): the rest is paused, and only a song still being worked on waits.
-                             lambda: self.worker.busy() or (not self.vocals.alone and (bool(self.store.counts().get("queued"))
+                             lambda: self.worker.busy() or (not self.vocals.alone and (self.store.has_queued()
                                                                                        or self.worker.paused)),
                              config.data_dir, voice_known=lambda: self.traits.available)
         self.vocals.done_alone = lambda: self.worker.pause(False)
@@ -924,6 +930,8 @@ class App:
             "loudness": {**measured,
                          "measuring": dict(worker.measuring) if worker.measuring else None},
             "regridding": dict(worker.regridding) if worker.regridding else None,
+            # Each end's neural fingerprint (0.78): the Overview's own bar for it (the owner, 4 Dec).
+            "fingerprints": timed("fingerprints", self.fingerprint_status),
             "reading": dict(worker.reading) if worker.reading else None,
             "sound": sound,
             # Voice and mood (0.52): how many of the songs with a sound are scored, for the Overview's card.
@@ -982,6 +990,32 @@ class App:
                 entry["gated"] = [(l.partition("---")[2] or l, w) for l, w in fam.gated(had, scores["share"])[:8]]
             out[asked] = entry
         return out
+
+    def fingerprint_status(self):
+        """``{"available", "loaded", "device", "problem", "done", "failed", "waiting", "total", "working",
+        "seconds"}`` of the ends' fingerprints (0.78)."""
+        from . import fingerprint
+
+        model, worker = self.fingerprinter, self.worker
+        counts = self.store.map_counts(fingerprint.VERSION, ticked=worker.ticked())
+        return {"available": bool(model is not None and model.available), "loaded": bool(model and model.loaded),
+                "device": getattr(model, "device", None), "problem": getattr(model, "problem", None), **counts,
+                "total": counts["done"] + counts["failed"] + counts["waiting"],
+                "working": dict(worker.printing) if worker.printing else None,
+                "seconds": round(worker.fingerprint_seconds, 2) if worker.fingerprint_seconds else None}
+
+    FOLLOW_SETTING = "beats_follow_tempo"
+
+    def follows_tempo(self):
+        """Whether the beats follow a changing tempo (0.75, :mod:`beats.casm`): Setup's Follow tempo changes, off by
+        default. Read before each song, so it applies to the songs analysed from then on."""
+        return self.store.setting(self.FOLLOW_SETTING) == "1"
+
+    def set_follow_tempo(self, on):
+        self.store.set_setting(self.FOLLOW_SETTING, "1" if on else "0")
+        self.store.event("Follow tempo changes: " + (
+            "on: songs analysed from now on follow a tempo that moves; Start over › Beats again does the rest"
+            if on else "off: songs analysed from now on are read beat by beat"))
 
     def style_models(self):
         """The style models to choose from (0.39): each with its name, what it's like, what it costs and whether the
@@ -1588,6 +1622,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.genre_songs(name, limit, server))
             if path == "/api/loudness":
                 return self._json(app.loudness_report(server))
+            if path == "/api/beats/follow":  # Follow tempo changes (0.75, beats.casm): {"on"}
+                return self._json({"on": app.follows_tempo()})
             if path == "/api/vocals":  # where the vocals are, for DJ blends (0.60): the finder's numbers and its setting
                 return self._json(app.vocals.status(fresh=True))
             if path == "/api/voice":  # the Voice and mood page (0.52)
@@ -1711,6 +1747,9 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
                 return self._json({"doubted": doubted, **app.style_models()})
+            if path == "/api/beats/follow":  # {"on": bool}: Follow tempo changes (0.75, beats.casm)
+                app.set_follow_tempo(bool(body.get("on")))
+                return self._json({"on": app.follows_tempo()})
             if path == "/api/vocals":  # {"only_sung": bool}: separate only the songs the voice model calls sung (0.60)
                 if "on" in body:  # {"on": bool}: find vocals at all (0.61; off until switched on, as it's slow)
                     if body["on"] and not app.vocals.available:

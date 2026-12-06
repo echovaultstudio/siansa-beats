@@ -13,6 +13,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import numpy as np
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from beats import __version__, grid  # noqa: E402
@@ -95,7 +97,10 @@ def fake_sound(path, samples, rate):
     if song_id == "t96w":
         raise RuntimeError("ffmpeg couldn't read the song for its loudness: nope")
     return {"ref_lufs": -9.5 if song_id == "t140" else -12.25, "start_ramp": "xAAA", "end_ramp": "xAAB",
-            "duration_ms": int(samples.seconds * 1000), "key": "A", "scale": "minor", "key_strength": 0.8}
+            "duration_ms": int(samples.seconds * 1000), "key": "A", "scale": "minor", "key_strength": 0.8,
+            # 0.74: each end's key and sound; the start's key isn't clear
+            "intro_key": None, "intro_scale": None, "outro_key": "C", "outro_scale": "major",
+            "intro_sound": [1.5, -1.5], "outro_sound": [-0.5, 0.5]}
 
 
 class FakeTracker:
@@ -187,6 +192,41 @@ class LogTest(unittest.TestCase):
 
 
 class StoreTest(unittest.TestCase):
+    def test_an_update_marks_what_it_didnt_change_and_only_the_ends_are_measured_again(self):
+        """0.77: results an update didn't change are marked, not worked out again; a song measured before gets only its
+        ends' key and sound, its loudness kept."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(os.path.join(folder, "beats.db"))
+        for song_id, grid_bpm in (("gridded", 128.0), ("no-grid", None)):
+            store.db.execute("INSERT INTO results (song_id, model, beats, analysis_version, grid_bpm) VALUES (?,?,?,?,?)",
+                             (song_id, "final0", "[1.0, 2.0]", 11, grid_bpm))
+        self.assertEqual(store.mark_unchanged({12: "grid_bpm IS NOT NULL"}, 12), 1)
+        self.assertEqual(store.stale_results(12), [("no-grid", "final0")])
+        self.assertEqual(store.mark_unchanged({}, 12), 0)
+        store.save_measure("a", {"ref_lufs": -9.0, "key": "A", "scale": "minor"}, 1)
+        store.save_ends("a", {"outro_key": "C", "outro_scale": "major", "intro_sound": [1.0, -1.0]}, 2)
+        kept = store.measure("a")
+        self.assertEqual((kept["ref_lufs"], kept["key"], kept["version"], kept["outro_key"]), (-9.0, "A", 2, "C"))
+        self.assertEqual(store.measures(["a"])["a"]["intro_sound"], [1.0, -1.0])
+
+    def test_the_ends_are_kept_and_the_typical_end_is_their_mean(self):
+        """0.74: each end's key and sound are kept with the loudness; the library's typical end is the mean of the
+        ends' sounds, once there are 20 of them."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(os.path.join(folder, "beats.db"))
+        store.save_measure("a", {"ref_lufs": -9.0, "intro_key": "C", "intro_scale": "major", "intro_sound": [1.0, -1.0],
+                                 "outro_sound": [3.0, -3.0]}, 2)
+        kept = store.measures(["a"])["a"]
+        self.assertEqual((kept["intro_key"], kept["intro_scale"], kept["outro_key"]), ("C", "major", None))
+        self.assertEqual((kept["intro_sound"], kept["outro_sound"]), ([1.0, -1.0], [3.0, -3.0]))
+        self.assertIsNone(store.end_sound_mean())  # one song's two ends: too few
+        for n in range(9):
+            store.save_measure(f"s{n}", {"intro_sound": [1.0, -1.0], "outro_sound": [3.0, -3.0]}, 2)
+        store._end_sound_mean = None  # kept for hours: worked out again here
+        self.assertEqual(store.end_sound_mean(), [2.0, -2.0])
+
     def test_the_trials_marks_go_and_the_pages_stay(self):
         """0.51.1: a database from 0.50 has the breakdowns and drops tapped in Siansa Dev (mark_kinds); they go, with
         their table, and marks set on the page stay."""
@@ -626,6 +666,14 @@ class ServiceTest(Service):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call("/api/v1/plan", "POST", body)
             self.assertEqual(caught.exception.code, code, body)
+        # 0.76: the AI's pick among blends, the same way.
+        self.assertEqual(self.call("/api/v1/capabilities")["features"]["blend_picks"], {"available": False})
+        two = [{"id": 0, "technique": "bass swap"}, {"id": 1, "technique": "drop swap"}]
+        for body, code in (({}, 400), ({"options": two[:1]}, 400), ({"options": [{"id": "a"}, {"id": 1}]}, 400),
+                           ({"options": two, "facts": {"tempo_out": 124}}, 503)):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call("/api/v1/blend-pick", "POST", body)
+            self.assertEqual(caught.exception.code, code, body)
 
     def test_mixes_for_the_page_and_the_app(self):
         """0.53: mixes made from a listener's own listening. The stand-in's songs have no sound, so there are none to
@@ -726,6 +774,9 @@ class ServiceTest(Service):
         self.assertEqual((p["key"], p["scale"], p["beat_grid"]), ("A", "minor", "siansa_beats"))
         self.assertAlmostEqual(p["intro_bpm"], 140.0, delta=0.1)
         self.assertNotIn("beats_until_ms", p)  # nulls are left out, as the plugin did
+        # 0.74: each end's key and sound, those not known left out
+        self.assertEqual((p["outro_key"], p["outro_scale"], p["intro_sound"], p["outro_sound"]), ("C", "major", [1.5, -1.5], [-0.5, 0.5]))
+        self.assertNotIn("intro_key", p)
         grid_only = profiles["t96w"]  # its beats, without loudness: the app levels it by its tags
         self.assertEqual((grid_only["ref_lufs"], grid_only["start_ramp"], grid_only["duration_ms"]), (None, "", 0))
         self.assertNotIn("key", grid_only)
@@ -734,6 +785,43 @@ class ServiceTest(Service):
             self.call("/api/v1/profiles?ids=" + ",".join(str(n) for n in range(501)))
         self.assertEqual(caught.exception.code, 400)
         self.assertEqual(self.call("/api/status")["loudness"]["measured"], 2)
+
+        # 0.78: how each end meets each start, by the songs' maps; only songs with them.
+        from beats import fingerprint as fp
+
+        def song_map(which, seconds):
+            n = int((seconds - fp.WINDOW_SECONDS) // fp.MAP_HOP_SECONDS) + 1
+            v = np.zeros((n, fp.SIZE), np.float32)
+            for i in range(n):
+                v[i, which(i * fp.MAP_HOP_SECONDS)] = 1.0
+            return {"hop": fp.MAP_HOP_SECONDS, "window": fp.WINDOW_SECONDS, "count": n,
+                    "codes": (v * 127).astype(np.int8).tobytes(), "energy": np.zeros(n, np.int8).tobytes(),
+                    "percussive": np.zeros(n, np.uint8).tobytes()}
+        length = self.app.store.song("t140")["duration"]
+        self.app.store.save_map("t140", song_map(lambda s: 5 if s >= length - 20 else 1, length), fp.VERSION)
+        self.app.store.save_map("t96w", song_map(lambda s: 5 if 6 <= s < 12 else 2, 60), fp.VERSION)
+        answer = self.call("/api/v1/meet", "POST", {"from": ["t140", "nope"], "to": ["t96w", "t140"]})
+        self.assertEqual(len(answer["pairs"]), 1)  # not a song with itself, nor one without a map
+        pair = answer["pairs"][0]
+        self.assertEqual((pair["from"], pair["to"]), ("t140", "t96w"))
+        self.assertGreater(pair["score"], 0.99)
+        self.assertGreaterEqual(pair["out_ms"], (length - 20) * 1000 - fp.MAP_HOP_SECONDS * 1000)
+        self.assertIn(pair["in_ms"], (6000, 9000))
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/v1/meet", "POST", {"from": "t140"})
+        self.assertEqual(caught.exception.code, 400)
+        self.assertEqual(self.call("/api/status")["fingerprints"]["done"], 2)
+        self.assertFalse(self.call("/api/v1/capabilities")["features"]["meet"]["available"])  # no weights here
+
+    def test_follow_tempo_changes_is_off_until_switched_on(self):
+        """0.75: Setup's Follow tempo changes (beats.casm), read by the tracker before each song."""
+        self.start()
+        self.assertEqual(self.call("/api/beats/follow"), {"on": False})
+        self.assertEqual(self.call("/api/beats/follow", "POST", {"on": True}), {"on": True})
+        self.assertTrue(self.app.follows_tempo())
+        if hasattr(self.app.tracker, "follow"):
+            self.assertTrue(self.app.tracker.follow())
+        self.assertEqual(self.call("/api/beats/follow", "POST", {"on": False}), {"on": False})
 
     def test_the_loudness_dashboard(self):
         self.start()
@@ -829,7 +917,7 @@ class ServiceTest(Service):
         end = time.time() + 20
         while time.time() < end and self.app.store.measure_counts(1)["waiting"]:
             time.sleep(0.2)
-        self.assertEqual(self.app.store.measure_counts(1), {"measured": 2, "failed": 1, "waiting": 0, "total": 3})
+        self.assertEqual(self.app.store.measure_counts(1), {"measured": 2, "whole": 2, "failed": 1, "waiting": 0, "total": 3})
         self.assertEqual(self.call("/api/v1/profiles?ids=t122")["profiles"][0]["ref_lufs"], -12.25)
 
     def test_the_log_shows_every_step_with_debug_details_and_no_secrets(self):

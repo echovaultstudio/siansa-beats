@@ -22,7 +22,10 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     GET  /api/v1/mixes/settings?user=  what goes into a listener's mixes, each setting described (0.56)
     POST /api/v1/mixes/settings        {"user", "settings": {name: value}}: changes the ones named
     POST /api/v1/plan                  {"brief"}: a playlist's title, sound search, line and steering, by the AI set up here (0.57)
+    POST /api/v1/meet                  {"from", "to"}: how each song's end meets each one's start, by fingerprint (0.78)
+    POST /api/v1/blend-pick            {"options", "facts"}: which of the app's DJ blends that fit about as well, by the AI (0.76)
     POST /api/v1/bad-blends            {"from_id", "to_id", "technique", "details"}: a song change marked as bad
+    POST /api/v1/grid-reports          {"reports": [{"id", "partner", "end", "off_ms", "kicks", "beat_ms"}]}: grids heard off (0.80)
     GET  /api/v1/openapi.json          this API described
 
 Song ids are the music server's own (the app's, when it plays from that server). With several servers (0.23.0:
@@ -44,6 +47,7 @@ from . import listens as listens_module
 from . import traits as traits_module
 from . import __version__
 from . import loudness
+from . import store as store_module
 from .ai import AiError
 
 API = 1
@@ -84,9 +88,9 @@ def capabilities(app, server=None):
                   "waiting": sum(counts.get(s, 0) for s in ("queued", "downloading", "decoding", "ready", "analysing"))},
         "features": {
             "beat_grids": {"available": True, "songs": counts.get("done", 0), "model": app.config.model},
-            "loudness": {"available": True, "songs": measured["measured"], "waiting": measured["waiting"],
+            "loudness": {"available": True, "songs": measured.get("whole", measured["measured"]), "waiting": measured["waiting"],
                          "version": loudness.VERSION},
-            "keys": {"available": True, "songs": measured["measured"]},
+            "keys": {"available": True, "songs": measured.get("whole", measured["measured"])},
             "genres": {"available": bool(styles.get("available")), "styles": kept["genres"],
                        "per_song": True},  # /api/v1/songs/genres (0.32)
             "genre_about": {"available": True, "source": "Wikipedia"},
@@ -115,6 +119,10 @@ def capabilities(app, server=None):
             # Plans for the app's own playlists (0.57): its vibes, Today's mix, Flow's words and the mood radios, by the
             # AI set up here (POST /api/v1/plan). While it's available the app uses no AI of its own.
             "plans": {"available": app.ai.ready},
+            # How each end meets each start, by the ends' fingerprints (0.78, POST /api/v1/meet).
+            "meet": {"available": bool(getattr(app, "fingerprinter", None) and app.fingerprinter.available)},
+            # The AI's pick among DJ blends that fit about as well (0.76, POST /api/v1/blend-pick).
+            "blend_picks": {"available": app.ai.ready},
             "scrobbling": {"available": True, "listens": kept["listens"], "most_at_once": listens_module.MOST_AT_ONCE,
                            "totals": True,  # /api/v1/listens/totals (0.33)
                            "skips": True},  # POST /api/v1/skips (0.64): songs left before they counted, for the mixes
@@ -132,9 +140,12 @@ def profiles(app, ids, server=None):
     here = app.store.resolve(ids, server)
     measures = app.store.measures(here.values())
     grids = app.store.ends(here.values(), app.config.model)
+    typical = app.store.end_sound_mean()  # 0.74: the library's typical end, what each end's sound is told from
     from . import vocals as vocals_module
 
     sung = app.store.vocals(here.values())
+    from . import gridfix
+    fixes = app.store.grid_fixes(here.values())  # 0.80: grids moved or given up on by the app's grid check
     out, pending = [], []
     for song_id in ids:
         sound, grid = measures.get(here.get(song_id)), grids.get(here.get(song_id))
@@ -149,11 +160,19 @@ def profiles(app, ids, server=None):
             profile["duration_ms"] = profile["duration_ms"] or 0
             if sound.get("key"):
                 profile.update(key=sound["key"], scale=sound.get("scale"))
+            # 0.74: the key and sound of each end (beats.edges), for ordering a DJ mix; left out while not known.
+            profile.update({f: sound[f] for f in store_module.END_FIELDS if sound.get(f) is not None})
+            # Each end's sound against the library's typical end, so what sets it apart is what's compared: most
+            # songs share a falling spectrum, which alone makes any two ends look alike.
+            for f in ("intro_sound", "outro_sound"):
+                if f in profile and typical and len(typical) == len(profile[f]):
+                    profile[f] = [round(v - t, 1) for v, t in zip(profile[f], typical)]
         else:
             profile.update(ref_lufs=None, start_ramp="", end_ramp="", duration_ms=0)
         if grid is not None:
             profile.update({k: v for k, v in grid.items() if v is not None})
             profile["beat_grid"] = "siansa_beats"
+            gridfix.apply(profile, fixes.get(here.get(song_id)))
         # Where the vocals are at each end (0.60, beats.vocals): "vocals" is "separated" (with the fields) or "none"
         # (instrumental, by the voice model); missing while not known.
         voice = vocals_module.fields(sung.get(here.get(song_id)))
@@ -356,6 +375,30 @@ def post(handler, path, body, server=None):
             return handler._json({"schema_version": SCHEMA_VERSION, **handler.app.ai.plan(brief)}) or True
         except AiError as e:
             return handler._error(HTTPStatus.BAD_GATEWAY, str(e)) or True
+    if path == "/api/v1/meet":  # {"from": [ids], "to": [ids]}: how each end meets each start, by fingerprint (0.78)
+        answer, problem = meet(handler.app, body, server)
+        if problem:
+            return handler._error(HTTPStatus.BAD_REQUEST, problem) or True
+        return handler._json(answer) or True
+    if path == "/api/v1/blend-pick":  # {"options", "facts"}: the AI's pick among blends that fit about as well (0.76)
+        options = body.get("options")
+        if not isinstance(options, list) or not 2 <= len(options) <= 8 or \
+                not all(isinstance(o, dict) and isinstance(o.get("id"), int) for o in options):
+            return handler._error(HTTPStatus.BAD_REQUEST, "options needed: 2 to 8, each with an integer id") or True
+        facts = body.get("facts") if isinstance(body.get("facts"), dict) else {}
+        if not handler.app.ai.ready:
+            return handler._error(HTTPStatus.SERVICE_UNAVAILABLE, "No AI service is set up on Siansa Beats") or True
+        try:
+            picked = handler.app.ai.pick_blend(options, facts)
+        except AiError as e:
+            return handler._error(HTTPStatus.BAD_GATEWAY, str(e)) or True
+        return handler._json({"schema_version": SCHEMA_VERSION, "pick": picked}) or True
+    if path == "/api/v1/grid-reports":  # the app's grid check: song ends heard off their grid in a blend (0.80)
+        from . import gridfix
+        answer, problem = gridfix.add_reports(handler.app, body, server)
+        if problem:
+            return handler._error(HTTPStatus.BAD_REQUEST, problem) or True
+        return handler._json({"schema_version": SCHEMA_VERSION, **answer}) or True
     if path == "/api/v1/bad-blends":
         answer, problem = add_bad_blend(handler.app, body, server)
         if problem:
@@ -614,3 +657,41 @@ def spec():
     with open(SPEC) as f:
         return json.load(f)
 
+
+
+MEET_MOST = 120  # songs on each side of one question: 14,400 pairs at most
+
+
+def meet(app, body, server=None):
+    """How the end of each song in ``from`` meets the start of each in ``to`` (0.78, :func:`beats.fingerprint.meet`):
+    ``({"schema_version", "pairs": [{"from", "to", "score", "out_ms", "in_ms"}]}, None)``, or ``(None, why not)``.
+    Only pairs both of whose ends have fingerprints; a song with itself is left out. ``out_ms`` is where the best
+    window of the first song's end starts, ``in_ms`` where the second's does, both from the start of the song (from
+    each song's map, :func:`beats.fingerprint.meet`)."""
+    from . import fingerprint
+
+    ids_from, ids_to = body.get("from"), body.get("to")
+    if not isinstance(ids_from, list) or not isinstance(ids_to, list) or \
+            not all(isinstance(i, str) for i in ids_from + ids_to):
+        return None, "from and to: lists of song ids"
+    if len(ids_from) > MEET_MOST or len(ids_to) > MEET_MOST:
+        return None, f"at most {MEET_MOST} songs on each side"
+    resolved = app.store.resolve(list(dict.fromkeys(ids_from + ids_to)), server)
+    here = {i: resolved.get(i) for i in ids_from + ids_to}
+    stored = app.store.maps({v for v in here.values() if v})
+    maps = {k: fingerprint.unpack(v) for k, v in stored.items()}  # once a song, however many pairs it's in
+    pairs = []
+    for a in ids_from:
+        song_a = maps.get(here[a])
+        if not song_a:
+            continue
+        length = float((app.store.song(here[a]) or {}).get("duration") or 0) or \
+            (stored[here[a]]["count"] - 1) * stored[here[a]]["hop"] + stored[here[a]]["window"]
+        for b in ids_to:
+            if b == a or here[b] == here[a] or not maps.get(here[b]):
+                continue
+            met = fingerprint.meet(song_a, maps[here[b]], length)
+            if met:
+                pairs.append({"from": a, "to": b, "score": met["score"],
+                              "out_ms": round(met["out_s"] * 1000), "in_ms": round(met["in_s"] * 1000)})
+    return {"schema_version": SCHEMA_VERSION, "pairs": pairs}, None

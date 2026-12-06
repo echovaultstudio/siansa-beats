@@ -54,6 +54,7 @@ ROOM_START, ROOM_A_MIX = 150, 90  # for mixes' names: the JSON around them, and 
 ROOM_AFTER_THINKING = 4000  # once more, when a model thought anyway and ran out before answering
 SETTING = "ai"
 TIMEOUT = 45
+TEMPERATURE = 0.9  # for names and plans: some variety
 MOST_NAME = 28  # characters in a name
 MOST_ABOUT = 60  # characters in a mix's line under its name (0.55)
 # A name never promises weather, a season or a time of day: the mixes are for now, whatever it's like outside.
@@ -138,22 +139,22 @@ class Ai:
 
     # ---- asking ----
 
-    def complete(self, system, user, saved=None, room=None):
+    def complete(self, system, user, saved=None, room=None, temperature=None):
         """One chat completion's text, without any thinking the model wrote out. ``room``: tokens for the answer
-        (:data:`ROOM` without it)."""
+        (:data:`ROOM` without it); ``temperature``: :data:`TEMPERATURE` without it (0 for a choice, not a name)."""
         room = max(ROOM, int(room or 0))
         s = saved or self._saved()
         provider = s.get("provider") or "OPENROUTER"
         quiet = provider in QUIET
         try:
-            content, thought = self._ask(system, user, s, room, quiet)
+            content, thought = self._ask(system, user, s, room, quiet, temperature)
         except _Refused:
-            content, thought = self._ask(system, user, s, room, False)
+            content, thought = self._ask(system, user, s, room, False, temperature)
             quiet = False
         if not content and thought:
             # It thought anyway (asking it not to isn't understood everywhere) and ran out before answering.
             _log.info("%s thought for its whole answer: asked again with more room", PROVIDERS.get(provider, ("AI",))[0])
-            content, thought = self._ask(system, user, s, max(ROOM_AFTER_THINKING, room), quiet)
+            content, thought = self._ask(system, user, s, max(ROOM_AFTER_THINKING, room), quiet, temperature)
         label = PROVIDERS.get(provider, ("AI",))[0]
         if not content:
             raise AiError(f"{label} only thought and gave no answer: choose a model without thinking, or one that "
@@ -178,7 +179,7 @@ class Ai:
         ids = [m.get("id") for m in (found.get("data") if isinstance(found, dict) else None) or [] if isinstance(m, dict) and m.get("id")]
         return sorted(ids, key=lambda i: bool(re.search(r"embed|bge|rerank|whisper|tts", i, re.I)))
 
-    def _ask(self, system, user, s, room, quiet):
+    def _ask(self, system, user, s, room, quiet, temperature=None):
         """(the answer's text, whether the model thought) of one call; :class:`_Refused` when the service won't take
         the request not to think."""
         provider = s.get("provider") or "OPENROUTER"
@@ -189,7 +190,7 @@ class Ai:
         key = self.vault.open(s.get("key")) if s.get("key") else ""
         if PROVIDERS[provider][3] and not key:
             raise AiError(f"No {label} key set")
-        asked = {"model": s.get("model") or PROVIDERS[provider][2], "temperature": 0.9, "max_tokens": room,
+        asked = {"model": s.get("model") or PROVIDERS[provider][2], "temperature": TEMPERATURE if temperature is None else temperature, "max_tokens": room,
                  "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         if quiet:
             asked.update(NO_THINKING[provider])
@@ -249,6 +250,28 @@ class Ai:
             return {"ok": True, "said": said}
         except AiError as e:
             return {"ok": False, "said": str(e)}
+
+    def pick_blend(self, options, facts):
+        """Which of the app's ``options`` for one DJ blend sounds most natural (0.76): the app asks only when two or more
+        fit about as well, and plays its own first choice whatever happens here. ``options``: ``[{"id", "technique",
+        "bars", "why"}]``; ``facts``: numbers about where the two songs meet (tempos, keys, how sure the beat is, the
+        bars without bass or voice at each end, how loud each end is). No song, artist or listener is named. The id
+        picked, or ``None`` when the answer isn't one of them. Raises :class:`AiError` when it isn't set up or fails."""
+        if not self.ready:
+            raise AiError("No AI service is set up")
+        ids = [o.get("id") for o in options if isinstance(o, dict) and isinstance(o.get("id"), int)]
+        if len(ids) < 2:
+            return ids[0] if ids else None
+        user = ("Choose the most natural DJ transition between two songs. Every candidate already fits: the beats are "
+                "matched and the keys checked. Favour a transition that suits where the two songs meet: keep voices from "
+                "overlapping, keep the energy flowing, a long blend only where both ends leave room for it, a drop swap "
+                "when the next song's drop is worth landing on, a filter fade when the energy goes down. Reply with only "
+                "the integer id.\n"
+                + json.dumps({"where_they_meet": facts or {}, "candidates": options}, separators=(",", ":")))
+        answer = self.complete("You are a club DJ choosing how to mix one song into the next.", user, temperature=0.0)
+        found = re.search(r"-?\d+", answer or "")
+        picked = int(found.group()) if found else None
+        return picked if picked in ids else None
 
     def plan(self, brief):
         """A playlist's plan from the app's ``brief`` (the moment, the guidance, recent plays, the sound words the search

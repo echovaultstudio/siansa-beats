@@ -29,6 +29,24 @@ def decode(path, rate=RATE):
     return samples
 
 
+def decode_ends(path, seconds, rate=RATE):
+    """``(start, end)``: only the first and last ``seconds`` of the song at ``path``, mono float32 at ``rate`` (0.77),
+    each read by ffmpeg on its own, so a song isn't decoded whole for its ends."""
+    import numpy as np
+
+    parts = []
+    for where in (["-t", str(seconds)], ["-sseof", f"-{seconds}"]):
+        seek = where if where[0] == "-sseof" else []
+        length = where if where[0] == "-t" else []
+        command = ["ffmpeg", "-nostdin", "-v", "error", *seek, "-i", path, *length, "-vn", "-ac", "1", "-ar", str(rate),
+                   "-f", "f32le", "-"]
+        done = subprocess.run(command, capture_output=True, timeout=120)
+        if done.returncode != 0:
+            raise RuntimeError("ffmpeg couldn't read the song: " + done.stderr.decode(errors="replace").strip()[-300:])
+        parts.append(np.frombuffer(done.stdout, dtype=np.float32))
+    return parts[0], parts[1]
+
+
 def resolve_device(requested, cuda_available, gpu_count=0):
     """``(device, note)``: where the model runs for BEATS_DEVICE ``requested`` (``auto``, ``cpu``, ``cuda`` or
     ``cuda:N``). ``auto`` takes the GPU when there is one. A GPU asked for but not there falls back to the CPU, with a
@@ -64,6 +82,8 @@ class BeatThis:
         self._lock = threading.Lock()
         self._tracker = None
         self.load_seconds = None
+        # Whether the beats follow a changing tempo (0.75, beats.casm): read from Setup before each song.
+        self.follow = lambda: False
 
     @property
     def loaded(self):
@@ -114,7 +134,16 @@ class BeatThis:
         import torch
 
         with torch.inference_mode():
-            beats, downbeats = tracker(samples, rate)
+            if self.follow():
+                # The model's frame scores, read as one path that follows the tempo (beats.casm), not peak by peak.
+                from beat_this.inference import Audio2Frames
+
+                from . import casm
+
+                beat_logits, downbeat_logits = Audio2Frames.__call__(tracker, samples, rate)
+                beats, downbeats = casm.decode(beat_logits.float().cpu().numpy(), downbeat_logits.float().cpu().numpy())
+            else:
+                beats, downbeats = tracker(samples, rate)
         if self.device and self.device.startswith("cuda"):
             torch.cuda.empty_cache()  # a long song's memory, handed back before the next
         return [float(b) for b in beats], [float(d) for d in downbeats]

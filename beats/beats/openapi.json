@@ -2239,6 +2239,91 @@
         }
       }
     },
+    "/api/v1/meet": {
+      "post": {
+        "summary": "How the end of each song in from meets the start of each in to, by the ends' neural fingerprints (0.78): the best pair of 4-second windows, their likeness and where each starts",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["from", "to"], "properties": {
+          "from": {"type": "array", "maxItems": 120, "items": {"type": "string"}},
+          "to": {"type": "array", "maxItems": 120, "items": {"type": "string"}}}}}}},
+        "responses": {
+          "200": {"description": "Only pairs whose ends both have fingerprints; not a song with itself", "content": {"application/json": {"schema": {"type": "object", "properties": {
+            "schema_version": {"type": "integer"},
+            "pairs": {"type": "array", "items": {"type": "object", "properties": {
+              "from": {"type": "string"}, "to": {"type": "string"},
+              "score": {"type": "number", "description": "cosine of the best windows, -1..1"},
+              "out_ms": {"type": "integer", "description": "where the best window of the first song's end starts, from the song's start"},
+              "in_ms": {"type": "integer", "description": "where the best window of the second song's start starts"}}}}}}}}},
+          "400": {"description": "from and to aren't lists of ids, or more than 120 on a side"}
+        }
+      }
+    },
+    "/api/v1/grid-reports": {
+      "post": {
+        "summary": "Song ends the app heard off their beat grid in a DJ blend (0.80): after blends with two songs, each end gets one fix (its grid moved, or the song analysed again); still off after that, it's sent as not steady and blended without beat-matching",
+        "parameters": [{"$ref": "#/components/parameters/Server"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["reports"], "properties": {
+          "reports": {"type": "array", "maxItems": 50, "items": {"type": "object", "required": ["id", "partner", "end", "off_ms", "kicks"], "properties": {
+            "id": {"type": "string", "description": "the song whose grid was off"},
+            "partner": {"type": "string", "description": "the song it was blended with"},
+            "end": {"type": "string", "enum": ["intro", "outro"]},
+            "off_ms": {"type": "number", "description": "where its kicks landed against the grid, their middle (ms, later when positive)"},
+            "kicks": {"type": "integer", "description": "how many kicks were heard near the grid's beats"},
+            "beat_ms": {"type": "number", "description": "the end's beat_ms the app blended by: a report against an older grid is left out"}}}}}}}}},
+        "responses": {
+          "200": {"description": "Kept", "content": {"application/json": {"schema": {"type": "object", "properties": {
+            "schema_version": {"type": "integer"}, "kept": {"type": "integer"},
+            "fixed": {"type": "array", "items": {"type": "object", "properties": {
+              "id": {"type": "string"}, "end": {"type": "string"},
+              "state": {"type": "string", "enum": ["shifted", "redone", "untrusted"]},
+              "shift_ms": {"type": "number", "nullable": true}}}}}}}}},
+          "400": {"description": "Not a list of reports, or more than 50"}
+        }
+      }
+    },
+    "/api/v1/blend-pick": {
+      "post": {
+        "summary": "Which of the app's DJ blends that fit about as well sounds most natural, by the AI set up on Siansa Beats (0.76). Only numbers about the two songs are sent to the AI, no names",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["options"],
+                "properties": {
+                  "options": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "required": ["id"],
+                      "properties": {
+                        "id": {"type": "integer"},
+                        "technique": {"type": "string", "description": "long blend, bass swap, drop swap, filter fade, quick swap"},
+                        "bars": {"type": "integer"},
+                        "why": {"type": "string"}
+                      }
+                    }
+                  },
+                  "facts": {"type": "object", "description": "Numbers about where the two songs meet: tempos, keys, how sure the beat is, bars without bass or voice, how loud each end is"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The pick: one of the ids, or null when the AI's answer wasn't one",
+            "content": {"application/json": {"schema": {"type": "object", "properties": {
+              "schema_version": {"type": "integer"}, "pick": {"type": ["integer", "null"]}}}}}
+          },
+          "400": {"description": "No options, or not 2 to 8 with integer ids"},
+          "502": {"description": "The AI service failed"},
+          "503": {"description": "No AI service is set up"}
+        }
+      }
+    },
     "/api/v1/plan": {
       "post": {
         "summary": "A plan for one of the app's playlists (0.57): its title, the search for its sound, a line for the listener and the sound words to steer by, by the AI set up on Siansa Beats",
@@ -2536,6 +2621,20 @@
             "type": "number",
             "description": "Loudness of this end against the song (dB) (intro)"
           },
+          "intro_key": {
+            "type": "string",
+            "description": "Key of this end (its 30 s), when clear (0.74) (intro)"
+          },
+          "intro_scale": {
+            "type": "string",
+            "enum": ["major", "minor"],
+            "description": "Scale of this end (0.74) (intro)"
+          },
+          "intro_sound": {
+            "type": "array",
+            "items": {"type": "number"},
+            "description": "Spectral shape of this end: 24 mel bands in dB about their mean, less the library's typical end (0.74) (intro)"
+          },
           "outro_bpm": {
             "type": "number",
             "description": "Tempo at this end (outro)"
@@ -2575,6 +2674,20 @@
           "outro_energy": {
             "type": "number",
             "description": "Loudness of this end against the song (dB) (outro)"
+          },
+          "outro_key": {
+            "type": "string",
+            "description": "Key of this end (its 30 s), when clear (0.74) (outro)"
+          },
+          "outro_scale": {
+            "type": "string",
+            "enum": ["major", "minor"],
+            "description": "Scale of this end (0.74) (outro)"
+          },
+          "outro_sound": {
+            "type": "array",
+            "items": {"type": "number"},
+            "description": "Spectral shape of this end: 24 mel bands in dB about their mean, less the library's typical end (0.74) (outro)"
           },
           "beats_until_ms": {
             "type": "number",

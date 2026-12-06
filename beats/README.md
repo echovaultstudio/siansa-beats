@@ -147,6 +147,26 @@ app can show the artists themselves instead of the songs, each opening on its ow
 - **Forgotten artists**: artists you played at least ten times and not for *Rediscover*'s days: a few of their most
   played and one you never played, up to eight artists.
 
+**Bars that aren't known aren't sent (0.79.0, the owner, 1 Dec).** A grid's bars come from a vote of the model's
+downbeats, checked against where the music changes. The most voted beat was taken whatever its share, so a song whose
+downbeats wander gave the app a bar to blend on that was a guess. The bars now count as known only when 75 % of at
+least three downbeats agree, or the sound's changes say where they start (`bar_sure` with each song's ends); otherwise
+no bar and no phrase is sent for the song, and the app does what it does without them: a track on a grid is counted
+from its first beat, any other is laid beat on beat. From the saved beats: every song is worked out again by itself,
+nothing is analysed again. (AudioMuse-AI 3.7.6's smart fade names a bar position the same way.)
+
+**Grids fixed from the app's ears (0.80.0, the owner, 5 Dec).** During a DJ blend the app listens to each song's
+kicks and measures how far they land off the grid it was sent. A grid more than 20 ms off over at least 8 kicks is
+reported (`POST /api/v1/grid-reports`), for the end it blended at and the song it blended with. Each end of a song
+gets **one** fix, never more, so nothing loops:
+- After blends with **two** different songs, so it's this song's grid and not the other's: when the reports agree
+  within 10 ms, its grid is moved by their middle offset; when they don't, the song is analysed again.
+- Still off after that, again in blends with two songs: that end is sent as not steady (`<end>_grid_trusted`
+  false), so the app gives it a short blend without beat-matching. Nothing is tried again.
+
+A report made against an older grid than the one sent now (the app keeps profiles for hours) is left out. Each fix
+shows in the events.
+
 **Your sound, a mix (0.68.0, the owner, 1 Dec).** More of you has **Your sound**: one mix around the middle of all
 your listening (its 150 most listened-to songs): some of those, and the songs that sound nearest them, with *What's in
 a mix* and *Leave out* as for any mix. Made for you is that listening apart, kind by kind; this is all of it as one.
@@ -223,6 +243,14 @@ title, sound search, line and sound words to steer by of its vibes, Today's mix,
 (`POST /api/v1/plan` with the app's `brief`; `features.plans` in the capabilities says whether it can). The app then
 needs no AI service of its own, and switches its own off. Only what the app writes in the brief is sent: the moment,
 the time slot or the listener's words, recent plays and the sound words the search knows, never a name.
+
+**The AI's pick for close DJ blends (0.76).** When the app's Smart blends find two or more ways to mix one song into the
+next that fit about as well (a bass swap, a drop swap, a long blend, a filter fade), and the listener has switched on
+*Let AI pick close blends* in the app, it asks the AI set up here which sounds most natural (`POST /api/v1/blend-pick`;
+`features.blend_picks`). Only numbers about where the two songs meet are sent (tempos, how well the keys mix, how sure
+the beat is, the bars without bass or voice at each end, how loud each end is) with each way's name, bars and why;
+never a song, artist or listener. The AI answers with an id, at temperature 0. The app asks a minute ahead and plays
+its own first choice whenever there's no answer in time, or no AI.
 
 **Where the vocals are, for DJ blends (0.60).** So a blend never lets two singers be heard at once, Beats pulls
 the voice out of each song's first and last 96 seconds (the whole song when it's short) with Hybrid Demucs, and marks
@@ -510,6 +538,17 @@ same recording twice. Whose work the models and methods are is said under [Credi
      (more is a real tempo change, and gets no grid). Its row says "The grid follows a drifting tempo (0.8 %)", each
      end then carries the tempo it plays at there, and the CSV has `grid_drift`. A song whose even grid holds takes
      the following one only when clearly more of its beats sit on it;
+   - **a song that really changes tempo** (0.75: a live band that speeds up, a song that slows into its outro) has no
+     grid of its own, but each end usually holds one tempo for its 30 seconds: each end then gets **its own grid**
+     there (when 80 % of its beats sit on it), so the app can still blend it on the beat. No phrases or lock for
+     those ends. Older results get it too, worked out again from their saved beats;
+   - **Follow tempo changes** (0.75, Setup, off by default): Beats reads the model's beat scores as one line that
+     follows a moving tempo, instead of beat by beat: each beat's place against the local beat length (read from the
+     scores themselves), soft where that length is unsure, so a tempo that moves is followed and a soft beat isn't
+     lost (CASM, after Zhanhong He, Hanyu Meng and Yaolong Ju). When its count of beats is far from the plain
+     reading's, the plain one is kept. The bars are read the same way, every 2nd to 7th beat, with a cost for
+     changing the bar's length. It applies to songs analysed from then on; **Start over › Beats again** reads the
+     others again;
      Pick **the model's beats** to hear what Beat This! heard; the other set shows as small ticks along the bottom
      of the beat view;
    - **bars and phrases come from the sound too.** While a song is analysed, Siansa Beats measures how loud its sub
@@ -583,6 +622,10 @@ their loudness is still measured on its own. A song two servers have is left out
 it's in leaves it out. Putting a task back queues the songs for it. The Overview's cards count each thing over the
 songs a library wants it for (0.47.1): a library with only Loudness on is in **Loudness & key**'s "of" and not in
 **Beats**', **Sound**'s or **Genres**', and the numbers follow a change at once.
+**Fingerprints** (0.78.4): a library of long DJ mixes can be left out of the song maps. Since 0.78.5 a library
+switched off gets no new maps either, and Tidy up clears, analysis by analysis (*Left out of Sound*, *Left out of
+Genres*, *Left out of Fingerprints*…), what songs still have of an analysis their libraries now leave them out of:
+a library of DJ mixes ticked with Loudness alone keeps its loudness, its songs and their files' tags.
 
 **Tidy the database (0.40).** Under Libraries, **Look for what's gone** asks the server for every ticked library right
 now and shows, by name, songs the server no longer has, songs of libraries left out, songs linked to no server and songs
@@ -724,6 +767,32 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   stays out (`intro_bass_bars`, `outro_bass_bars`), how loud it is next to the song (`intro_energy`,
   `outro_energy`, dB), and the song where the bass drops out and comes back (`breakdowns_ms`, `drops_ms`), for the
   app to choose how to blend.
+- **How each end sounds and its key** (0.74, for ordering a DJ mix): the app matches the end of one song with the
+  start of the next, so each song's first and last 30 seconds get a key of their own (`intro_key`, `intro_scale`,
+  `outro_key`, `outro_scale`; only a clear one: the best key has to beat every key but its relative by 0.06, else
+  it's left out and the app uses the song's) and a sound (`intro_sound`, `outro_sound`: 24 bands from 40 Hz to
+  16 kHz, each band's level in dB about their mean, less the library's typical end, so what sets an end apart is
+  what's compared). Silence after a song ends, or before it starts, is left out. They're measured with the loudness
+  and key, from the same decode: songs measured before are measured once more, one at a time when nothing else is
+  being done (the loudness, fades and key stay in use until then). Since 0.77 only their first and last 30 seconds
+  are decoded for it, not the whole song, with a short rest between songs, and not while older results are worked
+  out again. Since 0.78.2 they have their own bar, *Song ends*: a song measured before has its loudness and key
+  counted under *Loudness & key* while its ends are still due.
+- **Each song's map, by neural fingerprint** (0.78, for DJ mixes; its own bar, *Fingerprints*, on the Overview): the
+  whole song at 8 kHz, a 128-number fingerprint for each second, from Araz, Serra and Bogdanov's neural music
+  fingerprint ("Enhancing Neural Audio Fingerprint Robustness to Audio Degradation for Music Identification", ISMIR
+  2025; their triplet model, AGPL-3.0, written out while the image is built and run with PyTorch, on the GPU when there
+  is one). Kept as a map: a 4-second window every 3 seconds with its fingerprint, how loud it is against the song's
+  loudest, and how much of it is percussion (about 11 KB for a four-minute song). `POST /api/v1/meet` answers how the
+  end of each of some songs meets the start of each of others: the best pair of windows by cosine, and where each
+  starts. Songs get their maps one at a time when nothing else is being done; a song still due its ends' key and
+  sound gets both from one download. Since 0.78.2 the next song is downloaded and decoded while one is worked on,
+  the percussion comes from one spectrogram of the whole song (about seven times quicker), and the check for songs
+  waiting for their beats is a quick one: about a day and a half for 45,000 songs on a small GPU, where 0.78 took three.
+- **An update is gentle** (0.77): results an update doesn't change are only marked, not worked out again (0.75's end
+  grids changed only songs without a grid of their own), and those worked out again rest a moment after each song,
+  so the app's questions are answered meanwhile (after 0.75, the owner's DJ mixes took 30 s to start while 47,000
+  songs were worked out again).
 - **Breakdowns and drops** (0.49.0): a song's page lists where Beats found the bass dropping out (a breakdown) and
   coming back (a drop), as the app gets them, each with how much the bass falls or rises (10 dB or more is clear,
   under that faint; it takes 6 dB to count), tap one to hear it. They show on the beat strip and the tempo chart

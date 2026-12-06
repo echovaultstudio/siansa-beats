@@ -164,6 +164,31 @@ class SteadyGridTest(unittest.TestCase):
         self.assertAlmostEqual(steady["downbeats"][0], downs[0], delta=0.015)
         self.assertLess(steady["bar_share"], 1.0)
 
+    def test_bars_are_known_when_the_downbeats_agree_or_the_sound_says(self):
+        """0.79 (the owner, 1 Dec): the most voted beat was taken whatever its share."""
+        self.assertTrue(grid.bar_sure(0.75, 3))
+        self.assertFalse(grid.bar_sure(0.74, 40))
+        self.assertFalse(grid.bar_sure(1.0, 2))  # too few downbeats to say
+        self.assertTrue(grid.bar_sure(0.3, 0, "changes"))  # the sound's changes say where the bars start
+        self.assertTrue(grid.bar_sure(0.5, 10, "both"))
+        beats = beats_at(128, 120)
+        self.assertTrue(grid.steady_grid(beats, beats[::4], 128.0)["bar_sure"])
+        # Downbeats on every beat of the bar in turn: a vote of a quarter each.
+        self.assertFalse(grid.steady_grid(beats, beats[::5], 128.0)["bar_sure"])
+
+    def test_bars_that_arent_known_arent_sent_to_the_app(self):
+        beats = beats_at(128, 120)
+        known = grid.analyse(beats, beats[::4], 121.0)["ends"]
+        self.assertTrue(known["bar_sure"])
+        self.assertIsNotNone(known["intro_bar_ms"])
+        self.assertIsNotNone(known["outro_phrase_ms"])
+        guessed = grid.analyse(beats, beats[::5], 121.0)["ends"]
+        self.assertFalse(guessed["bar_sure"])
+        for key in ("intro_bar_ms", "outro_bar_ms", "intro_phrase_ms", "outro_phrase_ms", "intro_phrase_bars", "outro_phrase_bars"):
+            self.assertIsNone(guessed[key], key)
+        # Its beat and tempo are sent as before: it's still beat-matched.
+        self.assertEqual((guessed["intro_bpm"], guessed["intro_beat_ms"]), (known["intro_bpm"], known["intro_beat_ms"]))
+
     def test_the_grid_carries_on_through_a_beatless_intro(self):
         beats = [12.0 + b for b in beats_at(128, 180, start=0.0)]
         steady = grid.steady_grid(beats, beats[::4], 128.0)
@@ -190,6 +215,26 @@ class SteadyGridTest(unittest.TestCase):
     def test_no_grid_for_a_song_that_changes_tempo(self):
         beats = beats_at(120, 100) + [100 + b for b in beats_at(150, 120, start=0.0)]
         self.assertIsNone(grid.steady_grid(beats, beats[::4], 120.0))
+
+    def test_a_song_that_changes_tempo_gets_each_ends_own_grid(self):
+        """0.75: no grid for the song, but each end holds one tempo for its 30 seconds, and is blended there."""
+        beats = beats_at(120, 100) + [100 + b for b in beats_at(150, 120, start=0.0)]
+        result = grid.analyse(beats, beats[::4], 220.0)
+        self.assertIsNone(result["grid_bpm"])
+        ends = result["ends"]
+        self.assertTrue(ends["end_grids"])
+        self.assertAlmostEqual(ends["intro_bpm"], 120.0, delta=0.2)
+        self.assertAlmostEqual(ends["outro_bpm"], 150.0, delta=0.2)
+        self.assertAlmostEqual(ends["intro_beat_ms"], 500.0, delta=30)
+        self.assertGreater(ends["intro_steady"], 0.9)
+        self.assertGreater(ends["outro_rhythm"], 0.9)
+        self.assertIsNotNone(ends["intro_bar_ms"])
+        self.assertIsNone(ends["intro_phrase_ms"])
+
+    def test_no_end_grids_without_a_beat_at_either_end(self):
+        rng = random.Random(4)
+        scattered = sorted(rng.uniform(0, 200) for _ in range(300))
+        self.assertIsNone(grid.end_grids(scattered, scattered[::4], 200.0))
 
     def test_an_end_without_a_steady_beat_has_no_tempo(self):
         rng = random.Random(3)
