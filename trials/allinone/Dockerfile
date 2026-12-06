@@ -19,7 +19,9 @@ RUN apt-get update \
 
 # PyTorch from its own index, what it needs from PyPI (its index has no build tools).
 RUN pip install torch==2.0.0+cpu torchaudio==2.0.1+cpu --extra-index-url https://download.pytorch.org/whl/cpu
-RUN pip install natten==0.14.6+torch200cpu -f https://shi-labs.com/natten/wheels
+# NATTEN, built here from its source on PyPI: the site with its ready-made builds has an expired certificate, and
+# that isn't something to switch the check off for.
+RUN pip install cmake==3.27.9 && pip install natten==0.14.6 && python -c "import natten; print('NATTEN', natten.__version__)"
 # madmom's last release doesn't build on today's Python: its repository does. Cython and numpy first, as it asks.
 RUN pip install "numpy<1.24" "cython<3.1" \
  && pip install git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae
