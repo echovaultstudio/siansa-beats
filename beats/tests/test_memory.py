@@ -147,10 +147,11 @@ class LongSongs(unittest.TestCase):
     def test_the_limit_comes_from_the_environment(self):
         from beats import worker
 
-        self.assertEqual(worker.most_seconds({}), 3600)
+        self.assertIsNone(worker.most_seconds({}), "no limit unless the user sets one")
         self.assertEqual(worker.most_seconds({"BEATS_MAX_MINUTES": "90"}), 5400)
         self.assertIsNone(worker.most_seconds({"BEATS_MAX_MINUTES": "0"}))
-        self.assertEqual(worker.most_seconds({"BEATS_MAX_MINUTES": "many"}), 3600)
+        self.assertIsNone(worker.most_seconds({"BEATS_MAX_MINUTES": "many"}))
+        worker.too_long(7293, most=worker.most_seconds({}) or 0)  # a two-hour mix is analysed by default
 
 
 class StoppedOnASong(unittest.TestCase):

@@ -56,7 +56,9 @@ MEASURE_REST = 0.5  # seconds between songs measured again in the background (0.
 SONGS_AT_ONCE_MOST = 2  # the most songs a pass may hold (beats.style.SONGS_AT_ONCE_GPU): this many fetched ahead, twice
 
 
-MOST_MINUTES = 60  # songs longer than this aren't analysed (0.80.1); BEATS_MAX_MINUTES changes it, 0 takes it away
+# Songs longer than this aren't analysed, in minutes. 0: no limit, the default (the owner, 6 Dec: every song is analysed
+# unless the user sets a limit); BEATS_MAX_MINUTES sets one.
+MOST_MINUTES = 0
 
 
 def most_seconds(environ=None):
