@@ -287,6 +287,15 @@ in the group it fits best. A line opens its songs, the most sure first, 50 at a 
 (shares from 40 to 60 %, on both sides of the line) show the ones most likely wrong, to check by ear. A song's page
 links to the lists it is in.
 
+**One catch-up job (0.81).** Songs analysed before an update can lack something the update brought: their ends'
+key and sound, their map, how they sound. Each of the three had a job of its own that downloaded the song for itself,
+and two had to be kept off the same song. Now one job reads what's kept of each song, sees what it lacks, and
+downloads it once for all of it; a song that lacks nothing is never downloaded. Nothing is measured differently, and
+nothing in the database changes, so an update needs no migration and an older version still reads it. A loudness
+that's known is no longer replaced by a failure when the server is away while a song's ends are fetched: the song
+keeps what was measured before. Styles and vocals keep their own jobs (they hear songs in groups, on their own
+models).
+
 **Running out of memory (0.80.1).** With every model loaded and two songs in hand, Siansa Beats holds 2.5 to 3 GB,
 so `docker-compose.yml` now gives it 4 GB (`BEATS_MEMORY` changes it; it was 3 GB, which the system sometimes found
 it over, and stopped it). Three more things keep it running where memory is short:

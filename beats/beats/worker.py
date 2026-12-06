@@ -51,8 +51,6 @@ PATHS_AGAIN_SECONDS = 7 * 24 * 3600
 STYLE_KEEP = 15  # the top styles kept for each song (beats.style.KEEP)
 STYLE_RATE = 16_000  # the style model's sample rate: songs analysed before are decoded again at it
 STYLE_REPORT_EVERY = 500  # the agreement with the tags is worked out again after this many more songs
-PRINT_REST = 0.25  # seconds between songs given their maps (0.78.2): the next one is had meanwhile
-MEASURE_REST = 0.5  # seconds between songs measured again in the background (0.77), so they don't crowd the rest
 SONGS_AT_ONCE_MOST = 2  # the most songs a pass may hold (beats.style.SONGS_AT_ONCE_GPU): this many fetched ahead, twice
 
 
@@ -156,8 +154,7 @@ class Worker:
         if not self._threads:
             for target, name in ((self._prepare_loop, "beats-prepare"), (self._run, "beats-model"),
                                  (self._library_loop, "beats-library"), (self._style_loop, "beats-style"),
-                                 (self._measure_loop, "beats-loudness"), (self._hear_loop, "beats-sound"),
-                                 (self._print_loop, "beats-prints")):
+                                 (self._catch_up_loop, "beats-catch-up")):
                 thread = threading.Thread(target=target, name=name, daemon=True)
                 thread.start()
                 self._threads.append(thread)
@@ -714,135 +711,127 @@ class Worker:
             self.store.sound_failed(song["id"], str(e) or e.__class__.__name__)
             return False
 
-    def _hear_loop(self):
-        """Hears the songs whose sound isn't known (analysed before 0.27, and never by AudioMuse-AI), one at a time,
-        while nothing else is being done (new songs are heard on the way)."""
-        while not self._stop.wait(5.0):
-            if self.hearer is None or not self.hearer.available:
-                self._stop.wait(self.HEAR_IDLE_SECONDS)
-                continue
-            if self.paused or self.current or self.preparing or self.styling or self.measuring \
-                    or self.store.has_queued():
-                continue
-            waiting = self.store.without_sound(limit=20)
-            if not waiting:
-                self._stop.wait(self.HEAR_IDLE_SECONDS)
-                continue
-            for song_id in waiting:
-                if self._stop.is_set() or self.paused or self.store.has_queued():
-                    break
-                self._hear_again(song_id)
+    # ---- catching up (0.81): what songs analysed before still lack, one download a song ----
 
-    def _hear_again(self, song_id):
-        self.last_work = time.time()
-        song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
-        self.hearing = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
-        path = None
-        try:
-            fd, path = tempfile.mkstemp(prefix="sound-", dir=self.data_dir)
-            os.close(fd)
-            self.download(song_id, path)
-            self._hear(song, path)
-        except Exception as e:  # the server away, a file gone: kept, so it isn't tried again and again
-            _log.warning("%s – %s: couldn't get the song to hear its sound: %s", song.get("artist"), song.get("title"), e)
-            self.store.sound_failed(song_id, str(e) or e.__class__.__name__)
-        finally:
-            self.hearing = None
-            if path and os.path.exists(path):
-                os.remove(path)
+    CATCH_UP_REST = 0.25  # seconds between songs, so the rest isn't crowded
 
-    def _measure_loop(self):
-        """Measures the loudness, fades and key of songs analysed before 0.20, one at a time, while nothing else is
-        being done (new songs get them on the way)."""
+    def _lacking(self, limit=20):
+        """The next songs with what each still lacks, of what this install can make: their loudness and ends always,
+        their map with the fingerprint model, their sound with the models that hear it."""
+        maps = fingerprint.VERSION if self.fingerprinter is not None and getattr(self.fingerprinter, "available", False) else None
+        sound = self.hearer is not None and bool(getattr(self.hearer, "available", False))
+        return self.store.missing(loudness.VERSION, maps_version=maps, ticked=self.ticked() if maps is not None else None,
+                                  sound=sound, limit=limit)
+
+    def _catch_up_idle(self):
+        """How long to wait before looking again, when nothing was lacking: the shortest of what's looked for."""
+        waits = [self.MEASURE_IDLE_SECONDS]
+        if self.hearer is not None and getattr(self.hearer, "available", False):
+            waits.append(self.HEAR_IDLE_SECONDS)
+        if self.fingerprinter is not None and getattr(self.fingerprinter, "available", False):
+            waits.append(self.PRINT_IDLE_SECONDS)
+        return min(waits)
+
+    def _catch_up_loop(self):
+        """Gives songs analysed before what they still lack (their loudness and ends, their map, their sound), one song
+        at a time, while nothing else is being done (new songs get all of it on the way).
+
+        One job where there were three (0.81, the owner, 6 Dec: "each job sees what fields are missing and only starts
+        if something is missing"): what's kept of a song says what it lacks, and the song is downloaded once for all of
+        it. Before, the loudness, the maps and the sound each had a loop that got the song for itself, and two had to be
+        kept off the same song. What's measured, and how, is as before: each part is made by the function that made
+        it."""
         while not self._stop.wait(3.0):
-            if self.paused or self.current or self.preparing or self.styling or self.regridding or \
-                    self.store.has_queued():
-                continue
-            # While the fingerprint model works, songs due their map are the maps' loop's (0.78.3): it measures their
-            # ends from the same download, so one song is never downloaded and mapped by both loops at once.
-            maps = fingerprint.VERSION if self.fingerprinter is not None and getattr(self.fingerprinter, "available", False) else None
-            waiting = self.store.without_measure(loudness.VERSION, limit=20, maps_version=maps)
-            if not waiting:
-                self._stop.wait(self.MEASURE_IDLE_SECONDS)
-                continue
-            for song_id in waiting:
-                if self._stop.is_set() or self.paused or self.styling or self.regridding or self.store.has_queued():
-                    break
-                self._measure_again(song_id)
-                self._stop.wait(MEASURE_REST)
-
-    def _measure_again(self, song_id, fetched=None):
-        """Measures a song again; ``fetched``, ``(path, samples)`` of a download of it already made and decoded for its
-        map (0.78.2, :meth:`_fetch_ahead`), saves getting it here."""
-        self.last_work = time.time()
-        song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
-        self.measuring = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
-        path, prints = fetched or (None, None)
-        try:
-            if path is None:
-                fd, path = tempfile.mkstemp(prefix="loudness-", dir=self.data_dir)
-                os.close(fd)
-                self.download(song_id, path)
-            kept = self.store.measure(song_id)
-            if kept and kept.get("error") is None and kept.get("version") == 1 and loudness.VERSION == 2 and \
-                    self.decode_ends is not None and (song.get("duration") or 0) >= 2 * edges.EDGE_SECONDS:
-                # 0.77: measured before, only its ends are new: just the first and last 30 s are decoded.
-                intro, outro = self.decode_ends(path, edges.EDGE_SECONDS, self.decode_rate)
-                self.store.save_ends(song_id, edges.measure_ends(intro, outro, self.decode_rate), loudness.VERSION)
-                if not self.store.has_map(song_id, fingerprint.VERSION):
-                    self._print_from(song_id, path, prints)  # 0.78: the same download gives the song's map, when wanted
-                return
-            samples = self.decode(path)
-            self._measure(song, path, samples, self.decode_rate)
-        except Exception as e:  # Navidrome away, a file ffmpeg can't read: kept, so it isn't tried again and again
-            _log.warning("%s – %s: couldn't get its sound for its loudness: %s", song.get("artist"), song.get("title"), e)
-            self.store.save_measure(song_id, {}, loudness.VERSION, str(e) or e.__class__.__name__)
-        finally:
-            self.measuring = None
-            if path and os.path.exists(path):
-                os.remove(path)
-
-    # ---- each song's map (0.78): fingerprints, loudness and percussion ----
-
-    PRINT_IDLE_SECONDS = 60.0
-
-    def _print_loop(self):
-        """Gives songs their maps (fingerprints, loudness and percussion every few seconds), one at a time, while nothing else is being done. A song still due its
-        ends' key and sound gets them from the same download."""
-        while not self._stop.wait(3.0):
-            if self.fingerprinter is None or not self.fingerprinter.available:
-                self._stop.wait(self.PRINT_IDLE_SECONDS)
-                continue
             if self.paused or self.current or self.preparing or self.styling or self.regridding or self.store.has_queued():
                 continue
-            waiting = self.store.without_maps(fingerprint.VERSION, limit=20, ticked=self.ticked())
+            waiting = self._lacking()
             if not waiting:
-                self._stop.wait(self.PRINT_IDLE_SECONDS)
+                self._stop.wait(self._catch_up_idle())
                 continue
             # The next song is downloaded while this one is worked on (0.78.2): the network and the work overlap.
             ahead = None
             try:
-                for i, song_id in enumerate(waiting):
+                for i, (song_id, lacks) in enumerate(waiting):
                     if self._stop.is_set() or self.paused or self.styling or self.regridding or self.store.has_queued():
                         break
                     fetched = ahead.result() if ahead is not None else None
-                    ahead = self._fetch_ahead(waiting[i + 1]) if i + 1 < len(waiting) else None
-                    kept = self.store.measure(song_id)
-                    if kept and kept.get("error") is None and (kept.get("version") or 0) < loudness.VERSION:
-                        self._measure_again(song_id, fetched)  # its ends' key and sound too, from one download
-                    else:
-                        self._print_again(song_id, fetched)
-                    self._stop.wait(PRINT_REST)
+                    ahead = self._fetch_ahead(waiting[i + 1][0], for_map="map" in waiting[i + 1][1]) if i + 1 < len(waiting) else None
+                    self._catch_up(song_id, lacks, fetched)
+                    self._stop.wait(self.CATCH_UP_REST)
             finally:
                 if ahead is not None:  # stopped with one downloaded: let it go
                     left = ahead.result()
                     if left and os.path.exists(left[0]):
                         os.remove(left[0])
 
-    def _fetch_ahead(self, song_id):
-        """``song_id`` downloaded and decoded for its map, started now in the background: ``(path, samples)`` once
-        done, None if it couldn't be had (asked for again then, when its turn comes). Its samples are None when they
-        couldn't be decoded here: they're decoded again in its turn, where a failure is kept."""
+    def _catch_up(self, song_id, lacks, fetched=None):
+        """Makes what ``song_id`` lacks (``{"loudness", "map", "sound"}``) from one download of it; ``fetched``,
+        ``(path, samples)`` of a download already made (:meth:`_fetch_ahead`), saves getting it here. A song that can't
+        be had is kept as failed for each thing it lacked, so it isn't asked for again and again."""
+        self.last_work = time.time()
+        song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
+        path, prints = fetched or (None, None)
+        try:
+            if path is None:
+                fd, path = tempfile.mkstemp(prefix="catch-up-", dir=self.data_dir)
+                os.close(fd)
+                try:
+                    self.download(song_id, path)
+                except Exception as e:  # the server away, a file gone
+                    why = str(e) or e.__class__.__name__
+                    _log.warning("%s – %s: couldn't get the song for its %s: %s", song.get("artist"), song.get("title"),
+                                 ", ".join(sorted(lacks)), e)
+                    if "loudness" in lacks:
+                        self.store.measure_failed(song_id, loudness.VERSION, why)
+                    if "map" in lacks:
+                        self.store.save_map(song_id, None, fingerprint.VERSION, why)
+                    if "sound" in lacks:
+                        self.store.sound_failed(song_id, why)
+                    return
+            if "sound" in lacks:
+                self.hearing = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
+                try:
+                    self._hear(song, path)
+                finally:
+                    self.hearing = None
+            if "loudness" in lacks:
+                self._measure_from(song, path)
+            # Asked again here: a song that was only due its ends has just been given them, not its map.
+            if "map" in lacks and not self.store.has_map(song_id, fingerprint.VERSION):
+                self._print_from(song_id, path, prints)
+        finally:
+            if path and os.path.exists(path):
+                os.remove(path)
+
+    def _measure_from(self, song, path):
+        """The loudness, fades, key and ends of the song at ``path`` (downloaded), kept, or why not. A song measured
+        before whose ends alone are new has just its first and last 30 s decoded (0.77)."""
+        song_id = song["id"]
+        self.measuring = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
+        try:
+            kept = self.store.measure(song_id)
+            if kept and kept.get("error") is None and kept.get("version") == 1 and loudness.VERSION == 2 and \
+                    self.decode_ends is not None and (song.get("duration") or 0) >= 2 * edges.EDGE_SECONDS:
+                intro, outro = self.decode_ends(path, edges.EDGE_SECONDS, self.decode_rate)
+                self.store.save_ends(song_id, edges.measure_ends(intro, outro, self.decode_rate), loudness.VERSION)
+                return
+            samples = self.decode(path)
+            self._measure(song, path, samples, self.decode_rate)
+        except Exception as e:  # a file ffmpeg can't read: kept, so it isn't tried again and again
+            _log.warning("%s – %s: couldn't get its sound for its loudness: %s", song.get("artist"), song.get("title"), e)
+            self.store.measure_failed(song_id, loudness.VERSION, str(e) or e.__class__.__name__)
+        finally:
+            self.measuring = None
+
+    # ---- each song's map (0.78): fingerprints, loudness and percussion ----
+
+    PRINT_IDLE_SECONDS = 60.0
+
+    def _fetch_ahead(self, song_id, for_map=True):
+        """``song_id`` downloaded, and decoded for its map when it's due one (``for_map``), started now in the
+        background: ``(path, samples)`` once done, None if it couldn't be had (asked for again then, when its turn
+        comes). Its samples are None when they weren't wanted or couldn't be decoded here: they're decoded again in its
+        turn, where a failure is kept."""
         result = concurrent.futures.Future()
 
         def fetch():
@@ -852,7 +841,7 @@ class Worker:
                 os.close(fd)
                 self.download(song_id, path)
                 samples = None
-                if self.fingerprinter is not None and getattr(self.fingerprinter, "available", False):
+                if for_map and self.fingerprinter is not None and getattr(self.fingerprinter, "available", False):
                     try:
                         from . import analyser
 
@@ -871,23 +860,6 @@ class Worker:
     def ticked(self):
         """``[(server, folder)]`` of every ticked library, on every server (0.78.5): what new maps are made for."""
         return [(s["id"], folder) for s in self.servers.all() for folder in self.chosen(s["id"])]
-
-    def _print_again(self, song_id, fetched=None):
-        self.last_work = time.time()
-        path, prints = fetched or (None, None)
-        try:
-            if path is None:
-                fd, path = tempfile.mkstemp(prefix="prints-", dir=self.data_dir)
-                os.close(fd)
-                self.download(song_id, path)
-            self._print_from(song_id, path, prints)
-        except Exception as e:  # Navidrome away, a file ffmpeg can't read: kept, so it isn't tried again and again
-            song = self.store.song(song_id) or {}
-            _log.warning("%s – %s: couldn't get its ends' fingerprints: %s", song.get("artist"), song.get("title"), e)
-            self.store.save_map(song_id, None, fingerprint.VERSION, str(e) or e.__class__.__name__)
-        finally:
-            if path and os.path.exists(path):
-                os.remove(path)
 
     def _print_from(self, song_id, path, samples=None):
         """The map of the song at ``path`` (downloaded), saved; nothing without the model."""
