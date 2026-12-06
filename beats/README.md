@@ -293,9 +293,9 @@ it over, and stopped it). Three more things keep it running where memory is shor
 
 - **One song at a time when memory is tight.** At three quarters of the container's limit, the next song isn't
   decoded and heard while the model has this one; the log says so once.
-- **Very long files are left out.** A song over 60 minutes (a two-hour mix in one file) isn't analysed: it's decoded
-  and heard whole, which takes more memory than most containers have, and a beat grid over a whole mix is of no use
-  to a blend. It shows under failed with why. `BEATS_MAX_MINUTES` changes the limit; `0` takes it away.
+- **Very long files can be left out.** A two-hour mix in one file is decoded and heard whole, which can take more
+  memory than the container has. Every song is analysed unless you set a limit: `BEATS_MAX_MINUTES=60` leaves out
+  songs over 60 minutes, which then show under failed with why. Not set, or `0`: no limit.
 - **No restart loop.** A song Siansa Beats was stopped on goes back in the queue once. Stopped on it a second time,
   the song is failed with why, and the queue carries on with the next.
 
@@ -846,7 +846,7 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 | `BEATS_DEVICE` | `auto` | `auto` (the GPU when the container has one), `cpu`, `cuda`, `cuda:N`. Needs the `cuda` image for a GPU. |
 | `BEATS_FLOAT16` | `0` | `1`: half precision on a GPU. |
 | `BEATS_THREADS` | `0` (all) | The model's CPU threads. |
-| `BEATS_MAX_MINUTES` | `60` | The longest song that's analysed, in minutes; `0` for no limit. |
+| `BEATS_MAX_MINUTES` | `0` (no limit) | The longest song that's analysed, in minutes: longer ones are left out. |
 | `BEATS_MEMORY` | `4g` | (`docker-compose.yml`) The most memory the container may hold. |
 | `BEATS_CPUS` | `4` | (docker-compose) The cores the container may use. |
 | `BEATS_OPENSUBSONIC` | `on` | `off`: Siansa Beats doesn't answer as an OpenSubsonic server ([Other apps](#other-apps-siansa-beats-as-an-opensubsonic-server)). |
