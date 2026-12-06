@@ -291,8 +291,8 @@ class LibraryTasksTest(Service):
         self.assertEqual(db.measure_counts(loudness.VERSION)["total"], 4)
 
 
-class TidyTest(Service):
-    """Tidying the database (0.40): looked at first, removed as shown, a copy kept."""
+class CleanTest(Service):
+    """Cleaning the database (0.40): looked at first, removed as shown, a copy kept."""
 
     def test_what_the_server_no_longer_has_is_shown_then_removed_with_the_looks_token(self):
         for song in self.fake.songs:
@@ -343,10 +343,10 @@ class TidyTest(Service):
         with self.assertRaises(urllib.error.HTTPError) as e:
             self.call("/api/clean", "POST", {"token": look["token"], "groups": ["gone:1"]})
         self.assertEqual(e.exception.code, 409)
-        self.assertIn("Tidied the database: 2 songs removed", " ".join(e["message"] for e in self.call("/api/status")["events"]))
+        self.assertIn("Cleaned the database: 2 songs removed", " ".join(e["message"] for e in self.call("/api/status")["events"]))
 
     def test_a_library_left_out_of_fingerprints_has_its_fingerprints_cleared_and_keeps_its_songs(self):
-        """0.78.4 (the owner, 4 Dec: a library of DJ mixes): a library can be left out of Fingerprints; Tidy up clears
+        """0.78.4 (the owner, 4 Dec: a library of DJ mixes): a library can be left out of Fingerprints; Clean database clears
         the fingerprints it already has, and nothing else."""
         import numpy as np
         from beats import fingerprint as fp
@@ -376,7 +376,7 @@ class TidyTest(Service):
         self.assertIn("what 1 songs had of analyses they're left out of cleared", " ".join(e["message"] for e in self.call("/api/status")["events"]))
 
     def test_a_library_kept_for_its_loudness_alone_has_the_rest_cleared_and_keeps_its_loudness(self):
-        """0.78.5 (the owner, 4 Dec): a library of DJ mixes ticked with Loudness alone; Tidy up clears its sound and
+        """0.78.5 (the owner, 4 Dec): a library of DJ mixes ticked with Loudness alone; Clean database clears its sound and
         genres, task by task, and its loudness stays."""
         for song in self.fake.songs:
             song["library"] = "2" if song["id"] in ("t96w",) else "1"
@@ -430,3 +430,81 @@ class TidyTest(Service):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CleanKeepsTheDatabaseWholeTest(Service):
+    """0.82 (the owner, 6 Dec: "make sure it keeps data integrity with the right checks"): checked before, a copy that
+    was opened and counted, no job on a song that goes, checked after."""
+
+    def ready(self):
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        return self.call("/api/clean/preview")
+
+    def test_the_checks_made_are_listed_and_the_jobs_are_let_go_again(self):
+        look = self.ready()
+        r = self.call("/api/clean", "POST", {"token": look["token"], "groups": ["failed"]})
+        self.assertEqual(r["removed"], 1)
+        self.assertEqual([c["name"] for c in r["checks"]], ["Before", "Copy", "Removed", "After"])
+        self.assertTrue(all(c["state"] == "ok" for c in r["checks"]), r["checks"])
+        self.assertEqual(r["songs"], len(self.call("/api/songs")))
+        self.assertFalse(self.app.worker.held)
+
+    def test_without_a_copy_nothing_goes_until_it_is_said_again(self):
+        look = self.ready()
+        songs = len(self.call("/api/songs"))
+        self.app.cleaner._backup = lambda count: (None, "not enough room for 3 MB")
+        r = self.call("/api/clean", "POST", {"token": look["token"], "groups": ["failed"]})
+        self.assertEqual((r["removed"], r["needs"], r["why"]), (0, "copy", "not enough room for 3 MB"))
+        self.assertEqual(len(self.call("/api/songs")), songs)
+        self.assertFalse(self.app.worker.held)
+        r = self.call("/api/clean", "POST", {"token": look["token"], "groups": ["failed"], "without_copy": True})  # the same look
+        self.assertEqual((r["removed"], r["backup"]), (1, None))
+        self.assertEqual([c["state"] for c in r["checks"] if c["name"] == "Copy"], ["warn"])
+
+    def test_a_copy_that_does_not_hold_every_song_is_no_copy(self):
+        look = self.ready()
+        name, why = self.app.cleaner._backup(self.app.store.song_count() + 1)
+        self.assertIsNone(name)
+        self.assertIn("the copy held", why)
+        self.assertFalse(os.path.exists(os.path.join(self.app.config.data_dir, "beats-before-clean.db")))
+        self.assertEqual(self.app.cleaner._backup(self.app.store.song_count()), ("beats-before-clean.db", None))
+        self.assertTrue(look["token"])
+
+    def test_a_damaged_database_is_left_alone(self):
+        look = self.ready()
+        songs = len(self.call("/api/songs"))
+        self.app.store.quick_check = lambda: "row 3 missing from index"
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/clean", "POST", {"token": look["token"], "groups": ["failed"]})
+        self.assertEqual(e.exception.code, 409)
+        self.assertIn("nothing was removed", e.exception.read().decode())
+        self.assertEqual(len(self.call("/api/songs")), songs)
+
+    def test_a_song_a_job_is_in_the_middle_of_is_left_for_the_next_clean(self):
+        look = self.ready()
+        songs = len(self.call("/api/songs"))
+        seen = []
+        self.app.worker.in_flight = lambda: seen.append(self.app.worker.held) or {"bad"}
+        r = self.call("/api/clean", "POST", {"token": look["token"], "groups": ["failed"]})
+        self.assertEqual(seen, [True])  # the jobs were held off new songs while it looked
+        self.assertEqual((r["removed"], r["left"]), (0, 1))
+        self.assertEqual([c["name"] for c in r["checks"]], ["Before", "Copy", "Removed", "Left for now", "After"])
+        self.assertEqual(len(self.call("/api/songs")), songs)
+
+    def test_no_job_picks_a_song_while_held_and_none_writes_for_a_song_that_is_gone(self):
+        look = self.ready()
+        worker, store = self.app.worker, self.app.store
+        self.assertTrue(look["token"])
+        worker.hold(True)
+        self.assertTrue(worker.busy())  # the vocals job waits on this too
+        worker.hold(False)
+        self.assertFalse(worker.held)
+        # The catch-up job listed a song, then the song was cleaned away: nothing is downloaded or written for it.
+        store.remove("t140")
+        asked = []
+        worker.download = lambda song_id, path: asked.append(song_id)
+        worker._catch_up("t140", {"loudness", "map", "sound"})
+        self.assertEqual(asked, [])
+        self.assertEqual(store.integrity()["orphans"], {})

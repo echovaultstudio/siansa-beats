@@ -132,7 +132,12 @@
       const list = Object.keys(whole).find((k) => Array.isArray(whole[k]));
       return ok({...whole, [list]: whole[list].slice(offset, offset + limit)});
     }
-    if (path === "api/log") return ok(+q.get("after") ? {...answers["api/log?after=0&limit=1000"], lines: []} : answers["api/log?after=0&limit=1000"]);
+    if (path === "api/log") {  // the latest lines, as many as asked for and at least as loud as asked (the Overview's small log)
+      const all = answers["api/log?after=0&limit=1000"], rank = {debug: 0, info: 1, warn: 2, error: 3}, least = rank[q.get("level")] || 0;
+      if (+q.get("after")) return ok({...all, lines: []});
+      const lines = all.lines.filter((l) => (rank[l.level] ?? 3) >= least);
+      return ok({...all, lines: +q.get("limit") ? lines.slice(-q.get("limit")) : lines});
+    }
     const song = path.match(/^api\/songs\/([^/]+)$/);
     if (song) { const all = await songPages(), found = all[decodeURIComponent(song[1])]; return found ? ok(found) : no("That song isn't in the demo.", 404); }
     if (key in answers) return answers[key] && answers[key].missing ? { status: 404, body: JSON.parse(answers[key].missing) } : ok(answers[key]);

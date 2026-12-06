@@ -333,7 +333,7 @@ class App:
         self.rest = rest.Rest(self)  # the OpenSubsonic side (0.70)
         self._mixes_ahead()
         self.listens.warm(self.default_listener(), self._listening_zone)
-        self.cleaner = Cleaner(self)  # tidying the database (0.40): looked at first, removed as shown
+        self.cleaner = Cleaner(self)  # cleaning the database (0.40): looked at first, removed as shown
         self.style_switch = None  # {"model", "model_name", "phase", "since", "songs", "doubted"} while a switch runs
         # Covers and artists' pictures for the listening page (0.30): the music server's own, kept in the data folder.
         from .art import Art
@@ -1861,7 +1861,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.start_analysis(ids, server, body.get("skips")))
             if path == "/api/clean":
                 try:
-                    return self._json(app.cleaner.apply(server, body.get("token"), body.get("groups")))
+                    return self._json(app.cleaner.apply(server, body.get("token"), body.get("groups"), body.get("without_copy") is True))
                 except ValueError as e:
                     return self._error(HTTPStatus.CONFLICT, str(e))
             if path == "/api/libraries/read":

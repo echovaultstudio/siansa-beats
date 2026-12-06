@@ -809,11 +809,29 @@ class Store:
                                     (None if left["server"] == MAIN else left["server"], left["folder"], song_id))
             return len(ids)
 
+    def quick_check(self):
+        """SQLite's ``quick_check``: ``"ok"``, or what it found."""
+        answer = [str(r["quick_check"]) for r in self._rows("PRAGMA quick_check")]
+        return "ok" if answer == ["ok"] else "; ".join(answer)
+
+    def song_count(self):
+        return self._rows("SELECT COUNT(*) AS n FROM songs")[0]["n"]
+
+    def items_of(self, server, song_ids):
+        """``server``'s ids for ``song_ids``."""
+        song_ids = list(song_ids)
+        found = set()
+        for start in range(0, len(song_ids), 400):
+            chunk = song_ids[start:start + 400]
+            found.update(r["item_id"] for r in self._rows(
+                f"SELECT item_id FROM links WHERE server=? AND song_id IN ({', '.join('?' for _ in chunk)})",
+                (server, *chunk)))
+        return found
+
     def integrity(self):
         """The database looked over before an analysis (0.40): SQLite's ``quick_check`` (``"ok"`` or what it found),
         the rows of songs that no longer exist taken away (``{"orphans": {table: removed}}``) and the file's size."""
-        answer = [str(r["quick_check"]) for r in self._rows("PRAGMA quick_check")]
-        quick = "ok" if answer == ["ok"] else "; ".join(answer)
+        quick = self.quick_check()
         orphans = {}
         with self._write():
             for table, key in self.GONE_WITH_A_SONG:
@@ -1226,7 +1244,7 @@ class Store:
 
     def data_left_out(self, task):
         """Songs that still have ``task``'s results though every library of theirs now leaves them out of it (0.78.5):
-        what Tidy up offers to clear, task by task."""
+        what Clean database offers to clear, task by task."""
         assert task in self.TASK_DATA, task
         have = self._tables()
         found = set()

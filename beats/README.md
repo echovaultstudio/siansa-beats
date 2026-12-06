@@ -287,6 +287,11 @@ in the group it fits best. A line opens its songs, the most sure first, 50 at a 
 (shares from 40 to 60 %, on both sides of the line) show the ones most likely wrong, to check by ear. A song's page
 links to the lists it is in.
 
+**Start analysis on the Overview (0.82).** The Overview's button is **Start analysis**, the same one as under
+Libraries ("Check what's new" before): it makes the checks, shows each one, then reads the libraries you switched on
+and analyses what's missing. One bar shows what's being worked on (it moves while checking and reading, and counts
+songs after), and the last lines of the log are under it. With no library switched on it sends you to Libraries.
+
 **One catch-up job (0.81).** Songs analysed before an update can lack something the update brought: their ends'
 key and sound, their map, how they sound. Each of the three had a job of its own that downloaded the song for itself,
 and two had to be kept off the same song. Now one job reads what's kept of each song, sees what it lacks, and
@@ -367,8 +372,8 @@ Each page has its own address (`#songs`, `#loudness`…), so Back and bookmarks 
 
 | Group | Page | What's on it |
 |---|---|---|
-| Analysis | **Overview** | What's being done now, and a card for each thing analysed (beats, loudness and key, genres, sound, voice and mood, vocals): how far it is and what measures it; **Check what's new** reads the libraries for songs added since (nothing already analysed is touched) |
-| | **Libraries** | A row for each library: a switch to analyse it and what it gets (beats, loudness, sound, genres, vocals); Start analysis (with its checks), Only vocals, a progress bar for each thing measured, tidying up, and **Start over**: one kind of analysis again for every song, or all of it, each asked about first |
+| Analysis | **Overview** | What's being done now, and a card for each thing analysed (beats, loudness and key, genres, sound, voice and mood, vocals): how far it is and what measures it; **Start analysis** checks everything, shows the checks, then reads the libraries for new songs and analyses what's missing (nothing already analysed is done again), with one progress bar and the last lines of the log under it |
+| | **Libraries** | A row for each library: a switch to analyse it and what it gets (beats, loudness, sound, genres, vocals); Start analysis (with its checks), Only vocals, a progress bar for each thing measured, **Clean database**, and **Start over**: one kind of analysis again for every song, or all of it, each asked about first |
 | | **Songs** | Every song (cards on a phone), and a song's page (its beats, loudness, fades, key and genres) when one is open |
 | Your listening | **Listening** | This month beside the last, how you listen over all your history (My profile), and any month or year (Time machine), with charts |
 | Used by the Siansa app | **Loudness** | How loud the songs are and how they start and end: for levelling the volume and timing fades |
@@ -493,7 +498,7 @@ under the pointer. The genres are the analysis's (else the file's genre tag); th
   and the last listens of them. Its address (`#artist=<name>`) can be kept or shared.
 - **Every artist of a song (0.47):** a listen of a song by several artists ("Fred V & Grafix feat. Amy J Pryce")
   counts for each of them, as the music server lists the song's artists (your tags), not for the line they're
-  written in; its album is its first artist's. The artists come with the next library read (**Check what's new**
+  written in; its album is its first artist's. The artists come with the next library read (**Start analysis**
   on Overview does one), and listens kept before are split then too; a listen of music that isn't on the server
   is split when a song here is credited the same way, else left as written. Last.fm is told the first artist.
 - **Kept in memory (0.47):** a listener's listens are read once and the numbers worked out from there, with all
@@ -646,19 +651,27 @@ it's in leaves it out. Putting a task back queues the songs for it. The Overview
 songs a library wants it for (0.47.1): a library with only Loudness on is in **Loudness & key**'s "of" and not in
 **Beats**', **Sound**'s or **Genres**', and the numbers follow a change at once.
 **Fingerprints** (0.78.4): a library of long DJ mixes can be left out of the song maps. Since 0.78.5 a library
-switched off gets no new maps either, and Tidy up clears, analysis by analysis (*Left out of Sound*, *Left out of
+switched off gets no new maps either, and Clean database clears, analysis by analysis (*Left out of Sound*, *Left out of
 Genres*, *Left out of Fingerprints*…), what songs still have of an analysis their libraries now leave them out of:
 a library of DJ mixes ticked with Loudness alone keeps its loudness, its songs and their files' tags.
 
-**Tidy the database (0.40).** Under Libraries, **Look for what's gone** asks the server for every ticked library right
-now and shows, by name, songs the server no longer has, songs of libraries left out, songs linked to no server and songs
-that couldn't be analysed (which are found and tried again on the next read). Looking removes nothing. Tick the groups
-and press **Remove**: a copy of the database from before is kept beside it first (`beats-before-clean.db`, replacing
-the previous copy; skipped when the disk hasn't room, and said), then exactly the songs shown go, and SQLite looks the
-database over afterwards. Each look comes with a token good for 15 minutes that the removal must send back, so a
-stale page, or a request that never saw the look, removes nothing. A library the server lists at under half the songs
-it had gets a warning (the server may still be scanning) and isn't ticked by default. Reading the libraries removes a
-few gone songs by itself (up to 25, or a tenth); more than that is left to this, where you see what goes.
+**Clean database (0.40; "Tidy up" until 0.82).** Under Libraries, **Find what to clean** asks the server for every
+ticked library right now and shows, by name, songs the server no longer has, songs of libraries left out, songs linked
+to no server and songs that couldn't be analysed (which are found and tried again on the next read). Looking removes
+nothing. Tick the groups and press **Remove**; then, in this order, and listed on the page when it's done:
+
+1. SQLite checks the database. A damaged one is left alone: nothing is removed.
+2. A copy from before is kept beside it (`beats-before-clean.db`, replacing the previous copy), opened and its songs
+   counted. Without a copy (no room on the disk, say) nothing is removed until you say so again.
+3. No job picks up a new song while songs are removed, and a song a job is in the middle of is left for the next
+   clean, so nothing is written afterwards for a song that's gone.
+4. Exactly the songs shown go, each with everything known about it.
+5. SQLite checks the database again, and rows left of removed songs are cleared.
+
+Each look comes with a token good for 15 minutes that the removal must send back, so a stale page, or a request that
+never saw the look, removes nothing. A library the server lists at under half the songs it had gets a warning (the
+server may still be scanning) and isn't ticked by default. Reading the libraries removes a few gone songs by itself
+(up to 25, or a tenth); more than that is left to this, where you see what goes.
 
 **Progress (0.40.1).** Under Libraries, a bar for each kind of work going on: the beats (with the song and its step),
 genres by sound (and, after a change of model, how many songs are heard again with the new one, with a rough time

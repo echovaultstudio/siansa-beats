@@ -1,4 +1,4 @@
-"""Tidying the database (0.40, the owner, 13 Nov): what's here that needn't be, looked for first and shown, then
+"""Cleaning the database (0.40, the owner, 13 Nov; "Tidy up" until 0.82): what's here that needn't be, looked for first and shown, then
 removed only as shown.
 
 ``preview(server)`` asks the server for every ticked library right now and finds, as groups: songs the server no
@@ -6,14 +6,16 @@ longer has, songs of libraries that are left out, songs linked to no server, and
 Each song is named. The preview comes with a token good for a few minutes; ``apply(server, token, groups)`` removes
 exactly the songs that preview showed in the chosen groups (the token is bound to that list, so a stale page, or a
 request that never saw the preview, removes nothing), after a copy of the database is kept beside it
-(``beats-before-clean.db``), and checks the database over afterwards.
+(``beats-before-clean.db``), and checks the database over before and afterwards.
 """
 import logging
 import os
 import secrets
 import shutil
+import sqlite3
 import threading
 import time
+import urllib.parse
 
 from .subsonic import ServerError
 
@@ -131,9 +133,15 @@ class Cleaner:
 
     # ---- removing ----
 
-    def apply(self, server, token, groups):
+    def apply(self, server, token, groups, without_copy=False):
         """Removes the songs of ``groups`` as the preview with ``token`` showed them. ``{"removed", "groups", "backup",
-        "integrity"}``; ``ValueError`` for a token that's unknown, used or too old, or a group the preview didn't have."""
+        "integrity", "left", "checks"}``; ``ValueError`` for a token that's unknown, used or too old, a group the
+        preview didn't have, or a database SQLite finds damaged.
+
+        Kept whole (0.82): the database is checked before anything goes; the copy from before is opened and counted,
+        and without one nothing is removed unless ``without_copy`` says so (``{"needs": "copy", "why"}`` then, the
+        token still good); no job picks up a new song meanwhile, and a song one is in the middle of is left for the
+        next clean, so nothing is written afterwards for a song that's gone; the database is checked again after."""
         with self._lock:
             offer = self._offers.pop(str(token or ""), None)
         if offer is None or offer["until"] < time.time():
@@ -145,55 +153,109 @@ class Cleaner:
         if unknown:
             raise ValueError(f"The look didn't show {', '.join(unknown)}")
         app = self.app
-        backup = self._backup()
-        removed, maps, by_group = 0, 0, {}
-        for group in groups:
-            keys = offer["groups"][group]
-            if not keys:
-                continue
-            if group.startswith("data:"):
-                n = app.store.remove_data(group.split(":", 1)[1], keys)
-                maps += n
+        store, worker = app.store, app.worker
+        before = store.quick_check()
+        if before != "ok":
+            raise ValueError(f"SQLite finds the database damaged ({before}): nothing was removed. Stop the container "
+                             "and restore beats.db from a backup")
+        songs_before = store.song_count()
+        worker.hold(True)
+        try:
+            backup, why = self._backup(songs_before)
+            if backup is None and not without_copy:
+                with self._lock:
+                    self._offers[str(token)] = offer  # still good: the page asks, then sends it again
+                return {"removed": 0, "needs": "copy", "why": why}
+            busy = set(worker.in_flight())
+            vocals = getattr(getattr(app, "vocals", None), "working", None)
+            if vocals and vocals.get("id"):
+                busy.add(vocals["id"])
+            busy_items = store.items_of(server, busy) if busy else set()
+            removed, maps, left, by_group = 0, 0, 0, {}
+            for group in groups:
+                keys = offer["groups"][group]
+                if not keys:
+                    continue
+                by_item = group.startswith("gone:") or group.startswith("left-out:")
+                keep = busy_items if by_item else busy
+                mine = [k for k in keys if k not in keep]
+                left += len(keys) - len(mine)
+                if group.startswith("data:"):
+                    n = store.remove_data(group.split(":", 1)[1], mine)
+                    maps += n
+                    by_group[group] = n
+                    continue
+                elif by_item:
+                    n = store.remove_items(server, mine)
+                    if group.startswith("left-out:") and len(mine) == len(keys):
+                        store.remove_folder(group.split(":", 1)[1], server)  # its links too, every one
+                else:
+                    n = 0
+                    for song_id in mine:
+                        if store.song(song_id) is not None:
+                            store.remove(song_id)
+                            n += 1
                 by_group[group] = n
-                continue
-            elif group.startswith("gone:") or group.startswith("left-out:"):
-                n = app.store.remove_items(server, keys)
-                if group.startswith("left-out:"):
-                    app.store.remove_folder(group.split(":", 1)[1], server)  # its links too, every one
-            else:
-                n = 0
-                for song_id in keys:
-                    if app.store.song(song_id) is not None:
-                        app.store.remove(song_id)
-                        n += 1
-            by_group[group] = n
-            removed += n
-        integrity = app.store.integrity()
-        app.store.event(f"Tidied the database: {removed} songs removed"
-                        + (f", what {maps} songs had of analyses they're left out of cleared" if maps else "") + " ("
-                        + ", ".join(f"{g}: {n}" for g, n in by_group.items()) + ")"
-                        + (f"; a copy from before is {BACKUP}" if backup else "")
-                        + f"; SQLite quick_check {integrity['quick_check']}", "warn" if integrity["quick_check"] != "ok" else "info")
-        app.worker.wake()
-        return {"removed": removed, "cleared": maps, "groups": by_group, "backup": backup, "integrity": integrity}
+                removed += n
+            integrity = store.integrity()
+        finally:
+            worker.hold(False)
+        songs_after = store.song_count()
+        leftovers = ", ".join(f"{n} {table}" for table, n in integrity["orphans"].items() if n)
+        sound = integrity["quick_check"] == "ok"
+        checks = [
+            {"name": "Before", "state": "ok", "detail": f"The database was sound, with {songs_before:,} songs."},
+            {"name": "Copy", "state": "ok" if backup else "warn",
+             "detail": f"{backup} in the data folder holds all {songs_before:,} songs from before." if backup
+             else f"None was kept: {why}."},
+            {"name": "Removed", "state": "ok",
+             "detail": f"{removed:,} songs" + (f"; analyses cleared for {maps:,} songs left out of them" if maps else "")
+             + f". {songs_after:,} songs are kept."},
+        ]
+        if left:
+            checks.append({"name": "Left for now", "state": "warn",
+                           "detail": f"{left:,} being worked on right now. Clean again when they're done."})
+        checks.append({"name": "After", "state": "ok" if sound else "fail",
+                       "detail": ("The database is sound" if sound else f"SQLite finds it damaged: {integrity['quick_check']}")
+                       + (f"; leftovers of removed songs cleared ({leftovers})." if leftovers else "; every row belongs to a song.")})
+        store.event(f"Cleaned the database: {removed} songs removed"
+                    + (f", what {maps} songs had of analyses they're left out of cleared" if maps else "") + " ("
+                    + ", ".join(f"{g}: {n}" for g, n in by_group.items()) + ")"
+                    + (f"; {left} being worked on were left" if left else "")
+                    + (f"; a copy from before is {BACKUP}" if backup else "; no copy from before")
+                    + f"; SQLite quick_check {integrity['quick_check']}", "info" if sound else "warn")
+        worker.wake()
+        return {"removed": removed, "cleared": maps, "groups": by_group, "backup": backup, "integrity": integrity,
+                "left": left, "songs": songs_after, "checks": checks}
 
-    def _backup(self):
-        """A copy of the database from before, beside it (the previous copy is replaced). Its name, or None when there
-        isn't room (it's said in the activity, and the removal goes ahead)."""
+    def _backup(self, songs):
+        """A copy of the database from before, beside it (the previous copy is replaced), opened and counted: it has
+        to hold ``songs`` songs. ``(its name, None)``, or ``(None, why not)``, said in the activity too."""
         store = self.app.store
         folder = os.path.dirname(store.path)
         target = os.path.join(folder, BACKUP)
         try:
             size = sum(os.path.getsize(store.path + x) for x in ("", "-wal") if os.path.exists(store.path + x))
             if shutil.disk_usage(folder).free < size * 1.5 + 200e6:
-                store.event(f"No copy of the database before tidying: not enough room for {size / 1e6:,.0f} MB", "warn")
-                return None
+                why = f"not enough room for {size / 1e6:,.0f} MB"
+                store.event(f"No copy of the database before cleaning: {why}", "warn")
+                return None, why
             with store.lock:
                 if os.path.exists(target):
                     os.remove(target)
                 store.db.execute("VACUUM INTO ?", (target,))
-            return BACKUP
-        except Exception as e:  # the copy is a courtesy; the removal is what was asked for
-            _log.warning("Couldn't copy the database before tidying: %s", e)
-            store.event(f"No copy of the database before tidying: {e}", "warn")
-            return None
+            copy = sqlite3.connect(f"file:{urllib.parse.quote(target)}?mode=ro", uri=True)
+            try:
+                held = copy.execute("SELECT COUNT(*) FROM songs").fetchone()[0]
+            finally:
+                copy.close()
+            if held != songs:
+                os.remove(target)
+                why = f"the copy held {held:,} songs, not {songs:,}"
+                store.event(f"No copy of the database before cleaning: {why}", "warn")
+                return None, why
+            return BACKUP, None
+        except Exception as e:
+            _log.warning("Couldn't copy the database before cleaning: %s", e)
+            store.event(f"No copy of the database before cleaning: {e}", "warn")
+            return None, str(e) or e.__class__.__name__

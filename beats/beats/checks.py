@@ -131,7 +131,7 @@ class Checks:
         size = _mb(found["size"])
         if tidied:
             return self._line("database", "Database", "ok",
-                              f"Sound ({size}). Leftovers of removed songs tidied away: {tidied}.")
+                              f"Sound ({size}). Leftovers of removed songs cleared: {tidied}.")
         return self._line("database", "Database", "ok", f"Sound ({size}); every row belongs to a song.")
 
     def _space(self, server, ids):
