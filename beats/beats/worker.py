@@ -133,6 +133,7 @@ class Worker:
         self.data_dir = data_dir
         self.model_name = model_name
         self.paused = False
+        self.held = False  # no new song is picked up while the database is cleaned (0.82): see hold()
         self.regridding = None  # {"done", "total"} while older results are worked out again (after an update)
         self.current = None  # {"id", "title", "artist", "step", "since"}: in the model
         self.preparing = None  # the same, for the next song being downloaded and decoded
@@ -165,6 +166,19 @@ class Worker:
 
     def wake(self):
         self._wake.set()
+
+    def hold(self, held):
+        """Keeps every job from picking up a new song while ``held`` (0.82): the database is being cleaned, and a song
+        removed mustn't be written to again by a job that picked it a moment before. What's in the middle of a song
+        carries on; :meth:`in_flight` says which songs those are."""
+        self.held = bool(held)
+        if not held:
+            self.wake()
+
+    def in_flight(self):
+        """The ids of the songs a job is working on right now."""
+        return {holder["id"] for holder in (self.current, self.preparing, self.styling, self.hearing, self.measuring,
+                                            self.printing) if holder and holder.get("id")}
 
     def pause(self, paused):
         self.paused = paused
@@ -558,7 +572,7 @@ class Worker:
         fetched and decoded while the model hears these (0.41, the owner, 13 Nov), and a GPU hears a few at once."""
         done_since_report = 0
         while not self._stop.wait(2.0):
-            if self.style is None or not self.style.available or self.paused:
+            if self.style is None or not self.style.available or self.paused or self.held:
                 continue
             if self.current or self.preparing or self.store.has_queued():
                 continue  # new songs first: they get their styles on the way
@@ -596,7 +610,7 @@ class Worker:
 
             ahead()
             while fetched:
-                if self._stop.is_set() or self.paused or self.store.has_queued():
+                if self._stop.is_set() or self.paused or self.held or self.store.has_queued():
                     for f in fetched:  # what's already fetched is let go: its file is removed in _style_pass
                         f.cancel()
                     for f in fetched:
@@ -742,7 +756,8 @@ class Worker:
         kept off the same song. What's measured, and how, is as before: each part is made by the function that made
         it."""
         while not self._stop.wait(3.0):
-            if self.paused or self.current or self.preparing or self.styling or self.regridding or self.store.has_queued():
+            if (self.paused or self.held or self.current or self.preparing or self.styling or self.regridding
+                    or self.store.has_queued()):
                 continue
             waiting = self._lacking()
             if not waiting:
@@ -752,7 +767,8 @@ class Worker:
             ahead = None
             try:
                 for i, (song_id, lacks) in enumerate(waiting):
-                    if self._stop.is_set() or self.paused or self.styling or self.regridding or self.store.has_queued():
+                    if (self._stop.is_set() or self.paused or self.held or self.styling or self.regridding
+                            or self.store.has_queued()):
                         break
                     fetched = ahead.result() if ahead is not None else None
                     ahead = self._fetch_ahead(waiting[i + 1][0], for_map="map" in waiting[i + 1][1]) if i + 1 < len(waiting) else None
@@ -769,8 +785,15 @@ class Worker:
         ``(path, samples)`` of a download already made (:meth:`_fetch_ahead`), saves getting it here. A song that can't
         be had is kept as failed for each thing it lacked, so it isn't asked for again and again."""
         self.last_work = time.time()
-        song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
+        song = self.store.song(song_id)
         path, prints = fetched or (None, None)
+        if song is None:  # removed since it was listed (0.82, Clean database): nothing is written for a song that's gone
+            if path:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+            return
         try:
             if path is None:
                 fd, path = tempfile.mkstemp(prefix="catch-up-", dir=self.data_dir)
@@ -888,8 +911,8 @@ class Worker:
 
     def busy(self):
         """Whether a song is being worked on right now, in any of the ways."""
-        return bool(self.current or self.preparing or self.styling or self.hearing or self.measuring or self.regridding
-                    or getattr(self, "printing", None))
+        return bool(self.held or self.current or self.preparing or self.styling or self.hearing or self.measuring
+                    or self.regridding or getattr(self, "printing", None))
 
     def let_models_go_if_idle(self, now=None, idle=memory.MODELS_IDLE):
         """Lets Beat This!, the style model and the models that hear a song go after ``idle`` seconds without a song
@@ -923,7 +946,7 @@ class Worker:
                               memory.said(memory.rss_mb()), memory.said(memory.limit_mb()))
                 self._wake.wait(timeout=1.0)
                 continue
-            song_id = None if self.paused else self.store.claim_next()
+            song_id = None if self.paused or self.held else self.store.claim_next()
             if song_id is not None:
                 _log.debug("Next song: %s", song_id)
             if song_id is None:

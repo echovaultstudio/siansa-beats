@@ -365,6 +365,13 @@ main > section.on { display: grid; gap: 16px; }
 .kicker { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); margin-bottom: 2px; }
 .now-bar { grid-column: 1 / -1; } .now-bar .meter { height: 6px; border-radius: 999px; background: var(--raised-2); overflow: hidden; display: flex; }
 .now-bar .sub { margin-top: 6px; }
+/* The bar while there's no count to show (checking, reading a library): it moves, so it's seen to be working (0.82). */
+.now-bar.busy .done { width: 35% !important; animation: now-slide 1.4s ease-in-out infinite; }
+@keyframes now-slide { from { margin-left: -35%; } to { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .now-bar.busy .done { animation: none; width: 100% !important; opacity: 0.45; } }
+.now-more { grid-column: 1 / -1; min-width: 0; } .now-more .checks { margin: 0; }
+.now-more .card-head .kicker { margin: 0; }
+.log.small { max-height: 8.75em; margin-top: 8px; }
 .now { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: center; }
 .what { font-size: 1rem; font-weight: 600; }
 .step { color: var(--muted); font-size: 0.875rem; }
@@ -604,6 +611,7 @@ code { font-family: var(--mono); font-size: 0.8125rem; background: var(--raised-
 .checks li::before { content: "✓"; color: var(--ok); font-weight: 700; line-height: 1.35; }
 .checks li.warn::before { content: "!"; color: var(--warn); }
 .checks li.fail::before { content: "✕"; color: var(--bad); }
+.checks li.wait::before { content: "…"; color: var(--faint); } .checks li.wait b { color: var(--muted); font-weight: 500; }
 .checks li b { font-weight: 600; }
 .checks li .sub { display: inline; margin: 0; }
 .checks li .sub::before { content: " · "; }
@@ -772,9 +780,17 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           <div class="what" id="now-what">Starting…</div>
           <div class="step" id="now-step"></div>
         </div>
-        <div class="controls"><button id="check-new" title="Reads the libraries you analyse for songs added since, and analyses those. Nothing already analysed is touched">Check what's new</button><button id="pause">Pause</button></div>
+        <div class="controls"><button class="primary" id="start-now" title="Checks the server, the libraries, the database, the disk and the models, then reads your libraries for new songs and analyses what's missing. Nothing already analysed is done again">Start analysis</button><button id="pause">Pause</button></div>
         <!-- One bar for what's being worked on (0.60.3, the owner: what is working and what stage it is at), the card's width. -->
         <div class="now-bar" id="now-bar" hidden><div class="meter" aria-hidden="true"><span class="done" id="now-meter"></span></div><div class="sub" id="now-count"></div></div>
+        <!-- Start analysis here too (0.82, the owner): its checks are shown as they're made, then fold into one line;
+             under them the last few lines of the log, so what's happening can be read without leaving the page. -->
+        <ul class="checks now-more" id="now-checks" aria-label="What was checked" hidden></ul>
+        <div class="sub now-more" id="now-note" role="status" hidden></div>
+        <div class="now-more">
+          <div class="card-head"><span class="kicker">What's happening</span><a href="#log" class="more">Full log ›</a></div>
+          <pre class="log small" id="now-log" tabindex="0" aria-label="The last lines of the log">Nothing yet.</pre>
+        </div>
       </div>
       <div class="card" id="start-card" hidden>
         <h3>Get started</h3>
@@ -811,15 +827,16 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <div class="counts top-gap" id="counts"></div>
       </div>
       <div class="card">
-        <h3>Tidy up</h3>
-        <p class="sub">Find songs your server no longer has, songs of libraries you left out and songs that couldn't be analysed. Nothing is removed until you say so, and a copy of the database is kept first (<code>beats-before-clean.db</code>).</p>
-        <div class="controls row-gap"><button id="clean-look">Look for what's gone</button><span class="sub" id="clean-note"></span></div>
+        <h3>Clean database</h3>
+        <p class="sub">Find songs your server no longer has, songs of libraries you left out and songs that couldn't be analysed. Nothing is removed until you say so. The database is checked before and after, and a copy is kept first (<code>beats-before-clean.db</code>).</p>
+        <div class="controls row-gap"><button id="clean-look">Find what to clean</button><span class="sub" id="clean-note" role="status"></span></div>
+        <ul class="checks" id="clean-checks" aria-label="What cleaning checked" hidden></ul>
         <div id="clean-groups" hidden></div>
         <div class="controls row-gap" id="clean-do" hidden><button class="primary" id="clean-remove">Remove</button></div>
       </div>
       <div class="card">
         <h3>Start over</h3>
-        <p class="sub">Do one kind of analysis again for every song, or all of it, for a new model or after a big change. Nothing is forgotten first: what's known about a song stays in use until it has been done again. For a big library this takes hours to days. New songs never need this: <b>Check what's new</b> on the Overview finds them.</p>
+        <p class="sub">Do one kind of analysis again for every song, or all of it, for a new model or after a big change. Nothing is forgotten first: what's known about a song stays in use until it has been done again. For a big library this takes hours to days. New songs never need this: <b>Start analysis</b> finds them.</p>
         <div class="controls row-gap" id="again-buttons">
           <button class="danger" data-again="beats">Beats again</button>
           <button class="danger" data-again="loudness">Loudness and key again</button>
@@ -1635,12 +1652,12 @@ $("libs").addEventListener("click", (e) => {
 });
 // Reading a library runs in the background (0.24.1): the page shows what's being read until it's done, then what came
 // of it, instead of waiting minutes on the button with nothing to show.
-let wasReading = false, readNote = "";
+let wasReading = false, readNote = "", checking = false;
 function drawReading(r) {
   $("reading").hidden = !r;
-  $("start").disabled = !!r;
-  $("start").textContent = r ? "Reading…" : "Start analysis";
-  $("check-new").disabled = !!r; $("check-new").textContent = r ? "Checking…" : "Check what's new";
+  $("start").disabled = !!r || checking;
+  $("start").textContent = r ? "Reading…" : checking ? "Checking…" : "Start analysis";
+  $("start-now").disabled = !!r || checking; $("start-now").textContent = r ? "Reading…" : checking ? "Checking…" : "Start analysis";
   if (r) {
     wasReading = true; readNote = "";
     const secs = Math.max(0, Math.round(Date.now() / 1000 - r.started));
@@ -1659,31 +1676,71 @@ function drawReading(r) {
 }
 // Start analysis (0.40): every check first, shown as a list; when none failed the ticked libraries are read for new
 // songs in the background and those are analysed. A failed check says why nothing started.
-function drawChecks(r) {
-  const list = $("checks");
-  list.hidden = !(r && r.checks && r.checks.length);
-  if (list.hidden) return;
-  list.innerHTML = r.checks.map((c) => `<li class="${esc(c.state)}"><div><b>${esc(c.name)}</b><span class="sub">${esc(c.detail)}</span></div></li>`).join("");
+// On the Overview too (0.82): the same checks beside the button there, each shown waiting while it's made; when all is
+// well they fold into one line after a moment, and stay when something failed or wants a look.
+const CHECK_NAMES = ["Music server", "Libraries", "Database", "Disk", "Models", "Safety"];
+let checksFold = null;
+function checkLines(lines) { return lines.map((c) => `<li class="${esc(c.state)}"><div><b>${esc(c.name)}</b>${c.detail ? `<span class="sub">${esc(c.detail)}</span>` : ""}</div></li>`).join(""); }
+function drawChecks(r, fresh) {
+  const list = $("checks"), has = !!(r && r.checks && r.checks.length);
+  list.hidden = !has;
+  clearTimeout(checksFold);
+  if (!has) { $("now-checks").hidden = $("now-note").hidden = true; return; }
+  list.innerHTML = checkLines(r.checks);
   const when = r.at ? ` (${new Date(r.at * 1000).toLocaleString()})` : "";
   $("start-note").textContent = r.ok === false ? `Not started: a check failed${when}.` : r.note || (r.reading ? "" : r.ok ? `Checked in ${r.seconds} s${when}.` : "");
+  // The Overview: a report from before is only shown while it says nothing started.
+  const look = r.checks.filter((c) => c.state !== "ok").length;
+  $("now-checks").hidden = !(fresh || r.ok === false);
+  $("now-checks").innerHTML = checkLines(r.checks);
+  const said = r.ok === false ? "Not started: a check failed. Put it right, then Start analysis again."
+    : !fresh ? "" : (look ? `Checked in ${r.seconds} s: ${look} to look at.` : `${r.checks.length} checks in ${r.seconds} s: all well.`) + " " + (r.note || (r.reading ? "Reading your libraries for new songs…" : "Nothing new to read."));
+  $("now-note").hidden = !said; $("now-note").textContent = said;
+  if (fresh && r.ok !== false && !look) checksFold = setTimeout(() => { $("now-checks").hidden = true; }, 12000);
+}
+function drawChecking() {
+  clearTimeout(checksFold);
+  const waiting = checkLines(CHECK_NAMES.map((name) => ({name, state: "wait", detail: ""})));
+  for (const id of ["checks", "now-checks"]) { $(id).hidden = false; $(id).innerHTML = waiting; }
+  $("now-note").hidden = true;  // the card's own line says it's checking
+  $("start-note").textContent = "Checking the server, the libraries, the database, the disk and the models…";
 }
 async function showLastChecks() {
   try { drawChecks(await api("api/analysis/checks")); } catch (e) { /* an older Siansa Beats: no report */ }
 }
-$("start").addEventListener("click", async () => {
+async function startAnalysis(fromOverview) {
+  if (checking) return;
+  if (fromOverview && !libraries.length) await refreshLibraries();
   const ids = picked || savedIds();
-  if (!ids.length && !confirm("No library is ticked: stop analysing? Songs already done stay.")) return;
-  $("start").disabled = true; $("start").textContent = "Checking…"; $("start-note").textContent = "Checking the server, the libraries, the database, the disk and the models…";
+  if (!ids.length) {
+    if (fromOverview) {  // nothing to analyse yet: the libraries are chosen first
+      $("now-note").hidden = false; $("now-note").innerHTML = 'No library is switched on yet. <a href="#libraries">Choose your libraries</a>, then Start analysis.';
+      return;
+    }
+    if (!confirm("No library is ticked: stop analysing? Songs already done stay.")) return;
+  }
+  checking = true;
+  drawReading((status || {}).reading); drawChecking();
+  if (status) drawNow(status, (status.counts || {}).songs || 0, (status.counts || {}).queued || 0);
   try {
     const r = await api("api/analysis/start", {method: "POST", body: JSON.stringify({ids, skips: skips || savedSkips()})});
     banner(null);
-    drawChecks(r);
+    checking = false;
+    drawChecks(r, true);
     if (r.ok) { picked = null; skips = null; }
-    else { $("start").disabled = false; $("start").textContent = "Start analysis"; }
-    if (r.ok && !r.reading) { $("start").disabled = false; $("start").textContent = "Start analysis"; $("libs-note").textContent = r.note || ""; }
-  } catch (err) { banner(err.message); $("start").disabled = false; $("start").textContent = "Start analysis"; }
-  finally { await refreshLibraries(); statusLoop(); }
-});
+    if (r.ok && !r.reading) $("libs-note").textContent = r.note || "";
+  } catch (err) {
+    banner(err.message);
+    for (const id of ["checks", "now-checks", "now-note"]) $(id).hidden = true;
+    $("start-note").textContent = "";
+  } finally {
+    checking = false;
+    drawReading((status || {}).reading);
+    await refreshStatus(); statusLoop(); refreshNowLog(); refreshLibraries();
+  }
+}
+$("start").addEventListener("click", () => startAnalysis(false));
+$("start-now").addEventListener("click", () => startAnalysis(true));
 showLastChecks();
 $("left-out").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-remove]");
@@ -1988,16 +2045,16 @@ $("click-volume").addEventListener("input", (e) => { if (clickGain) clickGain.ga
 setInterval(scheduleClicks, 60);
 (function frame() { drawBeatView(); if (detail && !$("player").paused) drawCurve(); requestAnimationFrame(frame); })();
 
-// ---- tidy the database (0.40) ----
+// ---- clean the database (0.40; "Tidy up" until 0.82) ----
 // Looking shows groups with every song named; removing sends the look's token back, so only what was shown goes.
 let cleanOffer = null;
 $("clean-look").addEventListener("click", async () => {
-  $("clean-look").disabled = true; $("clean-note").textContent = "Asking the server for every ticked library…";
+  $("clean-look").disabled = true; $("clean-note").textContent = "Asking the server for every ticked library…"; $("clean-checks").hidden = true;
   $("clean-groups").hidden = $("clean-do").hidden = true;
   try {
     cleanOffer = await api("api/clean/preview");
     const g = cleanOffer.groups;
-    $("clean-note").textContent = g.length ? (cleanOffer.total ? `${num(cleanOffer.total)} songs could go. Tick what should, then Remove.` : "Nothing to tidy: every song here is on the server, in a ticked library, and analysed.") : "No library is ticked.";
+    $("clean-note").textContent = g.length ? (cleanOffer.total ? `${num(cleanOffer.total)} songs could go. Tick what should, then Remove.` : "Nothing to clean: every song here is on the server, in a ticked library, and analysed.") : "No library is ticked.";
     $("clean-groups").hidden = !cleanOffer.total;
     $("clean-groups").innerHTML = g.filter((x) => x.count).map((x) => `<div class="clean-group">
       <label><input type="checkbox" data-group="${esc(x.id)}" ${x.warning || x.id === "failed" || x.id === "unlinked" ? "" : "checked"}><b>${esc(x.title)}</b><span class="n">${num(x.count)} songs</span></label>
@@ -2022,14 +2079,22 @@ $("clean-remove").addEventListener("click", async () => {
   const groups = cleanChosen();
   const n = $("clean-remove").textContent;
   if (!groups.length || !confirm(`${n} from Siansa Beats, with their beats, loudness, sound, styles and marks? A copy of the database from before is kept beside it. Nothing changes on the server.`)) return;
-  $("clean-remove").disabled = true;
+  $("clean-remove").disabled = true; $("clean-note").textContent = "Checking the database, keeping a copy, then removing…";
   try {
-    const r = await api("api/clean", {method: "POST", body: JSON.stringify({token: cleanOffer.token, groups})});
+    const send = (extra) => api("api/clean", {method: "POST", body: JSON.stringify({token: cleanOffer.token, groups, ...extra})});
+    let r = await send({});
+    // No copy could be kept (0.82): nothing was removed, and it's asked first.
+    if (r.needs === "copy") {
+      if (!confirm(`No copy of the database could be kept (${r.why}). ${n} without one? This can't be undone.`)) { $("clean-note").textContent = "Nothing removed: no copy could be kept."; drawCleanButton(); return; }
+      r = await send({without_copy: true});
+    }
     cleanOffer = null; $("clean-groups").hidden = $("clean-do").hidden = true;
-    $("clean-note").textContent = `${num(r.removed)} songs removed.` + (r.backup ? ` The database from before is ${r.backup} in the data folder.` : " (No copy could be kept: see the activity.)") + ` Checked over afterwards: ${r.integrity.quick_check === "ok" ? "sound" : r.integrity.quick_check}.`;
+    $("clean-note").textContent = `${num(r.removed)} songs removed.`;
+    $("clean-checks").hidden = !(r.checks && r.checks.length); $("clean-checks").innerHTML = checkLines(r.checks || []);
     banner(null); refreshLibraries(); statusLoop();
-  } catch (e) { banner(e.message); drawCleanButton(); }
+  } catch (e) { banner(e.message); $("clean-note").textContent = ""; drawCleanButton(); }
 });
+
 
 // ---- what's being worked on (0.40.1): a bar for each kind of work, under Libraries, so nothing runs unseen ----
 // The rate of each job is taken from the last few minutes of its count, for a rough time left.
@@ -2083,17 +2148,11 @@ function drawWork(s) {
   if (fp && fp.available) jobs.push(job("fingerprints", "Fingerprints", fp.done || 0, fp.total || 0, fp.working ? who(fp.working) : "", fp.failed || 0));
   if (s.regridding) jobs.push(job("regrid", "Working out beats again", s.regridding.done, s.regridding.total, ""));
   if (st.switch && $("style-note").textContent.indexOf("…") < 0) $("style-note").innerHTML = st.switch.phase === "marking" ? `Switching to ${esc(st.switch.model_name)}: marking ${num(st.switch.songs)} songs to be heard again (${st.switch.for_seconds} s)…` : `${esc(st.switch.model_name)}: ${num(st.done || 0)} of ${num(st.switch.doubted || 0)} songs heard again so far. <a href="#libraries">Progress is under Libraries.</a>`;
-  $("work").innerHTML = jobs.join("") + (!toGo && !s.current && !st.current && !l.measuring && !so.hearing && !s.reading && !(v && v.working) && !(fp && fp.working) ? `<div class="sub">Nothing is running now. Start analysis looks for new songs; what's new is analysed as it comes. Check what's new on the Overview looks for new songs too.</div>` : "");
+  $("work").innerHTML = jobs.join("") + (!toGo && !s.current && !st.current && !l.measuring && !so.hearing && !s.reading && !(v && v.working) && !(fp && fp.working) ? `<div class="sub">Nothing is running now. Start analysis looks for new songs; what's new is analysed as it comes.</div>` : "");
 }
 
 // ---- controls ----
 $("pause").addEventListener("click", async () => { await api(status?.paused ? "api/resume" : "api/pause", {method: "POST"}); refreshStatus(); });
-$("check-new").addEventListener("click", async () => {
-  const b = $("check-new");
-  b.disabled = true; b.textContent = "Checking…";
-  try { await api("api/libraries/read", {method: "POST", body: JSON.stringify({background: true})}); } catch (err) { banner(err.message); }
-  await refreshStatus(); statusLoop();
-});
 $("all-again").addEventListener("click", async () => {
   if (confirm("Analyse every song again, all of it? For a big library that can take days. What's known now stays in use until each song is done.")) {
     await api("api/analyse-all", {method: "POST"}); refreshStatus();
@@ -2333,6 +2392,7 @@ function showView(view, keepHash) {
   document.title = `${document.querySelector(`.nav [data-view="${view}"]`)?.textContent.trim() || "Overview"} · Siansa Beats`;
   if (view === "genres") refreshGenres(true);
   if (view === "log") refreshLog(true);
+  if (view === "overview" && typeof refreshNowLog === "function") refreshNowLog();
   if (view === "loudness" || view === "keys") refreshLoudness();
   if (view === "similar") drawSimilarStatus();
   if (view === "voice") refreshVoice(true);
@@ -3472,6 +3532,16 @@ async function refreshLog(force) {
   logAfter = logLines[logLines.length - 1].n;
   drawLog();
 }
+// The last lines on the Overview (0.82, the owner: "a small log box of what's happening"): what matters, not the detail.
+async function refreshNowLog() {
+  if (document.hidden || currentView !== "overview") return;
+  let answer;
+  try { answer = await api("api/log?limit=6&level=info"); } catch (e) { return; }
+  const box = $("now-log");
+  box.innerHTML = (answer.lines || []).map((l) => `<span class="${esc(l.level)}">${new Date(l.at * 1000).toLocaleTimeString()} ${esc(l.message)}</span>`).join("\n") || "Nothing yet.";
+  box.scrollTop = box.scrollHeight;
+}
+setInterval(refreshNowLog, 3000); refreshNowLog();
 $("log-debug").addEventListener("change", async (e) => {
   try { await api("api/log/level", {method: "POST", body: JSON.stringify({level: e.target.checked ? "debug" : "info"}),
     headers: {"Content-Type": "application/json"}}); } catch (err) { banner(err.message); }
@@ -3670,6 +3740,8 @@ function nowWork(s, total, queued) {
   const c = s.counts || {}, st = s.styles || {}, l = s.loudness || {}, so = s.sound || {}, tr = s.traits || {}, v = s.vocals || {};
   const who = (x) => x ? `${x.artist || ""} – ${x.title || ""}` : "";
   const beats = {done: c.done || 0, total: (c.songs || 0) - (c.skipped || 0)};
+  const fp = s.fingerprints || {};
+  if (checking) return {kind: "Checking", what: "Checking before analysing", step: ""};
   if (s.current) return {kind: "Beats", what: who(s.current), step: `${s.current.step} for ${fmt(s.current.for_seconds)} s` + (s.next ? ` · next: ${who(s.next)} (${s.next.step})` : ""), ...beats};
   if (s.reading && !queued) return {kind: "Reading the libraries", what: `Reading ${s.reading.server_name}'s libraries`,
     step: `${s.reading.library || "Starting"}: ${s.reading.songs == null ? "asking for its songs…" : `matching its ${num(s.reading.songs)} songs with those already here…`}`};
@@ -3677,6 +3749,7 @@ function nowWork(s, total, queued) {
   if (s.next) return {kind: "Beats", what: who(s.next), step: `${s.next.step} for ${fmt(s.next.for_seconds)} s`, ...beats};
   if (l.measuring) return {kind: "Loudness & key", what: who(l.measuring), step: "measuring", done: l.measured || 0, total: l.total || 0};
   if (so.hearing) return {kind: "Sound", what: who(so.hearing), step: "hearing it", done: so.heard ?? so.sound ?? 0, total: so.wanted ?? so.songs ?? 0};
+  if (fp.working) return {kind: "Fingerprints", what: who(fp.working), step: "fingerprinting it", done: fp.done || 0, total: fp.total || 0};
   if (st.current) return {kind: "Genres", what: who(st.current), step: "hearing its styles", done: st.done || 0, total: st.total || 0};
   if (tr.available && (tr.total || 0) > (tr.scored || 0)) return {kind: "Voice and mood", what: "Scoring songs", step: "from the sound already heard", done: tr.scored || 0, total: tr.total || 0};
   const vDone = (v.separated || 0) + (v.none || 0), vAll = vDone + (v.waiting || 0) + (v.failed || 0);
@@ -3703,8 +3776,11 @@ function drawNow(s, total, queued) {
     $("now-what").textContent = total ? (queued ? "Starting the next song…" : "All done") : "No songs yet";
     $("now-step").innerHTML = total ? "" : (libraries.some((l) => l.on) ? "Reading the libraries…" : 'Choose the libraries to analyse under <a href="#libraries">Libraries</a>.');
   }
-  const bar = !!(w && w.total);
-  $("now-bar").hidden = !bar;
+  // With nothing to count (checking, reading a library) the bar moves instead, and says what it's doing.
+  const bar = !!(w && w.total), moving = !!w && !bar && (checking || !!s.reading);
+  $("now-bar").hidden = !bar && !moving;
+  $("now-bar").classList.toggle("busy", moving);
+  if (moving) { $("now-meter").style.width = ""; $("now-count").textContent = w.kind + "…"; }
   if (bar) {
     $("now-meter").style.width = `${Math.max(0, Math.min(100, 100 * w.done / w.total))}%`;
     $("now-count").textContent = `${w.kind}: ${num(w.done)} of ${num(w.total)}`;

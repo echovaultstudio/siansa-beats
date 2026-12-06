@@ -443,7 +443,7 @@ ADDRESSES = {
     # needs a real service: the demo says so, and changes nothing
     "not here": {"api/", "api/access/key", "api/access/password", "api/ai/test", "api/analyse-again", "api/analyse-all",
                  "api/analysis/start", "api/bad-blends/", "api/clean", "api/genres/about/fetch", "api/libraries/",
-                 "api/libraries/read", "api/listens/lastfm", "api/listens/remove", "api/listens/rename", "api/servers/",
+                 "api/listens/lastfm", "api/listens/remove", "api/listens/rename", "api/servers/",
                  "api/servers/test", "api/style/model",
                  # files to download, and the API's own description
                  "api/bad-blends/export", "api/debug", "api/export.csv", "api/export.json", "api/failed/export",
