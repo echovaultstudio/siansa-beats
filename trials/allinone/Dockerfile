@@ -1,0 +1,36 @@
+# A try-out of the All-In-One music structure analyser (Kim & Nam, 2023; MIT) on about 50 songs: see run.py.
+# Not Siansa Beats' image: its own, with the model's own older PyTorch, so nothing here touches the service.
+#
+# The versions are the ones the model's attention layers (NATTEN 0.14.6) are published for: PyTorch 2.0.0 on
+# Python 3.10, for the CPU. The model's weights and the stem separator's (Hybrid Transformer Demucs) are downloaded
+# while the image is built, so a run needs no internet: only your music folder.
+FROM python:3.10-slim-bookworm
+
+LABEL org.opencontainers.image.source="https://github.com/echovaultstudio/siansa-beats" \
+      org.opencontainers.image.description="A try-out of the All-In-One music structure analyser on a folder of songs" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10 HF_HOME=/models/hf TORCH_HOME=/models/torch
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg git build-essential \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN pip install torch==2.0.0 torchaudio==2.0.1 --index-url https://download.pytorch.org/whl/cpu
+RUN pip install natten==0.14.6+torch200cpu -f https://shi-labs.com/natten/wheels
+# madmom's last release doesn't build on today's Python: its repository does. Cython and numpy first, as it asks.
+RUN pip install "numpy<1.24" "cython<3.1" \
+ && pip install git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae
+RUN pip install allin1==1.1.0 "numpy<1.24"
+
+# The weights, in the image: every fold of the model, and the stem separator.
+RUN python -c "import allin1; from allin1.models.loaders import load_pretrained_model; load_pretrained_model('harmonix-all', device='cpu')" \
+ && python -c "from demucs.pretrained import get_model; get_model('htdemucs')" \
+ && du -sh /models
+
+RUN useradd --uid 1000 --create-home trial && mkdir -p /out /tmp/allinone && chown -R trial /out /tmp/allinone /models
+COPY run.py /app/run.py
+USER trial
+ENV HF_HUB_OFFLINE=1 MUSIC=/music OUT=/out
+CMD ["python", "/app/run.py"]

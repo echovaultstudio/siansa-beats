@@ -1,0 +1,66 @@
+# A try-out image of the All-In-One music structure analyser (trials/allinone): built, run on one made-up song to see
+# the model work from start to end, and published as ghcr.io/echovaultstudio/siansa-beats:allinone-trial. Not part of
+# Siansa Beats: nothing here is in its image.
+name: All-In-One try-out
+
+on:
+  push:
+    branches: [dev, claude/allinone-trial]
+    paths: ["trials/allinone/**", ".github/workflows/allinone-trial.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: allinone-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Try-out image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/echovaultstudio/siansa-beats
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The try-out's own tests
+        run: python3 -I -m unittest discover -s trials/allinone -p "test_*.py"
+
+      - name: Build
+        run: |
+          docker build --progress=plain -t allinone-trial:test trials/allinone 2>&1 | tail -60
+          test "${PIPESTATUS[0]}" = 0
+          docker image ls allinone-trial:test --format 'Image size: {{.Size}}'
+
+      # No internet for the run (--network none): the weights are in the image, as a user's run needs them to be.
+      - name: One made-up song, start to end
+        run: |
+          mkdir -p music out && chmod 777 out
+          docker run --rm -v "$PWD/music:/music" --user 0 --entrypoint ffmpeg allinone-trial:test -v error -f lavfi \
+            -i "sine=frequency=110:duration=45" -f lavfi -i "anoisesrc=duration=45:amplitude=0.6" \
+            -filter_complex "[1:a]volume='if(lt(mod(t,0.5),0.05),1,0)':eval=frame[k];[0:a][k]amix=inputs=2" \
+            /music/made-up.flac
+          /usr/bin/time -v docker run --rm --network none -e ALLINONE_MODEL=harmonix-fold0 \
+            -v "$PWD/music:/music:ro" -v "$PWD/out:/out" allinone-trial:test 2>&1 | tee run.log
+          python3 -I - <<'PY'
+          import json
+          kept = json.load(open("out/results.json"))
+          print(json.dumps(kept["summary"]))
+          song = kept["songs"][0]
+          assert not song.get("error"), song.get("error")
+          assert song["segments"] and song["beats"], "the model gave no parts or no beats"
+          assert "All-In-One try-out" in open("out/report.html").read()
+          PY
+
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag allinone-trial:test "$IMAGE:allinone-trial"
+          docker push "$IMAGE:allinone-trial"
