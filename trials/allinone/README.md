@@ -25,11 +25,19 @@ A run that's stopped carries on where it was when it's started again.
 |---|---|---|
 | `TRACKS` | `50` | How many songs, picked at random from the folder. |
 | `SEED` | `1` | Another number picks other songs. |
+| `GENRE` | | Only songs whose genre tag has one of these words: `house,techno`. `electronic` alone is every kind of electronic music. |
 | `LIST` | | A text file of paths, one a line (under `/music`), to take those songs instead: `-e LIST=/out/songs.txt`. |
 | `MAX_MINUTES` | `15` | Longer songs are left out; `0` for no limit. |
 | `ALLINONE_MODEL` | `harmonix-all` | `harmonix-fold0` is one model of the eight: much faster, a little less sure. |
 
 `results.json` beside the report has the same as data, with every beat and downbeat.
+
+## With an NVIDIA GPU
+
+`ghcr.io/echovaultstudio/siansa-beats:allinone-trial-cuda` is the same try-out for a GPU (CUDA 11.8: driver 520 or
+newer on the host), many times faster. Give the container the GPU (`--gpus all`, or in Compose a `deploy` block
+reserving an `nvidia` device). The log's first line says "on the GPU" with its name, or "on the CPU" when it wasn't
+given one. It was built and run on a machine without a GPU, so the first run on one is yours.
 
 ## What to look for
 

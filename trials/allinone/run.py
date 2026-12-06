@@ -12,6 +12,9 @@ A song already in ``results.json`` isn't done again, so a run that was stopped c
 Settings (environment):
 
 - ``TRACKS`` (50): how many songs, picked at random from the folder (``SEED`` picks the same ones again).
+- ``GENRE``: only songs whose genre tag has one of these words, split by commas (``house,techno``); ``electronic``
+  alone stands for every kind of electronic music (:data:`ELECTRONIC`). The folder is gone through in a random order
+  and only until enough are found, so a big library isn't read whole.
 - ``LIST``: a text file of paths, one a line (under ``/music`` or whole paths), to take those songs instead.
 - ``MAX_MINUTES`` (15): longer songs are left out; ``0`` for no limit.
 - ``ALLINONE_MODEL`` (``harmonix-all``, the eight models together; ``harmonix-fold0`` is one of them, much faster).
@@ -38,6 +41,49 @@ def setting(environ, name, default):
         return float((environ.get(name) or "").strip() or default)
     except ValueError:
         return float(default)
+
+
+# What "electronic" stands for in GENRE: a genre tag with any of these words in it.
+ELECTRONIC = ("electro", "house", "techno", "trance", "drum and bass", "drum & bass", "drum n bass", "dnb", "jungle",
+              "dubstep", "edm", "dance", "garage", "breakbeat", "breaks", "hardstyle", "hardcore", "downtempo", "ambient",
+              "idm", "synth", "bass", "club", "rave", "big beat", "trip hop", "trip-hop", "chillout", "psy", "electronica")
+
+
+def genre_words(text):
+    """The words GENRE asks for, in small letters: ``electronic`` alone is every kind of it."""
+    words = [w.strip().lower() for w in (text or "").split(",") if w.strip()]
+    out = []
+    for word in words:
+        out.extend(ELECTRONIC if word == "electronic" else (word,))
+    return tuple(dict.fromkeys(out))
+
+
+def genre_of(path):
+    """The file's genre tag, in small letters ("" when it has none or can't be read), without decoding the song."""
+    try:
+        import mutagen
+
+        tags = mutagen.File(path, easy=True)
+        value = (tags or {}).get("genre") or []
+        return " / ".join(value if isinstance(value, list) else [str(value)]).lower()
+    except Exception:  # a file mutagen can't read: no genre known
+        return ""
+
+
+def pick_by_genre(songs, words, count, seed, genre=genre_of):
+    """``count`` songs whose genre tag has one of ``words``, found by going through ``songs`` in a random order and
+    stopping when there are enough: ``(picked, looked at)``."""
+    songs = list(songs)
+    random.Random(seed).shuffle(songs)
+    picked, looked = [], 0
+    for path in songs:
+        if count > 0 and len(picked) >= count:
+            break
+        looked += 1
+        tag = genre(path)
+        if tag and any(word in tag for word in words):
+            picked.append(path)
+    return sorted(picked), looked
 
 
 def songs_in(folder):
@@ -72,7 +118,7 @@ def pick(songs, count, seed):
 
 def about(path):
     """``{"title", "artist", "seconds"}`` from the file's tags, by ffprobe; the file's name when it has none."""
-    out = {"title": os.path.splitext(os.path.basename(path))[0], "artist": "", "seconds": None}
+    out = {"title": os.path.splitext(os.path.basename(path))[0], "artist": "", "seconds": None, "genre": genre_of(path)}
     try:
         done = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags=title,artist", "-of", "json", path],
@@ -164,7 +210,7 @@ def report(rows, model, started=None):
             songs.append(f'<section><h2>{name}</h2><p class="bad">Failed: {html.escape(r["error"])}</p>'
                          f'<p class="path">{html.escape(r["path"])}</p></section>')
             continue
-        facts = [f'{clock(r.get("seconds"))} long', f'{r.get("bpm") or "?"} BPM', f'{len(r.get("beats") or [])} beats',
+        facts = ([html.escape(r["genre"])] if r.get("genre") else []) + [f'{clock(r.get("seconds"))} long', f'{r.get("bpm") or "?"} BPM', f'{len(r.get("beats") or [])} beats',
                  f'{len(r.get("downbeats") or [])} bars', f'took {r["took"]:.0f} s']
         if r.get("downbeats"):
             facts.append(f'first downbeat at {r["downbeats"][0]:.2f} s')
@@ -187,7 +233,7 @@ border-right:1px solid #0a0a0b;box-sizing:border-box;overflow:hidden;white-space
 .bad{{color:#ff9d8f;margin:0}}
 </style></head><body><main>
 <h1>All-In-One try-out</h1>
-<p class="sum">Model {html.escape(model)}{" · " + html.escape(started) if started else ""} · {html.escape("; ".join(said))}.</p>
+<p class="sum">Model {html.escape(model)} on {html.escape(where())}{" · " + html.escape(started) if started else ""} · {html.escape("; ".join(said))}.</p>
 <p class="key">{key}</p>
 {"".join(songs)}
 </main></body></html>
@@ -217,6 +263,18 @@ def _cuda():
         return False
 
 
+def where():
+    """``the GPU (its name)`` or ``the CPU``: what the model runs on here."""
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return f"the GPU ({torch.cuda.get_device_name(0)})"
+    except Exception:  # no torch (the tests), or a GPU that can't be asked
+        pass
+    return "the CPU"
+
+
 def save(out, rows, model, started):
     os.makedirs(out, exist_ok=True)
     for name, text in (("results.json", json.dumps({"model": model, "started": started, "summary": summary(rows),
@@ -233,8 +291,13 @@ def run(environ=None, analyse_song=analyse, say=print):
     model = environ.get("ALLINONE_MODEL") or "harmonix-all"
     most = setting(environ, "MAX_MINUTES", 15) * 60.0
     started = time.strftime("%Y-%m-%d %H:%M")
+    words = genre_words(environ.get("GENRE"))
     if environ.get("LIST"):
         songs = listed(environ["LIST"], music)
+    elif words:
+        everything = songs_in(music)
+        songs, looked = pick_by_genre(everything, words, setting(environ, "TRACKS", 50), int(setting(environ, "SEED", 1)))
+        say(f"Genre {environ.get('GENRE')}: {len(songs)} songs found in the first {looked} of {len(everything)} looked at")
     else:
         songs = pick(songs_in(music), setting(environ, "TRACKS", 50), int(setting(environ, "SEED", 1)))
     if not songs:
@@ -249,7 +312,7 @@ def run(environ=None, analyse_song=analyse, say=print):
     except (OSError, ValueError):
         pass
     have = {r["path"] for r in rows}
-    say(f"{len(songs)} songs, model {model}" + (f"; {len(have)} done before" if have else ""))
+    say(f"{len(songs)} songs, model {model}, on {where()}" + (f"; {len(have)} done before" if have else ""))
     for n, path in enumerate(songs, 1):
         if path in have:
             continue

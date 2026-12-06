@@ -18,9 +18,21 @@ concurrency:
 
 jobs:
   image:
-    name: Try-out image
+    # Two images: the CPU one (allinone-trial) and the one for an NVIDIA GPU (allinone-trial-cuda). GitHub's runners
+    # have no GPU, so the GPU image is checked running on the CPU, as it does when it isn't given one.
+    name: Try-out image (${{ matrix.variant }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: cpu
+            file: Dockerfile
+            suffix: ""
+          - variant: cuda
+            file: Dockerfile.cuda
+            suffix: "-cuda"
     permissions:
       contents: read
       packages: write
@@ -32,9 +44,15 @@ jobs:
       - name: The try-out's own tests
         run: python3 -I -m unittest discover -s trials/allinone -p "test_*.py"
 
+      # CUDA's compiler and libraries are several GB: room for them.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+
       - name: Build
         run: |
-          docker build --progress=plain -t allinone-trial:test trials/allinone 2>&1 | tail -60
+          docker build --progress=plain -f trials/allinone/${{ matrix.file }} -t allinone-trial:test trials/allinone 2>&1 | tail -60
           test "${PIPESTATUS[0]}" = 0
           docker image ls allinone-trial:test --format 'Image size: {{.Size}}'
 
@@ -62,5 +80,5 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker tag allinone-trial:test "$IMAGE:allinone-trial"
-          docker push "$IMAGE:allinone-trial"
+          docker tag allinone-trial:test "$IMAGE:allinone-trial${{ matrix.suffix }}"
+          docker push "$IMAGE:allinone-trial${{ matrix.suffix }}"

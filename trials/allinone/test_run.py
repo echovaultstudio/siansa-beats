@@ -70,6 +70,21 @@ class TryOut(unittest.TestCase):
         self.assertEqual(run.run(env, counted, said.append), 0)
         self.assertEqual([os.path.basename(c) for c in calls], ["broken.mp3"])
 
+    def test_only_songs_of_a_genre_and_only_as_many_as_asked_for(self):
+        tags = {"a": "Deep House", "b": "Metalcore", "c": "drum and bass / jungle", "d": "", "e": "Techno", "f": "Trance"}
+        words = run.genre_words("electronic")
+        picked, looked = run.pick_by_genre(sorted(tags), words, 2, 3, genre=lambda p: tags[p].lower())
+        self.assertEqual(len(picked), 2)
+        self.assertTrue(all(tags[p] not in ("Metalcore", "") for p in picked))
+        self.assertLessEqual(looked, len(tags), "stops once it has enough")
+        everything, looked = run.pick_by_genre(sorted(tags), words, 50, 3, genre=lambda p: tags[p].lower())
+        self.assertEqual(everything, ["a", "c", "e", "f"])
+        self.assertEqual(looked, 6)
+        self.assertEqual(run.genre_words("House, techno"), ("house", "techno"))
+        self.assertEqual(run.genre_words(""), ())
+        only, _ = run.pick_by_genre(sorted(tags), run.genre_words("metal"), 50, 1, genre=lambda p: tags[p].lower())
+        self.assertEqual(only, ["b"])
+
     def test_nothing_to_do_says_so(self):
         said = []
         self.assertEqual(run.run({"MUSIC": tempfile.mkdtemp(), "OUT": tempfile.mkdtemp()}, fake, said.append), 1)

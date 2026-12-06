@@ -32,7 +32,7 @@ RUN pip install cmake==3.27.9 && pip install natten==0.14.6 && python -c "import
 RUN pip install numpy==1.26.4 "cython<3.1" setuptools wheel scipy mido \
  && pip install --no-build-isolation --no-deps git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae \
  && python -c "import madmom; print('madmom', madmom.__version__)"
-RUN pip install allin1==1.1.0 \
+RUN pip install allin1==1.1.0 mutagen==1.47.0 \
  && python -c "import torch, natten, allin1; assert torch.__version__.startswith('2.0.0'), torch.__version__; print('torch', torch.__version__)"
 
 # The weights, in the image: every fold of the model, and the stem separator.
