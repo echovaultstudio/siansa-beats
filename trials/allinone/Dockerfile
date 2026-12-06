@@ -17,15 +17,20 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg git build-essential \
  && rm -rf /var/lib/apt/lists/*
 
-# PyTorch from its own index, what it needs from PyPI (its index has no build tools).
-RUN pip install torch==2.0.0+cpu torchaudio==2.0.1+cpu --extra-index-url https://download.pytorch.org/whl/cpu
+# PyTorch from its own index, what it needs from PyPI (its index has no build tools). Held at this version for
+# everything installed after it (the constraints file): the model's package would otherwise fetch today's PyTorch,
+# which NATTEN, built against this one, can't load.
+RUN printf 'torch==2.0.0+cpu\ntorchaudio==2.0.1+cpu\nnumpy<1.24\n' > /constraints.txt
+ENV PIP_CONSTRAINT=/constraints.txt PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu
+RUN pip install torch==2.0.0+cpu torchaudio==2.0.1+cpu
 # NATTEN, built here from its source on PyPI: the site with its ready-made builds has an expired certificate, and
 # that isn't something to switch the check off for.
 RUN pip install cmake==3.27.9 && pip install natten==0.14.6 && python -c "import natten; print('NATTEN', natten.__version__)"
 # madmom's last release doesn't build on today's Python: its repository does. Cython and numpy first, as it asks.
 RUN pip install "numpy<1.24" "cython<3.1" \
  && pip install git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae
-RUN pip install allin1==1.1.0 "numpy<1.24"
+RUN pip install allin1==1.1.0 \
+ && python -c "import torch, natten, allin1; assert torch.__version__.startswith('2.0.0'), torch.__version__; print('torch', torch.__version__)"
 
 # The weights, in the image: every fold of the model, and the stem separator.
 RUN python -c "import allin1; from allin1.models.loaders import load_pretrained_model; load_pretrained_model('harmonix-all', device='cpu')" \
