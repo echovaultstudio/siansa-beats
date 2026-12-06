@@ -117,6 +117,11 @@ RESULT_FIELDS = ("bpm", "bpm_fit", "main_share", "grid_bpm", "on_grid", "grid_dr
                  "changes_share", "phrase_first_ms", "phrase_count", "phrase_bars", "phrase_big", "phrase_big_on", "phrase_source", "from_mix", "ends", "bpm_median", "steady", "grid_ms", "grid_share", "intro_bpm", "intro_steady", "outro_bpm",
                  "outro_steady", "beats_per_bar", "bar_share", "first_downbeat_ms", "beat_count", "downbeat_count",
                  "download_seconds", "decode_seconds", "model_seconds")
+# How many times the service may stop while working on one song before the song is failed (0.80.1). One is an update or
+# a restart that happened to catch it; twice is the song.
+STOPS_MOST = 2
+STOPPED_ERROR = ("Siansa Beats stopped twice while working on this song, so it's left out. Most often the song takes "
+                 "more memory than the container has: give it more, or leave the song out.")
 BUSY = ("downloading", "decoding", "ready", "analysing")  # ready: downloaded and decoded, waiting for the model
 TASKS = ("beats", "loudness", "sound", "styles", "vocals", "maps")  # what a library can be left out of (library_skips)
 HAS_BEATS = "('done', 'skipped')"  # a song's beats are settled: found, or left out by its library's choice
@@ -195,7 +200,16 @@ class Store:
                     self.db.execute(f"ALTER TABLE results ADD COLUMN {column} {kind}")
             if self.db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
                 self.db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-            # Songs that were being worked on when the service stopped go back in the queue.
+            # Songs that were being worked on when the service stopped go back in the queue, once (0.80.1): a song the
+            # service stopped on twice is what stops it (a two-hour mix that takes all the memory), and would again on
+            # every start, so it's failed with why instead of tried for ever.
+            if "stops" not in {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}:
+                self.db.execute("ALTER TABLE jobs ADD COLUMN stops INTEGER")
+            self.db.execute(f"UPDATE jobs SET stops=COALESCE(stops, 0) + 1 WHERE state IN {BUSY}")
+            self.stopped_on = [r["song_id"] for r in self.db.execute(
+                f"SELECT song_id FROM jobs WHERE state IN {BUSY} AND stops >= ?", (STOPS_MOST,))]
+            self.db.execute(f"UPDATE jobs SET state='failed', step=NULL, finished_at=?, error=? WHERE state IN {BUSY} AND stops >= ?",
+                            (time.time(), STOPPED_ERROR, STOPS_MOST))
             self.db.execute(f"UPDATE jobs SET state='queued', step=NULL WHERE state IN {BUSY}")
             self._to_links()
         if path != ":memory:":

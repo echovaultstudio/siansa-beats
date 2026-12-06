@@ -2156,7 +2156,17 @@ def main():
     threading.Thread(target=background, name="start", daemon=True).start()
     server = make_server(app)
     _log.info("Siansa Beats %s on port %s", __version__, config.port)
-    _log.info("Memory at the start: %s", memory_module.said(memory_module.rss_mb()))
+    limit = memory_module.limit_mb()
+    _log.info("Memory at the start: %s%s", memory_module.said(memory_module.rss_mb()),
+              f" (the container may hold {memory_module.said(limit)})" if limit else "")
+    if limit and limit < memory_module.ENOUGH_MB:
+        app.store.event(f"The container may hold {memory_module.said(limit)} of memory: Siansa Beats needs about "
+                        f"{memory_module.said(memory_module.ENOUGH_MB)} with every model loaded, and is stopped by the "
+                        "system when it goes over. Give it more if it keeps restarting.", "warn")
+    for song_id in getattr(app.store, "stopped_on", ()):
+        song = app.store.song(song_id) or {}
+        app.store.event(f"{song.get('artist') or '?'} – {song.get('title') or song_id}: left out, Siansa Beats stopped "
+                        "twice while working on it (most often it takes more memory than the container has)", "error")
     try:
         server.serve_forever()
     finally:

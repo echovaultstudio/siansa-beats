@@ -56,6 +56,29 @@ MEASURE_REST = 0.5  # seconds between songs measured again in the background (0.
 SONGS_AT_ONCE_MOST = 2  # the most songs a pass may hold (beats.style.SONGS_AT_ONCE_GPU): this many fetched ahead, twice
 
 
+MOST_MINUTES = 60  # songs longer than this aren't analysed (0.80.1); BEATS_MAX_MINUTES changes it, 0 takes it away
+
+
+def most_seconds(environ=None):
+    """The longest song that's analysed, in seconds; None for no limit."""
+    text = ((os.environ if environ is None else environ).get("BEATS_MAX_MINUTES") or "").strip()
+    try:
+        minutes = float(text) if text else MOST_MINUTES
+    except ValueError:
+        minutes = MOST_MINUTES
+    return minutes * 60.0 if minutes > 0 else None
+
+
+def too_long(seconds, most=None):
+    """Raises for a song over the longest that's analysed: a two-hour mix in one file is decoded and heard whole, which
+    takes more memory than most containers have (users' Siansa Beats was stopped by it again on every start), and a
+    beat grid over a whole mix is of no use to a blend."""
+    most = most_seconds() if most is None else most
+    if most and seconds and seconds > most:
+        raise RuntimeError(f"too long to analyse ({seconds / 60.0:.0f} min; songs over {most / 60.0:.0f} min are left "
+                           "out, BEATS_MAX_MINUTES changes that)")
+
+
 def measure_sound(path, samples, rate):
     """A song's loudness and fades from its file (a second decode, at 48 kHz) and its key from the samples already
     decoded: :func:`beats.loudness.profile`'s fields with :func:`beats.key.find`'s."""
@@ -113,6 +136,7 @@ class Worker:
         self.regridding = None  # {"done", "total"} while older results are worked out again (after an update)
         self.current = None  # {"id", "title", "artist", "step", "since"}: in the model
         self.preparing = None  # the same, for the next song being downloaded and decoded
+        self._waited_for_memory = False  # said once in the log
         self.last_error = None
         self.scan_lock = threading.Lock()
         # What's being read right now, for the page (0.24.1: adding a library took minutes with nothing to show):
@@ -916,6 +940,15 @@ class Worker:
     def _prepare_loop(self):
         """Downloads, decodes and measures the next song while the model works on this one."""
         while not self._stop.is_set():
+            # Close to the container's memory limit (0.80.1): the next song waits until the model is done with this one,
+            # as decoding and hearing it meanwhile is what goes over the limit and gets the service stopped.
+            if self.current and not self.paused and memory.tight():
+                if not self._waited_for_memory:
+                    self._waited_for_memory = True
+                    _log.info("Memory is close to the container's limit (%s of %s): one song at a time",
+                              memory.said(memory.rss_mb()), memory.said(memory.limit_mb()))
+                self._wake.wait(timeout=1.0)
+                continue
             song_id = None if self.paused else self.store.claim_next()
             if song_id is not None:
                 _log.debug("Next song: %s", song_id)
@@ -964,6 +997,7 @@ class Worker:
         label = f"{song['artist']} – {song['title']} ({song_id})"
         _log.debug("%s: preparing (%s, %.0fs long)", label, song.get("suffix") or "?", song.get("duration") or 0)
         try:
+            too_long(song.get("duration"))
             self._step(holder, song_id, "downloading")
             started = time.monotonic()
             fd, path = tempfile.mkstemp(prefix="song-", dir=self.data_dir)
@@ -978,6 +1012,7 @@ class Worker:
             decode_seconds = time.monotonic() - started
             _log.debug("%s: decoded %d samples (%.1fs of sound) in %.2fs", label, len(samples), len(samples) / 22_050.0,
                        decode_seconds)
+            too_long(len(samples) / float(self.decode_rate or 22_050))  # a file whose server didn't say its length
             wants = self.store.wanted(song_id)  # what its library asks for (0.40): the rest is left out on the way
             if "styles" in wants:
                 self._style(song, samples, self.decode_rate)

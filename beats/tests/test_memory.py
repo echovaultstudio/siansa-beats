@@ -105,5 +105,88 @@ class HandingBackTest(unittest.TestCase):
         self.assertEqual({"happy": 1}, hearer._feelings)
 
 
+class Limits(unittest.TestCase):
+    """0.80.1 (users' Siansa Beats stopped for want of memory): the container's limit is read, and close to it the
+    next song waits."""
+
+    def limit(self, text):
+        import tempfile
+
+        with tempfile.NamedTemporaryFile("w", suffix=".max", delete=False) as f:
+            f.write(text)
+        self.addCleanup(os.remove, f.name)
+        return memory.limit_mb(paths=("/nowhere/memory.max", f.name))
+
+    def test_the_containers_limit_is_read(self):
+        self.assertEqual(self.limit(str(3 * 1024 * 1024 * 1024) + "\n"), 3072)
+        self.assertIsNone(self.limit("max\n"))
+        self.assertIsNone(self.limit("9223372036854771712\n"))  # cgroup v1's "no limit"
+        self.assertIsNone(memory.limit_mb(paths=("/nowhere/memory.max",)))
+
+    def test_tight_from_three_quarters_of_the_limit(self):
+        self.assertTrue(memory.tight(held=2688, limit=3072))
+        self.assertFalse(memory.tight(held=1500, limit=3072))
+        self.assertFalse(memory.tight(held=2688, limit=4096))
+        self.assertFalse(memory.tight(held=9000, limit=0), "no limit, never tight")
+        self.assertFalse(memory.tight(held=0, limit=3072), "memory not known, never tight")
+
+
+class LongSongs(unittest.TestCase):
+    """0.80.1: a two-hour mix in one file stopped a user's Siansa Beats on every start."""
+
+    def test_a_two_hour_mix_is_left_out_and_a_long_song_is_not(self):
+        from beats import worker
+
+        with self.assertRaises(RuntimeError) as raised:
+            worker.too_long(7293, most=3600)
+        self.assertIn("too long to analyse (122 min", str(raised.exception))
+        worker.too_long(1500, most=3600)  # 25 minutes: analysed
+        worker.too_long(None, most=3600)  # length not known yet: decided once it's decoded
+        worker.too_long(7293, most=0)  # no limit asked for
+
+    def test_the_limit_comes_from_the_environment(self):
+        from beats import worker
+
+        self.assertEqual(worker.most_seconds({}), 3600)
+        self.assertEqual(worker.most_seconds({"BEATS_MAX_MINUTES": "90"}), 5400)
+        self.assertIsNone(worker.most_seconds({"BEATS_MAX_MINUTES": "0"}))
+        self.assertEqual(worker.most_seconds({"BEATS_MAX_MINUTES": "many"}), 3600)
+
+
+class StoppedOnASong(unittest.TestCase):
+    """0.80.1: a song the service stopped on goes back in the queue once; stopped on twice, it's failed, so the
+    service isn't stopped by it again on every start."""
+
+    def test_the_second_stop_fails_the_song_and_the_queue_carries_on(self):
+        import tempfile
+
+        from beats import store as store_module
+
+        folder = tempfile.mkdtemp()
+        path = os.path.join(folder, "beats.db")
+
+        def opened():
+            return store_module.Store(path)
+
+        first = opened()
+        with first._write():
+            first.db.execute("INSERT INTO jobs (song_id, state, queued_at) VALUES ('mix', 'queued', 1), ('song', 'queued', 2)")
+        self.assertEqual(first.claim_next(), "mix")  # the service is stopped while it has the mix
+        first.db.close()
+
+        second = opened()
+        self.assertEqual(second.stopped_on, [])
+        self.assertEqual(second.claim_next(), "mix", "once more: a restart may just have caught it")
+        second.db.close()
+
+        third = opened()
+        self.assertEqual(third.stopped_on, ["mix"])
+        row = third.db.execute("SELECT state, error FROM jobs WHERE song_id='mix'").fetchone()
+        self.assertEqual(row["state"], "failed")
+        self.assertIn("stopped twice", row["error"])
+        self.assertEqual(third.claim_next(), "song")
+        third.db.close()
+
+
 if __name__ == "__main__":
     unittest.main()
