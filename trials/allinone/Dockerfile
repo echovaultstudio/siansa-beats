@@ -20,15 +20,18 @@ RUN apt-get update \
 # PyTorch from its own index, what it needs from PyPI (its index has no build tools). Held at this version for
 # everything installed after it (the constraints file): the model's package would otherwise fetch today's PyTorch,
 # which NATTEN, built against this one, can't load.
-RUN printf 'torch==2.0.0+cpu\ntorchaudio==2.0.1+cpu\nnumpy<1.24\n' > /constraints.txt
+RUN printf 'torch==2.0.0+cpu\ntorchaudio==2.0.1+cpu\nnumpy==1.26.4\n' > /constraints.txt
 ENV PIP_CONSTRAINT=/constraints.txt PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu
 RUN pip install torch==2.0.0+cpu torchaudio==2.0.1+cpu
 # NATTEN, built here from its source on PyPI: the site with its ready-made builds has an expired certificate, and
 # that isn't something to switch the check off for.
 RUN pip install cmake==3.27.9 && pip install natten==0.14.6 && python -c "import natten; print('NATTEN', natten.__version__)"
-# madmom's last release doesn't build on today's Python: its repository does. Cython and numpy first, as it asks.
-RUN pip install "numpy<1.24" "cython<3.1" \
- && pip install git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae
+# madmom's last release doesn't build on today's Python: its repository does. Built here against the numpy this
+# PyTorch works with (its own build asks for numpy 2, which PyTorch 2.0 can't use), so without pip's build sandbox
+# and with what it needs installed by hand.
+RUN pip install numpy==1.26.4 "cython<3.1" setuptools wheel scipy mido \
+ && pip install --no-build-isolation --no-deps git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae \
+ && python -c "import madmom; print('madmom', madmom.__version__)"
 RUN pip install allin1==1.1.0 \
  && python -c "import torch, natten, allin1; assert torch.__version__.startswith('2.0.0'), torch.__version__; print('torch', torch.__version__)"
 
