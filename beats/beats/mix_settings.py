@@ -46,6 +46,10 @@ SETTINGS = {
     "half_life": (120, "number", 14, 730, "Listening counts half after … days"),
     "repeat_days": (30, "number", 7, 90, "On repeat looks back … days"),
     "forgotten_days": (180, "number", 30, 730, "Rediscover: not played for … days"),
+    # How often new ones come (0.86, the owner, 7 Dec: "a slider or scheduler for the mixes, I feel they can be made
+    # too frequently… ideally they get made when I listen"). Both off: at each part of the day, as before.
+    "renew_hours": (0, "number", 0, 168, "New mixes at most every … hours (0: at each part of the day)"),
+    "renew_listening": (False, "on", None, None, "New mixes only when you come back to listening after a break"),
     # Their names.
     "ai_names": (True, "on", None, None, "Names and lines from the AI service"),
     # Their covers (0.85): drawn here either way; designed by the AI service, or from the mix's energy and mood.
