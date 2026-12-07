@@ -455,6 +455,20 @@ input[type=text], input[type=search], input[type=url], input[type=password], sel
 .family-tabs a:hover { color: var(--text); }
 .family-tabs a[aria-current=page] { color: var(--text); font-weight: 700; border-bottom-color: var(--amber); }
 .tab-off { display: none !important; }
+/* Browse: the letters, where you are, and the artists or albums found. */
+.letters { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 12px; }
+.letters button { border: 0; background: none; border-radius: 8px; min-width: 34px; min-height: 40px; padding: 0 4px; font-weight: 500; }
+.letters button[aria-pressed=true] { background: var(--text); color: var(--page); font-weight: 700; }
+.letters button:disabled { color: var(--faint); cursor: default; }
+.crumbs { flex: 1 1 200px; min-width: 0; color: var(--muted); font-size: 0.875rem; }
+.crumbs b { color: var(--text); }
+.browse { list-style: none; margin: 0; padding: 0; }
+.browse li { border-top: 1px solid var(--line); }
+.browse li:first-child { border-top: 0; }
+.browse button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%; min-height: 48px; padding: 10px 4px; border: 0; border-radius: 0; background: none; text-align: left; }
+.browse button:hover { background: var(--raised-2); }
+.browse .name { font-weight: 600; } .browse .state { margin-left: auto; font-size: 0.8125rem; }
+.browse .empty { padding: 16px 4px; color: var(--muted); }
 .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 8px 12px; }
 .seg button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); }
@@ -744,7 +758,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       <div class="group-name">Analysis</div>
       <a href="#overview" data-view="overview">Overview</a>
       <a href="#libraries" data-view="libraries">Libraries</a>
-      <a href="#songs" data-view="songs">Songs</a>
+      <a href="#songs" data-view="songs">Browse</a>
     </div>
     <div class="group">
       <div class="group-name">Your listening</div>
@@ -823,7 +837,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
 
     <!-- Songs: the table and one song -->
     <section data-view="songs">
-      <div class="page-head"><h2>Songs</h2><p class="sub">Every song and what was found. Tap one to hear it with clicks on its beats.</p></div>
+      <div class="page-head"><h2>Browse</h2><p class="sub">Search, or pick a letter. Tap an artist for its albums, an album for its songs, and a song to hear it with clicks on its beats.</p></div>
       <div class="card" id="detail" hidden aria-label="Song">
         <div class="detail-head">
           <span class="title" id="d-title"></span><span class="sub" id="d-sub"></span>
@@ -858,15 +872,28 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       </div>
       <div class="card">
         <div class="tools">
-          <input type="search" class="grow" id="search" placeholder="Find a song, artist or genre" aria-label="Find">
-          <div class="seg" role="group" aria-label="Show">
+          <!-- Browse (0.84, the owner: "I don't want a crazy long list"): by artist, album or song, a letter or a search,
+               25 at a time. "Songs" before: every song in one table. -->
+          <input type="search" class="grow" id="search" placeholder="Search artists" aria-label="Search">
+          <div class="seg" role="group" aria-label="Look for">
+            <button data-kind="artists" aria-pressed="true">Artists</button>
+            <button data-kind="albums" aria-pressed="false">Albums</button>
+            <button data-kind="songs" aria-pressed="false">Songs</button>
+          </div>
+        </div>
+        <div class="letters" id="br-letters" role="group" aria-label="First letter"></div>
+        <div class="tools">
+          <nav class="crumbs" id="br-crumbs" aria-label="Where you are"></nav>
+          <label class="toggle" id="br-look-box"><input type="checkbox" id="br-look"> Only what needs a look</label>
+          <div class="seg" role="group" aria-label="Show" id="br-filters" hidden>
             <button data-filter="all" aria-pressed="true">All</button>
             <button data-filter="differ" aria-pressed="false" title="Songs where a reading really disagrees: half and double speed count as the same beat">Worth a listen</button>
             <button data-filter="done" aria-pressed="false" title="Songs analysed">Done</button>
             <button data-filter="failed" aria-pressed="false">Failed</button>
           </div>
         </div>
-        <div class="table">
+        <ul class="browse" id="br-groups" aria-live="polite"></ul>
+        <div class="table" id="br-table" hidden>
           <table>
             <thead><tr>
               <th>Song</th><th>Genre</th><th title="The file's BPM tag">Tag</th>
@@ -876,7 +903,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <tbody id="rows"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody>
           </table>
         </div>
-        <div class="sub" id="shown-note" hidden></div>
+        <div class="tools top-gap"><button id="br-more" hidden>Show more</button><span class="sub" id="shown-note" hidden></span></div>
         <div class="tools top-gap">
           <a class="btn" id="export-csv" href="api/export.csv" download>Export CSV</a>
           <a class="btn" id="export-json" href="api/export.json" download title="Every song's beats and sound levels (a few MB): for tuning the grid and phrases">Download data</a>
@@ -1415,7 +1442,7 @@ const num = (n) => (n ?? 0).toLocaleString();
 const pct = (v) => (v === null || v === undefined) ? "–" : Math.round(v * 100) + "%";
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const BUSY = ["downloading", "decoding", "ready", "analysing"];
-const SHOWN = 200;  // songs in the table at once: the search finds the rest
+const SHOWN = 25;  // artists, albums or songs listed at once (0.84; 200 songs before): Show more brings the next
 let songs = [], filter = "all", selected = null, detail = null, lastCounts = "", status = null;
 let songsAsked = 0, songsTimer = null, libraries = [], picked = null;
 let genreList = [];  // the genres as the Genres page lists them (drawGenreBars)  // picked: the ticks not started yet
@@ -1525,14 +1552,38 @@ async function refreshStatus() {
   if (key !== lastCounts && Date.now() - songsAsked > 15000) { lastCounts = key; refreshSongs(); refreshLibraries(); }
 }
 
-// ---- the table ----
+// ---- Browse (0.84): artists, albums or songs, by a letter or a search, a page at a time ----
+// br.artist and br.album are where the user tapped down to: an artist's albums, an album's songs.
+const br = {kind: "artists", letter: "", look: false, artist: null, album: null, limit: SHOWN, groups: null};
+const KIND_WORDS = {artists: "artists", albums: "albums", songs: "songs"};
 function songsPath() {
-  const q = new URLSearchParams({limit: SHOWN, show: filter});
+  const q = new URLSearchParams({limit: br.limit, show: filter});
   if ($("search").value.trim()) q.set("find", $("search").value.trim());
+  if (br.letter) q.set("letter", br.letter);
+  if (br.artist != null) q.set("artist", br.artist);
+  if (br.album != null) q.set("album", br.album);
   return "api/songs?" + q;
+}
+function groupsPath() {
+  const q = new URLSearchParams({kind: br.kind, limit: br.limit});
+  if ($("search").value.trim()) q.set("find", $("search").value.trim());
+  if (br.letter) q.set("letter", br.letter);
+  if (br.look) q.set("look", "1");
+  if (br.kind === "albums" && br.artist != null) q.set("artist", br.artist);
+  return "api/browse?" + q;
 }
 async function refreshSongs() {
   songsAsked = Date.now();
+  drawBrowse();
+  if (br.kind !== "songs") {
+    const asked = groupsPath();
+    let found;
+    try { found = await api(asked); } catch (e) { return; }
+    if (asked !== groupsPath() || br.kind === "songs") return;  // changed meanwhile: a newer answer is on its way
+    br.groups = found;
+    drawGroups();
+    return;
+  }
   const asked = songsPath();
   let found;
   try { found = await api(songsPath()); } catch (e) { return; }
@@ -1541,14 +1592,69 @@ async function refreshSongs() {
   drawRows();
   if (selected && detail && detail.state !== songs.find((s) => s.id === selected)?.state) openSong(selected, false);
 }
+// The controls: which kind is looked for, the letters, where the user is, and the filters that fit the kind.
+function drawBrowse() {
+  const songsKind = br.kind === "songs";
+  document.querySelectorAll("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === br.kind));
+  $("search").placeholder = songsKind ? "Search songs, artists, albums or genres" : `Search ${KIND_WORDS[br.kind]}`;
+  $("br-groups").hidden = songsKind; $("br-table").hidden = !songsKind;
+  $("br-look-box").hidden = songsKind; $("br-filters").hidden = !songsKind;
+  const there = br.groups && !songsKind ? new Set(br.groups.letters) : null;
+  $("br-letters").innerHTML = ["", "#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((l) =>
+    `<button data-letter="${l}" aria-pressed="${br.letter === l}"${there && l && !there.has(l) ? " disabled" : ""}${l ? "" : ' title="Every letter"'}>${l || "All"}</button>`).join("");
+  const crumbs = [];
+  if (br.artist != null) crumbs.push(`<button class="more" data-up="artist">Artists</button> › <b>${esc(br.artist || "Unknown artist")}</b>`);
+  if (br.album != null) crumbs.push(`${br.artist != null ? "" : '<button class="more" data-up="album">Albums</button> › '}<b>${esc(br.album || "Unknown album")}</b>`);
+  $("br-crumbs").innerHTML = crumbs.join(" › ");
+}
+function drawGroups() {
+  drawBrowse();
+  const g = br.groups, albums = br.kind === "albums";
+  if (!g) return;
+  const many = (n, one) => `${num(n)} ${one}${n === 1 ? "" : "s"}`;
+  $("br-groups").innerHTML = g.rows.map((r) => {
+    const under = albums ? `${r.artist != null ? esc(r.artist || "Unknown artist") : many(r.others, "artist")} · ${many(r.songs, "song")}` : `${many(r.others, "album")} · ${many(r.songs, "song")}`;
+    const state = r.failed ? `<span class="state failed">${num(r.failed)} failed</span>` : r.done >= r.songs ? `<span class="state done">all analysed</span>` : `<span class="state">${num(r.done)} of ${num(r.songs)} analysed</span>`;
+    return `<li><button data-name="${esc(r.name)}"><span class="name">${esc(r.name || (albums ? "Unknown album" : "Unknown artist"))}</span><span class="sub">${under}</span>${state}</button></li>`;
+  }).join("") || `<li class="empty">${$("search").value.trim() || br.letter || br.look ? "Nothing here. Try another letter or word." : 'No songs yet: choose the libraries to analyse under <a href="#libraries">Libraries</a>.'}</li>`;
+  $("br-more").hidden = g.rows.length >= g.total;
+  $("shown-note").hidden = g.rows.length >= g.total;
+  $("shown-note").textContent = `${num(g.rows.length)} of ${num(g.total)} ${KIND_WORDS[br.kind]}.`;
+}
+function browseTo(change) {
+  Object.assign(br, {limit: SHOWN}, change);
+  refreshSongs(); exportLinks();
+}
+document.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => browseTo({kind: b.dataset.kind, artist: null, album: null, groups: null})));
+$("br-letters").addEventListener("click", (e) => { const b = e.target.closest("button[data-letter]"); if (b && !b.disabled) browseTo({letter: b.dataset.letter}); });
+$("br-look").addEventListener("change", (e) => browseTo({look: e.target.checked}));
+$("br-more").addEventListener("click", () => { br.limit += SHOWN; refreshSongs(); });
+// An artist opens its albums, an album its songs; the trail goes back up.
+$("br-groups").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-name]");
+  if (!b) return;
+  $("search").value = "";
+  if (br.kind === "artists") browseTo({kind: "albums", artist: b.dataset.name, letter: "", look: false, groups: null});
+  else browseTo({kind: "songs", album: b.dataset.name, letter: "", groups: null});
+  $("br-look").checked = false;
+});
+$("br-crumbs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-up]");
+  if (!b) return;
+  if (b.dataset.up === "artist") browseTo({kind: "artists", artist: null, album: null, groups: null});
+  else browseTo({kind: "albums", album: null, groups: null});
+});
 function differs(s) { return (s.verdict || []).some(([level]) => level === "warn"); }
 function drawRows() {
-  const total = status ? status.counts.songs : 0;
-  $("shown-note").hidden = songs.length < SHOWN;
-  $("shown-note").textContent = `Showing the first ${songs.length} of ${total} songs: search to find others.`;
+  drawBrowse();
+  if (br.kind !== "songs") return;
+  const more = songs.length >= br.limit;  // as many as asked for: there may be more
+  $("br-more").hidden = !more || br.limit >= 1000;
+  $("shown-note").hidden = !more;
+  $("shown-note").textContent = `The first ${num(songs.length)} songs.`;
   const shown = songs;  // found and filtered by the service
   if (!shown.length) {
-    $("rows").innerHTML = `<tr><td colspan="9" class="empty">${$("search").value.trim() || filter !== "all" ? "Nothing matches." : 'No songs yet: choose the libraries to analyse under <a href="#libraries">Libraries</a>.'}</td></tr>`;
+    $("rows").innerHTML = `<tr><td colspan="9" class="empty">${$("search").value.trim() || filter !== "all" || br.letter || br.album != null ? "Nothing here. Try another letter or word." : 'No songs yet: choose the libraries to analyse under <a href="#libraries">Libraries</a>.'}</td></tr>`;
     return;
   }
   $("rows").innerHTML = shown.map((s) => {
@@ -1570,6 +1676,7 @@ function drawRows() {
 $("rows").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openSong(tr.dataset.id, true); });
 function songsChanged() {
   clearTimeout(songsTimer);
+  br.limit = SHOWN;
   songsTimer = setTimeout(refreshSongs, 250);
 }
 $("search").addEventListener("input", songsChanged);
@@ -1580,7 +1687,7 @@ document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("cl
 }));
 function exportLinks() {
   const q = new URLSearchParams({show: filter});
-  if ($("search").value.trim()) q.set("find", $("search").value.trim());
+  if (br.kind === "songs" && $("search").value.trim()) q.set("find", $("search").value.trim());
   $("export-csv").href = forServer("api/export.csv?" + q);
   $("export-json").href = forServer("api/export.json?" + q);
   $("export-failed").href = forServer("api/failed/export");

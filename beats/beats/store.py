@@ -1370,10 +1370,71 @@ class Store:
                            f"WHERE COALESCE(j.state, '') != 'failed' AND NOT {skipped('loudness', 's.id')}{of}", value)[0]["n"]
         return {**{k: row[k] or 0 for k in ("measured", "whole", "failed", "waiting")}, "total": total}
 
-    def overview(self, model, find=None, state=None, limit=None, song_id=None, server=None):
+    # Browse (0.84, the owner, 7 Dec: "I don't want a crazy long list… search from a-z or manual search for artist
+    # songs or albums"): a name as it's grouped and matched, and the letter it's filed under.
+    NAMED = "COALESCE(NULLIF(TRIM({}), ''), '')"
+
+    @staticmethod
+    def _letter(named, letter, where, args):
+        """Adds "``named`` starts with ``letter``" to ``where``; ``#`` is everything that isn't A to Z."""
+        letter = (letter or "").strip().upper()[:1]
+        if not letter:
+            return
+        first = f"UPPER(SUBSTR({named}, 1, 1))"
+        if "A" <= letter <= "Z":
+            where.append(f"{first} = ?")
+            args.append(letter)
+        else:
+            where.append(f"NOT ({first} BETWEEN 'A' AND 'Z')")
+
+    def browse(self, kind, letter=None, find=None, look=False, artist=None, server=None, limit=25, offset=0):
+        """The artists or albums (``kind``) for Browse, by name: ``{"rows": [{"name", "songs", "others", "artist",
+        "done", "failed"}], "total", "letters"}``. ``others`` is how many albums an artist has, or how many artists
+        an album; ``artist`` an album's artist when it has one. Only those starting with ``letter``, with ``find``
+        in the name (an album: or in its artist's), with a failed song (``look``), of ``artist`` (albums), of
+        ``server``. ``letters`` are the first letters there are, whatever the letter asked for."""
+        albums = kind == "albums"
+        named = self.NAMED.format("s.album" if albums else "s.artist")
+        other = self.NAMED.format("s.artist" if albums else "s.album")
+        where, args = [], []
+        if server is not None:
+            where.append("s.id IN (SELECT song_id FROM links WHERE server=?)")
+            args.append(server)
+        if albums and artist is not None:
+            where.append(f"{other} = ? COLLATE NOCASE")
+            args.append(artist.strip())
+        for word in (find or "").split():
+            like = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where.append("(" + " OR ".join(f"{c} LIKE ? ESCAPE '\\'" for c in (("s.album", "s.artist") if albums else ("s.artist",))) + ")")
+            args += [like] * (2 if albums else 1)
+        base = (f"SELECT {named} AS name, COUNT(*) AS songs, COUNT(DISTINCT {other} COLLATE NOCASE) AS others, "
+                f"MIN({other}) AS other, SUM(CASE WHEN j.state='done' THEN 1 ELSE 0 END) AS done, "
+                "SUM(CASE WHEN j.state='failed' THEN 1 ELSE 0 END) AS failed "
+                "FROM songs s LEFT JOIN jobs j ON j.song_id=s.id{} GROUP BY name COLLATE NOCASE"
+                + (" HAVING failed > 0" if look else ""))
+        letters = sorted({(r["name"][:1].upper() if "A" <= r["name"][:1].upper() <= "Z" else "#")
+                          for r in self._rows(base.format(" WHERE " + " AND ".join(where) if where else ""), args)})
+        lettered, largs = list(where), list(args)
+        self._letter(named, letter, lettered, largs)
+        sql = base.format(" WHERE " + " AND ".join(lettered) if lettered else "")
+        total = self._rows(f"SELECT COUNT(*) AS n FROM ({sql})", largs)[0]["n"]
+        rows = self._rows(sql + " ORDER BY name COLLATE NOCASE LIMIT ? OFFSET ?", (*largs, int(limit), int(offset)))
+        for row in rows:
+            only = row.pop("other")
+            row["artist"] = only if albums and row["others"] == 1 else None
+        return {"rows": rows, "total": total, "letters": letters}
+
+    def overview(self, model, find=None, state=None, limit=None, song_id=None, server=None, letter=None, artist=None,
+                 album=None):
         """The songs with their job and result (no beats), for the table: those whose name, artist,
-        album or genre has ``find`` in it, only those in ``state`` ("done", "failed"), at most ``limit`` of them, or just ``song_id``."""
+        album or genre has ``find`` in it, only those in ``state`` ("done", "failed"), at most ``limit`` of them, or just ``song_id``.
+        For Browse (0.84): only those whose title starts with ``letter``, of ``artist``, on ``album``."""
         where, args = [], [model]
+        self._letter(self.NAMED.format("s.title"), letter, where, args)
+        for column, value in (("s.artist", artist), ("s.album", album)):
+            if value is not None:
+                where.append(f"{self.NAMED.format(column)} = ? COLLATE NOCASE")
+                args.append(value.strip())
         if server is not None:
             where.append("s.id IN (SELECT song_id FROM links WHERE server=?)")
             args.append(server)

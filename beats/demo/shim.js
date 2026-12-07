@@ -118,12 +118,40 @@
     let rows = answers["songs:all"];
     if (show !== "all" && answers["songs:" + show]) { const ids = new Set(answers["songs:" + show]); rows = rows.filter((r) => ids.has(r.id)); }
     if (find) rows = rows.filter((r) => find.split(/\s+/).every((word) => `${r.title} ${r.artist} ${r.album}`.toLowerCase().includes(word)));
+    // Browse (0.84): a title's first letter, an artist, an album.
+    if (q.get("letter")) rows = rows.filter((r) => filed(r.title) === q.get("letter"));
+    for (const part of ["artist", "album"]) if (q.get(part) != null) rows = rows.filter((r) => named(r[part]).toLowerCase() === q.get(part).trim().toLowerCase());
     return limit ? rows.slice(0, limit) : rows;
+  }
+  const named = (x) => (x || "").trim();
+  const filed = (x) => { const first = named(x).slice(0, 1).toUpperCase(); return first >= "A" && first <= "Z" ? first : "#"; };
+  // The artists or albums, as the service groups them (store.browse).
+  function browseList(q) {
+    const albums = q.get("kind") === "albums", key = albums ? "album" : "artist", other = albums ? "artist" : "album";
+    const find = (q.get("find") || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const failed = new Set(answers["songs:failed"] || []), done = new Set(answers["songs:done"] || []);
+    const groups = new Map();
+    for (const r of answers["songs:all"]) {
+      if (albums && q.get("artist") != null && named(r.artist).toLowerCase() !== q.get("artist").trim().toLowerCase()) continue;
+      if (!find.every((word) => (albums ? `${r.album} ${r.artist}` : `${r.artist}`).toLowerCase().includes(word))) continue;
+      const id = named(r[key]).toLowerCase();
+      const g = groups.get(id) || {name: named(r[key]), songs: 0, done: 0, failed: 0, seen: new Map()};
+      g.songs++; g.done += done.has(r.id) ? 1 : 0; g.failed += failed.has(r.id) ? 1 : 0; g.seen.set(named(r[other]).toLowerCase(), named(r[other]));
+      groups.set(id, g);
+    }
+    let rows = [...groups.values()].filter((g) => q.get("look") !== "1" || g.failed)
+      .map((g) => ({name: g.name, songs: g.songs, others: g.seen.size, done: g.done, failed: g.failed, artist: albums && g.seen.size === 1 ? [...g.seen.values()][0] : null}))
+      .sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
+    const letters = [...new Set(rows.map((g) => filed(g.name)))].sort();
+    if (q.get("letter")) rows = rows.filter((g) => filed(g.name) === q.get("letter"));
+    const offset = +(q.get("offset") || 0), limit = +(q.get("limit") || 25);
+    return {rows: rows.slice(offset, offset + limit), total: rows.length, letters};
   }
 
   async function get(path, q) {
     const key = path + (q.toString() ? "?" + sorted(q) : "");
     if (path === "api/songs") return ok(songsList(q));
+    if (path === "api/browse") return ok(browseList(q));
     if (path === "api/mixes" && !q.get("part") && mixesTurn) return ok(answers["mixes:again"][(mixesTurn - 1) % answers["mixes:again"].length]);
     if (path === "api/voice/songs") {
       const whole = answers[`api/voice/songs?limit=1000&line=${q.get("line")}&offset=0&order=${q.get("order")}`];
