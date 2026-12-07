@@ -146,7 +146,7 @@ def plain(seed, energy=None, mood=None):
     else:  # blocks
         shapes = [{"kind": "rect", "x": 30 + 40 * (i % 2), "y": 24 + 28 * (i // 2), "w": 36, "h": 24, "color": rng.randrange(len(colors))} for i in range(4)]
     # From the mix's own art when it has some (0.87), in a style picked the same way; else these shapes.
-    art = rng.choice(cover_art.STYLES)
+    art = rng.choice(cover_art.AI_STYLES)
     return clean({"bg": bg, "colors": colors, "shapes": shapes, "style": art, "hero": "artist" if art in ("duotone", "halftone") and rng.random() < 0.6 else "cover"})
 
 
@@ -186,9 +186,10 @@ def draw(design, name=None, size=640, art=None, seed=""):
     except ImportError:
         return None
     cover, dark = None, None
-    if design.get("style") and art and (art.get("covers") or art.get("artist") is not None):
+    people = (art or {}).get("artists") or ([art["artist"]] if art and art.get("artist") is not None else [])
+    if design.get("style") and art and (art.get("covers") or people):
         try:
-            cover = cover_art.draw(design["style"], design.get("hero"), art.get("covers") or [], art.get("artist"), design.get("inks"), seed)
+            cover = cover_art.draw(design["style"], design.get("hero"), art.get("covers") or [], people, design.get("inks"), seed)
         except Exception:  # noqa: BLE001 - a picture it can't work with: the shapes, as without art
             cover = None
     if cover is not None:

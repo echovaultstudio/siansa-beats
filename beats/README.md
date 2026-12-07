@@ -252,6 +252,15 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**A cover style for each mix (0.88).** Under Mixes › Settings › **Covers** each mix that's always there has its own
+style, and every other mix shares one. Four styles came with it: **Artist collage** (up to ten artists' pictures as
+overlapping discs), **Albums and artists** (albums as tilted cards, artists as discs, on colour and lines), **Black
+and white mosaic** (covers in black and white with one tile of colour) and **Cover burst** (covers flying out from
+the middle over rays and a star). As set to start with: On repeat an artist collage, Rediscover slices, Your sound
+albums and artists, Deep cuts the mosaic, New for you the burst; Forgotten artists and every other mix are "Chosen
+for the mix" (the AI's choice, or Siansa Beats' own). A style made of many pictures asks the music server for more
+of the mix's songs (up to 40) the first time.
+
 **Covers from the mix's own art (0.87).** A mix's cover is now made from its own pictures: up to four different
 covers of its first songs' albums and its first artist's picture, as your music server has them (fetched once and
 kept in the data folder, as for Listening), in colours read from those pictures. Five styles: **duotone** (one picture

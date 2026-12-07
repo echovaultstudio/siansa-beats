@@ -12,6 +12,8 @@ KEY = "mix_settings:"
 
 # name -> (default, kind, low, high, what it is, in the words the page and the app show). Kinds: "on" a switch,
 # "number" a whole number from low to high, "words" a list of names (genres, artists) to leave out.
+COVER_STYLES = ("auto", "duotone", "collage", "backdrop", "halftone", "slices", "artists", "mixed", "mono", "burst")
+
 SETTINGS = {
     # Which mixes are made.
     "now": (True, "on", None, None, "For now: mixes for this part of the day (Home's For now)"),
@@ -50,6 +52,16 @@ SETTINGS = {
     # too frequently… ideally they get made when I listen"). Both off: at each part of the day, as before.
     "renew_hours": (0, "number", 0, 168, "New mixes at most every … hours (0: at each part of the day)"),
     "renew_listening": (False, "on", None, None, "New mixes only when you come back to listening after a break"),
+    # Their covers' styles (0.88, the owner, 7 Dec: "I would like to be able to choose 1 picture style from beats per
+    # card"): one for each mix that's always there, with the one the owner asked for, and one for all the others.
+    # "auto": the AI's choice, or Siansa Beats' own. A choice's third field is what can be chosen.
+    "cover_repeat": ("artists", "choice", COVER_STYLES, None, "On repeat's cover"),
+    "cover_rediscover": ("slices", "choice", COVER_STYLES, None, "Rediscover's cover"),
+    "cover_sound": ("mixed", "choice", COVER_STYLES, None, "Your sound's cover"),
+    "cover_deep": ("mono", "choice", COVER_STYLES, None, "Deep cuts' cover"),
+    "cover_new": ("burst", "choice", COVER_STYLES, None, "New for you's cover"),
+    "cover_forgotten": ("auto", "choice", COVER_STYLES, None, "Forgotten artists' cover"),
+    "cover_others": ("auto", "choice", COVER_STYLES, None, "Every other mix's cover"),
     # Their names.
     "ai_names": (True, "on", None, None, "Names and lines from the AI service"),
     # Their covers (0.85): drawn here either way; designed by the AI service, or from the mix's energy and mood.
@@ -76,6 +88,10 @@ def clean(given, base=None):
         if kind == "on":
             if not isinstance(value, bool):
                 raise ValueError(f"{name} is true or false")
+            out[name] = value
+        elif kind == "choice":
+            if value not in low:
+                raise ValueError(f"{name} is one of: {', '.join(low)}")
             out[name] = value
         elif kind == "number":
             if isinstance(value, bool):
@@ -116,8 +132,10 @@ def save(store, listener, given):
 
 
 def described():
-    """Each setting for a page or an app to draw: ``[{"name", "kind", "default", "low", "high", "label"}]``."""
-    return [{"name": name, "kind": kind, "default": default, "low": low, "high": high, "label": label}
+    """Each setting for a page or an app to draw: ``[{"name", "kind", "default", "low", "high", "label"}]``, a choice
+    with its ``options``."""
+    return [{"name": name, "kind": kind, "default": default, "label": label,
+             **({"options": list(low), "low": None, "high": None} if kind == "choice" else {"low": low, "high": high})}
             for name, (default, kind, low, high, label) in SETTINGS.items()]
 
 
