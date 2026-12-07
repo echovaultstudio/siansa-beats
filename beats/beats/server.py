@@ -68,7 +68,8 @@ id or name: the default server's without it.
     POST /api/bad-blends/<n>/analyse  both of its songs analysed again (0.48.0): {"queued": n, "songs": [ids]}
     DELETE /api/bad-blends/<n>        takes one away
     DELETE /api/bad-blends            takes them all away (a fresh start): {"removed": n}
-    GET  /api/log?after=&limit=&level= the latest log lines (numbered; ``after`` for only newer ones), oldest first
+    GET  /api/log?after=&limit=&level= the latest log lines (numbered; ``after`` for only newer ones), oldest first;
+                                      ``analysis=1``: only the analysis' own, of the last ten minutes
     GET  /api/log/download            every kept log line, as a text file
     POST /api/log/level {"level"}     "debug" or "info": how much the log says (kept across restarts)
     GET  /api/debug                   the debug report: versions, setup (no secrets), threads with where each one is,
@@ -1058,7 +1059,8 @@ class App:
         self.store.event(f"Checked before analysing in {report['seconds']}s: "
                          + ("all well" if not failed and not warned else
                             ", ".join(([f"failed: {', '.join(failed)}"] if failed else []) + ([f"to look at: {', '.join(warned)}"] if warned else [])))
-                         + ("" if report["ok"] else ". Nothing started"), "error" if failed else "warn" if warned else "info")
+                         + ("" if report["ok"] else ". Nothing started"), "error" if failed else "warn" if warned else "info",
+                         analysis=True)
         return report
 
     def choose_style_model(self, model_id):
@@ -1662,7 +1664,8 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError:
                         return default
                 least = (query.get("level") or ["debug"])[0]
-                return self._json({"level": log.level(), "lines": log.lines(number("after", 0), min(number("limit", 300), 5000), least)})
+                return self._json({"level": log.level(), "lines": log.lines(number("after", 0), min(number("limit", 300), 5000), least,
+                                                                              analysis=query.get("analysis") == ["1"])})
             if path == "/api/log/download":
                 stamp = time.strftime("%Y%m%d-%H%M")
                 return self._send(HTTPStatus.OK, log.text(), "text/plain; charset=utf-8",
@@ -1896,7 +1899,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.worker.read_libraries())
             if path == "/api/analyse-all":
                 queued = sum(app.store.queue(song_id, force=True) for song_id in app.store.song_ids())
-                app.store.event(f"Analysing every song again: {queued} queued")
+                app.store.event(f"Analysing every song again: {queued} queued", analysis=True)
                 app.worker.wake()
                 return self._json({"queued": queued})
             if path == "/api/analyse-again":  # one kind of analysis again, for every song (0.45): {"what"}
@@ -1910,7 +1913,7 @@ class Handler(BaseHTTPRequestHandler):
                     app.vocals.wake()
                 else:
                     songs = {"loudness": app.store.measure_again, "sound": app.store.sound_again, "genres": app.store.styles_again}[what]()
-                app.store.event(f"{AGAIN[what]} again for every song: {songs} songs")
+                app.store.event(f"{AGAIN[what]} again for every song: {songs} songs", analysis=True)
                 if app.worker.paused:
                     app.worker.pause(False)  # asked for now: a paused service would leave it waiting unseen
                 app.worker.wake()

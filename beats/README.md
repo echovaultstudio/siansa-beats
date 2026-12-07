@@ -345,7 +345,7 @@ links to the lists it is in.
 **Start analysis on the Overview (0.82).** The Overview's button is **Start analysis**, the same one as under
 Libraries ("Check what's new" before): it makes the checks, shows each one, then reads the libraries you switched on
 and analyses what's missing. One bar shows what's being worked on (it moves while checking and reading, and counts
-songs after), and the last lines of the log are under it. With no library switched on it sends you to Libraries.
+songs after). Under it is the analysis log, only while something is being analysed (0.88.1). With no library switched on it sends you to Libraries.
 
 **One catch-up job (0.81).** Songs analysed before an update can lack something the update brought: their ends'
 key and sound, their map, how they sound. Each of the three had a job of its own that downloaded the song for itself,
@@ -427,7 +427,7 @@ Each page has its own address (`#songs`, `#loudness`…), so Back and bookmarks 
 
 | Group | Page | What's on it |
 |---|---|---|
-| Analysis | **Overview** | What's being done now, and a card for each thing analysed (beats, loudness and key, genres, sound, voice and mood, vocals): how far it is and what measures it; **Start analysis** checks everything, shows the checks, then reads the libraries for new songs and analyses what's missing (nothing already analysed is done again), with one progress bar and the last lines of the log under it |
+| Analysis | **Overview** | What's being done now, and a card for each thing analysed (beats, loudness and key, genres, sound, voice and mood, vocals): how far it is and what measures it; **Start analysis** checks everything, shows the checks, then reads the libraries for new songs and analyses what's missing (nothing already analysed is done again), with one progress bar and, while it runs, the analysis log under it |
 | | **Libraries** | A row for each library: a switch to analyse it and what it gets (beats, loudness, sound, genres, vocals), and Start analysis (with its checks). Nothing else (0.83) |
 | | **Browse** | Find music without a long list (0.84; "Songs" before, every song in one table): **Artists**, **Albums** or **Songs**, by a search or a letter, 25 at a time with **Show more**. An artist opens its albums, an album its songs, and a song its page (its beats, loudness, fades, key and genres). **Only what needs a look** shows the artists or albums with a failed song |
 | Your listening | **Listening** | This month beside the last, how you listen over all your history (My profile), and any month or year (Time machine), with charts |
@@ -435,7 +435,7 @@ Each page has its own address (`#songs`, `#loudness`…), so Back and bookmarks 
 | Service | **Settings** | Six tabs (0.83; "Setup" before, one long page). **Servers**; **Analysis** (the models, the genre model, tempo changes, vocals and Only vocals); **AI**; **Access** (the page's password, the app's key); **Connect apps**; **Maintenance** (Clean database and Start over, from Libraries) |
 | | **Activity** | What was done, newest first; **Show detail** is the service's log, with Debug details. Tabs: **Bad blends** (the song changes marked as bad in Siansa Dev: a testing tool) and **Debug report** (the one file to send when asking for help) |
 
-The old addresses still open the same thing (`#setup`, `#log`, `#blends`, `#keys`…). The Overview has one feed (the last lines of the log) and, under the tiles, each job in detail with its time left; that list was under Libraries.
+The old addresses still open the same thing (`#setup`, `#log`, `#blends`, `#keys`…). The Overview has one feed (the analysis log, only while something is analysed) and, under the tiles, each job in detail with its time left; that list was under Libraries.
 
 ### Several music servers, and several users of one
 

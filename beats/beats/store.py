@@ -1504,8 +1504,9 @@ class Store:
 
     # ---- events ----
 
-    def event(self, message, level="info"):
-        _activity.log(_LOG_LEVEL.get(level, 20), message)
+    def event(self, message, level="info", analysis=False):
+        # stacklevel: the line is its caller's, which says whether it's the analysis' (log.ANALYSIS).
+        _activity.log(_LOG_LEVEL.get(level, 20), message, stacklevel=2, extra={"analysis": analysis})
         with self._write():
             self.db.execute("INSERT INTO events VALUES (?,?,?)", (time.time(), level, message))
             self.db.execute("DELETE FROM events WHERE rowid NOT IN (SELECT rowid FROM events ORDER BY at DESC LIMIT ?)",
