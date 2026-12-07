@@ -88,6 +88,7 @@ FRESH_DAYS = 45  # the songs around them weren't played for this long
 PER_ARTIST = 2
 # Where each group starts its round of cover styles when the listener chose "a mix of all" for it (0.89).
 MIX_STARTS = {"now": 0, "daily": 4, "more": 6}
+COVER_KEPT = 3600  # seconds a drawn cover is given again before its pictures are looked at anew
 REPEAT_DAYS = 30
 FORGOTTEN_DAYS = 180
 # How much the hour and the daylight move a group up or down, by what the mixes are made from: the less Siansa Beats
@@ -419,7 +420,9 @@ class Mixes:
         at = int(at if at is not None else self.now())
         # The moment they're made for: now, or an earlier one while the listener's mixes aren't due to change (0.86).
         made_for = self._when(user, at) if part is None and days is None else at
-        kept, light = self._made(user, tz, made_for, server, lat, lon, part, days, size, weather)
+        # A look at another time than now (the page's) never waits for the AI's names (0.89.1, the owner: "flicking
+        # through mixes times is really slow", six to nine seconds each): the answer says they're on their way.
+        kept, light = self._made(user, tz, made_for, server, lat, lon, part, days, size, weather, wait_names=part not in SUITS)
         answer = {"user": user, "at": at, "made_for": made_for, "tz": tz, "keep_days": self.keep_days(), **self._named(user, kept)}
         if not self.settings(user)["ai_names"]:  # names from the sound only, as the listener chose
             answer["shelves"] = [dict(sh, mixes=[dict(m, name=m["sound_name"], about=m["sound_about"], named="sound") for m in sh["mixes"]])
@@ -438,6 +441,8 @@ class Mixes:
                 design = m.pop("design")
                 m["cover"] = "api/mixes/cover/" + urllib.parse.quote(m["key"], safe="") + "?" + urllib.parse.urlencode(
                     {"user": user or "", "v": cover.version(design, m["name"])})
+        with self._lock:  # the AI is still naming this day's mixes: asked again shortly, they have its names
+            answer["naming"] = any(token[0] == user and token[1] == kept["day"] for token in self._naming)
         return answer
 
     ART_SONGS = 12  # of a mix, asked for their pictures: its first ones, until enough different ones are found
@@ -535,16 +540,20 @@ class Mixes:
         design = {**cover.plain(key), **(cover.clean(found[0].get("cover")) or {})}  # kept before 0.87: a style for its art, too
         size = min(cover.SIZES, key=lambda s: abs(s - int(size)))
         name = found[0]["name"] if named else None
-        art, known = self._art_of(found[0]["songs"], design.get("style")) if design.get("style") else (None, "")
-        token = (cover.version(design, name), size, known)
+        # Drawn once for a mix, its look and its size, and kept an hour (0.89.1, the owner: "flicking through mixes
+        # times is really slow"): before, each ask fetched and read the mix's pictures again, a second or more a
+        # cover, only to find the cover already drawn.
+        token = (user, key, cover.version(design, name), size, tuple(found[0]["songs"][:self.ART_SONGS_MOST]))
         with self._lock:
-            drawn = self._drawn.get(token)
-        if drawn is None:
-            drawn = cover.draw(design, name, size, art=art, seed=key)
-            with self._lock:
-                if len(self._drawn) > 300:
-                    self._drawn.clear()
-                self._drawn[token] = drawn
+            had = self._drawn.get(token)
+        if had is not None and time.monotonic() - had[0] < COVER_KEPT:
+            return had[1]
+        art = self._art_of(found[0]["songs"], design.get("style"))[0] if design.get("style") else None
+        drawn = cover.draw(design, name, size, art=art, seed=key)
+        with self._lock:
+            if len(self._drawn) > 600:
+                self._drawn.clear()
+            self._drawn[token] = (time.monotonic(), drawn)
         return drawn
 
     def _made(self, user, tz, at, server, lat, lon, part, days, size, weather=None, wait_names=True):
