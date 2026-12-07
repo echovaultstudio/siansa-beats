@@ -681,12 +681,14 @@ class App:
 
     SONGS_SHOWN, SONGS_MOST = 200, 1000  # songs in one answer for the table, unless asked for more (at most)
 
-    def songs(self, find=None, show="all", limit=None, server=None):
+    def songs(self, find=None, show="all", limit=None, server=None, letter=None, artist=None, album=None):
         """The table's songs: those ``find`` finds, of those to ``show`` (all, "differ" or "failed"), at most
-        ``limit`` (``0``: every one, for the exports), of ``server``'s (every server's without one)."""
+        ``limit`` (``0``: every one, for the exports), of ``server``'s (every server's without one). For Browse
+        (0.84): those whose title starts with ``letter``, of ``artist``, on ``album``."""
         limit = None if limit == 0 else min(int(limit or self.SONGS_SHOWN), self.SONGS_MOST)
         rows = self.store.overview(self.config.model, find, show if show in ("done", "failed") else None,
-                                   None if show == "differ" else limit, server=self.only(server))
+                                   None if show == "differ" else limit, server=self.only(server), letter=letter,
+                                   artist=artist, album=album)
         rows = [self.song_row(r) for r in rows]
         if show == "differ":
             rows = [r for r in rows if any(level == "warn" for level, _ in r["verdict"])]
@@ -1681,7 +1683,18 @@ class Handler(BaseHTTPRequestHandler):
                     limit = int((query.get("limit") or ["0"])[0] or 0)
                 except ValueError:
                     return self._error(HTTPStatus.BAD_REQUEST, "limit is a number")
-                return self._json(app.songs(find, show, limit or None, server))
+                one = lambda name: (query.get(name) or [None])[0]  # noqa: E731
+                return self._json(app.songs(find, show, limit or None, server, one("letter"), one("artist"), one("album")))
+            if path == "/api/browse":  # the artists or albums, a page at a time (0.84)
+                one = lambda name: (query.get(name) or [None])[0]  # noqa: E731
+                try:
+                    limit, offset = int(one("limit") or 25), int(one("offset") or 0)
+                except ValueError:
+                    return self._error(HTTPStatus.BAD_REQUEST, "limit and offset are numbers")
+                if one("kind") not in ("artists", "albums"):
+                    return self._error(HTTPStatus.BAD_REQUEST, "kind is artists or albums")
+                return self._json(app.store.browse(one("kind"), one("letter"), find, one("look") == "1", one("artist"),
+                                                   app.only(server), max(1, min(limit, 200)), max(0, offset)))
             if path == "/api/grids":
                 ids = [i for i in dict.fromkeys(p.strip() for p in (query.get("ids") or [""])[0].split(",")) if i]
                 if len(ids) > 2000:
