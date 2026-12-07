@@ -1254,9 +1254,9 @@ class Store:
                     f"SELECT DISTINCT t.song_id FROM {table} t WHERE {skipped(task, 't.song_id')}{rows.replace('source', 't.source')}"))
         return sorted(found)
 
-    def remove_data(self, task, song_ids):
+    def remove_data(self, task, song_ids, into=None):
         """Forgets ``task``'s results of ``song_ids``, nothing else of them; their beats, cleared, are left out from then
-        on. How many songs had some."""
+        on. How many songs had some (added to the set ``into``, when given)."""
         assert task in self.TASK_DATA, task
         ids = list(dict.fromkeys(song_ids))
         have = self._tables()
@@ -1273,6 +1273,8 @@ class Store:
                     self.db.execute(f"DELETE FROM {table} WHERE song_id IN ({marks}){rows}", chunk)
                 if task == "beats":
                     self.db.execute(f"UPDATE jobs SET state='skipped' WHERE state='done' AND song_id IN ({marks})", chunk)
+        if into is not None:
+            into.update(touched)
         if task in ("styles", "sound"):
             self.genre_changes += 1
         if task == "sound":

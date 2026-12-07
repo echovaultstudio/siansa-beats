@@ -88,9 +88,12 @@ class Cleaner:
         for task, name in LEFT_OUT_NAMES.items():
             songs = app.store.data_left_out(task)
             if songs:
-                groups.append(self._group(f"data:{task}", f"Left out of {name}", self._named_songs(songs),
-                                          detail=f"Their libraries leave them out of {name} now: only their {name.lower()} "
-                                                 "goes, the songs and everything else found in them stay."))
+                # ``clears``: only that analysis's results go, never a song (0.89.1: the page says so, apart from songs
+                # that go; the owner read it as "asks me to delete all djmixes").
+                groups.append(dict(self._group(f"data:{task}", f"Left out of {name}", self._named_songs(songs),
+                                               detail=f"No song is removed. Their libraries leave them out of {name} now: only "
+                                                      f"what {name} found in them goes, everything else found in them stays."),
+                                   clears=True))
         # Songs that couldn't be analysed.
         failed = [r["id"] for r in app.store.failed()]
         if failed:
@@ -171,7 +174,7 @@ class Cleaner:
             if vocals and vocals.get("id"):
                 busy.add(vocals["id"])
             busy_items = store.items_of(server, busy) if busy else set()
-            removed, maps, left, by_group = 0, 0, 0, {}
+            removed, maps, left, by_group, cleared = 0, 0, 0, {}, set()
             for group in groups:
                 keys = offer["groups"][group]
                 if not keys:
@@ -181,8 +184,8 @@ class Cleaner:
                 mine = [k for k in keys if k not in keep]
                 left += len(keys) - len(mine)
                 if group.startswith("data:"):
-                    n = store.remove_data(group.split(":", 1)[1], mine)
-                    maps += n
+                    n = store.remove_data(group.split(":", 1)[1], mine, cleared)  # songs, each counted once
+                    maps = len(cleared)
                     by_group[group] = n
                     continue
                 elif by_item:

@@ -2,6 +2,7 @@
 basic but modern images", "I'd also want AI to help with the covers". The AI answers with a design in JSON; only what
 :func:`beats.cover.clean` keeps of it is ever drawn."""
 
+from unittest import mock
 import io
 import json
 import unittest
@@ -308,9 +309,11 @@ class AMixesPictures(test_mixes.Library):
         asked = len(self.mixes.art.asked)
         self.assertEqual(self.mixes.cover(user, mix["key"], 300), drawn)
         self.assertEqual(self.mixes._art_of(songs)[1], known)
-        # Other pictures (a cover changed on the server): another cover.
+        # Other pictures (a cover changed on the server): another cover, once the one kept is an hour old (0.89.1).
         self.mixes.art = self.Art({song: picture("#101010", mark="#E0E0E0") for song in songs})
-        self.assertNotEqual(self.mixes.cover(user, mix["key"], 300), drawn)
+        self.assertEqual(self.mixes.cover(user, mix["key"], 300), drawn)
+        with mock.patch("beats.mixes.COVER_KEPT", 0):
+            self.assertNotEqual(self.mixes.cover(user, mix["key"], 300), drawn)
         self.assertGreater(asked, 0)
 
     def test_without_pictures_or_with_the_server_away_the_plain_cover(self):
@@ -397,6 +400,22 @@ class AStyleForEachMix(test_mixes.Library):
             self.assertEqual({self.mixes.kept(after["user"], m["key"])[0]["cover"]["style"] for m in shelves["daily"]}, {"slices"})
         now = [self.mixes.kept(after["user"], m["key"])[0]["cover"]["style"] for m in shelves.get("now", [])]
         self.assertEqual(now, list(cover.cover_art.STYLES[:len(now)]))
+
+    def test_a_cover_asked_for_again_is_given_without_reading_its_pictures_again(self):
+        """0.89.1 (the owner, 7 Dec: "flicking through mixes times is really slow"): each ask for a cover fetched and
+        read the mix's pictures before finding it already drawn, a second or more for each of a page's covers."""
+        self.play("rock", "2026-11-10 06:30")
+        answer = self.make()
+        mix = answer["shelves"][0]["mixes"][0]
+        asked = []
+        real = self.mixes._art_of
+        self.mixes._art_of = lambda *a, **k: asked.append(a) or real(*a, **k)
+        first = self.mixes.cover(answer["user"], mix["key"])
+        self.assertEqual(self.mixes.cover(answer["user"], mix["key"]), first)
+        self.assertEqual(self.mixes.cover(answer["user"], mix["key"]), first)
+        self.assertLessEqual(len(asked), 1)
+        self.mixes.cover(answer["user"], mix["key"], size=96)  # another size is another drawing
+        self.assertLessEqual(len(asked), 2)
 
     def test_every_style_has_a_small_picture_to_choose_it_by(self):
         """0.89, the owner: "maybe a small placeholder image for each choice so users know what they are choosing"."""

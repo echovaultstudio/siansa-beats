@@ -1,6 +1,7 @@
 """Mixes made from a listener's own listening (beats/mixes.py): the parts of the day, the sun, groups of songs that
 sound alike, and the mixes for a slot of the week, with what they fall back on when little is known."""
 
+import time
 import datetime
 import os
 import sys
@@ -390,6 +391,38 @@ class TheMixes(Library):
         self.assertEqual(sum(m["named"] == "ai" for s in got["shelves"] for m in s["mixes"]), 1)
         # The AI was told the fixed names.
         self.assertIn("Rediscover", namer.asked[0])
+
+    def test_a_look_at_another_time_does_not_wait_for_the_ai(self):
+        """0.89.1 (the owner, 7 Dec: "flicking through mixes times is really slow"): the page's look at another part of
+        the day waited up to twelve seconds for the AI's names, each time. It gets the mixes' own names at once, is
+        told the AI's are coming, and has them the next time it asks."""
+        import threading
+
+        go = threading.Event()
+
+        class Slow:
+            ready = True
+
+            def name_mixes(self, described, taken=()):
+                go.wait(20)
+                return {d["id"]: {"name": f"Name {d['id']}"} for d in described}
+
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-02-02 21:00", songs=range(20), times=3)
+        self.mixes.ai, self.mixes.background = Slow(), True
+        started = time.monotonic()
+        got = self.make(part="evening", days="weekdays")
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertTrue(got["naming"])
+        self.assertEqual({m["named"] for s in got["shelves"] for m in s["mixes"]}, {"sound"})
+        go.set()
+        for _ in range(100):
+            got = self.make(part="evening", days="weekdays")
+            if not got["naming"]:
+                break
+            time.sleep(0.05)
+        self.assertFalse(got["naming"])
+        self.assertIn("ai", {m["named"] for s in got["shelves"] for m in s["mixes"]})
 
     def test_the_ai_names_the_mixes_of_a_kind_and_they_are_kept_for_the_day(self):
         class Namer:

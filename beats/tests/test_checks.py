@@ -401,6 +401,20 @@ class CleanTest(Service):
         self.assertEqual(store.measure("t96w"), loud_before)  # its loudness stays
         self.assertEqual(store._rows("SELECT COUNT(*) AS n FROM results WHERE song_id='t96w'")[0]["n"], 0)
         self.assertIn("t96w", [s["id"] for s in self.call("/api/songs")])
+        # 0.89.1 (the owner, 7 Dec: "always asks me to delete all djmixes even though loudness is activated under that
+        # library"): what only clears leftovers says so, apart from songs that go; one song cleared of several
+        # analyses counts once; and once cleared, nothing of it is offered again.
+        self.assertTrue(all(g.get("clears") for g in look["groups"] if g["id"].startswith("data:")))
+        self.assertFalse(any(g.get("clears") for g in look["groups"] if not g["id"].startswith("data:")))
+        self.assertTrue(all(g["detail"].startswith("No song is removed.") for g in look["groups"] if g.get("clears")))
+        self.assertGreater(len([g for g in by if g.startswith("data:")]), 1)
+        self.assertEqual(r["cleared"], 1)
+        again = self.call("/api/clean/preview")
+        self.assertEqual([g["id"] for g in again["groups"] if g["id"].startswith("data:") and g["count"]], [])
+        page = open(os.path.join(os.path.dirname(__file__), "..", "beats", "page.html"), encoding="utf-8").read()
+        script = page[page.index("// ---- clean the database"):page.index('$("clean-groups").addEventListener("change", drawCleanButton);')]
+        self.assertIn('"Clear leftovers"', script)
+        self.assertIn("the songs stay", script)
 
     def test_a_library_switched_off_gets_no_new_maps(self):
         """0.78.5: maps are made, and counted, only for songs in a ticked library."""

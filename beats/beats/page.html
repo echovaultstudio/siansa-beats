@@ -121,6 +121,11 @@ main > section.on { display: grid; gap: 16px; }
 /* The time's most played artist, faint behind its name. */
 .tm-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--face, none) center 22% / cover no-repeat; opacity: 0.34;
   -webkit-mask-image: linear-gradient(to left, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); mask-image: linear-gradient(to left, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); }
+/* Mixes' heading is its own (0.89.1, the owner: "it should be unique to itself, maybe a colour gradient for different
+   days"): no picture, two colours for the day of the week, a different pair each day. */
+.mx-hero { background: radial-gradient(120% 150% at 0% 0%, color-mix(in srgb, var(--day-a, var(--amber)) 38%, transparent), transparent 62%),
+  radial-gradient(110% 150% at 100% 100%, color-mix(in srgb, var(--day-b, var(--amber)) 30%, transparent), transparent 62%), var(--raised); }
+.mx-hero::before { content: none; }
 .tm-kicker { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber-text); font-weight: 700; }
 .tm-hero h2 { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.05; letter-spacing: -0.03em; margin: 8px 0 4px; }
 .tm-hero .sub { font-size: 0.9375rem; color: var(--muted); }
@@ -642,6 +647,7 @@ code { font-family: var(--mono); font-size: 0.8125rem; background: var(--raised-
 .tasks .lib button { font-size: 0.75rem; padding: 4px 8px; border-radius: 999px; }
 .tasks .lib button[aria-pressed=false] { opacity: 0.55; text-decoration: line-through; }
 .tasks .lib button[aria-pressed=true] { border-color: var(--amber); }
+#clean-groups h4 { margin: 16px 0 8px; font-size: 0.8125rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .clean-group { padding: 12px 0; border-top: 1px solid var(--line); }
 .clean-group label { display: flex; gap: 12px; align-items: baseline; cursor: pointer; }
 .clean-group label input { accent-color: var(--amber); }
@@ -1001,7 +1007,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
     <!-- Mixes (0.53): made for a listener from their own listening (beats/mixes.py): by when they listen, what
          they listen to and the light outside. The Siansa app reads the same from /api/v1/mixes. -->
     <section data-view="mixes">
-      <div class="tm-hero">
+      <div class="tm-hero mx-hero" id="mx-hero">
         <div class="tm-kicker">Made for you</div>
         <a class="btn mx-set-open" href="#mixsettings" id="mx-set-open">Mix settings</a>
         <h2 id="mx-title">Mixes</h2>
@@ -1434,7 +1440,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       </div>
       <div class="card" data-part="maintenance">
         <h3>Clean database</h3>
-        <p class="sub">Find songs your server no longer has, songs of libraries you left out and songs that couldn't be analysed. Nothing is removed until you say so. The database is checked before and after, and a copy is kept first (<code>beats-before-clean.db</code>).</p>
+        <p class="sub">Find songs your server no longer has, songs of libraries you left out and songs that couldn't be analysed. A library kept for part of the analysis only (say, loudness alone) keeps its songs: only what's left over of the rest can be cleared. Nothing is removed until you say so. The database is checked before and after, and a copy is kept first (<code>beats-before-clean.db</code>).</p>
         <div class="controls row-gap"><button id="clean-look">Find what to clean</button><span class="sub" id="clean-note" role="status"></span></div>
         <ul class="checks" id="clean-checks" aria-label="What cleaning checked" hidden></ul>
         <div id="clean-groups" hidden></div>
@@ -2178,32 +2184,44 @@ $("clean-look").addEventListener("click", async () => {
   $("clean-groups").hidden = $("clean-do").hidden = true;
   try {
     cleanOffer = await api("api/clean/preview");
-    const g = cleanOffer.groups;
-    $("clean-note").textContent = g.length ? (cleanOffer.total ? `${num(cleanOffer.total)} songs could go. Tick what should, then Remove.` : "Nothing to clean: every song here is on the server, in a ticked library, and analysed.") : "No library is ticked.";
+    const g = cleanOffer.groups, songs = g.filter((x) => !x.clears).reduce((a, x) => a + x.count, 0), clears = g.some((x) => x.clears && x.count);
+    // A library left out of some analyses has only what's left over of them cleared: never said as songs going (0.89.1,
+    // the owner: "always asks me to delete all djmixes even though loudness is activated under that library").
+    $("clean-note").textContent = !g.length ? "No library is ticked." : !cleanOffer.total ? "Nothing to clean: every song here is on the server, in a ticked library, and analysed."
+      : [songs ? `${num(songs)} songs could go.` : "No song has to go.", clears ? "Some songs have leftovers of analyses their library is left out of: those can be cleared, the songs stay." : "", "Tick what should, then go on."].filter(Boolean).join(" ");
     $("clean-groups").hidden = !cleanOffer.total;
-    $("clean-groups").innerHTML = g.filter((x) => x.count).map((x) => `<div class="clean-group">
-      <label><input type="checkbox" data-group="${esc(x.id)}" ${x.warning || x.id === "failed" || x.id === "unlinked" ? "" : "checked"}><b>${esc(x.title)}</b><span class="n">${num(x.count)} songs</span></label>
+    const group = (x) => `<div class="clean-group">
+      <label><input type="checkbox" data-group="${esc(x.id)}" ${x.warning || x.id === "failed" || x.id === "unlinked" ? "" : "checked"}><b>${esc(x.title)}</b><span class="n">${x.clears ? `leftovers of ${num(x.count)} songs · the songs stay` : `${num(x.count)} songs`}</span></label>
       ${x.detail ? `<p class="sub">${esc(x.detail)}</p>` : ""}
       ${x.warning ? `<p class="warn-line">${esc(x.warning)}</p>` : ""}
       <details><summary>${x.count > x.names.length ? `The first ${num(x.names.length)} by name` : "By name"}</summary><ul>${x.names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>
-    </div>`).join("");
+    </div>`;
+    const going = g.filter((x) => x.count && !x.clears), clearing = g.filter((x) => x.count && x.clears);
+    $("clean-groups").innerHTML = (going.length ? `<h4>Songs to remove</h4>` + going.map(group).join("") : "") +
+      (clearing.length ? `<h4>Leftovers to clear (no song is removed)</h4>` + clearing.map(group).join("") : "");
     drawCleanButton();
   } catch (e) { $("clean-note").textContent = e.message; }
   finally { $("clean-look").disabled = false; }
 });
 function cleanChosen() { return [...document.querySelectorAll("#clean-groups input[data-group]:checked")].map((i) => i.dataset.group); }
+// What the ticked groups come to: {songs to remove, whether leftovers are cleared}.
+function cleanSum() {
+  const chosen = new Set(cleanChosen()), groups = (cleanOffer?.groups || []).filter((x) => chosen.has(x.id) && x.count);
+  return {songs: groups.filter((x) => !x.clears).reduce((a, x) => a + x.count, 0), clears: groups.some((x) => x.clears)};
+}
 function drawCleanButton() {
-  const chosen = new Set(cleanChosen());
-  const n = (cleanOffer?.groups || []).filter((x) => chosen.has(x.id)).reduce((a, x) => a + x.count, 0);
+  const {songs, clears} = cleanSum();
   $("clean-do").hidden = !cleanOffer || !cleanOffer.total;
-  $("clean-remove").disabled = !n;
-  $("clean-remove").textContent = n ? `Remove ${num(n)} songs` : "Remove";
+  $("clean-remove").disabled = !songs && !clears;
+  $("clean-remove").textContent = songs ? `Remove ${num(songs)} songs` + (clears ? " and clear leftovers" : "") : clears ? "Clear leftovers" : "Remove";
 }
 $("clean-groups").addEventListener("change", drawCleanButton);
 $("clean-remove").addEventListener("click", async () => {
   const groups = cleanChosen();
-  const n = $("clean-remove").textContent;
-  if (!groups.length || !confirm(`${n} from Siansa Beats, with their beats, loudness, sound, styles and marks? A copy of the database from before is kept beside it. Nothing changes on the server.`)) return;
+  const n = $("clean-remove").textContent, {songs, clears} = cleanSum();
+  const asks = (songs ? `Remove ${num(songs)} songs from Siansa Beats, with their beats, loudness, sound, styles and marks?` : "") +
+    (clears ? `${songs ? " And clear" : "Clear"} the leftovers of analyses some songs are left out of? No song is removed for that, and what their library still asks for stays.` : "");
+  if (!groups.length || !confirm(`${asks} A copy of the database from before is kept beside it. Nothing changes on the server.`)) return;
   $("clean-remove").disabled = true; $("clean-note").textContent = "Checking the database, keeping a copy, then removing…";
   try {
     const send = (extra) => api("api/clean", {method: "POST", body: JSON.stringify({token: cleanOffer.token, groups, ...extra})});
@@ -2214,7 +2232,7 @@ $("clean-remove").addEventListener("click", async () => {
       r = await send({without_copy: true});
     }
     cleanOffer = null; $("clean-groups").hidden = $("clean-do").hidden = true;
-    $("clean-note").textContent = `${num(r.removed)} songs removed.`;
+    $("clean-note").textContent = [r.removed || !r.cleared ? `${num(r.removed)} songs removed.` : "", r.cleared ? `Leftovers of ${num(r.cleared)} songs cleared; the songs stay.` : ""].filter(Boolean).join(" ");
     $("clean-checks").hidden = !(r.checks && r.checks.length); $("clean-checks").innerHTML = checkLines(r.checks || []);
     banner(null); refreshLibraries(); statusLoop();
   } catch (e) { banner(e.message); $("clean-note").textContent = ""; drawCleanButton(); }
@@ -2596,28 +2614,43 @@ $("act-detail").addEventListener("change", (e) => { location.hash = e.target.che
 
 // ---- mixes (0.53): made for a listener from their own listening ----
 // part and days: another part of the week than now's, to look at (null: now).
-const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0};
+// seen: the answers had in the last minutes by their address, so a time looked at before shows at once (0.89.1).
+const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0, seen: new Map(), again: 0};
 function mixesUrl() {
   const q = new URLSearchParams({tz: TM_ZONE});
   if (mx.user !== null) q.set("user", mx.user);
   if (mx.part) { q.set("part", mx.part); q.set("days", mx.days || "weekdays"); }
   return "api/mixes?" + q;
 }
-async function refreshMixes() {
-  const asked = ++mx.asked;
+async function refreshMixes(quiet) {
+  const asked = ++mx.asked, url = mixesUrl();
+  clearTimeout(mx.again);
+  const had = mx.seen.get(url);
+  if (had && Date.now() - had.at < 300000 && !quiet) { mx.data = had.d; drawMixes(had.d); }  // shown at once, then made sure of
   let d;
-  try { d = await api(mixesUrl()); } catch (e) {
+  try { d = await api(url); } catch (e) {
     if (asked === mx.asked) $("mx-note").textContent = "Siansa Beats isn't answering; try again shortly.";
     return null;
   }
+  if (mx.seen.size > 40) mx.seen.clear();
+  mx.seen.set(url, {at: Date.now(), d});
   if (asked !== mx.asked) return null;
   const listener = mx.data ? mx.data.user : undefined;
   mx.data = d;
   drawMixes(d);
+  // The AI is still naming them (a look at another time doesn't wait for it): asked again shortly, a few times.
+  if (d.naming && (mx.tries = quiet ? (mx.tries || 0) + 1 : 0) < 4) mx.again = setTimeout(() => refreshMixes(true), 4000);
   if (!mxSettings || listener !== d.user) loadMixSettings();  // the settings of the listener shown
   return d;
 }
+// The heading's two colours for each day of the week, Sunday first.
+const MX_DAY_COLOURS = [["--c8", "--c4"], ["--c1", "--c3"], ["--c3", "--c4"], ["--c7", "--c1"], ["--c2", "--c5"], ["--c5", "--c7"], ["--c4", "--c2"]];
 function drawMixes(d) {
+  // Today's colours; a look at the weekend on a weekday has Saturday's, at weekdays on a weekend Monday's.
+  const today = new Date().getDay(), weekend = today === 0 || today === 6;
+  const day = !mx.part || (d.days === "weekend") === weekend ? today : d.days === "weekend" ? 6 : 1;
+  $("mx-hero").style.setProperty("--day-a", `var(${MX_DAY_COLOURS[day][0]})`);
+  $("mx-hero").style.setProperty("--day-b", `var(${MX_DAY_COLOURS[day][1]})`);
   $("mx-title").textContent = `Your ${d.said}`;
   if (currentView === "mixes") $("page-name").textContent = `Mixes · ${d.said[0].toUpperCase()}${d.said.slice(1)}`;
   const now = d.shelves.find((s) => s.key === "now");
@@ -2666,6 +2699,9 @@ $("mx-parts").addEventListener("click", (e) => {
   mx.part = b.dataset.part || null;
   if (mx.part && !mx.days) mx.days = mx.data ? mx.data.days : "weekdays";
   if (!mx.part) mx.days = null;
+  // The time tapped is marked at once: the mixes follow (0.89.1).
+  for (const other of $("mx-parts").querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === b));
+  $("mx-note").textContent = "Loading…";
   refreshMixes();
 });
 $("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; refreshMixes(); } });
@@ -2866,6 +2902,7 @@ async function saveMixSettings(changes) {
   $("mx-set-note").textContent = "Saving…";
   try {
     mxSettings = await api("api/mixes/settings", {method: "POST", body: JSON.stringify({user: mxSettings.user, settings: changes})});
+    mx.seen.clear();
     drawMixSettings();
     // A cover's style shows at once; what's in a mix shows in the next ones.
     $("mx-set-note").textContent = Object.keys(changes).every((n) => n.startsWith("cover_")) ? "Saved. Covers changed." : "Saved. Shows in your next mixes.";
@@ -2878,6 +2915,7 @@ $("mx-again").addEventListener("click", async () => {
   $("mx-set-note").textContent = "Making them again…";
   try {
     await api("api/mixes/again", {method: "POST", body: JSON.stringify({user: mxSettings.user})});
+    mx.seen.clear();
     await refreshMixes();
     $("mx-set-note").textContent = "Made again";
   } catch (err) { $("mx-set-note").textContent = err.message; }
@@ -3545,7 +3583,7 @@ function drawHero() {
   $("tm-label").textContent = label;
   $("tm-sub").textContent = sub;
   if (currentView === "listening") $("page-name").textContent = `Listening · ${label}`;
-  document.querySelector(".tm-hero").style.setProperty("--face", face ? `url("${artUrl("artist", face, 640)}")` : "none");
+  document.querySelector('[data-view="listening"] .tm-hero').style.setProperty("--face", face ? `url("${artUrl("artist", face, 640)}")` : "none");
 }
 function drawShown() {
   const all = (tm.now && tm.now.all) || {}, nothing = tm.now && !all.listens;

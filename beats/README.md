@@ -249,6 +249,15 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Quicker looks at other times, a heading of its own, and cleaning that says what it does (0.89.1).** On Mixes, a
+tap on another time of day marks it at once and no longer waits for the AI's names (six to nine seconds each): the
+mixes show with their own names and take the AI's a few seconds later; a time looked at before shows at once. A cover
+is drawn once and given again for an hour without its pictures being fetched and read each time. The Mixes heading no
+longer shows Listening's artist picture: it has two colours of its own, a different pair for each day of the week.
+**Clean database** never says songs go when they don't: for a library kept for part of the analysis (loudness alone,
+say) the leftovers of the other analyses are listed under *Leftovers to clear (no song is removed)*, and the button
+says **Clear leftovers**.
+
 **Mix settings made easy, and a cover style for each group (0.89).** Mixes › **Mix settings** is now five tabs,
 *Mixes*, *Covers*, *Songs*, *Timing* and *Siansa app*, each a few cards whose settings are always in view: a switch, a
 number with − and + a finger wide, a slider. Nothing has to be opened first, each change is saved as it's made, a
