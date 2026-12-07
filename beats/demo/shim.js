@@ -163,7 +163,7 @@
     if (path === "api/log") {  // the latest lines, as many as asked for and at least as loud as asked (the Overview's small log)
       const all = answers["api/log?after=0&limit=1000"], rank = {debug: 0, info: 1, warn: 2, error: 3}, least = rank[q.get("level")] || 0;
       if (+q.get("after")) return ok({...all, lines: []});
-      const lines = all.lines.filter((l) => (rank[l.level] ?? 3) >= least);
+      const lines = all.lines.filter((l) => (rank[l.level] ?? 3) >= least && (!q.get("analysis") || l.analysis));
       return ok({...all, lines: +q.get("limit") ? lines.slice(-q.get("limit")) : lines});
     }
     const song = path.match(/^api\/songs\/([^/]+)$/);
