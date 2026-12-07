@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -942,6 +943,17 @@ class ServiceTest(Service):
         self.assertTrue(all(l["n"] > lines[-1]["n"] for l in newer))
         self.assertEqual(self.call("/api/log?level=warn&limit=5000")["lines"],
                          [l for l in self.call("/api/log?limit=5000")["lines"] if l["level"] in ("warn", "error")])
+        # The Overview's analysis log (0.88.1): the songs and the libraries, not the rest, and only of the last minutes.
+        log.get("mixes").info("Mixes for max made")
+        self.app.store.event("A new key for the app was made")
+        own = "\n".join(l["message"] for l in self.call("/api/log?analysis=1&level=info&limit=5000")["lines"])
+        self.assertIn("Broken failed", own)
+        self.assertIn("Read the libraries", own)
+        self.assertNotIn("Mixes for max", own)
+        self.assertNotIn("A new key", own)
+        self.assertNotIn("getMusicFolders", "\n".join(l["message"] for l in self.call("/api/log?analysis=1&limit=5000")["lines"]))
+        with mock.patch.object(log, "ANALYSIS_SECONDS", -1):
+            self.assertEqual(self.call("/api/log?analysis=1")["lines"], [])
         r, body = self.call("/api/log/download", raw=True)
         self.assertIn("attachment", r.headers["Content-Disposition"])
         self.assertIn(b"ERROR", body)

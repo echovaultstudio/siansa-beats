@@ -795,12 +795,12 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <!-- One bar for what's being worked on (0.60.3, the owner: what is working and what stage it is at), the card's width. -->
         <div class="now-bar" id="now-bar" hidden><div class="meter" aria-hidden="true"><span class="done" id="now-meter"></span></div><div class="sub" id="now-count"></div></div>
         <!-- Start analysis here too (0.82, the owner): its checks are shown as they're made, then fold into one line;
-             under them the last few lines of the log, so what's happening can be read without leaving the page. -->
+             under them the analysis' own log lines, only while something is analysed (0.88.1, the owner, 7 Dec). -->
         <ul class="checks now-more" id="now-checks" aria-label="What was checked" hidden></ul>
         <div class="sub now-more" id="now-note" role="status" hidden></div>
-        <div class="now-more">
-          <div class="card-head"><span class="kicker">What's happening</span><a href="#activity" class="more">All activity ›</a></div>
-          <pre class="log small" id="now-log" tabindex="0" aria-label="The last lines of the log">Nothing yet.</pre>
+        <div class="now-more" id="now-log-box" hidden>
+          <div class="card-head"><span class="kicker">Analysis log</span><a href="#activity" class="more">All activity ›</a></div>
+          <pre class="log small" id="now-log" tabindex="0" aria-label="The last lines of the analysis log"></pre>
         </div>
       </div>
       <div class="card" id="start-card" hidden>
@@ -2256,6 +2256,9 @@ $("all-again").addEventListener("click", async () => {
 // The status is asked every 2 s while songs are being analysed, every 6 s when nothing is, and not at all while the
 // page is in a tab nobody's looking at (0.23.0: it asked every 2 s whatever happened, with the log and the genres).
 let statusTimer = null;
+// Whether something is analysed now: for 15 s after the last sign of it, so the log doesn't come and go between songs.
+let analysedAt = 0;
+const analysing = () => Date.now() - analysedAt < 15000;
 const working = () => { const c = (status || {}).counts || {}; return !!(status && (status.current || status.next || status.regridding || status.reading || c.queued || BUSY.some((k) => c[k]))); };
 async function statusLoop() {
   clearTimeout(statusTimer);
@@ -3669,13 +3672,15 @@ async function refreshLog(force) {
   logAfter = logLines[logLines.length - 1].n;
   drawLog();
 }
-// The last lines on the Overview (0.82, the owner: "a small log box of what's happening"): what matters, not the detail.
+// The analysis log on the Overview (0.82; 0.88.1, the owner: "just the analysis log when analysis is actually running"):
+// not there, and not asked for, when nothing is analysed or the analysis has said nothing lately.
 async function refreshNowLog() {
-  if (document.hidden || currentView !== "overview") return;
+  if (document.hidden || currentView !== "overview" || !analysing()) return;
   let answer;
-  try { answer = await api("api/log?limit=6&level=info"); } catch (e) { return; }
+  try { answer = await api("api/log?limit=6&level=info&analysis=1"); } catch (e) { return; }
   const box = $("now-log");
-  box.innerHTML = (answer.lines || []).map((l) => `<span class="${esc(l.level)}">${new Date(l.at * 1000).toLocaleTimeString()} ${esc(l.message)}</span>`).join("\n") || "Nothing yet.";
+  $("now-log-box").hidden = !analysing() || !(answer.lines || []).length;
+  box.innerHTML = (answer.lines || []).map((l) => `<span class="${esc(l.level)}">${new Date(l.at * 1000).toLocaleTimeString()} ${esc(l.message)}</span>`).join("\n");
   box.scrollTop = box.scrollHeight;
 }
 setInterval(refreshNowLog, 3000); refreshNowLog();
@@ -3898,12 +3903,15 @@ function nowWork(s, total, queued) {
       v.state === "waits for the rest of the analysis" ? "waits for the rest of the analysis" :
       v.state === "resting" ? `${num(v.stepped_past || 0)} songs can't be done yet; looking again in a minute` :
       v.state === "starting" ? "starting" : "looking for the next song…";
-    return {kind: "Vocals", what, step: step + (v.alone ? " · only vocals: the rest carries on after" : ""), done: vDone, total: vAll};
+    return {kind: "Vocals", what, step: step + (v.alone ? " · only vocals: the rest carries on after" : ""), done: vDone, total: vAll, waits: !v.working};
   }
   return null;
 }
 function drawNow(s, total, queued) {
   const w = nowWork(s, total, queued);
+  if ((w && !w.waits) || (queued && !s.paused)) analysedAt = Date.now();
+  else if (s.paused) analysedAt = 0;
+  if (!analysing()) $("now-log-box").hidden = true;
   if (w) {
     $("now-what").textContent = w.what;
     $("now-step").textContent = w.step;
