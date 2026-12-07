@@ -23,6 +23,8 @@ import math
 import random
 import re
 
+from . import cover_art
+
 KINDS = ("circle", "ring", "rect", "bar", "line", "triangle", "wave", "arc")
 MOST_SHAPES, MOST_COLORS = 14, 4
 SIZES = (96, 300, 640)
@@ -62,8 +64,24 @@ def _number(value, low, high, default):
 
 
 def clean(given):
-    """The design in ``given`` (what an AI answered) that can be drawn, or None: a background, one to four colours
-    that can be told from it, and the shapes that are of a known kind, with every number brought into range."""
+    """The design in ``given`` (what an AI answered, or what's kept with a mix) that can be drawn, or None. Either
+    part is enough: a style made from the mix's art (0.87: one of :data:`beats.cover_art.STYLES`, with which picture
+    leads and, if given, two or three inks), and the plain shapes (a background, one to four colours that can be told
+    from it, shapes of a known kind), with every number brought into range."""
+    if not isinstance(given, dict):
+        return None
+    out = _shapes(given) or {}
+    if given.get("style") in cover_art.STYLES:
+        out["style"] = given["style"]
+        out["hero"] = "artist" if given.get("hero") == "artist" else "cover"
+        inks = [c.strip().upper() for c in given.get("inks") or [] if isinstance(c, str) and HEX.fullmatch(c.strip())]
+        if len(inks) >= 2:
+            out["inks"] = inks[:3]
+    return out or None
+
+
+def _shapes(given):
+    """The plain shapes part of a design, or None."""
     if not isinstance(given, dict) or not isinstance(given.get("bg"), str) or not HEX.fullmatch(given["bg"].strip()):
         return None
     bg = given["bg"].strip().upper()
@@ -127,7 +145,9 @@ def plain(seed, energy=None, mood=None):
                   {"kind": "triangle", "x": 76, "y": 22, "size": 64, "rot": 180, "color": pick()}]
     else:  # blocks
         shapes = [{"kind": "rect", "x": 30 + 40 * (i % 2), "y": 24 + 28 * (i // 2), "w": 36, "h": 24, "color": rng.randrange(len(colors))} for i in range(4)]
-    return clean({"bg": bg, "colors": colors, "shapes": shapes})
+    # From the mix's own art when it has some (0.87), in a style picked the same way; else these shapes.
+    art = rng.choice(cover_art.STYLES)
+    return clean({"bg": bg, "colors": colors, "shapes": shapes, "style": art, "hero": "artist" if art in ("duotone", "halftone") and rng.random() < 0.6 else "cover"})
 
 
 def _font(size):
@@ -154,14 +174,63 @@ def version(design, name):
     return hashlib.sha256((json.dumps(design, sort_keys=True) + "|" + (name or "")).encode()).hexdigest()[:10]
 
 
-def draw(design, name=None, size=640):
-    """The cover as JPEG bytes, ``size`` pixels a side. None without Pillow. Drawn at twice the size and brought
-    down, so edges are smooth."""
+def draw(design, name=None, size=640, art=None, seed=""):
+    """The cover as JPEG bytes, ``size`` pixels a side. None without Pillow.
+
+    From the mix's own art when the design says a style and ``art`` has pictures (``{"covers": [images],
+    "artist": image or None}``, :func:`beats.cover_art.load`), laid out by ``seed``; else its plain shapes, drawn at
+    twice the size and brought down so edges are smooth. A design with neither (an art style and no art) gets the
+    shapes made here for ``seed``."""
     try:
         from PIL import Image, ImageDraw
     except ImportError:
         return None
-    side = size * 2
+    cover, dark = None, None
+    if design.get("style") and art and (art.get("covers") or art.get("artist") is not None):
+        try:
+            cover = cover_art.draw(design["style"], design.get("hero"), art.get("covers") or [], art.get("artist"), design.get("inks"), seed)
+        except Exception:  # noqa: BLE001 - a picture it can't work with: the shapes, as without art
+            cover = None
+    if cover is not None:
+        side = cover.width
+        u = side / 100
+        dark = "#0A0A0E"  # the name goes on a dark fade over a picture
+    else:
+        if not design.get("shapes"):
+            design = plain(seed)
+        side = size * 2
+        u = side / 100
+        cover = _draw_shapes(design, side, Image, ImageDraw)
+    name = re.sub(r"\s+", " ", name or "").strip()
+    if name and all(ord(c) < 0x250 for c in name):  # the letters the built-in font has
+        band = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+        pen = ImageDraw.Draw(band)
+        if dark:
+            rows = int(side * BAND * 1.5)
+            for i in range(rows):
+                pen.line((0, side - i, side, side - i), fill=_rgb(dark) + (int(215 * (1 - i / rows) ** 1.2),))
+        else:
+            pen.rectangle((0, side * (1 - BAND), side, side), fill=_rgb(design["bg"]) + (235,))
+        cover.paste(band, (0, 0), band)
+        pen = ImageDraw.Draw(cover)
+        for points in (9.2, 7.6, 6.2, 5.2):
+            font = _font(round(points * u))
+            lines = _lines(pen, name, font, side * 0.88)
+            if lines:
+                break
+        if lines:
+            height = round(points * u * 1.12)
+            y = side - side * 0.06 - height * len(lines)
+            for line in lines:
+                pen.text((side * 0.06, y), line, font=font, fill=ink(dark or design["bg"]))
+                y += height
+    out = io.BytesIO()
+    cover.resize((size, size), Image.LANCZOS).save(out, "JPEG", quality=90)
+    return out.getvalue()
+
+
+def _draw_shapes(design, side, Image, ImageDraw):
+    """The plain shapes of ``design`` as an image ``side`` a side."""
     u = side / 100
     cover = Image.new("RGB", (side, side), design["bg"])
     for shape in design["shapes"]:
@@ -197,23 +266,4 @@ def draw(design, name=None, size=640):
         if kind != "line" and kind != "triangle" and shape.get("rot") and kind in ("rect", "bar"):
             layer = layer.rotate(-shape["rot"], center=(x, y), resample=Image.BICUBIC)
         cover.paste(layer, (0, 0), layer)
-    name = re.sub(r"\s+", " ", name or "").strip()
-    if name and all(ord(c) < 0x250 for c in name):  # the letters the built-in font has
-        band = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-        ImageDraw.Draw(band).rectangle((0, side * (1 - BAND), side, side), fill=_rgb(design["bg"]) + (235,))
-        cover.paste(band, (0, 0), band)
-        pen = ImageDraw.Draw(cover)
-        for points in (9.2, 7.6, 6.2, 5.2):
-            font = _font(round(points * u))
-            lines = _lines(pen, name, font, side * 0.88)
-            if lines:
-                break
-        if lines:
-            height = round(points * u * 1.12)
-            y = side - side * 0.06 - height * len(lines)
-            for line in lines:
-                pen.text((side * 0.06, y), line, font=font, fill=ink(design["bg"]))
-                y += height
-    out = io.BytesIO()
-    cover.resize((size, size), Image.LANCZOS).save(out, "JPEG", quality=90)
-    return out.getvalue()
+    return cover

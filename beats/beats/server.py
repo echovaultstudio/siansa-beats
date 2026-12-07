@@ -338,6 +338,7 @@ class App:
         from .art import Art
 
         self.art = Art(self.store, self.servers, config.data_dir)
+        self.mixes.art = self.art  # a mix's cover is made from its own pictures (0.87)
 
 
     def vocal_grid(self, song_id):
