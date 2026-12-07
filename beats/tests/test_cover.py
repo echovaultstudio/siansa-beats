@@ -186,6 +186,18 @@ class TheCoversAddress(test_checks.Service):
             urllib.request.urlopen(self.base + "/api/mixes/cover/nothing")
         self.assertEqual(no.exception.code, 404)
 
+    def test_the_styles_small_pictures_come_in_one_answer(self):
+        """0.89: the Mix settings page shows each cover style as a small picture to tap."""
+        self.start()
+        with urllib.request.urlopen(self.base + "/api/mixes/cover-samples") as answer:
+            samples = json.loads(answer.read())["samples"]
+        if Image is None:
+            self.assertEqual(samples, {})
+            return
+        self.assertEqual(set(samples), set(cover.cover_art.STYLES))
+        for shown in samples.values():
+            self.assertTrue(shown.startswith("data:image/jpeg;base64,"), shown[:40])
+
 
 def picture(colour, size=300, mark=None):
     """A made-up cover as PNG bytes: one colour, with a lighter disc so it has light and dark."""
@@ -324,18 +336,77 @@ class AStyleForEachMix(test_mixes.Library):
     def test_the_styles_asked_for_are_each_mixes_own_until_another_is_chosen(self):
         from beats import mix_settings
         chosen = mix_settings.defaults()
-        self.assertEqual({m: chosen["cover_" + m] for m in ("rediscover", "repeat", "sound", "deep", "new", "forgotten", "others")},
-                         {"rediscover": "slices", "repeat": "artists", "sound": "mixed", "deep": "mono", "new": "burst", "forgotten": "auto", "others": "auto"})
+        self.assertEqual({m: chosen["cover_" + m] for m in ("rediscover", "repeat", "sound", "deep", "new", "forgotten")},
+                         {"rediscover": "slices", "repeat": "artists", "sound": "mixed", "deep": "mono", "new": "burst", "forgotten": "auto"})
         style = self.mixes._cover_style
-        self.assertEqual(style(chosen, "repeat"), {"style": "artists"})
-        self.assertEqual(style(chosen, "now-1"), {})  # the others: the AI's choice, or Siansa Beats' own
-        self.assertEqual(style(mix_settings.clean({"cover_others": "halftone", "cover_repeat": "auto"}), "now-1"), {"style": "halftone"})
-        self.assertEqual(style(mix_settings.clean({"cover_repeat": "auto"}), "repeat"), {})
+        self.assertEqual(style(chosen, "more", "repeat"), {"style": "artists"})
+        self.assertEqual(style(chosen, "now", "now-1"), {})  # the others: the AI's choice, or Siansa Beats' own
+        self.assertEqual(style(mix_settings.clean({"cover_repeat": "auto"}), "more", "repeat"), {})
         with self.assertRaises(ValueError):
             mix_settings.clean({"cover_repeat": "oil painting"})
         told = next(x for x in mix_settings.described() if x["name"] == "cover_deep")
         self.assertEqual((told["kind"], told["default"], told["options"][0]), ("choice", "mono", "auto"))
         self.assertEqual(set(told["options"]) - {"auto"}, set(cover.cover_art.STYLES))
+
+    def test_each_group_of_mixes_has_a_style_or_a_mix_of_all(self):
+        """0.89, the owner, 7 Dec: "setting the cover type in beats would be the best option… "For now" and "Made for
+        you" and "Your Sound" mixes get its own cover design when selected or a mix of all"."""
+        from beats import mix_settings
+        styles = cover.cover_art.STYLES
+        chosen = mix_settings.defaults()
+        self.assertEqual((chosen["cover_now"], chosen["cover_daily"], chosen["cover_more"]), ("auto", "auto", "own"))
+        self.assertNotIn("cover_others", chosen)
+        style = self.mixes._cover_style
+        # One style for a whole group: every mix of it, whatever its own says.
+        one = mix_settings.clean({"cover_now": "halftone", "cover_more": "collage"})
+        self.assertEqual([style(one, "now", f"now-{n}", n) for n in range(3)], [{"style": "halftone"}] * 3)
+        self.assertEqual(style(one, "more", "repeat", 0), {"style": "collage"})
+        self.assertEqual(style(one, "daily", "daily-0", 0), {})
+        # A mix of all: each mix of the group the next style, and no two groups start on the same one.
+        mixed = mix_settings.clean({"cover_now": "mix", "cover_daily": "mix", "cover_more": "mix"})
+        now = [style(mixed, "now", f"now-{n}", n)["style"] for n in range(len(styles))]
+        self.assertEqual(sorted(now), sorted(styles))
+        firsts = {shelf: style(mixed, shelf, "x", 0)["style"] for shelf in ("now", "daily", "more")}
+        self.assertEqual(len(set(firsts.values())), 3, firsts)
+        # Left to the AI or to Siansa Beats for More of you: no style said, for any of its mixes.
+        self.assertEqual(style(mix_settings.clean({"cover_more": "auto"}), "more", "repeat", 0), {})
+        told = {x["name"]: x for x in mix_settings.described()}
+        self.assertEqual(told["cover_now"]["options"][:2], ["auto", "mix"])
+        self.assertEqual(told["cover_more"]["options"][:3], ["own", "auto", "mix"])
+        self.assertEqual(set(told["cover_daily"]["options"]) - {"auto", "mix"}, set(styles))
+        with self.assertRaises(ValueError):
+            mix_settings.clean({"cover_now": "own"})  # only More of you's mixes are always the same ones
+        # The one style for "every other mix" kept before 0.89 is For now's and Made for you's now.
+        self.store.set_setting(mix_settings.KEY + "max", {"cover_others": "burst", "cover_daily": "mono"})
+        kept = mix_settings.load(self.store, "max")
+        self.assertEqual((kept["cover_now"], kept["cover_daily"]), ("burst", "mono"))
+
+    def test_a_cover_choice_changes_the_picture_and_not_the_mix(self):
+        from beats import mix_settings
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-02-02 21:00", songs=range(20), times=3)
+        before = self.make()
+        self.assertEqual(mix_settings.signature(mix_settings.clean({"cover_now": "mix", "cover_repeat": "mono"})), mix_settings.signature(mix_settings.defaults()))
+        self.assertNotEqual(mix_settings.signature(mix_settings.clean({"size": 20})), mix_settings.signature(mix_settings.defaults()))
+        self.mixes.set_settings(before["user"], {"cover_now": "mix", "cover_daily": "slices"})
+        after = self.make()
+        songs = lambda answer: {m["key"]: [s["id"] for s in m["songs"]] for sh in answer["shelves"] for m in sh["mixes"]}  # noqa: E731
+        self.assertEqual(songs(after), songs(before))
+        shelves = {sh["key"]: sh["mixes"] for sh in after["shelves"]}
+        if shelves.get("daily"):
+            self.assertEqual({self.mixes.kept(after["user"], m["key"])[0]["cover"]["style"] for m in shelves["daily"]}, {"slices"})
+        now = [self.mixes.kept(after["user"], m["key"])[0]["cover"]["style"] for m in shelves.get("now", [])]
+        self.assertEqual(now, list(cover.cover_art.STYLES[:len(now)]))
+
+    def test_every_style_has_a_small_picture_to_choose_it_by(self):
+        """0.89, the owner: "maybe a small placeholder image for each choice so users know what they are choosing"."""
+        made = cover.samples()
+        self.assertEqual(set(made), set(cover.cover_art.STYLES))
+        self.assertEqual(len(set(made.values())), len(made))  # no two styles look the same
+        for drawn in made.values():
+            with Image.open(io.BytesIO(drawn)) as image:
+                self.assertEqual(image.size, (160, 160))
+        self.assertIs(cover.samples(), made)  # drawn once
 
     def test_a_mix_is_kept_with_its_style_and_drawn_in_it(self):
         self.play("rock", "2026-11-10 06:30")

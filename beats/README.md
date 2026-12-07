@@ -182,11 +182,8 @@ saved before is let be.
 **The mixes are made again when one kind of music can't be told apart (0.67.2, the owner, 30 Nov).** With more mixes asked for than the listening falls into, the biggest group of songs is halved; when one half came out too small to be a mix it joined the other, and the one group asked for its own halves without end: every request for the mixes failed (`RecursionError`), and none were made ahead. A group being halved no longer halves itself, and one that can't be told apart is cut in two down its middle, so the mixes asked for are still made.
 
 **Mix settings on a page of their own (0.63.0).** The settings left the foot of the Mixes page: **Mix settings**, at
-its top, opens their own page. Every setting is still there, in three parts of one line each: *Mixes* (For now, Made
-for you), *Your sound* (On repeat, Rediscover, New for you, Your sound, Deep cuts, Forgotten artists) and *For all mixes* (What's in a mix, Leave out, Made
-around, In Siansa). A mix's line has its switch and says AUTO while it's as it comes, TUNED once something of it is
-changed; a tap opens its choices under it, with **Back to automatic** for that line alone. Nothing about the settings
-themselves or `/api/v1/mixes/settings` changed.
+its top, opens their own page (laid out anew in 0.89, above). Nothing about the settings themselves or
+`/api/v1/mixes/settings` changed.
 
 **A name says a genre only when it's true (0.61.5).** A mix is songs that sound alike, whatever their genre: that's
 the point. But its name said the genre with the most songs in it, even at well under half ("Clear-sky Drum n Bass" with
@@ -251,6 +248,18 @@ Settings › **How often** you can slow that down:
 Both can be on: at most that often, and only after a break. With either on, nothing is made ahead for the next part
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
+
+**Mix settings made easy, and a cover style for each group (0.89).** Mixes › **Mix settings** is now five tabs,
+*Mixes*, *Covers*, *Songs*, *Timing* and *Siansa app*, each a few cards whose settings are always in view: a switch, a
+number with − and + a finger wide, a slider. Nothing has to be opened first, each change is saved as it's made, a
+changed card has its own **Reset**, and **Make the mixes again** stays at the foot of the screen. It's made for a small
+phone as much as a desktop. Under **Covers**, *For now*, *Made for you* and *Your sound* each have their cover style,
+picked by tapping a small picture of it: **Automatic** (the AI's choice, or Siansa Beats' own), **A mix of all** (a
+different style for each mix of the group) or one of the nine styles for all of them. *Your sound* starts on **Each its
+own**, where On repeat, Rediscover, New for you, Your sound, Deep cuts and Forgotten artists keep the style chosen for
+each. A cover choice changes the picture only: the songs of the mix stay. The one style for "every other mix" (0.88) is
+For now's and Made for you's now. The small pictures are drawn by Siansa Beats from made-up art
+(`GET /api/mixes/cover-samples`).
 
 **A cover style for each mix (0.88).** Under Mixes › Settings › **Covers** each mix that's always there has its own
 style, and every other mix shares one. Four styles came with it: **Artist collage** (up to ten artists' pictures as

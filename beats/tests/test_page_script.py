@@ -87,7 +87,8 @@ class PageDownloadsTest(unittest.TestCase):
     def test_mix_settings_have_a_page_of_their_own_with_a_place_for_every_setting(self):
         """0.63 (the owner, 22 Nov: "mix settings shouldn't be hidden at the bottom of the page"; "their own page and be
         100% organised"): the settings are a page, opened from the top of Mixes, and every setting Siansa Beats has is
-        placed in one of its lines, so none is left under More."""
+        placed on one of its cards, once, so none is left under More. 0.89 (7 Dec: "a lot more user-friendly… even on
+        small mobile screens"): five topics as tabs, each of the three groups of mixes with a card for its covers."""
         from beats import mix_settings
         page = open(PAGE, encoding="utf-8").read()
         self.assertIn('<section data-view="mixsettings">', page)
@@ -95,12 +96,15 @@ class PageDownloadsTest(unittest.TestCase):
         self.assertIn('href="#mixsettings"', mixes)
         self.assertNotIn('id="mx-set-groups"', mixes)
         parts = page[page.index("var MX_PARTS = ["):page.index("var MX_WORDS")]
-        placed = set(re.findall(r'on: "(\w+)"', parts))
+        placed = re.findall(r'on: "(\w+)"', parts)
         for names in re.findall(r"more: \[(.*?)\]", parts):
-            placed |= set(re.findall(r'"(\w+)"', names))
-        self.assertEqual(set(mix_settings.SETTINGS) - placed, set())
-        self.assertEqual(placed - set(mix_settings.SETTINGS), set())
-        self.assertEqual(re.findall(r'^  \["([^"]+)"', parts, re.M), ["Mixes", "Your sound", "For all mixes"])
+            placed += re.findall(r'"(\w+)"', names)
+        self.assertEqual(sorted(placed), sorted(mix_settings.SETTINGS))
+        self.assertEqual(re.findall(r'^  \["([^"]+)"', parts, re.M), ["Mixes", "Covers", "Songs", "Timing", "Siansa app"])
+        covers = parts[parts.index('["Covers"'):parts.index('["Songs"')]
+        self.assertEqual(re.findall(r'more: \["(cover_\w+)"', covers), ["cover_now", "cover_daily", "cover_more"])
+        words = page[page.index("var MX_WORDS"):page.index("var MX_UNITS")]
+        self.assertEqual(set(mix_settings.SETTINGS) - set(re.findall(r"(\w+): \[", words)), {"now", "daily"})  # those two are their card's name
 
     def test_downloads_are_plain_links(self):
         """0.50.2 (the owner, 16 Nov: "it should just stream the download until completion"): every Download button is
