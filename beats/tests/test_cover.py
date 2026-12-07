@@ -92,7 +92,7 @@ class TheAisDesign(unittest.TestCase):
         self.assertIn("Velvet Undertow", user)
         self.assertNotIn("artists", user)  # only the name and the sound: never who's in it
         self.assertGreaterEqual(room, 2 * A.ROOM_A_COVER)
-        for style in cover.cover_art.STYLES:  # 0.87: it chooses among the styles made from the mix's art
+        for style in cover.cover_art.AI_STYLES:  # 0.87: it chooses among five styles made from the mix's art
             self.assertIn(style, system)
         # Its choice of a style, the leading picture and inks is what's kept; anything else in it is left out.
         ai = self.ai(json.dumps({"flow-1": {"style": "halftone", "hero": "artist", "inks": ["#1f3a5f", "#F2B84B", "red"], "url": "http://x"},
@@ -290,7 +290,7 @@ class AMixesPictures(test_mixes.Library):
         drawn = self.mixes.cover(user, mix["key"], 300)
         self.assertNotEqual(drawn, without)
         art, known = self.mixes._art_of(songs)
-        self.assertEqual((len(art["covers"]), art["artist"] is not None), (4, True))
+        self.assertEqual((len(art["covers"]), len(art["artists"])), (4, 1))
         self.assertLessEqual(len({s for kind, s in self.mixes.art.asked if kind == "cover"}), self.mixes.ART_SONGS)
         # Drawn once: asked for again, nothing is fetched or drawn anew.
         asked = len(self.mixes.art.asked)
@@ -312,4 +312,72 @@ class AMixesPictures(test_mixes.Library):
         same = picture("#123A6B")
         self.mixes.art = self.Art({songs[0]: same}, {songs[0]: same})
         art, _ = self.mixes._art_of(songs)
-        self.assertEqual((len(art["covers"]), art["artist"]), (1, None))
+        self.assertEqual((len(art["covers"]), art["artists"]), (1, []))
+
+
+@unittest.skipIf(Image is None, "Pillow isn't here")
+class AStyleForEachMix(test_mixes.Library):
+    """0.88, the owner, 7 Dec: "I would like to be able to choose 1 picture style from beats per card", with the one
+    asked for each mix that's always there: Rediscover slices, On repeat an artist collage of ten, Your sound albums
+    and artists, Deep cuts a black and white mosaic, New for you a cover burst."""
+
+    def test_the_styles_asked_for_are_each_mixes_own_until_another_is_chosen(self):
+        from beats import mix_settings
+        chosen = mix_settings.defaults()
+        self.assertEqual({m: chosen["cover_" + m] for m in ("rediscover", "repeat", "sound", "deep", "new", "forgotten", "others")},
+                         {"rediscover": "slices", "repeat": "artists", "sound": "mixed", "deep": "mono", "new": "burst", "forgotten": "auto", "others": "auto"})
+        style = self.mixes._cover_style
+        self.assertEqual(style(chosen, "repeat"), {"style": "artists"})
+        self.assertEqual(style(chosen, "now-1"), {})  # the others: the AI's choice, or Siansa Beats' own
+        self.assertEqual(style(mix_settings.clean({"cover_others": "halftone", "cover_repeat": "auto"}), "now-1"), {"style": "halftone"})
+        self.assertEqual(style(mix_settings.clean({"cover_repeat": "auto"}), "repeat"), {})
+        with self.assertRaises(ValueError):
+            mix_settings.clean({"cover_repeat": "oil painting"})
+        told = next(x for x in mix_settings.described() if x["name"] == "cover_deep")
+        self.assertEqual((told["kind"], told["default"], told["options"][0]), ("choice", "mono", "auto"))
+        self.assertEqual(set(told["options"]) - {"auto"}, set(cover.cover_art.STYLES))
+
+    def test_a_mix_is_kept_with_its_style_and_drawn_in_it(self):
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-02-02 21:00", songs=range(20), times=3)
+        answer = self.make()
+        mixes = {m["id"]: m for s in answer["shelves"] for m in s["mixes"]}
+        named = [m for m in ("repeat", "rediscover", "sound", "deep", "new") if m in mixes]
+        self.assertTrue(named, list(mixes))
+        want = {"repeat": "artists", "rediscover": "slices", "sound": "mixed", "deep": "mono", "new": "burst"}
+        for mix_id in named:
+            self.assertEqual(self.mixes.kept(answer["user"], mixes[mix_id]["key"])[0]["cover"]["style"], want[mix_id], mix_id)
+        # Another style chosen: another cover, at another address.
+        mix = mixes[named[0]]
+        self.mixes.set_settings(answer["user"], {"cover_" + named[0]: "halftone"})
+        after = next(m for s in self.make()["shelves"] for m in s["mixes"] if m["key"] == mix["key"])
+        self.assertNotEqual(after["cover"], mix["cover"])
+        self.assertEqual(self.mixes.kept(answer["user"], mix["key"])[0]["cover"]["style"], "halftone")
+
+    def test_the_four_new_styles_draw_and_ask_for_the_pictures_they_need(self):
+        load = cover.cover_art.load
+        colours = ["#123A6B", "#B8322A", "#1E7A4C", "#D9A21B", "#5A2A82", "#0E5E6F", "#7A4A1E", "#444444", "#A0325F", "#2F6B2F"]
+        covers, people = [load(picture(c)) for c in colours[:7]], [load(picture(c, mark="#202020")) for c in colours]
+        drawn = set()
+        for style in ("artists", "mixed", "mono", "burst"):
+            for art in ({"covers": covers, "artists": people}, {"covers": covers[:1], "artists": []}, {"covers": [], "artists": people[:1]}):
+                got = cover.draw({"style": style, "hero": "cover"}, "On Repeat", 300, art=art, seed="k")
+                with Image.open(io.BytesIO(got)) as image:
+                    self.assertEqual(image.size, (300, 300))
+                drawn.add(got)
+        self.assertEqual(len(drawn), 12)
+        # Deep cuts' mosaic is black and white but for its one colour: most of it has no colour at all.
+        with Image.open(io.BytesIO(cover.draw({"style": "mono", "hero": "cover"}, None, 96, art={"covers": covers, "artists": []}, seed="k"))) as image:
+            pixels = list(image.convert("RGB").getdata())
+        grey = sum(1 for r, g, b in pixels if max(r, g, b) - min(r, g, b) < 24)
+        self.assertGreater(grey / len(pixels), 0.7)
+        # On repeat asks for up to ten different artists' pictures; a server's same picture twice counts once.
+        songs = [f"s{n}" for n in range(30)]
+        art = AMixesPictures.Art({s: picture(colours[n % 10]) for n, s in enumerate(songs)},
+                                 {s: picture(colours[(n // 2) % 10], mark="#202020") for n, s in enumerate(songs)})
+        self.mixes.art = art
+        found, _ = self.mixes._art_of(songs, "artists")
+        self.assertEqual((len(found["covers"]), len(found["artists"])), (4, 10))
+        found, _ = self.mixes._art_of(songs, "duotone")
+        self.assertEqual((len(found["covers"]), len(found["artists"])), (4, 1))
+        self.assertEqual(len(self.mixes._art_of(songs, "mono")[0]["covers"]), 7)

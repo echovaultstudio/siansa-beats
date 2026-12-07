@@ -438,37 +438,53 @@ class Mixes:
                     {"user": user or "", "v": cover.version(design, m["name"])})
         return answer
 
-    ART_SONGS = 12  # of a mix, asked for their covers: its first ones, until four different covers are found
+    ART_SONGS = 12  # of a mix, asked for their pictures: its first ones, until enough different ones are found
+    ART_SONGS_MOST = 40  # for a style made of many (ten artists, a mosaic)
 
-    def _art_of(self, song_ids):
+    @staticmethod
+    def _cover_style(chosen, mix_id):
+        """The style the listener chose for the cover of the mix ``mix_id`` (0.88: one for each mix that's always
+        there, one for the others), as ``{"style"}``; nothing where it's left to the AI or to Siansa Beats."""
+        style = chosen.get(f"cover_{mix_id}", chosen.get("cover_others"))
+        return {"style": style} if style in cover.cover_art.STYLES else {}
+
+    def _art_of(self, song_ids, style=None):
         """A mix's own pictures, from the music server through :mod:`beats.art` (kept in the data folder once
-        fetched): ``({"covers": [up to four different ones], "artist": its first artist's or None}, a few letters
-        that change when they do)``. ``(None, "")`` without any, or without Pillow."""
+        fetched): ``({"covers": [different ones], "artists": [different artists' pictures]}, a few letters that
+        change when they do)``, as many of each as ``style`` is drawn from (:data:`beats.cover_art.NEEDS`; four
+        covers and one artist otherwise). ``(None, "")`` without any, or without Pillow."""
         if self.art is None or not song_ids:
             return None, ""
-        covers, seen, artist = [], set(), None
+        want_covers, want_artists = cover.cover_art.NEEDS.get(style, cover.cover_art.NEEDS_ELSE)
+        many = want_covers > 4 or want_artists > 1
+        covers, artists, seen, marks = [], [], set(), []
         try:
-            for song_id in song_ids[:self.ART_SONGS]:
+            for song_id in song_ids[:self.ART_SONGS_MOST if many else self.ART_SONGS]:
+                if len(covers) >= want_covers and len(artists) >= want_artists:
+                    break
                 found = self.art.get("cover", song_id, 640)
                 mark = hashlib.sha256(found[0]).hexdigest() if found else None
                 if mark and mark not in seen:
-                    picture = cover.cover_art.load(found[0])
-                    if picture is not None:
-                        seen.add(mark)
-                        covers.append(picture)
-                if artist is None and len(seen) <= 1:  # the artist of its first songs
+                    seen.add(mark)  # seen, wanted or not: a server gives the cover again where it has no artist's picture
+                    if len(covers) < want_covers:
+                        picture = cover.cover_art.load(found[0])
+                        if picture is not None:
+                            covers.append(picture)
+                            marks.append(mark)
+                if len(artists) < want_artists:
                     photo = self.art.get("artist", song_id, 640)
-                    if photo and hashlib.sha256(photo[0]).hexdigest() not in seen:  # a server gives the cover where it has no photo
-                        artist = cover.cover_art.load(photo[0])
-                        if artist is not None:
-                            seen.add("artist:" + hashlib.sha256(photo[0]).hexdigest())
-                if len(covers) >= cover.cover_art.MOST_COVERS:
-                    break
+                    mark = hashlib.sha256(photo[0]).hexdigest() if photo else None
+                    if mark and mark not in seen:
+                        seen.add(mark)
+                        picture = cover.cover_art.load(photo[0])
+                        if picture is not None:
+                            artists.append(picture)
+                            marks.append("artist:" + mark)
         except Exception:  # noqa: BLE001 - the server's away: the cover without art, drawn again when it's asked for
             _log.exception("A mix's pictures couldn't be had for its cover")
-        if not covers and artist is None:
+        if not covers and not artists:
             return None, ""
-        return {"covers": covers, "artist": artist}, hashlib.sha256("|".join(sorted(seen)).encode()).hexdigest()[:10]
+        return {"covers": covers, "artists": artists}, hashlib.sha256("|".join(sorted(marks)).encode()).hexdigest()[:10]
 
     def _when(self, user, at, asked=True):
         """The moment ``user``'s mixes are made for when they're asked for at ``at``. ``at`` itself unless the listener
@@ -510,7 +526,7 @@ class Mixes:
         design = {**cover.plain(key), **(cover.clean(found[0].get("cover")) or {})}  # kept before 0.87: a style for its art, too
         size = min(cover.SIZES, key=lambda s: abs(s - int(size)))
         name = found[0]["name"] if named else None
-        art, known = self._art_of(found[0]["songs"]) if design.get("style") else (None, "")
+        art, known = self._art_of(found[0]["songs"], design.get("style")) if design.get("style") else (None, "")
         token = (cover.version(design, name), size, known)
         with self._lock:
             drawn = self._drawn.get(token)
@@ -575,6 +591,7 @@ class Mixes:
     def _named(self, user, kept):
         """``kept`` with the AI's names and lines put in where it gave them: each mix has ``named`` ("ai" or "sound")
         and its ``key``."""
+        styles = self.settings(user)
         shelves = []
         day = datetime.date.fromordinal(kept["day"]).isoformat()
         # No two mixes the listener sees together share a name (0.60.5, the owner: "the mixes are often named the
@@ -599,7 +616,8 @@ class Mixes:
                              {"sound_name": m["name"], "sound_about": m["about"], "key": key, "name": name, "about": about, "named": named,
                               # Its cover (0.85): the AI's design when it gave one, else made here from the mix itself.
                               # The AI's choices go over the one made here, whose shapes stay for a mix without art (0.87).
-                              "design": {**cover.plain(key, m.get("energy"), m.get("mood")), **(designed or {})}, "covered": "ai" if designed else "beats"})
+                              "design": {**cover.plain(key, m.get("energy"), m.get("mood")), **(designed or {}), **self._cover_style(styles, m["id"])},
+                              "covered": "ai" if designed and not self._cover_style(styles, m["id"]) else "beats"})
             shelves.append(dict(shelf, mixes=mixes))
         shelves = one_row(shelves, self.settings(user))
         return {k: v for k, v in kept.items() if k != "day"} | {"shelves": shelves}
