@@ -346,9 +346,14 @@ def draw(style, hero, covers, artists, inks=None, seed=""):
     ``inks`` (two or three colours) replace the art's own. None when the style has nothing to draw from."""
     import numpy as np
     artists = list(artists or [])
-    lead = artists[0] if hero == "artist" and artists else (covers[0] if covers else (artists[0] if artists else None))
-    if lead is None or style not in _DRAW:
+    covers = list(covers or [])
+    if (not covers and not artists) or style not in _DRAW:
         return None
+    # The picture that leads: the first artist's when that's asked for and there is one, else the first cover.
+    if artists and (hero == "artist" or not covers):
+        lead = artists[0]
+    else:
+        lead = covers[0]
     number = int(hashlib.sha256(str(seed).encode()).hexdigest()[:12], 16)
     pal = palette(covers or [lead])
     if inks and len(inks) >= 2:
