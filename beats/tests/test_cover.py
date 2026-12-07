@@ -171,6 +171,12 @@ class TheCoversAddress(test_checks.Service):
                 self.assertEqual(answer.headers["Content-Type"], "image/jpeg")
                 with Image.open(io.BytesIO(answer.read())) as picture:
                     self.assertEqual(picture.size, (96, 96))
+            # Without its name (0.86.1, for the Siansa app): another picture, where the band with the name was.
+            named = self.app.mixes.cover("", "2026-12-07-flow 1", 96)
+            with urllib.request.urlopen(self.base + "/api/mixes/cover/2026-12-07-flow%201?size=96&name=0") as answer:
+                plain = answer.read()
+            self.assertNotEqual(plain, named)
+            self.assertEqual(plain, self.app.mixes.cover("", "2026-12-07-flow 1", 96, named=False))
         with self.assertRaises(urllib.error.HTTPError) as no:
             urllib.request.urlopen(self.base + "/api/mixes/cover/nothing")
         self.assertEqual(no.exception.code, 404)
