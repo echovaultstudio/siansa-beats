@@ -92,8 +92,12 @@ class TheAisDesign(unittest.TestCase):
         self.assertIn("Velvet Undertow", user)
         self.assertNotIn("artists", user)  # only the name and the sound: never who's in it
         self.assertGreaterEqual(room, 2 * A.ROOM_A_COVER)
-        for kind in cover.KINDS:
-            self.assertIn(kind, system)
+        for style in cover.cover_art.STYLES:  # 0.87: it chooses among the styles made from the mix's art
+            self.assertIn(style, system)
+        # Its choice of a style, the leading picture and inks is what's kept; anything else in it is left out.
+        ai = self.ai(json.dumps({"flow-1": {"style": "halftone", "hero": "artist", "inks": ["#1f3a5f", "#F2B84B", "red"], "url": "http://x"},
+                                 "flow-2": {"style": "watercolour", "hero": "artist"}}))
+        self.assertEqual(ai.design_covers(described), {"flow-1": {"style": "halftone", "hero": "artist", "inks": ["#1F3A5F", "#F2B84B"]}})
 
     def test_an_answer_that_cannot_be_read_gives_nothing(self):
         for answer in ("", "no json here", "{broken", "[1, 2]", '"text"'):
@@ -145,7 +149,8 @@ class TheMixesCovers(test_mixes.Library):
         self.assertTrue(designed)
         self.assertTrue(all(d["name"].startswith("Name ") for d in designer.asked[0]))  # told the name it just gave
         self.assertEqual(set(designer.asked[0][0]), {"id", "name", "genres", "energy", "mood"})
-        self.assertEqual(self.mixes.kept(answer["user"], designed[0]["key"])[0]["cover"], cover.clean(GOOD))
+        kept = self.mixes.kept(answer["user"], designed[0]["key"])[0]["cover"]
+        self.assertEqual({k: kept[k] for k in ("bg", "colors", "shapes")}, cover.clean(GOOD))  # the AI's, over the one made here
         before = designed[0]["cover"]
         self.mixes.set_settings(answer["user"], {"ai_covers": False})
         after = next(m for m in self.mixes_of(self.make()) if m["key"] == designed[0]["key"])
@@ -180,3 +185,131 @@ class TheCoversAddress(test_checks.Service):
         with self.assertRaises(urllib.error.HTTPError) as no:
             urllib.request.urlopen(self.base + "/api/mixes/cover/nothing")
         self.assertEqual(no.exception.code, 404)
+
+
+def picture(colour, size=300, mark=None):
+    """A made-up cover as PNG bytes: one colour, with a lighter disc so it has light and dark."""
+    from PIL import ImageDraw
+    image = Image.new("RGB", (size, size), colour)
+    ImageDraw.Draw(image).ellipse((size * 0.3, size * 0.2, size * 0.8, size * 0.7), fill=mark or "#F0E8D0")
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+@unittest.skipIf(Image is None, "Pillow isn't here")
+class FromTheMixesOwnArt(unittest.TestCase):
+    """0.87, the owner, 7 Dec: "can AI and beats use cover or artist art also to make really great looking and unique
+    covers?… I want them made on beats and Siansa fetches"."""
+
+    def art(self, covers=("#123A6B", "#B8322A", "#1E7A4C"), artist="#5A2A82"):
+        load = cover.cover_art.load
+        return {"covers": [load(picture(c)) for c in covers], "artist": load(picture(artist)) if artist else None}
+
+    def test_every_style_draws_from_the_art_and_each_looks_its_own(self):
+        seen = set()
+        for style in cover.cover_art.STYLES:
+            for hero in ("artist", "cover"):
+                drawn = cover.draw({"style": style, "hero": hero}, "Velvet Undertow", 300, art=self.art(), seed="mix-1")
+                with Image.open(io.BytesIO(drawn)) as got:
+                    self.assertEqual((got.format, got.size), ("JPEG", (300, 300)))
+                seen.add(drawn)
+        self.assertGreaterEqual(len(seen), 8)  # the styles differ, and so does who leads where one picture does
+        # The same mix, the same cover; another mix's art, another cover.
+        design = {"style": "collage", "hero": "cover"}
+        first = cover.draw(design, None, 96, art=self.art(), seed="a")
+        again = cover.draw(design, None, 96, art=self.art(), seed="a")
+        other = cover.draw(design, None, 96, art=self.art(("#D9A21B", "#0E5E6F")), seed="a")
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, other)
+
+    def test_the_colours_are_the_arts_own_unless_inks_are_given(self):
+        pal = cover.cover_art.palette(self.art(("#123A6B", "#123A6B"), None)["covers"])
+        r, g, b = cover._rgb(pal["inks"][0])
+        self.assertTrue(b > r and b > g, pal)  # a blue cover gives blue ink
+        own = cover.draw({"style": "duotone", "hero": "cover"}, None, 96, art=self.art(("#123A6B",), None), seed="a")
+        inked = cover.draw({"style": "duotone", "hero": "cover", "inks": ["#FF2D2D", "#FFD23F"]}, None, 96, art=self.art(("#123A6B",), None), seed="a")
+        def warmth(data):  # how much redder than blue the picture is, over all of it
+            with Image.open(io.BytesIO(data)) as got:
+                pixels = list(got.convert("RGB").getdata())
+            return sum(r - b for r, _, b in pixels) / len(pixels)
+        self.assertNotEqual(own, inked)
+        self.assertGreater(warmth(inked), warmth(own) + 20)  # the ink given, not the blue cover's own
+
+    def test_with_one_picture_or_none_there_is_still_a_cover(self):
+        one = {"covers": [cover.cover_art.load(picture("#123A6B"))], "artist": None}
+        only_artist = {"covers": [], "artist": cover.cover_art.load(picture("#5A2A82"))}
+        for style in cover.cover_art.STYLES:
+            for art in (one, only_artist):
+                self.assertTrue(cover.draw({"style": style, "hero": "artist"}, "Name", 96, art=art, seed="k"), style)
+        # No art at all, or a picture that can't be read: the plain shapes, made here for the mix.
+        self.assertIsNone(cover.cover_art.load(b"not a picture"))
+        plain = cover.draw({"style": "duotone", "hero": "artist"}, "Name", 96, art=None, seed="k")
+        self.assertEqual(plain, cover.draw(cover.plain("k"), "Name", 96))
+        self.assertEqual(plain, cover.draw({"style": "duotone", "hero": "artist"}, "Name", 96, art={"covers": [], "artist": None}, seed="k"))
+
+    def test_a_design_is_a_style_the_shapes_or_both(self):
+        self.assertEqual(cover.clean({"style": "slices", "hero": "nobody", "inks": ["#12AB34"]}), {"style": "slices", "hero": "cover"})
+        self.assertEqual(set(cover.clean({**GOOD, "style": "collage"})), {"bg", "colors", "shapes", "style", "hero"})
+        self.assertEqual(cover.clean({**GOOD, "style": "oil painting"}), cover.clean(GOOD))
+        self.assertIsNone(cover.clean({"style": "oil painting"}))
+        made = cover.plain("2026-12-07-flow-1", 0.3, 0.2)
+        self.assertIn(made["style"], cover.cover_art.STYLES)
+        self.assertTrue(made["shapes"])  # for a mix whose songs have no pictures
+
+
+@unittest.skipIf(Image is None, "Pillow isn't here")
+class AMixesPictures(test_mixes.Library):
+    """A mix's cover is drawn from its own songs' pictures, asked of the music server once (beats.art keeps them)."""
+
+    class Art:
+        def __init__(self, covers, artists=None, down=False):
+            self.covers, self.artists, self.down, self.asked = covers, artists or {}, down, []
+
+        def get(self, kind, song_id, size=300):
+            self.asked.append((kind, song_id))
+            if self.down:
+                raise OSError("the server's away")
+            data = (self.covers if kind == "cover" else self.artists).get(song_id)
+            return (data, "image/png") if data else None
+
+    def kept_mix(self):
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-02-02 21:00", songs=range(20), times=3)
+        answer = self.make()
+        mix = next(m for s in answer["shelves"] for m in s["mixes"])
+        return answer["user"], mix, [s["id"] for s in mix["songs"]]
+
+    def test_drawn_from_its_songs_covers_and_its_first_artist(self):
+        user, mix, songs = self.kept_mix()
+        colours = ["#123A6B", "#B8322A", "#1E7A4C", "#D9A21B", "#444444", "#0E5E6F"]
+        # The first two songs share an album: its cover is one picture, not two.
+        covers = {song: picture(colours[max(0, i - 1) % len(colours)]) for i, song in enumerate(songs)}
+        self.mixes.art = self.Art(covers, {songs[0]: picture("#5A2A82")})
+        without = cover.draw({**cover.plain(mix["key"])}, mix["name"], 300)
+        drawn = self.mixes.cover(user, mix["key"], 300)
+        self.assertNotEqual(drawn, without)
+        art, known = self.mixes._art_of(songs)
+        self.assertEqual((len(art["covers"]), art["artist"] is not None), (4, True))
+        self.assertLessEqual(len({s for kind, s in self.mixes.art.asked if kind == "cover"}), self.mixes.ART_SONGS)
+        # Drawn once: asked for again, nothing is fetched or drawn anew.
+        asked = len(self.mixes.art.asked)
+        self.assertEqual(self.mixes.cover(user, mix["key"], 300), drawn)
+        self.assertEqual(self.mixes._art_of(songs)[1], known)
+        # Other pictures (a cover changed on the server): another cover.
+        self.mixes.art = self.Art({song: picture("#101010", mark="#E0E0E0") for song in songs})
+        self.assertNotEqual(self.mixes.cover(user, mix["key"], 300), drawn)
+        self.assertGreater(asked, 0)
+
+    def test_without_pictures_or_with_the_server_away_the_plain_cover(self):
+        user, mix, songs = self.kept_mix()
+        plain = self.mixes.cover(user, mix["key"], 300)  # no art at all: as before 0.87
+        self.assertTrue(plain)
+        for art in (self.Art({}), self.Art({}, down=True)):
+            self.mixes.art = art
+            self.assertEqual(self.mixes.cover(user, mix["key"], 300), plain)
+        # A server that gives the cover again where it has no artist's picture: that isn't an artist's picture.
+        same = picture("#123A6B")
+        self.mixes.art = self.Art({songs[0]: same}, {songs[0]: same})
+        art, _ = self.mixes._art_of(songs)
+        self.assertEqual((len(art["covers"]), art["artist"]), (1, None))

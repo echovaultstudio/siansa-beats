@@ -358,18 +358,16 @@ class Ai:
 
 
 # The words the AI is given for a cover (0.85): what a design is, so its answer can be drawn by beats.cover.
-COVER_SYSTEM = ("You design square cover art for playlists: flat, modern, abstract, a few bold shapes, like a good record "
-                "sleeve. For each playlist answer with a design that suits its name and sound: a background colour, 2 to 4 "
-                "colours that stand out from it, and 3 to 9 shapes. Positions and sizes are in hundredths of the cover's "
-                "side, x from the left and y from the top. The playlist's name is written across the bottom quarter, so "
-                "keep the shapes above y 70. Kinds of shape: circle (x, y, size), ring (x, y, size, w: its line), arc (x, "
-                "y, size, rot, w), rect (x, y, w, h, rot), bar (x, y: its foot, w, h: an upright rounded bar), line (x, y, "
-                "size, rot, w), triangle (x, y, size, rot), wave (x, y, size: its length, h: its thickness). Each has "
-                "\"color\" (a place in colors, from 0) and may have \"opacity\" (0.2 to 1). Dark, muted colours for dark or "
-                "calm music; bright ones for bright, lively music. No letters, no faces, no logos. Answer with JSON only: "
-                '{"<id>": {"bg": "#RRGGBB", "colors": ["#RRGGBB", ...], "shapes": [{"kind": "circle", "x": 60, "y": 35, '
-                '"size": 50, "color": 0}, ...]}, ...}')
-ROOM_A_COVER = 420  # tokens for one cover's design
+COVER_SYSTEM = ("You art-direct square cover art for playlists. Each cover is made from the playlist's own pictures, a "
+                "few of its albums' covers and a picture of its first artist, which you don't see. For each playlist choose "
+                "what suits its name and sound: \"style\", one of duotone (one picture in two inks: moody, intimate), "
+                "collage (three covers overlapped on bold colour: lively, varied), backdrop (a cover on its own blur: "
+                "calm, clean), halftone (a picture as printed dots: raw, loud) or slices (the covers cut into strips: "
+                "restless, electronic); \"hero\", the picture that leads, artist or cover; and, only if you want them "
+                "instead of the pictures' own colours, \"inks\", two or three colours as \"#RRGGBB\" (dark, muted for "
+                "dark or calm music; bright for bright, lively music). Vary the styles across the playlists. Answer "
+                'with JSON only: {"<id>": {"style": "duotone", "hero": "artist", "inks": ["#1F3A5F", "#F2B84B"]}, ...}')
+ROOM_A_COVER = 60  # tokens for one cover's design
 
 
 # The app's prompt for a plan (its MixGenerator.SYSTEM_PROMPT, moved here in 0.57): the same answers it read before.

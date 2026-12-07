@@ -252,6 +252,17 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Covers from the mix's own art (0.87).** A mix's cover is now made from its own pictures: up to four different
+covers of its first songs' albums and its first artist's picture, as your music server has them (fetched once and
+kept in the data folder, as for Listening), in colours read from those pictures. Five styles: **duotone** (one picture
+in two inks), **collage** (three covers overlapped on bold colour), **backdrop** (a cover on its own blur),
+**halftone** (a picture as printed dots) and **slices** (the covers cut into strips). Still no image model: Siansa
+Beats draws them with Pillow and numpy, in about a tenth of a second, and the Siansa app only fetches the picture.
+The AI's part changed with it: it's told each mix's name, genres, energy and mood, never sees a picture, and chooses
+the style, whether the artist or a cover leads, and inks of its own if it wants them. Without AI the style is picked
+for the mix here. A mix whose songs have no pictures, or whose server is away, gets the plain shapes cover described
+next; mixes kept before 0.87 get a style too.
+
 **Covers for the mixes (0.85).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
 a few plain shapes (circles, rings, bars, waves, lines, triangles), with the mix's name across the bottom. There's no
 image model: drawing one takes well under a second on any machine, with no GPU and nothing to download. The design
