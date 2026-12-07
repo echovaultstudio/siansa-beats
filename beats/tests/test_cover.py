@@ -217,8 +217,11 @@ class FromTheMixesOwnArt(unittest.TestCase):
         self.assertGreaterEqual(len(seen), 8)  # the styles differ, and so does who leads where one picture does
         # The same mix, the same cover; another mix's art, another cover.
         design = {"style": "collage", "hero": "cover"}
-        self.assertEqual(cover.draw(design, None, 96, art=self.art(), seed="a"), cover.draw(design, None, 96, art=self.art(), seed="a"))
-        self.assertNotEqual(cover.draw(design, None, 96, art=self.art(), seed="a"), cover.draw(design, None, 96, art=self.art(("#D9A21B", "#0E5E6F")), seed="a"))
+        first = cover.draw(design, None, 96, art=self.art(), seed="a")
+        again = cover.draw(design, None, 96, art=self.art(), seed="a")
+        other = cover.draw(design, None, 96, art=self.art(("#D9A21B", "#0E5E6F")), seed="a")
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, other)
 
     def test_the_colours_are_the_arts_own_unless_inks_are_given(self):
         pal = cover.cover_art.palette(self.art(("#123A6B", "#123A6B"), None)["covers"])

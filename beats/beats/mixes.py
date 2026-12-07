@@ -450,7 +450,7 @@ class Mixes:
         try:
             for song_id in song_ids[:self.ART_SONGS]:
                 found = self.art.get("cover", song_id, 640)
-                mark = hashlib.sha1(found[0]).hexdigest() if found else None
+                mark = hashlib.sha256(found[0]).hexdigest() if found else None
                 if mark and mark not in seen:
                     picture = cover.cover_art.load(found[0])
                     if picture is not None:
@@ -458,17 +458,17 @@ class Mixes:
                         covers.append(picture)
                 if artist is None and len(seen) <= 1:  # the artist of its first songs
                     photo = self.art.get("artist", song_id, 640)
-                    if photo and hashlib.sha1(photo[0]).hexdigest() not in seen:  # a server gives the cover where it has no photo
+                    if photo and hashlib.sha256(photo[0]).hexdigest() not in seen:  # a server gives the cover where it has no photo
                         artist = cover.cover_art.load(photo[0])
                         if artist is not None:
-                            seen.add("artist:" + hashlib.sha1(photo[0]).hexdigest())
+                            seen.add("artist:" + hashlib.sha256(photo[0]).hexdigest())
                 if len(covers) >= cover.cover_art.MOST_COVERS:
                     break
         except Exception:  # noqa: BLE001 - the server's away: the cover without art, drawn again when it's asked for
             _log.exception("A mix's pictures couldn't be had for its cover")
         if not covers and artist is None:
             return None, ""
-        return {"covers": covers, "artist": artist}, hashlib.sha1("|".join(sorted(seen)).encode()).hexdigest()[:10]
+        return {"covers": covers, "artist": artist}, hashlib.sha256("|".join(sorted(seen)).encode()).hexdigest()[:10]
 
     def _when(self, user, at, asked=True):
         """The moment ``user``'s mixes are made for when they're asked for at ``at``. ``at`` itself unless the listener
