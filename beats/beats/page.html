@@ -449,6 +449,12 @@ input[type=text], input[type=search], input[type=url], input[type=password], sel
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 .tools .grow { flex: 1 1 200px; }
+/* The tabs of a page that holds several (0.83): Your music, Settings, Activity. They scroll sideways on a phone. */
+.family-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.family-tabs a { padding: 12px 12px; min-height: 44px; box-sizing: border-box; white-space: nowrap; text-decoration: none; color: var(--muted); font-weight: 500; border-bottom: 3px solid transparent; }
+.family-tabs a:hover { color: var(--text); }
+.family-tabs a[aria-current=page] { color: var(--text); font-weight: 700; border-bottom-color: var(--amber); }
+.tab-off { display: none !important; }
 .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 8px 12px; }
 .seg button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); }
@@ -719,7 +725,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       </button>
       <div class="status-panel" id="status-panel" role="dialog" aria-label="Connections and the model" hidden>
         <div id="status-rows" aria-live="polite"></div>
-        <div class="status-foot"><span id="status-version"></span><span class="foot-links"><button class="more" id="sign-out" hidden>Sign out</button><a href="#setup" id="status-setup">Setup ›</a></span></div>
+        <div class="status-foot"><span id="status-version"></span><span class="foot-links"><button class="more" id="sign-out" hidden>Sign out</button><a href="#setup" id="status-setup">Settings ›</a></span></div>
       </div>
     </div>
   </div>
@@ -732,6 +738,8 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       <label for="server">Music server</label>
       <select id="server" title="The pages show this server's songs"></select>
     </div>
+    <!-- Eight entries (0.83, the owner: "organise and clean up", "less confusion"): what the app reads is one page
+         with tabs, Setup is Settings in tabs, and Activity holds the log, the bad blends and the debug report. -->
     <div class="group">
       <div class="group-name">Analysis</div>
       <a href="#overview" data-view="overview">Overview</a>
@@ -744,29 +752,18 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       <a href="#mixes" data-view="mixes">Mixes</a>
     </div>
     <div class="group">
-      <div class="group-name">Used by the Siansa app</div>
-      <div class="group-note">What the app reads from here. Nothing to set up.</div>
-      <a href="#loudness" data-view="loudness">Loudness</a>
-      <a href="#keys" data-view="keys">Keys</a>
-      <a href="#genres" data-view="genres">Genres</a>
-      <a href="#voice" data-view="voice">Voice and mood</a>
-      <a href="#similar" data-view="similar">Similar music</a>
+      <div class="group-name">What Beats found</div>
+      <a href="#loudness" data-view="loudness" data-family="music">Your music</a>
     </div>
     <div class="group">
       <div class="group-name">Service</div>
-      <a href="#activity" data-view="activity">Activity</a>
-      <a href="#setup" data-view="setup">Setup</a>
-    </div>
-    <div class="group">
-      <div class="group-name">Troubleshooting</div>
-      <div class="group-note">For when something's wrong.</div>
-      <a href="#log" data-view="log">Log</a>
-      <a href="#blends" data-view="blends">Bad blends<span class="count" id="tab-blends"></span></a>
-      <a href="#report" data-view="report">Debug report</a>
+      <a href="#setup" data-view="setup" data-family="settings">Settings</a>
+      <a href="#activity" data-view="activity" data-family="activity">Activity<span class="count" id="tab-blends"></span></a>
     </div>
   </nav>
 
   <main id="content" tabindex="-1">
+    <nav class="family-tabs" id="family-tabs" aria-label="Parts of this page" hidden></nav>
     <div class="banner" id="offline" role="alert" hidden></div>
     <div class="banner" id="banner" role="alert" hidden><span id="banner-text"></span><button id="banner-close" aria-label="Close">✕</button></div>
     <div class="banner warn" id="device-note" role="status" hidden></div>
@@ -788,7 +785,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <ul class="checks now-more" id="now-checks" aria-label="What was checked" hidden></ul>
         <div class="sub now-more" id="now-note" role="status" hidden></div>
         <div class="now-more">
-          <div class="card-head"><span class="kicker">What's happening</span><a href="#log" class="more">Full log ›</a></div>
+          <div class="card-head"><span class="kicker">What's happening</span><a href="#activity" class="more">All activity ›</a></div>
           <pre class="log small" id="now-log" tabindex="0" aria-label="The last lines of the log">Nothing yet.</pre>
         </div>
       </div>
@@ -798,9 +795,11 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <ol class="steps" id="start-steps"></ol>
       </div>
       <div class="kinds" id="tiles"></div>
+      <!-- Each job with its time left: from Libraries (0.83), where it doubled these tiles. -->
       <div class="card">
-        <div class="card-head"><h3>Recent activity</h3><a href="#activity" class="more">All activity ›</a></div>
-        <ul class="events" id="events-recent" data-cap="5"></ul>
+        <h3>In detail</h3>
+        <div class="work" id="work" aria-live="polite"></div>
+        <div class="counts top-gap" id="counts"></div>
       </div>
     </section>
 
@@ -815,36 +814,10 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <div class="reading" id="reading" role="status" hidden><span class="spinner" aria-hidden="true"></span><div><b id="reading-what"></b><div class="sub" id="reading-step"></div></div></div>
         <div class="controls row-gap">
           <button class="primary" id="start" title="Checks the server, the libraries, the database, the disk, the models and the page's safety, then reads the ticked libraries for new songs and analyses them">Start analysis</button>
-          <button data-vocals-alone hidden title="Pauses the rest of the analysis and finds the vocals of the songs still waiting; the rest carries on after">Only vocals</button>
           <span class="sub" id="start-note"></span>
         </div>
         <ul class="checks" id="checks" aria-label="What was checked" hidden></ul>
         <div class="libs" id="left-out" hidden></div>
-      </div>
-      <div class="card">
-        <h3>Progress</h3>
-        <div class="work" id="work" aria-live="polite"></div>
-        <div class="counts top-gap" id="counts"></div>
-      </div>
-      <div class="card">
-        <h3>Clean database</h3>
-        <p class="sub">Find songs your server no longer has, songs of libraries you left out and songs that couldn't be analysed. Nothing is removed until you say so. The database is checked before and after, and a copy is kept first (<code>beats-before-clean.db</code>).</p>
-        <div class="controls row-gap"><button id="clean-look">Find what to clean</button><span class="sub" id="clean-note" role="status"></span></div>
-        <ul class="checks" id="clean-checks" aria-label="What cleaning checked" hidden></ul>
-        <div id="clean-groups" hidden></div>
-        <div class="controls row-gap" id="clean-do" hidden><button class="primary" id="clean-remove">Remove</button></div>
-      </div>
-      <div class="card">
-        <h3>Start over</h3>
-        <p class="sub">Do one kind of analysis again for every song, or all of it, for a new model or after a big change. Nothing is forgotten first: what's known about a song stays in use until it has been done again. For a big library this takes hours to days. New songs never need this: <b>Start analysis</b> finds them.</p>
-        <div class="controls row-gap" id="again-buttons">
-          <button class="danger" data-again="beats">Beats again</button>
-          <button class="danger" data-again="loudness">Loudness and key again</button>
-          <button class="danger" data-again="genres">Genres again</button>
-          <button class="danger" data-again="sound">Sound again</button>
-          <button class="danger" data-again="vocals">Vocals again</button>
-          <button class="danger" id="all-again">Analyse every song again</button>
-        </div>
       </div>
     </section>
 
@@ -1251,14 +1224,10 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
     </section>
 
     <section data-view="activity">
-      <div class="page-head"><h2>Activity</h2><p class="sub">What Siansa Beats has done, newest first.</p></div>
-      <div class="card"><ul class="events tall" id="events" data-cap="25"></ul></div>
-    </section>
-
-    <!-- Log -->
-    <section data-view="log">
-      <div class="page-head"><h2>Log</h2><p class="sub">Everything the service does, line by line. Turn on <strong>Debug details</strong> to find a problem, and off again when it's found. Passwords and tokens are never written.</p></div>
-      <div class="card">
+      <div class="page-head"><h2>Activity</h2><p class="sub">What Siansa Beats has done, newest first. <strong>Show detail</strong> is the log: everything the service does, line by line. Passwords and tokens are never written.</p></div>
+      <div class="tools"><label class="toggle"><input type="checkbox" id="act-detail"> Show detail</label></div>
+      <div class="card" id="events-card"><ul class="events tall" id="events" data-cap="25"></ul></div>
+      <div class="card" id="log-card" hidden>
         <div class="tools">
           <label class="toggle"><input type="checkbox" id="log-debug"> Debug details</label>
           <div class="seg" role="group" aria-label="Show lines">
@@ -1274,12 +1243,12 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
 
     <!-- Setup -->
     <section data-view="setup">
-      <div class="page-head"><h2>Setup</h2><p class="sub">Your music servers, who may open this page, and how the Siansa app connects.</p></div>
-      <div class="card" id="left-card" hidden>
+      <div class="page-head"><h2>Settings</h2><p class="sub" id="setup-sub">Your music servers.</p></div>
+      <div class="card" data-part="servers" id="left-card" hidden>
         <h3>You can tidy the container's settings</h3>
         <p class="sub">These lines are still in the container's YAML and are no longer read: <strong id="left-names"></strong>. You can delete them.</p>
       </div>
-      <div class="card" id="servers-card" data-fold="open">
+      <div class="card" data-part="servers" id="servers-card" data-fold="open">
         <h3>Music servers</h3>
         <p class="sub">Navidrome, Emby or Jellyfin. Add as many as you have, or more than one user of the same server. A song two servers both have is analysed once.</p>
         <ul class="servers" id="servers"></ul>
@@ -1306,7 +1275,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         </details>
       </div>
       <!-- The AI service that names the mixes (0.54) and plans the app's playlists (0.57): the Siansa app's providers. The key is kept encrypted, never shown. -->
-      <div class="card" id="ai-card" data-fold>
+      <div class="card" data-part="ai" id="ai-card" data-fold="open">
         <h3>AI</h3>
         <p class="sub">Mixes get a name from an AI service, like a streaming service's editors would give them. Only a mix's genres, energy, mood and three of its artists are sent: never your listening. Without it, a mix is named by its sound ("Calm Indie Rock").</p>
         <p class="sub">The Siansa app asks it too: the names and sound searches of its vibes, Today's mix, Flow's words and the mood radios. With it on here, the app needs no AI service of its own.</p>
@@ -1327,7 +1296,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           </div>
         </form>
       </div>
-      <div class="card" id="access-card" data-fold>
+      <div class="card" data-part="access" id="access-card" data-fold="open">
           <h3>Access</h3>
           <dl class="kv" id="setup-connections"></dl>
           <form id="pw-form" autocomplete="off">
@@ -1348,9 +1317,9 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <p class="sub">With a password set, you sign in on a page of its own and stay signed in on this browser. Only a hash of the password and of the key is kept: neither can be read back. Forgotten the password? On the server, run <code>docker exec siansa-beats python -m beats.reset</code>.</p>
           </form>
         </div>
-      <div class="card" data-fold><h3>Models</h3><p class="sub">What analyses your music, and where it runs.</p><dl class="kv" id="setup-model"></dl>
+      <div class="card" data-part="analysis" data-fold="open"><h3>Models</h3><p class="sub">What analyses your music, and where it runs.</p><dl class="kv" id="setup-model"></dl>
         <p class="sub">The models are other people's work, each under its own licence: their authors are credited in the README.</p></div>
-      <div class="card" data-fold id="style-card">
+      <div class="card" data-part="analysis" data-fold="open" id="style-card">
         <h3>Genre model</h3>
         <p class="sub">Which model hears each song's genres. Both name the same 400 styles.</p>
         <p class="sub" id="style-first" hidden><b>Choose one before your first analysis.</b> You can change it later, but every song is then heard again.</p>
@@ -1364,14 +1333,14 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         </ul>
       </div>
       <!-- Follow tempo changes (0.75, beats.casm): off by default. -->
-      <div class="card" data-fold id="follow-card">
+      <div class="card" data-part="analysis" data-fold="open" id="follow-card">
         <h3>Tempo changes</h3>
         <p class="sub">For songs whose tempo moves: a live band that speeds up, a ballad that breathes. Beats then reads the beats as one line that follows the tempo, instead of beat by beat, so fewer beats are missed or added there. Songs at one steady tempo come out the same.</p>
         <label class="toggle"><input type="checkbox" id="follow-on"> Follow tempo changes</label>
-        <p class="sub">It applies to songs analysed from now on. To read your other songs again, use <b style="display:inline">Start over › Beats again</b> under Libraries.</p>
+        <p class="sub">It applies to songs analysed from now on. To read your other songs again, use <b style="display:inline">Start over › Beats again</b> under <a href="#maintenance">Settings › Maintenance</a>.</p>
       </div>
       <!-- Where the vocals are (0.60): so a DJ blend never lets two singers be heard at once. -->
-      <div class="card" data-fold id="vocals-card">
+      <div class="card" data-part="analysis" data-fold="open" id="vocals-card">
         <h3>Vocals for DJ blends</h3>
         <p class="sub">Beats pulls the voice out of the first and last 1½ minutes of each song and marks, bar by bar, where someone sings. Siansa's DJ blends use it so two vocals are never heard at the same time. Without it, DJ blends still work: they just don't know where the singing is.</p>
         <!-- Optional (0.61, the owner, 20 Nov: "with clear warning that it takes much longer"): off until switched on. -->
@@ -1385,7 +1354,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         </div>
         <p class="sub" id="vocals-state" role="status"></p>
       </div>
-      <div class="card" data-fold>
+      <div class="card" data-part="connect" data-fold="open">
         <h3>Connect the Siansa app</h3>
         <ol class="steps">
           <li>In the Siansa app: Settings › Services › <strong>Siansa Beats</strong> › Set up.</li>
@@ -1396,7 +1365,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <p class="sub">For developers: the app's API is described in <a href="api/v1/openapi.json" target="_blank" rel="noopener">openapi.json</a>; <a href="api/v1/capabilities" target="_blank" rel="noopener">capabilities</a> shows what it answers now.</p>
       </div>
       <!-- Siansa Beats as an OpenSubsonic server (0.70, beats.rest). -->
-      <div class="card" data-fold>
+      <div class="card" data-part="connect" data-fold="open">
         <h3>Connect another app (OpenSubsonic)</h3>
         <p class="sub">Any app that plays from an OpenSubsonic server can sign in to Siansa Beats instead of your music server. It gets your whole library as before, and from Siansa Beats: songs that sound alike, song radios, song paths, and your mixes as playlists. What you play there counts for your mixes.</p>
         <ol class="steps">
@@ -1405,6 +1374,26 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           <li>User name and password: the ones you sign in to your music server with.</li>
         </ol>
         <p class="sub">Your music server checks the password on every request: Siansa Beats keeps none for this, and this page's password isn't asked for. With several music servers this address is the default one's; for another, add <code>/server/its name</code>. It needs a music server that speaks OpenSubsonic itself (Navidrome and the like): not Emby or Jellyfin.</p>
+      </div>
+      <div class="card" data-part="maintenance">
+        <h3>Clean database</h3>
+        <p class="sub">Find songs your server no longer has, songs of libraries you left out and songs that couldn't be analysed. Nothing is removed until you say so. The database is checked before and after, and a copy is kept first (<code>beats-before-clean.db</code>).</p>
+        <div class="controls row-gap"><button id="clean-look">Find what to clean</button><span class="sub" id="clean-note" role="status"></span></div>
+        <ul class="checks" id="clean-checks" aria-label="What cleaning checked" hidden></ul>
+        <div id="clean-groups" hidden></div>
+        <div class="controls row-gap" id="clean-do" hidden><button class="primary" id="clean-remove">Remove</button></div>
+      </div>
+      <div class="card" data-part="maintenance">
+        <h3>Start over</h3>
+        <p class="sub">Do one kind of analysis again for every song, or all of it, for a new model or after a big change. Nothing is forgotten first: what's known about a song stays in use until it has been done again. For a big library this takes hours to days. New songs never need this: <b>Start analysis</b> finds them.</p>
+        <div class="controls row-gap" id="again-buttons">
+          <button class="danger" data-again="beats">Beats again</button>
+          <button class="danger" data-again="loudness">Loudness and key again</button>
+          <button class="danger" data-again="genres">Genres again</button>
+          <button class="danger" data-again="sound">Sound again</button>
+          <button class="danger" data-again="vocals">Vocals again</button>
+          <button class="danger" id="all-again">Analyse every song again</button>
+        </div>
       </div>
     </section>
 
@@ -1530,7 +1519,6 @@ async function refreshStatus() {
   drawWork(s);
   const event = (e) => `<li class="${esc(e.level)}"><time>${new Date(e.at * 1000).toLocaleTimeString()}</time>${esc(e.message)}</li>`;
   $("events").innerHTML = s.events.map(event).join("") || `<li>Nothing yet.</li>`;
-  $("events-recent").innerHTML = s.events.slice(0, 8).map(event).join("") || `<li>Nothing yet.</li>`;
   drawStart(s); drawTiles(s); drawSetup(s);
   const key = JSON.stringify(c) + (s.current ? s.current.id + s.current.step : "");
   // A library is a big list: asked again at most every 15 s while songs are being analysed.
@@ -2096,7 +2084,7 @@ $("clean-remove").addEventListener("click", async () => {
 });
 
 
-// ---- what's being worked on (0.40.1): a bar for each kind of work, under Libraries, so nothing runs unseen ----
+// ---- what's being worked on (0.40.1): a bar for each kind of work, on the Overview since 0.83, so nothing runs unseen ----
 // The rate of each job is taken from the last few minutes of its count, for a rough time left.
 const rates = {};
 function timeLeft(key, done, left) {
@@ -2147,7 +2135,7 @@ function drawWork(s) {
   const fp = s.fingerprints;
   if (fp && fp.available) jobs.push(job("fingerprints", "Fingerprints", fp.done || 0, fp.total || 0, fp.working ? who(fp.working) : "", fp.failed || 0));
   if (s.regridding) jobs.push(job("regrid", "Working out beats again", s.regridding.done, s.regridding.total, ""));
-  if (st.switch && $("style-note").textContent.indexOf("…") < 0) $("style-note").innerHTML = st.switch.phase === "marking" ? `Switching to ${esc(st.switch.model_name)}: marking ${num(st.switch.songs)} songs to be heard again (${st.switch.for_seconds} s)…` : `${esc(st.switch.model_name)}: ${num(st.done || 0)} of ${num(st.switch.doubted || 0)} songs heard again so far. <a href="#libraries">Progress is under Libraries.</a>`;
+  if (st.switch && $("style-note").textContent.indexOf("…") < 0) $("style-note").innerHTML = st.switch.phase === "marking" ? `Switching to ${esc(st.switch.model_name)}: marking ${num(st.switch.songs)} songs to be heard again (${st.switch.for_seconds} s)…` : `${esc(st.switch.model_name)}: ${num(st.done || 0)} of ${num(st.switch.doubted || 0)} songs heard again so far. <a href="#overview">Progress is on the Overview.</a>`;
   $("work").innerHTML = jobs.join("") + (!toGo && !s.current && !st.current && !l.measuring && !so.hearing && !s.reading && !(v && v.working) && !(fp && fp.working) ? `<div class="sub">Nothing is running now. Start analysis looks for new songs; what's new is analysed as it comes.</div>` : "");
 }
 
@@ -2268,7 +2256,7 @@ function statusRows(s) {
   const where = s.model_loaded ? (s.device_name && s.device_name !== "CPU" ? "GPU " + s.device_name : "CPU") + (s.float16 && s.device !== "cpu" ? ", half precision" : "") : (s.device === "cpu" ? "CPU" : "the GPU if there is one");
   const servers = (s.servers || []).map((x) => ["ok", x.name, `${x.url} · ${num(x.songs)} songs${x.default && s.servers.length > 1 ? " · default" : ""}`]);
   return [
-    ...(servers.length ? servers : [["bad", "Music server", "None yet: add one under Setup"]]),
+    ...(servers.length ? servers : [["bad", "Music server", "None yet: add one under Settings"]]),
     [s.model_loaded ? (s.device_note ? "wait" : "ok") : "off", `Beat This! ${s.model}`, s.model_loaded ? `On the ${where}` + (s.model_load_seconds ? `, loaded in ${fmt(s.model_load_seconds)} s` : "") + (s.device_note ? `. ${s.device_note}` : "") : `Not loaded: loads with the first song, on ${where}`],
     [(s.styles || {}).available ? "ok" : "wait", "Style model", (s.styles || {}).available ? "Gives each song its genres from its sound" : "Not in this image: genres are the songs' tags"],
     ["ok", "The Siansa app", cn.api_key ? "Connects with BEATS_API_KEY" : cn.password ? "Connects with this page's password" : "Connects without a key"],
@@ -2378,18 +2366,47 @@ window.addEventListener("scroll", () => { toTop.hidden = window.scrollY < window
 // ---- pages ----
 // One page at a time, chosen in the side menu (tabs on a phone) and kept in the address (#songs, #song=<id>), so Back
 // and a bookmark work.
-const VIEWS = ["overview", "libraries", "songs", "listening", "mixes", "mix", "mixsettings", "artist", "loudness", "keys", "genres", "voice", "trait", "similar", "blends", "activity", "log", "setup", "report"];
+const VIEWS = ["overview", "libraries", "songs", "listening", "mixes", "mix", "mixsettings", "artist", "loudness", "keys", "genres", "voice", "trait", "similar", "blends", "activity", "setup", "report"];
+// 0.83: three pages hold several parts, shown as tabs. A tab is a page of its own (Your music, Activity's others), a
+// part of Settings (its cards are marked data-part), or the log, which is Activity with Show detail on. The old
+// addresses (#setup, #log, #blends…) still open the same thing.
+const SETUP_TABS = {setup: "servers", analysis: "analysis", ai: "ai", access: "access", connect: "connect", maintenance: "maintenance"};
+const SETUP_SUBS = {servers: "Your music servers.", analysis: "What analyses your music, and how.", ai: "The AI service that names your mixes.",
+  access: "Who may open this page, and the key the Siansa app uses.", connect: "How the Siansa app, or another app, connects.",
+  maintenance: "Cleaning the database and doing analysis again. Rarely needed."};
+const FAMILIES = {
+  music: {name: "Your music", tabs: [["loudness", "Loudness"], ["keys", "Keys"], ["genres", "Genres"], ["voice", "Voice and mood"], ["similar", "Similar music"]]},
+  settings: {name: "Settings", tabs: [["setup", "Servers"], ["analysis", "Analysis"], ["ai", "AI"], ["access", "Access"], ["connect", "Connect apps"], ["maintenance", "Maintenance"]]},
+  activity: {name: "Activity", tabs: [["activity", "Activity"], ["blends", "Bad blends"], ["report", "Debug report"]]},
+};
+const TAB_OF = {trait: "voice", log: "activity"};  // marked as that tab
+function familyOf(view) { return Object.keys(FAMILIES).find((f) => FAMILIES[f].tabs.some(([v]) => v === (TAB_OF[view] || view))) || null; }
 let currentView = null;
 function showView(view, keepHash) {
-  if (!VIEWS.includes(view)) view = "overview";
+  if (!VIEWS.includes(view) && !SETUP_TABS[view] && view !== "log") view = "overview";
   currentView = view;
-  document.querySelectorAll("main > section[data-view]").forEach((sec) => sec.classList.toggle("on", sec.dataset.view === view));
+  const section = SETUP_TABS[view] ? "setup" : view === "log" ? "activity" : view;
+  const family = familyOf(view), tab = TAB_OF[view] || view;
+  document.querySelectorAll("main > section[data-view]").forEach((sec) => sec.classList.toggle("on", sec.dataset.view === section));
   document.querySelectorAll(".nav [data-view]").forEach((a) => {
-    if (a.dataset.view === view) { a.setAttribute("aria-current", "page"); $("page-name").textContent = a.firstChild.textContent.trim(); }
+    if (a.dataset.view === view || (family && a.dataset.family === family)) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
+  const tabName = family ? FAMILIES[family].tabs.find(([v]) => v === tab)[1] : "";
+  const named = family ? (tabName === FAMILIES[family].name ? tabName : `${FAMILIES[family].name} · ${tabName}`) : document.querySelector(`.nav [data-view="${view}"]`)?.firstChild.textContent.trim() || "";
+  if (named) $("page-name").textContent = named;
+  $("family-tabs").hidden = !family;
+  if (family) $("family-tabs").innerHTML = FAMILIES[family].tabs.map(([v, label]) => `<a href="#${v}"${v === tab ? ' aria-current="page"' : ""}>${esc(label)}${v === "blends" ? `<span class="count">${esc($("tab-blends").textContent)}</span>` : ""}</a>`).join("");
+  if (section === "setup") {
+    document.querySelectorAll('section[data-view="setup"] [data-part]').forEach((card) => card.classList.toggle("tab-off", card.dataset.part !== SETUP_TABS[view]));
+    $("setup-sub").textContent = SETUP_SUBS[SETUP_TABS[view]];
+  }
+  if (section === "activity") {  // the log is Activity in detail
+    const detail = view === "log";
+    $("act-detail").checked = detail; $("events-card").hidden = detail; $("log-card").hidden = !detail;
+  }
   if (!keepHash && location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
-  document.title = `${document.querySelector(`.nav [data-view="${view}"]`)?.textContent.trim() || "Overview"} · Siansa Beats`;
+  document.title = `${named || "Overview"} · Siansa Beats`;
   if (view === "genres") refreshGenres(true);
   if (view === "log") refreshLog(true);
   if (view === "overview" && typeof refreshNowLog === "function") refreshNowLog();
@@ -2403,7 +2420,7 @@ function showView(view, keepHash) {
   }
   if (view === "listening") refreshListening();
   if (view === "mixes") refreshMixes();
-  if (view === "setup") { refreshAi(); refreshVocals(); refreshFollow(); }
+  if (section === "setup") { refreshAi(); refreshVocals(); refreshFollow(); }
   if (view === "mix") {  // part of Mixes: its menu entry stays marked
     document.querySelector('.nav [data-view="mixes"]')?.setAttribute("aria-current", "page");
     $("page-name").textContent = "Mixes · " + (mx.open || "Mix");
@@ -2432,6 +2449,7 @@ function route() {
   showView(location.hash.slice(1) || "overview", true);
 }
 window.addEventListener("hashchange", () => { route(); window.scrollTo({top: 0}); });
+$("act-detail").addEventListener("change", (e) => { location.hash = e.target.checked ? "#log" : "#activity"; });
 
 // ---- mixes (0.53): made for a listener from their own listening ----
 // part and days: another part of the week than now's, to look at (null: now).
@@ -3611,7 +3629,7 @@ function kindsOf(s) {
       now: (tr.total || 0) > (tr.scored || 0) ? "scoring songs now" : "", left: Math.max(0, (tr.total || 0) - (tr.scored || 0)), off: !tr.available},
     // 0.60.2 (the owner, 19 Nov: not on the Overview): of the songs with their beats found, how many have their vocals
     // found (separated, or instrumental by the voice model). It runs when the rest is done, or alone with Only vocals.
-    {id: "vocals", href: "#setup", name: "Vocals", what: "Where someone sings, bar by bar, at each end of a song: so DJ blends never lay two voices over each other.",
+    {id: "vocals", href: "#analysis", name: "Vocals", what: "Where someone sings, bar by bar, at each end of a song: so DJ blends never lay two voices over each other.",
       by: vo.available ? `<b>Hybrid Demucs</b>${where}` : "<b>None</b>: this image has no vocal separation model",
       done: (vo.separated || 0) + (vo.none || 0), total: vo.available ? (vo.separated || 0) + (vo.none || 0) + (vo.waiting || 0) + (vo.failed || 0) : null,
       // Songs a whole round couldn't do (0.61.1): not "to go", the rest being done.
@@ -3649,21 +3667,21 @@ function drawStart(s) {
   const vx = s.vocals || vocals;  // the vocals finder: switched on or off yet (0.61)
   const step = (done, title, text) => `<li data-done="${done}"><div><b>${title}</b><p class="sub">${text}</p></div></li>`;
   $("start-steps").innerHTML = [
-    step(server, "Add your music server", server ? "Done." : 'Under <a href="#setup">Setup › Music servers</a>: its address, user name and password, as you sign in to Siansa. Navidrome, Emby and Jellyfin work.'),
-    step(picked, "Choose the genre model", picked ? "Done." : 'Under <a href="#setup">Setup › Genre model</a>: Discogs-EffNet is quick on any machine; MAEST is more accurate but slow without a GPU. Each says what it\'s good at and what to watch out for.'),
+    step(server, "Add your music server", server ? "Done." : 'Under <a href="#setup">Settings › Servers</a>: its address, user name and password, as you sign in to Siansa. Navidrome, Emby and Jellyfin work.'),
+    step(picked, "Choose the genre model", picked ? "Done." : 'Under <a href="#analysis">Settings › Analysis</a>: Discogs-EffNet is quick on any machine; MAEST is more accurate but slow without a GPU. Each says what it\'s good at and what to watch out for.'),
     // Optional (0.61, the owner, 20 Nov): done once switched on or off; it doesn't keep this card up.
     step(!!(vx && (vx.chosen || !vx.available)), "Find vocals? (optional, slow)", vx && !vx.available ? "Not in this image." :
       vx && vx.chosen ? (vx.on ? "Switched on." : "Left off.") :
-      'Under <a href="#setup">Setup › Vocals for DJ blends</a>: so DJ blends never lay two voices over each other. <b style="display:inline">It takes much longer than the rest of the analysis</b>, most of all without a GPU. Leave it off if you don\'t use DJ blends.'),
+      'Under <a href="#analysis">Settings › Analysis</a>: so DJ blends never lay two voices over each other. <b style="display:inline">It takes much longer than the rest of the analysis</b>, most of all without a GPU. Leave it off if you don\'t use DJ blends.'),
     step(libs && songs, "Choose what to analyse", libs && songs ? "Done." : 'Under <a href="#libraries">Libraries</a>: switch on the libraries you want and press <b style="display:inline">Start analysis</b>. Try one small library first; a song takes a few seconds on a GPU and much longer on a CPU.'),
-    step(false, "Connect the Siansa app", 'In the app: Settings › Connections › Siansa Beats, with the address and key shown under <a href="#setup">Setup › Connect the Siansa app</a>. A password for this page is set there too, under Access.'),
+    step(false, "Connect the Siansa app", 'In the app: Settings › Connections › Siansa Beats, with the address and key shown under <a href="#connect">Settings › Connect apps</a>. A password for this page is set there too, under Access.'),
   ].join("");
 }
 function drawTiles(s) {
   $("tiles").innerHTML = kindsOf(s).map((k) => {
     const w = (n) => k.total ? `${Math.max(0, Math.min(100, 100 * n / k.total))}%` : "0";
     const alone = k.id === "vocals" && (s.vocals || {}).alone;
-    const state = k.off ? "not in this image" : k.switchedOff ? `switched off · <a href="#setup">switch on under Setup</a>` : s.paused && k.left && k.id !== "voice" && !alone ? `paused · ${num(k.left)} to go` : k.now ? `${k.now} · ${num(k.left)} to go` : k.waits ? `waits for the rest · ${num(k.left)} to go` : k.left ? `${num(k.left)} to go` : k.total ? `<span class="ok">✓ all done</span>` : "no songs yet";
+    const state = k.off ? "not in this image" : k.switchedOff ? `switched off · <a href="#analysis">switch on under Settings</a>` : s.paused && k.left && k.id !== "voice" && !alone ? `paused · ${num(k.left)} to go` : k.now ? `${k.now} · ${num(k.left)} to go` : k.waits ? `waits for the rest · ${num(k.left)} to go` : k.left ? `${num(k.left)} to go` : k.total ? `<span class="ok">✓ all done</span>` : "no songs yet";
     return `<div class="kind"><div class="top"><a href="${k.href}">${esc(k.name)}</a><span class="n">${k.total == null ? "–" : `${num(k.done)} <small>of ${num(k.total)}</small>`}</span></div>
       <div class="for">${esc(k.what)}</div>
       <div class="meter" aria-hidden="true"><span class="done" style="width:${w(k.done)}"></span><span class="failed" style="width:${w(k.failed)}"></span><span class="busy" style="width:${w(k.busy)}"></span></div>
@@ -3871,7 +3889,7 @@ async function chooseStyleModel(id) {
   try {
     const r = await api("api/style/model", {method: "POST", body: JSON.stringify({model: id})});
     styleModels = r;
-    $("style-note").innerHTML = r.doubted ? `${esc(name)} from now on: ${num(r.doubted)} songs are marked to be heard again with it, then heard while the queue is empty. <a href="#libraries">Progress is under Libraries.</a>` : `${esc(name)} is in use.`;
+    $("style-note").innerHTML = r.doubted ? `${esc(name)} from now on: ${num(r.doubted)} songs are marked to be heard again with it, then heard while the queue is empty. <a href="#overview">Progress is on the Overview.</a>` : `${esc(name)} is in use.`;
     drawStyleModels(); statusLoop();
   } catch (e) { $("style-note").textContent = e.message; drawStyleModels(); }
 }

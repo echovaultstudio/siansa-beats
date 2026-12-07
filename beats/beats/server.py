@@ -549,7 +549,7 @@ class App:
         if c.reset_access and store.setting("access"):
             store.set_setting("access", {})
             store.event("The page's password and the app's key were taken away (BEATS_RESET_ACCESS): take that setting "
-                        "off the container again and set new ones under Setup", "warn")
+                        "off the container again and set new ones under Settings › Access", "warn")
         taken = store.setting("container_taken_access") or []
         access = dict(store.setting("access") or {})
         if c.password and "password" not in taken:
@@ -1761,7 +1761,7 @@ class Handler(BaseHTTPRequestHandler):
                     if body["alone"] and not app.vocals.available:
                         return self._error(HTTPStatus.CONFLICT, "This image has no vocal separation model.")
                     if body["alone"] and not app.vocals.on():
-                        return self._error(HTTPStatus.CONFLICT, "Switch on Find vocals first, under Setup › Vocals for DJ blends.")
+                        return self._error(HTTPStatus.CONFLICT, "Switch on Find vocals first, under Settings › Analysis.")
                     if body["alone"]:
                         app.worker.pause(True)
                         app.store.event("Only vocals: the rest of the analysis waits until every song's vocals are found")
@@ -2106,7 +2106,7 @@ def main():
                     f"{' (half precision on a GPU)' if config.float16 else ''}")
     if not app.servers.all():
         app.store.event("No music server is set up: set NAVIDROME_URL, NAVIDROME_USER and NAVIDROME_PASSWORD, or add "
-                        "one on the page (Setup)", "error")
+                        "one on the page (Settings › Servers)", "error")
     for server in app.servers.all():
         try:
             info = app.servers.client(server["id"]).ping()

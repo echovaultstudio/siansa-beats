@@ -57,8 +57,17 @@ class PageScriptTest(unittest.TestCase):
         views = set(re.search(r'const VIEWS = \[(.*?)\];', page).group(1).replace('"', "").replace(" ", "").split(","))
         self.assertEqual({b for _, b in menu} - sections, set())
         self.assertEqual(sections, views)
-        self.assertEqual([b for _, b in menu], ["overview", "libraries", "songs", "listening", "mixes", "loudness", "keys", "genres",
-                                                "voice", "similar", "activity", "setup", "log", "blends", "report"])
+        # 0.83: eight entries. Your music, Settings and Activity hold the rest as tabs, and every tab opens something.
+        self.assertEqual([b for _, b in menu], ["overview", "libraries", "songs", "listening", "mixes", "loudness", "setup", "activity"])
+        tabs = re.findall(r'\["(\w+)", "[^"]+"\]', page[page.index("const FAMILIES"):page.index("const TAB_OF")])
+        parts = {x.split(":")[0].strip() for x in re.search(r"const SETUP_TABS = \{(.*?)\}", page).group(1).split(",")}
+        self.assertEqual(set(tabs) - sections - parts, set())
+        self.assertEqual({"loudness", "keys", "genres", "voice", "similar", "blends", "report", "activity", "setup"} - set(tabs), set())
+        # Every part of Settings has a card, and every card a part; what was doubled is said once.
+        self.assertEqual(set(re.findall(r'data-part="(\w+)"', page)), {"servers", "analysis", "ai", "access", "connect", "maintenance"})
+        self.assertEqual(page.count("<button data-vocals-alone"), 1)  # under Settings only
+        self.assertNotIn("events-recent", page)
+        self.assertEqual(page.count('id="work"'), 1)
         # 0.52: Voice and mood has its own page, and each of its lines one for its songs.
         self.assertIn("trait", sections)
         # 0.53: Mixes, and one mix's songs.

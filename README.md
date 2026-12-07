@@ -58,7 +58,7 @@ choose the libraries to analyse, and connect the Siansa app (Settings › Connec
 | Beats, bars and tempo | [Beat This!](https://github.com/CPJKU/beat_this) |
 | Loudness and fades | The broadcast standard (ITU-R BS.1770 / EBU R128); no AI model |
 | Key | Krumhansl–Kessler key profiles; no AI model |
-| Genres | Discogs-EffNet or MAEST (your choice, under Setup) |
+| Genres | Discogs-EffNet or MAEST (your choice, under Settings) |
 | How songs sound, moods, search by words | MusiCNN and CLAP |
 
 Everything is kept in one SQLite file in the container's volume (`/data/beats.db`): copy it and you have a backup.
