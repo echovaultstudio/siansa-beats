@@ -345,15 +345,12 @@ def draw(style, hero, covers, artists, inks=None, seed=""):
     ``artists``' pictures (maybe none); ``hero`` says which leads where one picture does, "artist" or "cover".
     ``inks`` (two or three colours) replace the art's own. None when the style has nothing to draw from."""
     import numpy as np
-    artists = list(artists or [])
-    covers = list(covers or [])
-    if (not covers and not artists) or style not in _DRAW:
+    artists, covers = list(artists or ()), list(covers or ())
+    first_artist, first_cover = next(iter(artists), None), next(iter(covers), None)
+    # The picture that leads: the first artist's when that's asked for (or there's no cover), else the first cover.
+    lead = first_artist if first_artist is not None and (hero == "artist" or first_cover is None) else first_cover
+    if lead is None or style not in _DRAW:
         return None
-    # The picture that leads: the first artist's when that's asked for and there is one, else the first cover.
-    if artists and (hero == "artist" or not covers):
-        lead = artists[0]
-    else:
-        lead = covers[0]
     number = int(hashlib.sha256(str(seed).encode()).hexdigest()[:12], 16)
     pal = palette(covers or [lead])
     if inks and len(inks) >= 2:
