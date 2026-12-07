@@ -748,12 +748,13 @@ class Mixes:
         ``minutes`` from now: when the part of the day or the light is about to change, the next ones are ready (and
         named) before the app asks. How many were made fresh."""
         with self._lock:
-            asked = dict(self.asked)
+            asked = list(self.asked.items())
         if not asked:
             first = next(iter(self.listeners()), None)
-            asked = {first: (default_tz, None, None, server, SIZE, None) for server in servers} if first is not None else {}
+            # One for each server (0.86.2: kept by listener, only the last server's were made).
+            asked = [(first, (default_tz, None, None, server, SIZE, None)) for server in servers] if first is not None else []
         made = 0
-        for user, (tz, lat, lon, server, size, *rest) in asked.items():
+        for user, (tz, lat, lon, server, size, *rest) in asked:
             # A listener who chose how often (0.86) has the set they have kept ready, and no other made for them.
             held = self._when(self.listens.who(user), int(self.now()), asked=False)
             for at in ((self.now(), self.now() + minutes * 60) if held == int(self.now()) else (held,) if held is not None else ()):
@@ -932,13 +933,14 @@ class Mixes:
     # ---- a mix's songs ----
 
     def _fill(self, centre, own, stale, server, size, rng, taken=(), familiar=FAMILIAR, reach=None, per_artist=PER_ARTIST,
-              out=lambda row: False, lately={}):
+              out=lambda row: False, lately=None):
         """Up to ``size`` songs around ``centre``: ``familiar`` of them from ``own`` (the listener's rows of this
         group, the heaviest first), the rest the nearest songs not in ``stale`` (played or skipped lately), in turns,
         none further off than ``reach`` (a mix is of one kind: a small library gives a shorter mix, not another
         kind's songs); ``[(row, own)]``. The songs in ``lately`` (``{row: when}``, played in the listener's "leave
         out" days) aren't taken from ``own`` either (0.64.1): the mix then has fewer the listener knows and more
         around them, and only a mix that would come out short takes some, the longest unplayed first."""
+        lately = lately or {}
         near = self.sound.near(centre, server, wanted=min(len(self.sound.ids), size * 8 + 50))
         if reach is not None:
             near = [f for f in near if f[1] <= reach]

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from beats.mediabrowser import MediaBrowser  # noqa: E402
 from beats.store import Store  # noqa: E402
 from beats.subsonic import ServerError, Subsonic  # noqa: E402
-from fakes import PASSWORD, SECOND_PASSWORD, TOKEN, USER, FakeMediaServer  # noqa: E402
+from fakes import PASSWORD, SECOND_PASSWORD, USER, FakeMediaServer  # noqa: E402
 from test_service import CATALOG, Base, FakeStyle, Service  # noqa: E402
 
 ONLY_EMBY = {"id": "t128", "title": "Only Here", "artist": "Emby Artist", "album": "Elsewhere", "genre": "Techno",

@@ -2,7 +2,6 @@
 are hashed, what has to be said to another server is encrypted, and Emby's and Jellyfin's passwords aren't kept at
 all. What the container's settings said until then is taken over once."""
 
-import base64
 import glob
 import json
 import os

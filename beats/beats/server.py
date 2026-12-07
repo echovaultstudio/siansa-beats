@@ -81,7 +81,6 @@ import base64
 import contextlib
 import csv
 import hashlib
-import hmac
 import io
 import json
 import os
@@ -1249,7 +1248,7 @@ class App:
         setup = {"model": c.model,
                  "servers": self.server_list(), "default_server": self.servers.default_id,
                  "device": c.device, "float16": c.float16, "threads": c.threads,
-                 "page_password": "set" if c.password else "not set", "api_key": "set" if c.api_key else "not set",
+                 "api_key": "set" if c.api_key else "not set",
                  "page_password": "set" if self.access().get("password") else "not set",
                  "app_key": "set" if self.access().get("api_key") else "not set",
                  "secrets_left_in_container": c.secrets_left, "data_dir": c.data_dir,
@@ -1376,6 +1375,7 @@ class Handler(BaseHTTPRequestHandler):
         kind = str(kind).replace("\r", " ").replace("\n", " ")
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")  # a browser never takes JSON or a picture for a page
         if "Cache-Control" not in (headers or {}):  # a picture says how long it may be kept; nothing else is
             self.send_header("Cache-Control", "no-store")
         if squeezed:

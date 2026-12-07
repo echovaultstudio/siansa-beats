@@ -1139,7 +1139,6 @@ class ServiceTest(Service):
     def test_the_style_model_can_be_changed_in_setup_and_every_song_is_heard_again(self):
         """0.39 (the owner, 13 Nov): Discogs-EffNet or MAEST, chosen on the page; the choice is kept, the songs'
         styles are doubted (still used) and heard again with the new model; one not in the image can't be chosen."""
-        from beats import style as style_module
 
         models = os.path.join(self.tmp, "models")
         made = []
