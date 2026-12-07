@@ -2605,7 +2605,10 @@ function drawMixes(d) {
 function mixTile(m) {
   const first = m.songs[0] || {};
   const energy = m.energy === null ? "" : `<span class="mx-meter" title="Energy, against your library">Energy<span class="meter"><span class="done" style="width:${Math.round(m.energy * 100)}%"></span></span></span>`;
-  return `<a class="ar-album" href="#mixes=${esc(m.id)}">${art("cover", first.id, m.name, 300, "", first.artist)}<b>${esc(m.name)}</b>` +
+  // Its own cover, drawn by Siansa Beats (0.85), over its first song's: that one shows if the cover can't be had.
+  const tile = art("cover", first.id, m.name, 300, "", first.artist);
+  const pic = m.cover ? tile.replace(/<\/span>$/, `<img loading="lazy" decoding="async" alt="" src="${esc(m.cover)}&amp;size=300" onerror="this.remove()"></span>`) : tile;
+  return `<a class="ar-album" href="#mixes=${esc(m.id)}">${pic}<b>${esc(m.name)}</b>` +
     `<span class="why">${esc(m.about || m.why || `${m.songs.length} songs`)}</span>${energy}</a>`;
 }
 async function openMix(id) {
@@ -2654,7 +2657,7 @@ var MX_PARTS = [
       note: (v) => [v.fresh_days ? `Played in the last ${v.fresh_days} days` : "", v.leave_genres.length ? plural(v.leave_genres.length, "genre", "genres") : "", v.leave_artists.length ? plural(v.leave_artists.length, "artist", "artists") : ""].filter(Boolean).join(" · ") || "Nothing"},
     {key: "around", name: "Made around", more: ["time_of_day", "weekend_apart", "daylight", "season", "skips", "half_life"],
       note: (v) => [v.time_of_day ? "Time of day" : "", v.weekend_apart ? "weekends" : "", v.daylight ? "daylight" : "", v.season ? "season" : "", v.skips ? "skips" : ""].filter(Boolean).join(" · ") || "Your listening alone"},
-    {key: "siansa", name: "In Siansa", more: ["together", "together_count", "ai_names"], keep: true,
+    {key: "siansa", name: "In Siansa", more: ["together", "together_count", "ai_names", "ai_covers"], keep: true,
       note: (v) => `${v.together ? `One row of ${v.together_count}` : "Each group its own row"} · ${v.ai_names ? "names from AI" : "Siansa Beats' own names"}`},
   ]],
 ];
@@ -2663,7 +2666,7 @@ var MX_WORDS = {now_count: "How many", daily_count: "How many", repeat_days: "Lo
   size: "Songs in a mix", familiar: "Songs you know, in %", per_artist: "By one artist, at most", fresh_days: "Songs played in the last … days",
   leave_genres: "Genres", leave_artists: "Artists", time_of_day: "The part of the day you listen in", weekend_apart: "Weekends apart from weekdays",
   daylight: "Calmer when it's dark outside", season: "This time of year counts more", skips: "Songs you skip count for less", half_life: "Listening counts half after … days",
-  together: "All in one row on Home", together_count: "Cards in that row, at most", ai_names: "Names and lines from the AI service"};
+  together: "All in one row on Home", together_count: "Cards in that row, at most", ai_covers: "Covers designed by the AI service", ai_names: "Names and lines from the AI service"};
 var mxSettings = null;  // var: read by refreshMixes, which may run before this line
 var mxOpen = new Set();  // the lines open on the page
 function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }

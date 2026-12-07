@@ -238,6 +238,17 @@ music that sound alike were joined to fewer mixes than asked. Now For now and Ma
 say, where you've played songs enough (about 40 a mix): kinds that sound alike stay apart, and the biggest is halved if
 need be.
 
+**Covers for the mixes (0.85).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
+a few plain shapes (circles, rings, bars, waves, lines, triangles), with the mix's name across the bottom. There's no
+image model: drawing one takes well under a second on any machine, with no GPU and nothing to download. The design
+comes from the AI set up under Settings › AI when there is one (asked once for the mixes it just named, with each
+mix's name, genres, energy and mood: never its artists, your name or your listening), and from the mix's own energy
+and mood otherwise. Only colours, known shapes and numbers in range are taken from the AI's answer; anything else in
+it is ignored. A mix keeps its cover: the design is kept with the mix. **Covers designed by the AI service** under
+Mixes › Settings turns the AI's part off. Each mix in `GET /api/v1/mixes` says its `cover`
+(`api/mixes/cover/<key>?user=&v=`; add `size=96`, `300` or `640`), the page's Mixes shows it, and an OpenSubsonic app
+gets it as the playlist's cover (`getCoverArt`), where it got the first song's before.
+
 **The app's plans, by the AI here (0.57).** The Siansa app asks the AI set up under Settings › AI for its own playlists too: the
 title, sound search, line and sound words to steer by of its vibes, Today's mix, Flow's words and the mood radios
 (`POST /api/v1/plan` with the app's `brief`; `features.plans` in the capabilities says whether it can). The app then

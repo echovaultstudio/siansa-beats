@@ -48,6 +48,8 @@ SETTINGS = {
     "forgotten_days": (180, "number", 30, 730, "Rediscover: not played for … days"),
     # Their names.
     "ai_names": (True, "on", None, None, "Names and lines from the AI service"),
+    # Their covers (0.85): drawn here either way; designed by the AI service, or from the mix's energy and mood.
+    "ai_covers": (True, "on", None, None, "Covers designed by the AI service"),
 }
 
 MOST_WORDS = 50
