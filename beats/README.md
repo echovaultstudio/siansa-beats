@@ -260,7 +260,8 @@ mix's name, genres, energy and mood: never its artists, your name or your listen
 and mood otherwise. Only colours, known shapes and numbers in range are taken from the AI's answer; anything else in
 it is ignored. A mix keeps its cover: the design is kept with the mix. **Covers designed by the AI service** under
 Mixes › Settings turns the AI's part off. Each mix in `GET /api/v1/mixes` says its `cover`
-(`api/mixes/cover/<key>?user=&v=`; add `size=96`, `300` or `640`), the page's Mixes shows it, and an OpenSubsonic app
+(`api/mixes/cover/<key>?user=&v=`; add `size=96`, `300` or `640`, and `name=0` for the cover without the mix's name on
+it, as the Siansa app asks since 0.86.1: it writes a card's name itself), the page's Mixes shows it, and an OpenSubsonic app
 gets it as the playlist's cover (`getCoverArt`), where it got the first song's before.
 
 **The app's plans, by the AI here (0.57).** The Siansa app asks the AI set up under Settings › AI for its own playlists too: the

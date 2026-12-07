@@ -3070,7 +3070,7 @@
           },
           "cover": {
             "type": "string",
-            "description": "Where its cover is (0.85), from Siansa Beats' address: a square JPEG drawn here. Add size=96, 300 or 640. It changes (its v) when the cover does"
+            "description": "Where its cover is (0.85), from Siansa Beats' address: a square JPEG drawn here. Add size=96, 300 or 640, and name=0 for it without the mix's name (0.86.1). It changes (its v) when the cover does"
           },
           "covered": {
             "type": "string",
