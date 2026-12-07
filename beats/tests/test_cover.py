@@ -3,6 +3,8 @@ basic but modern images", "I'd also want AI to help with the covers". The AI ans
 :func:`beats.cover.clean` keeps of it is ever drawn."""
 
 from unittest import mock
+import time
+import os
 import io
 import json
 import unittest
@@ -309,11 +311,9 @@ class AMixesPictures(test_mixes.Library):
         asked = len(self.mixes.art.asked)
         self.assertEqual(self.mixes.cover(user, mix["key"], 300), drawn)
         self.assertEqual(self.mixes._art_of(songs)[1], known)
-        # Other pictures (a cover changed on the server): another cover, once the one kept is an hour old (0.89.1).
+        # Other pictures (a cover changed on the server) show in the next mixes: this one keeps its cover (0.90).
         self.mixes.art = self.Art({song: picture("#101010", mark="#E0E0E0") for song in songs})
         self.assertEqual(self.mixes.cover(user, mix["key"], 300), drawn)
-        with mock.patch("beats.mixes.COVER_KEPT", 0):
-            self.assertNotEqual(self.mixes.cover(user, mix["key"], 300), drawn)
         self.assertGreater(asked, 0)
 
     def test_without_pictures_or_with_the_server_away_the_plain_cover(self):
@@ -416,6 +416,64 @@ class AStyleForEachMix(test_mixes.Library):
         self.assertLessEqual(len(asked), 1)
         self.mixes.cover(answer["user"], mix["key"], size=96)  # another size is another drawing
         self.assertLessEqual(len(asked), 2)
+
+    def test_covers_are_kept_in_the_data_folder_and_drawn_ahead_for_the_mixes_of_now(self):
+        """0.90 (the owner, 7 Dec: "the covers flash and need to reload really often… are they not cached? I think it
+        should be its own job to cache them"; "only build the current time of day covers not all ten")."""
+        import tempfile
+        from beats import mixes as mixes_module
+
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-02-02 21:00", songs=range(20), times=3)
+        with tempfile.TemporaryDirectory() as folder:
+            self.mixes.cover_dir = os.path.join(folder, "mix-covers")
+            self.mixes.background = False  # drawn here and now, where the service draws them beside its answer
+            # A look at another time draws nothing ahead.
+            self.make(part="evening", days="weekdays")
+            self.assertFalse(os.path.isdir(self.mixes.cover_dir) and os.listdir(self.mixes.cover_dir))
+            # The mixes of now: every one, in the page's size and the app's two, before any is asked for.
+            answer = self.make()
+            keys = [m["key"] for sh in answer["shelves"] for m in sh["mixes"]]
+            self.assertEqual(len(os.listdir(self.mixes.cover_dir)), len(keys) * len(mixes_module.COVERS_AHEAD))
+            # Asked for after a restart (nothing in memory): read from the folder, not drawn.
+            first = self.mixes.cover(answer["user"], keys[0], 300)
+            self.mixes._drawn.clear()
+            with mock.patch.object(cover, "draw", side_effect=AssertionError("drawn again")):
+                self.assertEqual(self.mixes.cover(answer["user"], keys[0], 300), first)
+                self.assertEqual(self.mixes.cover(answer["user"], keys[0], 640, named=False)[:2], b"\xff\xd8")
+            # Kept as long as the mixes are, then let go of.
+            self.assertEqual(self.mixes.tidy_covers(), 0)
+            old = time.time() - (self.mixes.keep_days() + 2) * 86400
+            for name in os.listdir(self.mixes.cover_dir)[:2]:
+                os.utime(os.path.join(self.mixes.cover_dir, name), (old, old))
+            self.assertEqual(self.mixes.tidy_covers(), 2)
+
+    def test_the_ais_names_and_designs_outlast_a_restart(self):
+        """0.90: after a restart the AI named and designed every mix again, and each cover changed under the listener."""
+        from beats import mixes as mixes_module
+
+        class Namer:
+            ready, asked = True, 0
+
+            def name_mixes(self, described, taken=()):
+                Namer.asked += 1
+                return {d["id"]: {"name": f"Name {d['id']}"} for d in described}
+
+            def design_covers(self, described):
+                return {d["id"]: {"style": "halftone", "hero": "cover", "inks": ["#112233", "#DDEEFF"]} for d in described}
+
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-02-02 21:00", songs=range(20), times=3)
+        self.mixes.ai, self.mixes.background = Namer(), False
+        before = self.make()
+        named = {m["id"]: m["name"] for sh in before["shelves"] for m in sh["mixes"] if m["named"] == "ai"}
+        self.assertTrue(named)
+        asked = Namer.asked
+        again = mixes_module.Mixes(self.store, self.mixes.sound, self.mixes.listens, self.mixes.traits, self.mixes.arousal, now=self.mixes.now, ai=Namer(), background=False)
+        after = again.make("max", test_mixes.TZ)
+        self.assertEqual({m["id"]: m["name"] for sh in after["shelves"] for m in sh["mixes"] if m["named"] == "ai"}, named)
+        self.assertEqual(Namer.asked, asked)  # not asked again
+        self.assertEqual({m["id"]: m["cover"] for sh in after["shelves"] for m in sh["mixes"]}, {m["id"]: m["cover"] for sh in before["shelves"] for m in sh["mixes"]})
 
     def test_every_style_has_a_small_picture_to_choose_it_by(self):
         """0.89, the owner: "maybe a small placeholder image for each choice so users know what they are choosing"."""

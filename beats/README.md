@@ -249,10 +249,18 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Covers kept and ready (0.90).** A mix's cover is drawn once and kept in the data folder (`mix-covers`), so a restart
+draws none again and a cover asked for again is a file read. The covers of the mixes of now are drawn in the
+background as soon as the mixes are made and named, in the sizes the page and the Siansa app ask for, before anyone
+looks; another time of day's are drawn when it's looked at. The AI's names and cover designs are kept too, so a restart
+doesn't have every mix named and designed again. On the Mixes page a cover waits for the AI's name instead of being
+shown, then replaced; it fades in on a plain tile, and a refresh that changes nothing leaves every picture where it
+is. Covers are let go of a day after their mixes. A changed cover on the music server shows in the next mixes.
+
 **Quicker looks at other times, a heading of its own, and cleaning that says what it does (0.89.1).** On Mixes, a
 tap on another time of day marks it at once and no longer waits for the AI's names (six to nine seconds each): the
 mixes show with their own names and take the AI's a few seconds later; a time looked at before shows at once. A cover
-is drawn once and given again for an hour without its pictures being fetched and read each time. The Mixes heading no
+is drawn once and given again without its pictures being fetched and read each time. The Mixes heading no
 longer shows Listening's artist picture: it has two colours of its own, a different pair for each day of the week.
 **Clean database** never says songs go when they don't: for a library kept for part of the analysis (loudness alone,
 say) the leftovers of the other analyses are listed under *Leftovers to clear (no song is removed)*, and the button
