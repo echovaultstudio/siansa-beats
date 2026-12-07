@@ -514,6 +514,14 @@ class TheMixes(Library):
         self.clock[0] = at("2026-11-17 12:00")
         self.assertEqual(self.mixes.ahead(default_tz=TZ), 1)  # now and ten minutes on are both the afternoon
 
+    def test_made_ahead_for_every_server_when_nobody_asked(self):
+        """0.86.2: with several music servers, only the last one's mixes were made ahead."""
+        self.play("rock", "2026-11-10 12:30")
+        made = []
+        self.mixes._made = lambda user, tz, at, server, *rest, **more: made.append((user, server))
+        self.mixes.ahead(default_tz=TZ, servers=["one", "two"])
+        self.assertEqual(sorted(set(made)), [("max", "one"), ("max", "two")])
+
     def test_where_the_listener_is_can_be_said(self):
         """A latitude and longitude from the app: Cape Town's November morning is light."""
         got = self.mixes.make("max", TZ, lat=-33.92, lon=18.42)

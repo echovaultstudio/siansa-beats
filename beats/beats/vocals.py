@@ -215,7 +215,7 @@ class Separator:
         if self.threads and not cuda:
             torch.set_num_threads(self.threads)
         model = hdemucs_high(sources=list(SOURCES))
-        model.load_state_dict(torch.load(self.path, map_location="cpu"))
+        model.load_state_dict(torch.load(self.path, map_location="cpu", weights_only=True))
         self.model = model.to(self.device).eval()
         self.load_seconds = round(time.monotonic() - started, 1)
         return self.model
