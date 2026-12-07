@@ -230,6 +230,63 @@ def draw(design, name=None, size=640, art=None, seed=""):
     return out.getvalue()
 
 
+def _sample_art(Image, ImageDraw):
+    """Made-up pictures to show a style with (0.89): twelve covers and ten artists, plain and in many colours, no
+    one's music. Covers have a sun over a horizon; artists a head and shoulders."""
+    side = cover_art.N  # the size a mix's own art is brought to
+    covers, artists = [], []
+    for i in range(12):
+        hue = (i * 0.61803) % 1
+        cover = Image.new("RGB", (side, side), _rgb(_hex(hue, 0.7, 0.35)))
+        pen = ImageDraw.Draw(cover)
+        for row in range(side):  # top to bottom, into a neighbouring hue
+            t = row / side
+            pen.line((0, row, side, row), fill=_rgb(_hex(hue + 0.12 * t, 0.75 - 0.2 * t, 0.9 - 0.5 * t)))
+        horizon = side * (0.55 + 0.03 * (i % 4))
+        radius = side * (0.2 + 0.03 * (i % 3))
+        centre = side * (0.3 + 0.1 * (i % 5))
+        pen.ellipse((centre - radius, horizon - radius * 1.4, centre + radius, horizon + radius * 0.6), fill=_rgb(_hex(hue + 0.5, 0.35, 1)))
+        pen.rectangle((0, horizon, side, side), fill=_rgb(_hex(hue + 0.05, 0.8, 0.16)))
+        for bar in range(7):
+            x = side * (0.08 + 0.13 * bar)
+            pen.rounded_rectangle((x, horizon + side * 0.05, x + side * 0.07, horizon + side * (0.1 + 0.05 * ((bar * 5 + i) % 6))), radius=side * 0.03,
+                                  fill=_rgb(_hex(hue + 0.5, 0.45, 0.85)))
+        covers.append(cover)
+    for i in range(10):
+        hue = (0.07 + i * 0.38197) % 1
+        face = Image.new("RGB", (side, side), _rgb(_hex(hue, 0.45, 0.8)))
+        pen = ImageDraw.Draw(face)
+        for row in range(side):
+            t = row / side
+            pen.line((0, row, side, row), fill=_rgb(_hex(hue, 0.35 + 0.3 * t, 0.92 - 0.3 * t)))
+        dark = _rgb(_hex(hue + 0.02, 0.6, 0.2))
+        pen.ellipse((side * 0.34, side * 0.2, side * 0.66, side * 0.56), fill=dark)  # a head
+        pen.ellipse((side * 0.12, side * 0.62, side * 0.88, side * 1.5), fill=dark)  # shoulders
+        artists.append(face)
+    return {"covers": covers, "artists": artists}
+
+
+_samples = {}
+
+
+def samples(size=160):
+    """Each cover style shown small (0.89, the owner: "a small placeholder image for each choice so users know what
+    they are choosing"): ``{style: JPEG bytes}``, ``size`` a side, drawn once from made-up pictures. Empty without
+    Pillow."""
+    if size not in _samples:
+        try:
+            from PIL import Image, ImageDraw
+        except ImportError:
+            return {}
+        art = _sample_art(Image, ImageDraw)
+        base, made = plain("sample"), {}
+        for style in cover_art.STYLES:  # each from as many pictures as a mix's would be
+            covers, artists = cover_art.NEEDS.get(style, cover_art.NEEDS_ELSE)
+            made[style] = draw({**base, "style": style}, None, size, art={"covers": art["covers"][:covers], "artists": art["artists"][:artists]}, seed="sample " + style)
+        _samples[size] = made
+    return _samples[size]
+
+
 def _draw_shapes(design, side, Image, ImageDraw):
     """The plain shapes of ``design`` as an image ``side`` a side."""
     u = side / 100

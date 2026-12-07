@@ -86,6 +86,8 @@ SIZE = 40  # songs in a mix
 FAMILIAR = 0.4  # the share of a mix that's the listener's own songs of that group
 FRESH_DAYS = 45  # the songs around them weren't played for this long
 PER_ARTIST = 2
+# Where each group starts its round of cover styles when the listener chose "a mix of all" for it (0.89).
+MIX_STARTS = {"now": 0, "daily": 4, "more": 6}
 REPEAT_DAYS = 30
 FORGOTTEN_DAYS = 180
 # How much the hour and the daylight move a group up or down, by what the mixes are made from: the less Siansa Beats
@@ -442,10 +444,17 @@ class Mixes:
     ART_SONGS_MOST = 40  # for a style made of many (ten artists, a mosaic)
 
     @staticmethod
-    def _cover_style(chosen, mix_id):
-        """The style the listener chose for the cover of the mix ``mix_id`` (0.88: one for each mix that's always
-        there, one for the others), as ``{"style"}``; nothing where it's left to the AI or to Siansa Beats."""
-        style = chosen.get(f"cover_{mix_id}", chosen.get("cover_others"))
+    def _cover_style(chosen, shelf, mix_id, place=0):
+        """The style the listener chose for the cover of the mix ``mix_id``, the ``place``-th of the group ``shelf``
+        ("now", "daily" or "more"), as ``{"style"}``; nothing where it's left to the AI or to Siansa Beats. 0.89: a
+        group has one style, or "mix", a different one for each of its mixes in turn; More of you's can each keep
+        their own (0.88)."""
+        style = chosen.get(f"cover_{shelf}", "auto")
+        if style == "own":
+            style = chosen.get(f"cover_{mix_id}", "auto")
+        if style == "mix":  # each group starts its round somewhere else, so two groups side by side don't match
+            styles = cover.cover_art.STYLES
+            style = styles[(place + MIX_STARTS.get(shelf, 0)) % len(styles)]
         return {"style": style} if style in cover.cover_art.STYLES else {}
 
     def _art_of(self, song_ids, style=None):
@@ -600,7 +609,8 @@ class Mixes:
         seen = {m["name"].casefold() for shelf in kept["shelves"] for m in shelf["mixes"] if not m.get("signature")}
         for shelf in kept["shelves"]:
             mixes = []
-            for m in shelf["mixes"]:
+            for place, m in enumerate(shelf["mixes"]):
+                chosen = self._cover_style(styles, shelf["key"], m["id"], place)
                 given = self._names.get((user, kept["day"], m["id"], m["signature"])) if m.get("signature") else None
                 designed = self._designs.get((user, kept["day"], m["id"], m.get("signature")))
                 # The mixes of now are for one part of the week; the others are the same all day.
@@ -616,8 +626,8 @@ class Mixes:
                              {"sound_name": m["name"], "sound_about": m["about"], "key": key, "name": name, "about": about, "named": named,
                               # Its cover (0.85): the AI's design when it gave one, else made here from the mix itself.
                               # The AI's choices go over the one made here, whose shapes stay for a mix without art (0.87).
-                              "design": {**cover.plain(key, m.get("energy"), m.get("mood")), **(designed or {}), **self._cover_style(styles, m["id"])},
-                              "covered": "ai" if designed and not self._cover_style(styles, m["id"]) else "beats"})
+                              "design": {**cover.plain(key, m.get("energy"), m.get("mood")), **(designed or {}), **chosen},
+                              "covered": "ai" if designed and not chosen else "beats"})
             shelves.append(dict(shelf, mixes=mixes))
         shelves = one_row(shelves, self.settings(user))
         return {k: v for k, v in kept.items() if k != "day"} | {"shelves": shelves}

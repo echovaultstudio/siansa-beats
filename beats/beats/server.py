@@ -107,6 +107,7 @@ from .store import Store
 from .vault import Vault
 from .subsonic import ServerError, SubsonicError
 from .worker import Worker
+from . import cover as cover_module
 from . import genres as genres_module
 from . import log
 from . import memory as memory_module
@@ -1589,6 +1590,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/mixes":  # the page's Mixes (0.53): ?user=&tz=&part=&days=
                 return self._json(app.mixes_for((query.get("user") or [None])[0], (query.get("tz") or [None])[0], None, server,
                                                 part=(query.get("part") or [None])[0], days=(query.get("days") or [None])[0]))
+            if path == "/api/mixes/cover-samples":  # each cover style shown small, for the page to choose from (0.89)
+                return self._json({"samples": {style: "data:image/jpeg;base64," + base64.b64encode(drawn).decode()
+                                               for style, drawn in cover_module.samples().items() if drawn}})
             m = re.fullmatch(r"/api/mixes/cover/([^/]+)", path)
             if m:  # a kept mix's cover, drawn here (0.85): ?user=&size=&name=0 (without its name); v= only tells one look from the next
                 size = (query.get("size") or ["300"])[0]
