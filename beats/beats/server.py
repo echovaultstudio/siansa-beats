@@ -341,6 +341,7 @@ class App:
 
         self.art = Art(self.store, self.servers, config.data_dir)
         self.mixes.art = self.art  # a mix's cover is made from its own pictures (0.87)
+        self.mixes.cover_dir = os.path.join(config.data_dir, "mix-covers")  # drawn once, kept over a restart (0.90)
 
 
     def vocal_grid(self, song_id):
@@ -466,12 +467,16 @@ class App:
         for, so when the part of the day changes the app finds the next ones ready (0.54)."""
         def loop():
             time.sleep(30)  # after the start's own work
+            rounds = 0
             while True:
                 try:
                     servers = [self.only(s["id"]) for s in self.server_list()] or [None]
                     made = self.mixes.ahead(default_tz=self._listening_zone, servers=list(dict.fromkeys(servers)))
                     if made:
                         _log.info("Made %d listener's mixes ahead", made)
+                    rounds += 1
+                    if rounds % 360 == 1:  # every six hours: covers of mixes long gone
+                        self.mixes.tidy_covers()
                 except Exception:  # noqa: BLE001 - tried again next minute
                     _log.exception("The mixes weren't made ahead")
                 time.sleep(60)
