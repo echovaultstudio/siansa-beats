@@ -115,6 +115,8 @@ LOW, HIGH = 0.42, 0.58  # where low ends and high starts, as a share of the libr
 NAMED_FOR = 0.6  # a name says a genre only when this much of the mix is in it
 AI_WAIT = 12  # seconds the app's ask waits for the AI's names of new mixes before it gets their own
 NAMES_REMEMBERED = 14  # days of the AI's names it's told not to give again
+PIN = "mix_pin:"  # + the listener: {"at"}, the moment their mixes are made for while they choose how often (0.86)
+BREAK_HOURS = 2  # no listen for this long is a break: coming back after one is when new mixes may come
 AHEAD_MINUTES = 10  # the next part of the day's mixes are made this long before it starts
 KEEP_DAYS = 7  # how long a mix given out is kept, unless the page says otherwise (setting "mixes_keep_days")
 KEEP_MOST = 90
@@ -412,8 +414,10 @@ class Mixes:
         at another time); ``lat`` and ``lon`` say where the listener is, instead of the time zone's city."""
         user = self.listens.who(user)
         at = int(at if at is not None else self.now())
-        kept, light = self._made(user, tz, at, server, lat, lon, part, days, size, weather)
-        answer = {"user": user, "at": at, "tz": tz, "keep_days": self.keep_days(), **self._named(user, kept)}
+        # The moment they're made for: now, or an earlier one while the listener's mixes aren't due to change (0.86).
+        made_for = self._when(user, at) if part is None and days is None else at
+        kept, light = self._made(user, tz, made_for, server, lat, lon, part, days, size, weather)
+        answer = {"user": user, "at": at, "made_for": made_for, "tz": tz, "keep_days": self.keep_days(), **self._named(user, kept)}
         if not self.settings(user)["ai_names"]:  # names from the sound only, as the listener chose
             answer["shelves"] = [dict(sh, mixes=[dict(m, name=m["sound_name"], about=m["sound_about"], named="sound") for m in sh["mixes"]])
                                  for sh in answer["shelves"]]
@@ -432,6 +436,36 @@ class Mixes:
                 m["cover"] = "api/mixes/cover/" + urllib.parse.quote(m["key"], safe="") + "?" + urllib.parse.urlencode(
                     {"user": user or "", "v": cover.version(design, m["name"])})
         return answer
+
+    def _when(self, user, at, asked=True):
+        """The moment ``user``'s mixes are made for when they're asked for at ``at``. ``at`` itself unless the listener
+        chose how often new ones come (0.86): then the moment of the set they have, until a new one is due.
+
+        - ``renew_hours``: a set stays at least that many hours.
+        - ``renew_listening``: and a new one comes only when they're back after a break, no listen for
+          :data:`BREAK_HOURS` hours, and they've listened to something since the set they have was made. So a set
+          never changes in the middle of listening, and none is made while they're away.
+
+        ``asked`` false is the making ahead, which never starts a new set: None when there's no set to keep ready."""
+        chosen = self.settings(user)
+        hours, listening = chosen["renew_hours"], chosen["renew_listening"]
+        if not hours and not listening:
+            return at
+        pin = self.store.setting(PIN + (user or ""))
+        held = pin["at"] if isinstance(pin, dict) and isinstance(pin.get("at"), (int, float)) and pin["at"] <= at else None
+        if held is not None:
+            due = at - held >= hours * 3600
+            if due and listening:
+                last = self.store._rows("SELECT MAX(at) AS last FROM listens WHERE user=?", (user,))[0]["last"]
+                due = last is not None and last >= held and at - last >= BREAK_HOURS * 3600
+            if not due or not asked:
+                return int(held)
+        elif not asked:
+            return None
+        self.store.set_setting(PIN + (user or ""), {"at": int(at)})
+        _log.info("New mixes for %s from now (%s)", user or "nobody",
+                  " and ".join(filter(None, [f"at most every {hours} h" if hours else "", "back after a break" if listening else ""])))
+        return at
 
     def cover(self, user, key, size=300):
         """The cover of ``user``'s kept mix ``key`` as JPEG bytes, ``size`` a side (one of :data:`beats.cover.SIZES`);
@@ -547,6 +581,7 @@ class Mixes:
             day, times = self._again.get(user, (ordinal, 0))
             times = times + 1 if day == ordinal else 1
             self._again[user] = (ordinal, times)
+        self.store.set_setting(PIN + (user or ""), None)  # made again by hand: a new set from now, whatever the schedule
         _log.info("Mixes for %s made again by hand (%d today)", user or "nobody", times)
         return times
 
@@ -717,7 +752,9 @@ class Mixes:
             asked = {first: (default_tz, None, None, server, SIZE, None) for server in servers} if first is not None else {}
         made = 0
         for user, (tz, lat, lon, server, size, *rest) in asked.items():
-            for at in (self.now(), self.now() + minutes * 60):
+            # A listener who chose how often (0.86) has the set they have kept ready, and no other made for them.
+            held = self._when(self.listens.who(user), int(self.now()), asked=False)
+            for at in ((self.now(), self.now() + minutes * 60) if held == int(self.now()) else (held,) if held is not None else ()):
                 before = len(self._kept)
                 try:
                     self._made(self.listens.who(user), tz or default_tz, int(at), server, lat, lon, None, None, size, rest[0] if rest else None,

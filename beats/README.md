@@ -238,6 +238,20 @@ music that sound alike were joined to fewer mixes than asked. Now For now and Ma
 say, where you've played songs enough (about 40 a mix): kinds that sound alike stay apart, and the biggest is halved if
 need be.
 
+**How often new mixes come (0.86).** As before, the mixes of now are new at each part of the day. Under Mixes ›
+Settings › **How often** you can slow that down:
+
+- **New mixes** (a slider): at each part of the day, or at most every 6 hours up to once a week. A set you have
+  stays that long, whatever the part of the day.
+- **Only when you come back to listening**: a new set comes only when you're back after a break (no listen for two
+  hours) and you've listened to something since the set you have was made. So mixes never change in the middle of
+  listening, and none are made while you're away. It reads the times of your listens, which Siansa Beats already
+  keeps for Listening.
+
+Both can be on: at most that often, and only after a break. With either on, nothing is made ahead for the next part
+of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
+starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
+
 **Covers for the mixes (0.85).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
 a few plain shapes (circles, rings, bars, waves, lines, triangles), with the mix's name across the bottom. There's no
 image model: drawing one takes well under a second on any machine, with no GPU and nothing to download. The design

@@ -673,3 +673,70 @@ class YourSound(unittest.TestCase):
         self.assertNotIn("energy", self.mixes.settings("max"))
 
 
+
+
+class HowOften(Library):
+    """0.86, the owner, 7 Dec: "a slider or scheduler for the mixes, I feel they can be made too frequently at times.
+    Ideally they get made when I listen"."""
+
+    HOUR = 3600
+
+    def setUp(self):
+        super().setUp()
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-02-02 21:00", songs=range(20), times=3)
+
+    def made_for(self, hours_on):
+        self.clock[0] = NOW + int(hours_on * self.HOUR)
+        return self.make()["made_for"] - NOW
+
+    def listen_at(self, hours_on):
+        self.listens.add("max", [{"id": "rock1", "at": NOW + int(hours_on * self.HOUR), "artist": "Rock Artist 1", "title": "Rock 1", "duration": 200}])
+
+    def test_as_before_unless_the_listener_chooses(self):
+        self.assertEqual([self.made_for(h) for h in (0, 5, 30)], [0, 5 * self.HOUR, 30 * self.HOUR])
+        self.assertIsNone(self.store.setting(M.PIN + "max"))
+
+    def test_a_set_stays_for_the_hours_chosen(self):
+        self.mixes.set_settings("max", {"renew_hours": 24})
+        first = self.make()
+        self.assertEqual([self.made_for(h) for h in (0, 5, 23.9, 24, 30, 47.9, 48)], [0, 0, 0, 24 * self.HOUR, 24 * self.HOUR, 24 * self.HOUR, 48 * self.HOUR])
+        self.clock[0] = NOW + 5 * self.HOUR
+        self.mixes.store.set_setting(M.PIN + "max", {"at": NOW})
+        keys = lambda got: [m["key"] for s in got["shelves"] for m in s["mixes"]]  # noqa: E731
+        self.assertEqual(keys(self.make()), keys(first))  # the same mixes five hours on, whatever the part of the day
+
+    def test_only_when_back_after_a_break_and_never_in_the_middle_of_listening(self):
+        self.mixes.set_settings("max", {"renew_listening": True})
+        self.assertEqual(self.made_for(0), 0)
+        self.assertEqual(self.made_for(9), 0)  # nothing listened to since: the set wasn't used, so it stays
+        self.listen_at(9.5)
+        self.assertEqual(self.made_for(10), 0)  # listening now: not in the middle of it
+        self.assertEqual(self.made_for(11.4), 0)  # under two hours since the last song
+        self.assertEqual(self.made_for(12), 12 * self.HOUR)  # back after a break: new ones
+        self.assertEqual(self.made_for(13), 12 * self.HOUR)  # asked again and again while away: no new set each time
+
+    def test_both_at_most_that_often_and_only_after_a_break(self):
+        self.mixes.set_settings("max", {"renew_hours": 24, "renew_listening": True})
+        self.assertEqual(self.made_for(0), 0)
+        self.listen_at(1)
+        self.assertEqual(self.made_for(12), 0)  # a break, but not a day yet
+        self.assertEqual(self.made_for(25), 25 * self.HOUR)
+
+    def test_made_again_by_hand_starts_a_new_set_and_none_is_made_ahead(self):
+        self.mixes.set_settings("max", {"renew_hours": 168})
+        self.assertEqual(self.made_for(0), 0)
+        self.clock[0] = NOW + 3 * self.HOUR
+        made = []
+        real = self.mixes._made
+        self.mixes._made = lambda user, tz, at, *rest, **more: made.append(at - NOW) or real(user, tz, at, *rest, **more)
+        self.mixes.asked = {"max": (TZ, None, None, None, M.SIZE, None)}
+        self.mixes.ahead()
+        self.assertEqual(made, [0])  # the set they have is kept ready; the next part of the day's isn't made
+        self.mixes.again("max")
+        self.assertEqual(self.made_for(3), 3 * self.HOUR)
+        # Without a set yet, the making ahead starts none.
+        self.store.set_setting(M.PIN + "max", None)
+        del made[:]
+        self.mixes.ahead()
+        self.assertEqual(made, [])

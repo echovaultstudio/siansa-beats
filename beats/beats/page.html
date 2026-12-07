@@ -2657,6 +2657,8 @@ var MX_PARTS = [
       note: (v) => [v.fresh_days ? `Played in the last ${v.fresh_days} days` : "", v.leave_genres.length ? plural(v.leave_genres.length, "genre", "genres") : "", v.leave_artists.length ? plural(v.leave_artists.length, "artist", "artists") : ""].filter(Boolean).join(" · ") || "Nothing"},
     {key: "around", name: "Made around", more: ["time_of_day", "weekend_apart", "daylight", "season", "skips", "half_life"],
       note: (v) => [v.time_of_day ? "Time of day" : "", v.weekend_apart ? "weekends" : "", v.daylight ? "daylight" : "", v.season ? "season" : "", v.skips ? "skips" : ""].filter(Boolean).join(" · ") || "Your listening alone"},
+    {key: "often", name: "How often", more: ["renew_hours", "renew_listening"],
+      note: (v) => [v.renew_hours ? `New ${renewWords(v.renew_hours)}` : v.renew_listening ? "" : "New at each part of the day", v.renew_listening ? "when you come back to listening" : ""].filter(Boolean).join(" · ")},
     {key: "siansa", name: "In Siansa", more: ["together", "together_count", "ai_names", "ai_covers"], keep: true,
       note: (v) => `${v.together ? `One row of ${v.together_count}` : "Each group its own row"} · ${v.ai_names ? "names from AI" : "Siansa Beats' own names"}`},
   ]],
@@ -2666,7 +2668,7 @@ var MX_WORDS = {now_count: "How many", daily_count: "How many", repeat_days: "Lo
   size: "Songs in a mix", familiar: "Songs you know, in %", per_artist: "By one artist, at most", fresh_days: "Songs played in the last … days",
   leave_genres: "Genres", leave_artists: "Artists", time_of_day: "The part of the day you listen in", weekend_apart: "Weekends apart from weekdays",
   daylight: "Calmer when it's dark outside", season: "This time of year counts more", skips: "Songs you skip count for less", half_life: "Listening counts half after … days",
-  together: "All in one row on Home", together_count: "Cards in that row, at most", ai_covers: "Covers designed by the AI service", ai_names: "Names and lines from the AI service"};
+  together: "All in one row on Home", together_count: "Cards in that row, at most", ai_covers: "Covers designed by the AI service", renew_hours: "New mixes", renew_listening: "Only when you come back to listening", ai_names: "Names and lines from the AI service"};
 var mxSettings = null;  // var: read by refreshMixes, which may run before this line
 var mxOpen = new Set();  // the lines open on the page
 function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
@@ -2681,8 +2683,14 @@ async function loadMixSettings() {
   catch (e) { $("mx-set-note").textContent = e.message; return; }
   drawMixSettings();
 }
+// How often new mixes come, in words: "at most every 6 hours", "at most once a day", "at most every 3 days".
+function renewWords(hours) {
+  return !hours ? "at each part of the day" : hours < 24 ? `at most every ${hours} hours` : hours === 24 ? "at most once a day" : hours === 168 ? "at most once a week" : hours % 24 ? `at most every ${hours} hours` : `at most every ${hours / 24} days`;
+}
 function mxSettingRow(x, v) {
   const id = `mxs-${x.name}`, words = esc(MX_WORDS[x.name] || x.label);
+  // A slider (0.86, the owner: "a slider or scheduler"): 0 is each part of the day, then by 6 hours up to a week.
+  if (x.name === "renew_hours") return `<label class="row" for="${id}"><span>${words}<span class="sub" id="${id}-said" style="display:block">${esc(renewWords(v))}</span></span><input type="range" id="${id}" data-set="${x.name}" min="${x.low}" max="${x.high}" step="6" value="${v}" aria-describedby="${id}-said" style="accent-color:var(--amber)"></label>`;
   if (x.kind === "on") return `<label class="row" for="${id}"><span>${words}</span><input type="checkbox" class="mx-switch" id="${id}" data-set="${x.name}" ${v ? "checked" : ""}></label>`;
   if (x.kind === "number") return `<label class="row" for="${id}"><span>${words}</span><input type="number" id="${id}" data-set="${x.name}" min="${x.low}" max="${x.high}" value="${v}"></label>`;
   return `<label class="row" for="${id}"><span>${words}</span><input type="text" id="${id}" data-set="${x.name}" value="${esc(v.join(", "))}" placeholder="Names, separated by commas"></label>`;
@@ -2737,6 +2745,7 @@ $("mx-set-groups").addEventListener("change", async (e) => {
   const value = x.kind === "on" ? el.checked : x.kind === "number" ? +el.value : el.value.split(",").map((w) => w.trim()).filter(Boolean);
   await saveMixSettings({[n]: value});
 });
+$("mx-set-groups").addEventListener("input", (e) => { if (e.target.id === "mxs-renew_hours") $("mxs-renew_hours-said").textContent = renewWords(+e.target.value); });
 $("mx-set-reset").addEventListener("click", async () => {
   if (!mxSettings) return;
   await saveMixSettings(Object.fromEntries(mxSettings.described.map((x) => [x.name, x.default])));
