@@ -3917,8 +3917,8 @@ function nowWork(s, total, queued) {
 }
 function drawNow(s, total, queued) {
   const w = nowWork(s, total, queued);
-  if ((w && !w.waits) || (queued && !s.paused)) analysedAt = Date.now();
-  else if (s.paused) analysedAt = 0;
+  if (s.paused) analysedAt = 0;  // first: work can still be listed while paused
+  else if ((w && !w.waits) || queued) analysedAt = Date.now();
   if (!analysing()) $("now-log-box").hidden = true;
   if (w) {
     $("now-what").textContent = w.what;
