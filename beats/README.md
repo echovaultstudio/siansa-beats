@@ -38,15 +38,15 @@ for the image, and about 4 GB of memory free while it works. An NVIDIA GPU makes
 2. **Open http://\<the server\>:8090.** The Overview's **Get started** card walks through the rest, and ticks each
    step as it's done:
 
-   - **Add your music server** (Setup › Music servers): its address, user name and password, as you sign in to
+   - **Add your music server** (Settings › Servers): its address, user name and password, as you sign in to
      Siansa.
    - **Choose what to analyse** (Libraries): switch on the libraries you want and press **Start analysis**. Try one
      small library first: a song takes a few seconds on a GPU, much longer on a CPU. Compilations or audiobooks can
      be left off.
    - **Connect the Siansa app**: in the app, Settings › Connections › Siansa Beats, with the address and key shown
-     under Setup › Connect the Siansa app.
+     under Settings › Connect apps.
 
-3. **Optional.** A password for the page and a key for the app (Setup › Access); the model, the CPU cores and the
+3. **Optional.** A password for the page and a key for the app (Settings › Access); the model, the CPU cores and the
    log's detail in a `.env` next to the compose file ([Settings](#settings), `.env.example` lists them).
 
 To update later: `docker compose pull && docker compose up -d`. What's been analysed is kept. To watch it work:
@@ -238,7 +238,7 @@ music that sound alike were joined to fewer mixes than asked. Now For now and Ma
 say, where you've played songs enough (about 40 a mix): kinds that sound alike stay apart, and the biggest is halved if
 need be.
 
-**The app's plans, by the AI here (0.57).** The Siansa app asks the AI set up on Setup for its own playlists too: the
+**The app's plans, by the AI here (0.57).** The Siansa app asks the AI set up under Settings › AI for its own playlists too: the
 title, sound search, line and sound words to steer by of its vibes, Today's mix, Flow's words and the mood radios
 (`POST /api/v1/plan` with the app's `brief`; `features.plans` in the capabilities says whether it can). The app then
 needs no AI service of its own, and switches its own off. Only what the app writes in the brief is sent: the moment,
@@ -261,17 +261,17 @@ end (`intro_vocal_ms`, `outro_vocal_ms`), the bars from each lock to them (`intr
 counts as sung when the vocal stem is within 18 dB of the song's loud vocals, over -48 dBFS and at least 6 % of the
 music's energy there; breaths are filled and blips dropped; a bar is sung when a quarter of it is. It runs when
 nothing else is analysed, a few seconds a song on a GPU (much longer on a CPU), and lets the model go after 10
-minutes idle. **It's optional and off until switched on** (0.61.4): **Setup › Vocals for DJ blends › Find vocals**,
+minutes idle. **It's optional and off until switched on** (0.61.4): **Settings › Analysis › Vocals for DJ blends › Find vocals**,
 with a warning that it takes much longer than the rest of the analysis and, once there are any, how long a song has
 taken on this machine for its vocals against the rest of its analysis (the medians of the latest 100). It's also a
 step of **Get started** on the Overview, marked optional. Switched off, nothing more is separated (a song being
 separated finishes first, and Only vocals ends); the vocals found stay in use, and DJ blends work without them.
-**Setup › Vocals for DJ blends › Only songs with vocals** (ticked by default) separates only the songs
+**Settings › Analysis › Vocals for DJ blends › Only songs with vocals** (ticked by default) separates only the songs
 the voice model scores 0.3 or more as sung, and keeps the rest as instrumental without reading them; unticked, every
 song is separated (also those kept as instrumental before). Each library has a **Vocals** pill under Libraries to
 leave its songs out (a library of podcasts or DJ sets, say; 0.60.1). The Overview has a **Vocals** card like the
 others, with the model and how many songs are done, and says in **Now** which song's vocals are being found (0.60.2).
-**Only vocals** (under Libraries, and in the Setup box) pauses the rest of the analysis and finds the vocals now; the
+**Only vocals** (in the same box) pauses the rest of the analysis and finds the vocals now; the
 rest carries on by itself once every song's vocals are found, or with **Carry on**. **Start over › Vocals again**
 finds every song's vocals again, the vocals known staying in use until each song is done. A song whose beats have no steady
 bars to mark the vocals on is kept as failed ("No steady bars to mark the vocals on"), so it doesn't hold up the rest
@@ -373,23 +373,19 @@ Each page has its own address (`#songs`, `#loudness`…), so Back and bookmarks 
 | Group | Page | What's on it |
 |---|---|---|
 | Analysis | **Overview** | What's being done now, and a card for each thing analysed (beats, loudness and key, genres, sound, voice and mood, vocals): how far it is and what measures it; **Start analysis** checks everything, shows the checks, then reads the libraries for new songs and analyses what's missing (nothing already analysed is done again), with one progress bar and the last lines of the log under it |
-| | **Libraries** | A row for each library: a switch to analyse it and what it gets (beats, loudness, sound, genres, vocals); Start analysis (with its checks), Only vocals, a progress bar for each thing measured, **Clean database**, and **Start over**: one kind of analysis again for every song, or all of it, each asked about first |
+| | **Libraries** | A row for each library: a switch to analyse it and what it gets (beats, loudness, sound, genres, vocals), and Start analysis (with its checks). Nothing else (0.83) |
 | | **Songs** | Every song (cards on a phone), and a song's page (its beats, loudness, fades, key and genres) when one is open |
 | Your listening | **Listening** | This month beside the last, how you listen over all your history (My profile), and any month or year (Time machine), with charts |
-| Used by the Siansa app | **Loudness** | How loud the songs are and how they start and end: for levelling the volume and timing fades |
-| | **Keys** | Each song's musical key: for blends in key |
-| | **Genres** | The genres heard from each song's sound, how often they agree with the tags, the genre descriptions, and every genre by songs |
-| | **Similar music** | How many songs have been heard, and a song to try: the albums and artists like it |
-| Service | **Activity** | What was done, newest first |
-| | **Setup** | The music servers, access (the page's password, the app's key), the models, and how to connect the app |
-| Troubleshooting | **Log** | The service's log, with Debug details |
-| | **Bad blends** | The song changes marked as bad in Siansa Dev: a testing tool |
-| | **Debug report** | The one file to send when asking for help |
+| What Beats found | **Your music** | One page with five tabs (0.83; five pages before). **Loudness**: how loud the songs are and how they start and end. **Keys**: each song's musical key. **Genres**: the genres heard from each song's sound, their descriptions, and every genre by songs. **Voice and mood**. **Similar music**: a song to try, with the albums and artists like it. The Siansa app reads all of it; nothing to set up |
+| Service | **Settings** | Six tabs (0.83; "Setup" before, one long page). **Servers**; **Analysis** (the models, the genre model, tempo changes, vocals and Only vocals); **AI**; **Access** (the page's password, the app's key); **Connect apps**; **Maintenance** (Clean database and Start over, from Libraries) |
+| | **Activity** | What was done, newest first; **Show detail** is the service's log, with Debug details. Tabs: **Bad blends** (the song changes marked as bad in Siansa Dev: a testing tool) and **Debug report** (the one file to send when asking for help) |
+
+The old addresses still open the same thing (`#setup`, `#log`, `#blends`, `#keys`…). The Overview has one feed (the last lines of the log) and, under the tiles, each job in detail with its time left; that list was under Libraries.
 
 ### Several music servers, and several users of one
 
 Siansa Beats reads **Navidrome, Emby and Jellyfin**, as many as you have (0.23.0). Add each under
-**Setup › Music servers**: its kind, a name, its address, a user name and password. **Edit** changes one (its name, or
+**Settings › Servers**: its kind, a name, its address, a user name and password. **Edit** changes one (its name, or
 with its password its address, user or sign-in). It's only kept once it answers and takes the login (**Test** asks
 without adding, and says why when it can't). Then tick its libraries under **Libraries**: they're read in the
 background, and the page shows which library is being read and how far.
@@ -430,7 +426,7 @@ background, and the page shows which library is being read and how far.
 
 Any app that plays from an OpenSubsonic server can use Siansa Beats (0.70). In the app, give **Siansa Beats' address**
 as the server (`http://<the server>:8090`) and sign in with the **user name and password of your music server**.
-Setup › Connect another app shows the address.
+Settings › Connect apps shows the address.
 
 | The app asks for | Answered by |
 |---|---|
@@ -596,7 +592,7 @@ same recording twice. Whose work the models and methods are is said under [Credi
 4. **Export CSV** gives the table, for a spreadsheet.
 
 **The log.** Everything Siansa Beats does goes to the container's log (`docker compose logs -f siansa-beats`, or the
-app's Logs on TrueNAS) and to the **Log** page: starting up, the libraries read, each song
+app's Logs on TrueNAS) and to **Activity › Show detail** on the page: starting up, the libraries read, each song
 done or failed, errors with their traceback. Tick **Debug details** to add every step of every song with its times and
 sizes, what the model and the grid found, and every request to Navidrome with how long it took; it's kept across
 restarts, so turn it off when the problem is found (a pill at the top says while it's on). `LOG_LEVEL=debug` turns it
@@ -676,7 +672,7 @@ server may still be scanning) and isn't ticked by default. Reading the libraries
 **Progress (0.40.1).** Under Libraries, a bar for each kind of work going on: the beats (with the song and its step),
 genres by sound (and, after a change of model, how many songs are heard again with the new one, with a rough time
 left), loudness and key, the sound, and the libraries being read. Changing the style model answers at once; marking
-the songs to be heard again is shown here and under Setup while it runs.
+the songs to be heard again is shown here and under Settings while it runs.
 
 **Libraries.** Each ticked library shows how many of its songs are done. Ticks take effect with **Start analysis**.
 Untick one and start to leave it out: its songs not yet analysed leave the queue, the ones done stay, and **Remove
@@ -695,7 +691,7 @@ genre pages and genre radios:
   about a second a song on a CPU, and the one in use unless another is chosen. **MAEST** (2023; 0.39) is a larger
   transformer hearing 30 seconds at a time, markedly more accurate on the same styles and surer of what it hears,
   the better choice beyond electronic music; slow on a CPU (about 4 seconds per 30 seconds heard, a few windows a
-  song), quick on a GPU. The page's Setup › Genre model picks one, each with what it's good at and what to watch out
+  song), quick on a GPU. The page's Settings › Analysis › Genre model picks one, each with what it's good at and what to watch out
   for; a new install asks for it in Get started before its first analysis (0.58). Changing it keeps the choice, and
   every song is heard again with the new model: each song's old styles stay in use until it's heard again, then
   they're replaced (the two are never kept side by side), and going back means hearing every song again. Meanwhile
@@ -876,7 +872,7 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 | `BEATS_RESET_ACCESS` | empty | `yes`: takes the page's password and the app's key away at the start, when the password is forgotten. Take it off again afterwards. Simpler, and without a restart: `docker exec siansa-beats python -m beats.reset` (below). |
 
 The music servers, the page's password and the app's key are **not** settings of the container: they're
-set on the page, under Setup.
+set on the page, under Settings.
 
 ### Secrets
 
@@ -885,7 +881,7 @@ No secret is kept as plain text, and none belongs in the YAML (0.24.0).
 | Secret | How it's kept |
 |---|---|
 | The page's password | **Hashed** (scrypt, salted). It can't be read back, only checked. |
-| The app's key | **Hashed** (SHA-256 of a random key). It's shown once, when you make it under Setup › Access. |
+| The app's key | **Hashed** (SHA-256 of a random key). It's shown once, when you make it under Settings › Access. |
 | Emby's and Jellyfin's password | **Not kept.** It's used once to sign in; the sign-in token the server gives is kept, encrypted. If the server stops taking it (you signed its devices out), Edit the server and enter the password again. |
 | Navidrome's password | **Encrypted.** It can't be hashed: Siansa Beats has to say it to Navidrome each time, and a hash can't be said in its place. |
 | A browser's sign-in | **Hashed** (SHA-256 of a random session token, 0.43). The token itself is only in the browser's cookie, which scripts can't read and other sites aren't sent; it lasts 30 days, and ends at Sign out, a changed password or a reset. |
@@ -912,7 +908,7 @@ On the server, with the container running:
     docker exec siansa-beats python -m beats.reset
 
 It takes the page's password and the app's key away at once, without a restart, and says what it took. The page is
-then open to your network again: set a new password under Setup and give the Siansa app its new key. Nothing else is
+then open to your network again: set a new password under Settings › Access and give the Siansa app its new key. Nothing else is
 changed (not the songs, not the listens, not the servers' logins). On TrueNAS, the app's Shell does the same with
 `python -m beats.reset`.
 
@@ -961,7 +957,7 @@ and measured here. New songs are measured on the way.
 ## The page's API
 
 `POST /api/analyse-again` with `{"what": "beats" | "loudness" | "sound" | "genres" | "vocals"}` does one kind of
-analysis again for every song (0.45; on the page under Libraries › **Start over** since 0.46; vocals since 0.60.2):
+analysis again for every song (0.45; on the page under **Start over** since 0.46, in Settings › Maintenance since 0.83; vocals since 0.60.2):
 beats are queued; loudness, key, genres, the sound and the vocals are worked out again while what's known stays in
 use (0.46: the sound was forgotten first before). A paused service starts again.
 

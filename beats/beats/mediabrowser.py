@@ -105,7 +105,7 @@ class MediaBrowser:
             if not self.password and not self.empty_password:
                 # Signed in with a kept token (the password isn't kept) that the server no longer takes.
                 raise ServerError(f"{self.label} no longer takes the saved sign-in: enter the password again "
-                                  "(Setup › Music servers › Edit)")
+                                  "(Settings › Servers › Edit)")
             answer = self._json("/Users/AuthenticateByName", body={"Username": self.user, "Pw": self.password}) or {}
             token, user_id = answer.get("AccessToken"), (answer.get("User") or {}).get("Id")
             if not token or not user_id:
