@@ -36,7 +36,7 @@ jobs:
       # Likely mistakes in the Python (ruff.toml says which rules): takes under a second.
       - name: Ruff
         run: |
-          pip install --quiet ruff==0.16.9
+          pip install --quiet --only-binary :all: ruff==0.16.9
           ruff check --output-format=github .
 
       # The Siansa Analysis plugin for AudioMuse-AI (an extra, kept working): its tests came here from the app's
