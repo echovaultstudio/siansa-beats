@@ -467,19 +467,21 @@ class Mixes:
                   " and ".join(filter(None, [f"at most every {hours} h" if hours else "", "back after a break" if listening else ""])))
         return at
 
-    def cover(self, user, key, size=300):
+    def cover(self, user, key, size=300, named=True):
         """The cover of ``user``'s kept mix ``key`` as JPEG bytes, ``size`` a side (one of :data:`beats.cover.SIZES`);
-        None when no such mix is kept, or without Pillow. Drawn once for each look and size."""
+        None when no such mix is kept, or without Pillow. Drawn once for each look and size. Without its name on
+        it when not ``named`` (0.86.1): the Siansa app writes a card's name itself, where its row's look says."""
         found = self.kept(user, key)
         if not found:
             return None
         design = cover.clean(found[0].get("cover")) or cover.plain(key)
         size = min(cover.SIZES, key=lambda s: abs(s - int(size)))
-        token = (cover.version(design, found[0]["name"]), size)
+        name = found[0]["name"] if named else None
+        token = (cover.version(design, name), size)
         with self._lock:
             drawn = self._drawn.get(token)
         if drawn is None:
-            drawn = cover.draw(design, found[0]["name"], size)
+            drawn = cover.draw(design, name, size)
             with self._lock:
                 if len(self._drawn) > 300:
                     self._drawn.clear()
