@@ -115,7 +115,8 @@ def capabilities(app, server=None):
             # there are none before any is known; with no listens yet they come from the library.
             # 0.54: named by an AI when one is set up on the page ("named" on each mix), and made ahead.
             "mixes": {"available": bool(sound["sound"]), "listeners": len(app.mixes.listeners()), "ai_names": app.ai.ready,
-                      "ahead": True, "keep_days": app.mixes.keep_days(), "about": True, "settings": True},  # 0.55: about, key, /mixes/kept
+                      "ahead": True, "keep_days": app.mixes.keep_days(), "about": True, "settings": True,
+                      "covers": True},  # 0.85: each mix says its "cover", a picture drawn here  # 0.55: about, key, /mixes/kept
             # Plans for the app's own playlists (0.57): its vibes, Today's mix, Flow's words and the mood radios, by the
             # AI set up here (POST /api/v1/plan). While it's available the app uses no AI of its own.
             "plans": {"available": app.ai.ready},

@@ -20,7 +20,7 @@ import threading
 import urllib.error
 import urllib.request
 
-from . import log
+from . import cover, log
 
 _log = log.get("ai")
 
@@ -296,6 +296,27 @@ class Ai:
         _log.info("Planned \"%s\" for the app", plan["title"])
         return plan
 
+    def design_covers(self, described):
+        """A cover's design for each mix of ``described`` (``[{"id", "name", "genres", "energy", "mood"}]``), as
+        ``{id: design}`` of those that can be drawn (:func:`beats.cover.clean`); nothing when it isn't set up or
+        fails. Asked apart from the names (0.85), so a design that can't be read never costs a mix its name."""
+        if not described or not self.ready:
+            return {}
+        lines = "\n".join(json.dumps({k: d.get(k) for k in ("id", "name", "genres", "energy", "mood") if d.get(k) is not None},
+                                     ensure_ascii=False) for d in described)
+        try:
+            text = self.complete(COVER_SYSTEM, "The playlists:\n" + lines, room=ROOM_START + ROOM_A_COVER * len(described))
+        except AiError as e:
+            _log.warning("The mixes' covers weren't designed by the AI: %s", e)
+            return {}
+        match = re.search(r"\{.*\}", text or "", re.S)
+        try:
+            found = json.loads(match.group(0)) if match else {}
+        except ValueError:
+            return {}
+        designs = {d["id"]: cover.clean(found.get(d["id"])) for d in described} if isinstance(found, dict) else {}
+        return {mix_id: design for mix_id, design in designs.items() if design}
+
     def name_mixes(self, described, taken=()):
         """Names for mixes, and a short line on what's in each (0.55, the owner: "briefly describe its contents, very
         short and snappy"), from ``described`` (``[{"id", "genres", "energy", "mood", "artists", "tags"}]``):
@@ -334,6 +355,21 @@ class Ai:
         # of a whole morning with their own names. A name another mix on the page has now is still refused where it's used.
         return clean_names(text, [d["id"] for d in described], moments={d["id"] for d in described if d.get("moment")},
                            artists={d["id"]: d.get("artists") or [] for d in described})
+
+
+# The words the AI is given for a cover (0.85): what a design is, so its answer can be drawn by beats.cover.
+COVER_SYSTEM = ("You design square cover art for playlists: flat, modern, abstract, a few bold shapes, like a good record "
+                "sleeve. For each playlist answer with a design that suits its name and sound: a background colour, 2 to 4 "
+                "colours that stand out from it, and 3 to 9 shapes. Positions and sizes are in hundredths of the cover's "
+                "side, x from the left and y from the top. The playlist's name is written across the bottom quarter, so "
+                "keep the shapes above y 70. Kinds of shape: circle (x, y, size), ring (x, y, size, w: its line), arc (x, "
+                "y, size, rot, w), rect (x, y, w, h, rot), bar (x, y: its foot, w, h: an upright rounded bar), line (x, y, "
+                "size, rot, w), triangle (x, y, size, rot), wave (x, y, size: its length, h: its thickness). Each has "
+                "\"color\" (a place in colors, from 0) and may have \"opacity\" (0.2 to 1). Dark, muted colours for dark or "
+                "calm music; bright ones for bright, lively music. No letters, no faces, no logos. Answer with JSON only: "
+                '{"<id>": {"bg": "#RRGGBB", "colors": ["#RRGGBB", ...], "shapes": [{"kind": "circle", "x": 60, "y": 35, '
+                '"size": 50, "color": 0}, ...]}, ...}')
+ROOM_A_COVER = 420  # tokens for one cover's design
 
 
 # The app's prompt for a plan (its MixGenerator.SYSTEM_PROMPT, moved here in 0.57): the same answers it read before.

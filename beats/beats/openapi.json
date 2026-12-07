@@ -3068,6 +3068,18 @@
             ],
             "description": "Who named it (0.54): the AI service set up on Siansa Beats' page, or its sound. A mix shows its sound's name until the AI's comes"
           },
+          "cover": {
+            "type": "string",
+            "description": "Where its cover is (0.85), from Siansa Beats' address: a square JPEG drawn here. Add size=96, 300 or 640. It changes (its v) when the cover does"
+          },
+          "covered": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "beats"
+            ],
+            "description": "Who designed the cover (0.85): the AI service, or Siansa Beats from the mix's energy and mood"
+          },
           "about": {
             "type": "string",
             "description": "A short line on what's in it (0.55): from the AI with its name, else from its sound"
