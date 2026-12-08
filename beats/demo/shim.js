@@ -152,6 +152,7 @@
     const key = path + (q.toString() ? "?" + sorted(q) : "");
     if (path === "api/songs") return ok(songsList(q));
     if (path === "api/browse") return ok(browseList(q));
+    if (path === "api/discover") return ok(discoverDemo());
     if (path === "api/mixes" && !q.get("part") && mixesTurn) return ok(answers["mixes:again"][(mixesTurn - 1) % answers["mixes:again"].length]);
     if (path === "api/voice/songs") {
       const whole = answers[`api/voice/songs?limit=1000&line=${q.get("line")}&offset=0&order=${q.get("order")}`];
@@ -172,6 +173,19 @@
     if (path in answers) return ok(answers[path]);
     return miss(key);
   }
+  // Listening › Discover (0.91): the real one asks Deezer each night; the demo's artists and albums are made up.
+  function discoverDemo() {
+    const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    const a = (name, like, fans) => ({name, photo: null, fans, albums: 4, link: null, because: [like], servers: ["main"]});
+    const al = (title, kind, released) => ({title, kind, released, cover: null, link: null});
+    return {
+      user: "", made: Date.now() / 1000 - 5 * 3600, working: false,
+      seeds: [{name: "The Glass Orchards", weight: 1}, {name: "Northwind Choir", weight: 0.6}],
+      artists: [a("Paper Lanterns", "The Glass Orchards", 48210), a("Low Tide Radio", "The Glass Orchards", 12044), a("Copper Hills", "Northwind Choir", 3302)],
+      releases: [{...al("Small Hours", "single", day(3)), artist: "The Glass Orchards"}, {...al("Winter Light", "album", day(40)), artist: "Northwind Choir"}],
+      missing: [{artist: "The Glass Orchards", have: 2, total: 4, albums: [al("First Frost", "album", "2019-02-01"), al("Shoreline", "ep", "2017-06-12")]}],
+    };
+  }
   const sorted = (q) => new URLSearchParams([...q.entries()].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))).toString();
   function miss(key) { misses.push(key); console.warn("The demo has no answer for", key); return no("That isn't in the demo.", 404); }
 
@@ -186,6 +200,7 @@
       return ok(kept);
     }
     if (path === "api/mixes/keep") { answers["api/mixes/settings"].keep_days = body.days; return ok({keep_days: body.days}); }
+    if (path === "api/discover/again") return ok({user: "", started: false});
     if (path === "api/mixes/again") { mixesTurn += 1; return ok({user: answers["api/mixes/settings"].user, times: mixesTurn}); }
     if (path === "api/vocals") {
       for (const where of [answers["api/vocals"], answers["api/status"].vocals]) for (const k of ["on", "only_sung", "alone"]) if (k in body) where[k] = body[k];

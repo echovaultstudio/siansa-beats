@@ -249,6 +249,23 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Discover, worked out here (0.91).** The Siansa app's Discover page (artists like yours, new releases and missing
+albums) is worked out here instead of on the phone, and shown on **Listening › Discover** too. Once a night, after
+3 am on your clock, for each listener whose app asked for Discover in the last two weeks (or who opened it here):
+
+- **Who it goes on:** your 25 most played artists. The last 30 days count most and all your listening a little, so an
+  artist you've played a lot this month leads to more suggestions, and old favourites still come.
+- **Artists like yours:** the artists Deezer lists as related that the library doesn't have, each scored by how much
+  you play the artists it's like and how near it is to them. **Not for me** in the app hides one for good.
+- **New releases:** what your 12 most played artists put out in the last 90 days that the library lacks, singles too.
+- **Missing albums:** for your 20 most played artists, how many of their albums and EPs the library has, and the
+  ones it lacks. A deluxe edition or a remaster is the album you have; a single of a song you have isn't missing.
+
+Each says which music servers its artists' songs are on, so the app can leave one server's music out (the kids') with
+nothing worked out again. Deezer is asked only for artists' names and its own ids, about 70 questions a night per
+listener; no listens or library leave Siansa Beats. Previews (30 seconds) are asked of Deezer when they're played.
+**Look again now** on Listening › Discover works it out at once.
+
 **Covers kept and ready (0.90).** A mix's cover is drawn once and kept in the data folder (`mix-covers`), so a restart
 draws none again and a cover asked for again is a file read. The covers of the mixes of now are drawn in the
 background as soon as the mixes are made and named, in the sizes the page and the Siansa app ask for, before anyone
@@ -558,7 +575,7 @@ under the pointer. The genres are the analysis's (else the file's genre tag); th
   lists' rows, what's playing and the last listens show the cover or the artist's picture. An animated cover
   shows as a still, its first frame (0.34.1). They're the music
   server's own, asked through a song of that album or artist in the library and kept in the data folder (`art/`);
-  nothing is looked up on the internet. Music that isn't on the server shows a tile in its own colour with the
+  nothing is looked up on the internet (Discover's pictures, 0.91, are Deezer's). Music that isn't on the server shows a tile in its own colour with the
   name's first letters. Navidrome's stand-in picture (its blue disc, its star) is never shown as a picture.
 - **An artist's own page (0.31):** press an artist anywhere on Listening (a row, the favourite, what's playing, the
   last listens, the new artists) for everything about them: plays, hours, their share and rank, songs, albums, days,
@@ -1012,6 +1029,9 @@ What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/ope
 | `GET /api/v1/sound/concepts` | The concepts a search can be steered by, in their groups. |
 | `GET /api/v1/sound/songs?ids=` | Up to 500 songs' tempo (Beat This!'s, `tempo_source`: `beat_this`), key, moods, genres and energy, without the vectors. `energy_source` says where the energy is from (`beats`, `converted`: the same scale; `audiomuse`: kept from before 0.43, as it was). `arousal` (0.35) is how energetic the song is to a listener, the one to order songs by. |
 | `POST /api/v1/bad-blends` | A song change marked as bad in the app. |
+| `GET /api/v1/discover?user=&tz=` | A listener's Discover (0.91): `seeds`, `artists`, `releases` and `missing`, each with the `servers` its artists are on; `made` and `working`. Worked out once a night; the first ask starts it. |
+| `GET /api/v1/discover/preview?artist=` or `?album=` | Thirty seconds from Deezer (Deezer's ids): `{"title", "url"}`. |
+| `POST /api/v1/discover/hide` | `{"user", "name"}`: an artist that isn't for them, never suggested again. |
 
 With several music servers, every one of these takes `?server=`: the id (or name) of the server the app plays from,
 from the capabilities' `servers` (each with its `kind`, `url` and `user`, to tell which is the app's). Ids asked about
