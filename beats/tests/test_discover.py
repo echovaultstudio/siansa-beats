@@ -60,6 +60,13 @@ class Words(unittest.TestCase):
         self.assertFalse(D.had("Obsidian (Live)", "Northlane", ["Obsidian"]))
         # A single of a song you have on an album isn't missing.
         self.assertTrue(D.had("LOTUS", "X", ["LOVE IS GOD"], songs=["Lotus"]))
+        # A whole album named after its title track, which you have as a single, is still missing (Gitar, #225).
+        self.assertFalse(D.had("Obsidian", "Northlane", ["Singles"], songs=["Obsidian"], kind="album"))
+        self.assertTrue(D.had("Obsidian", "Northlane", ["Singles"], songs=["Obsidian"], kind="single"))
+        # A sequel is another album.
+        self.assertFalse(D.had("Greatest Hits II", "X", ["Greatest Hits"]))
+        self.assertFalse(D.had("Brand New Machine Vol. 2", "X", ["Brand New Machine"]))
+        self.assertTrue(D.had("Greatest Hits (Remastered)", "X", ["Greatest Hits"]))
 
     def test_missing_albums_and_new_releases(self):
         theirs = [album(1, "Obsidian", "2022-04-22"), album(2, "5G", "2021-03-12", "ep"), album(3, "Mirror's Edge", "2015-07-24"),
@@ -150,6 +157,25 @@ class Working(unittest.TestCase):
         self.discover.answer("max")
         self.discover.hide("max", "dermot kennedy")
         self.assertEqual([a["name"] for a in self.discover.answer("max")["artists"]], ["Cocomelon"])
+
+    def test_deezer_going_away_partway_keeps_what_was_there_and_waits_before_trying_again(self):
+        before = self.discover.answer("max")["artists"]
+        self.assertTrue(before)
+
+        def broken(*_a, **_k):
+            raise OSError("quota")
+        self.deezer.related = broken
+        self.deezer.albums = broken
+        self.now = at("2026-12-09T04:00:00")
+        self.assertEqual(self.discover.answer("max")["artists"], before)  # the artists were found, the rest failed
+        asked = len(self.deezer.asked)
+        self.now += 60
+        self.discover.answer("max")
+        self.assertEqual(len(self.deezer.asked), asked)  # not tried again straight away
+        self.assertEqual(self.discover.nightly("UTC"), 0)
+        self.now += D.RETRY_SECONDS
+        self.discover.answer("max")
+        self.assertGreater(len(self.deezer.asked), asked)
 
     def test_deezer_out_of_reach_keeps_what_was_there(self):
         self.discover.answer("max")
