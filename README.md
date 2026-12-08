@@ -42,7 +42,7 @@ docker compose up -d
 ```
 
 Then open `http://<the server>:8090`. The page's **Get started** card walks through the rest: add your music server,
-choose the libraries to analyse, and connect the Siansa app (Settings › Connections › Siansa Beats).
+choose the libraries to analyse, and connect the Siansa app (Settings › Services › Siansa Beats).
 
 - **What you need:** Docker, about 3 GB of disk, 2–3 GB of memory while it works. An NVIDIA GPU makes it many times
   faster; it isn't needed.
