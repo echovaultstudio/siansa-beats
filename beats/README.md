@@ -43,7 +43,7 @@ for the image, and about 4 GB of memory free while it works. An NVIDIA GPU makes
    - **Choose what to analyse** (Libraries): switch on the libraries you want and press **Start analysis**. Try one
      small library first: a song takes a few seconds on a GPU, much longer on a CPU. Compilations or audiobooks can
      be left off.
-   - **Connect the Siansa app**: in the app, Settings › Connections › Siansa Beats, with the address and key shown
+   - **Connect the Siansa app**: in the app, Settings › Services › Siansa Beats, with the address and key shown
      under Settings › Connect apps.
 
 3. **Optional.** A password for the page and a key for the app (Settings › Access); the model, the CPU cores and the
