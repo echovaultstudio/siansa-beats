@@ -67,6 +67,8 @@ class Words(unittest.TestCase):
         self.assertFalse(D.had("Greatest Hits II", "X", ["Greatest Hits"]))
         self.assertFalse(D.had("Brand New Machine Vol. 2", "X", ["Brand New Machine"]))
         self.assertTrue(D.had("Greatest Hits (Remastered)", "X", ["Greatest Hits"]))
+        self.assertTrue(D.had("Greatest Hits Vol. 2", "X", ["Greatest Hits Volume 2"]))  # one word, two spellings
+        self.assertTrue(D.had("Part 1", "X", ["Pt. 1"]))
 
     def test_missing_albums_and_new_releases(self):
         theirs = [album(1, "Obsidian", "2022-04-22"), album(2, "5G", "2021-03-12", "ep"), album(3, "Mirror's Edge", "2015-07-24"),
@@ -176,6 +178,17 @@ class Working(unittest.TestCase):
         self.now += D.RETRY_SECONDS
         self.discover.answer("max")
         self.assertGreater(len(self.deezer.asked), asked)
+
+    def test_only_the_albums_failing_keeps_what_was_there(self):
+        before = self.discover.answer("max")
+        self.assertTrue(before["missing"])
+
+        def broken(*_a, **_k):
+            raise OSError("quota")
+        self.deezer.albums = broken  # the related artists answer, every album question fails
+        self.now = at("2026-12-09T04:00:00")
+        after = self.discover.answer("max")
+        self.assertEqual((after["missing"], after["releases"]), (before["missing"], before["releases"]))
 
     def test_deezer_out_of_reach_keeps_what_was_there(self):
         self.discover.answer("max")

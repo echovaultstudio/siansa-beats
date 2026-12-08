@@ -68,7 +68,9 @@ def name_key(text):
 _EXTRA = re.compile(r"\s*[(\[][^)\]]*[)\]]")
 _OTHER_MUSIC = re.compile(r"\b(remix\w*|live|acoustic|instrumental\w*|demo\w*|unplugged|sessions?)\b", re.IGNORECASE)
 # A word that numbers a sequel ("Greatest Hits II", "Vol. 2", "Part 3"): a word apart that is one is another album.
-_NUMBERING = re.compile(r"^(\d+|[ivx]+|vol|volume|part|pt|chapter|book)$")
+# Spellings of one such word are one word first ("Volume 2" is "Vol. 2").
+_SAME = {"volume": "vol", "part": "pt", "chapter": "ch"}
+_NUMBERING = re.compile(r"^(\d+|[ivx]+|vol|pt|ch|book)$")
 # Words that say which release of an album it is, not which album: left out when two names are compared.
 _EDITION = {"ep", "lp", "the", "a", "an", "and", "deluxe", "edition", "version", "remaster", "remastered", "expanded",
             "bonus", "anniversary", "mixed", "mix", "dj", "single", "album", "original", "explicit", "clean", "special",
@@ -86,7 +88,7 @@ def words(title, artist=""):
     bare = _EXTRA.sub(lambda m: " " + m.group(0) if _OTHER_MUSIC.search(m.group(0)) else "", title or "").strip() or title
     every = split(bare)
     kept = [w for w in every if w not in _EDITION and w not in own] or [w for w in every if w not in own] or every
-    return frozenset(kept)
+    return frozenset(_SAME.get(w, w) for w in kept)
 
 
 def had(title, artist, mine, songs=(), kind="single"):
@@ -408,7 +410,7 @@ class Discover:
                 ids[name] = found and found["id"]
             return ids[name]
 
-        related, answered, broken = {}, 0, 0
+        related, related_ok, related_broken, albums_ok, albums_broken = {}, 0, 0, 0, 0
         for s in chosen[:RELATED_SEEDS]:
             i = deezer_id(s["name"])
             if not i:
@@ -416,9 +418,9 @@ class Discover:
             try:
                 asked += 1
                 related[name_key(s["name"])] = self.deezer.related(i)
-                answered += 1
+                related_ok += 1
             except Exception as e:  # noqa: BLE001
-                broken += 1
+                related_broken += 1
                 _log.info("No related artists of %s from Deezer: %s", s["name"], e)
         if chosen and failed and not any(ids.values()):
             raise RuntimeError("Deezer couldn't be reached: what was kept stays")
@@ -437,9 +439,9 @@ class Discover:
             try:
                 asked += 1
                 theirs = self.deezer.albums(i)
-                answered += 1
+                albums_ok += 1
             except Exception as e:  # noqa: BLE001
-                broken += 1
+                albums_broken += 1
                 _log.info("No albums of %s from Deezer: %s", s["name"], e)
                 continue
             mine = lib.get(name_key(s["name"]), {})
@@ -451,9 +453,9 @@ class Discover:
                 if total:
                     lacking.append({"artist": s["name"], "deezer": i, "have": have, "total": total,
                                     "servers": s["servers"], "albums": gone})
-        # Deezer went away partway (or refused on its quota): what was kept stays, rather than empty lists.
-        if broken and not answered:
-            raise RuntimeError(f"Deezer stopped answering after the artists were found ({broken} questions failed)")
+        # Deezer went away partway (or refused on its quota), in either part: what was kept stays, rather than empty lists.
+        if (related_broken and not related_ok) or (albums_broken and not albums_ok):
+            raise RuntimeError(f"Deezer stopped answering after the artists were found ({related_broken + albums_broken} questions failed)")
         releases.sort(key=lambda r: r["released"], reverse=True)
         data = {"seeds": chosen, "artists": artists, "releases": releases[:40], "missing": lacking}
         with self.store._write():
