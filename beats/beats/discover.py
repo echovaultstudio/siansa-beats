@@ -42,6 +42,7 @@ NEW_DAYS = 90  # how long a release counts as new
 NIGHT_HOUR = 3  # made again after this hour on the listener's clock, once a day
 ASKED_DAYS = 14  # a listener whose app hasn't asked for this long isn't worked for
 PAUSE = 0.15  # between two questions to Deezer: it takes 50 in 5 seconds
+RETRY_SECONDS = 30 * 60  # after a run that failed (Deezer out of reach), before another is started
 ASKED = "discover_asked"  # {user: when the app or the page last asked}
 HIDDEN = "discover_hidden:"  # + user: artists they said aren't for them
 
@@ -66,6 +67,10 @@ def name_key(text):
 
 _EXTRA = re.compile(r"\s*[(\[][^)\]]*[)\]]")
 _OTHER_MUSIC = re.compile(r"\b(remix\w*|live|acoustic|instrumental\w*|demo\w*|unplugged|sessions?)\b", re.IGNORECASE)
+# A word that numbers a sequel ("Greatest Hits II", "Vol. 2", "Part 3"): a word apart that is one is another album.
+# Spellings of one such word are one word first ("Volume 2" is "Vol. 2").
+_SAME = {"volume": "vol", "part": "pt", "chapter": "ch"}
+_NUMBERING = re.compile(r"^(\d+|[ivx]+|vol|pt|ch|book)$")
 # Words that say which release of an album it is, not which album: left out when two names are compared.
 _EDITION = {"ep", "lp", "the", "a", "an", "and", "deluxe", "edition", "version", "remaster", "remastered", "expanded",
             "bonus", "anniversary", "mixed", "mix", "dj", "single", "album", "original", "explicit", "clean", "special",
@@ -83,13 +88,14 @@ def words(title, artist=""):
     bare = _EXTRA.sub(lambda m: " " + m.group(0) if _OTHER_MUSIC.search(m.group(0)) else "", title or "").strip() or title
     every = split(bare)
     kept = [w for w in every if w not in _EDITION and w not in own] or [w for w in every if w not in own] or every
-    return frozenset(kept)
+    return frozenset(_SAME.get(w, w) for w in kept)
 
 
-def had(title, artist, mine, songs=()):
+def had(title, artist, mine, songs=(), kind="single"):
     """Whether the library has ``title`` by ``artist``: one of its albums (``mine``) is the same words, or all of the
-    shorter name's words (two at least) are in the longer, the words apart not saying it's other music; or it's named
-    after one of their songs the library has (``songs``): a single of a song on an album you own isn't missing."""
+    shorter name's words (two at least) are in the longer, the words apart not saying it's other music or a sequel's
+    number; or, for a single or an EP (``kind``), it's named after one of their songs the library has (``songs``): a
+    single of a song on an album you own isn't missing, but a whole album named after its title track is."""
     theirs = words(title, artist)
     if not theirs:
         return False
@@ -97,9 +103,9 @@ def had(title, artist, mine, songs=()):
         own = words(m, artist)
         apart = (own - theirs) | (theirs - own)
         if own == theirs or (min(len(own), len(theirs)) >= 2 and (own <= theirs or theirs <= own)
-                             and not any(_OTHER_MUSIC.search(w) for w in apart)):
+                             and not any(_OTHER_MUSIC.search(w) or _NUMBERING.match(w) for w in apart)):
             return True
-    return any(words(s, artist) == theirs for s in songs)
+    return kind != "album" and any(words(s, artist) == theirs for s in songs)
 
 
 def missing(theirs, mine, artist="", songs=()):
@@ -115,7 +121,7 @@ def missing(theirs, mine, artist="", songs=()):
         w = words(a["title"], artist)
         return a["kind"] == "album" or not any(words(s, artist) == w for s in songs) or any(words(m, artist) == w for m in mine)
     counted = [a for a in albums if counted(a)]
-    lacking = [a for a in counted if not had(a["title"], artist, mine, songs)]
+    lacking = [a for a in counted if not had(a["title"], artist, mine, songs, a["kind"])]
     return len(counted) - len(lacking), len(counted), lacking
 
 
@@ -131,7 +137,7 @@ def fresh(theirs, mine, today, artist="", songs=()):
         if not 0 <= days <= NEW_DAYS or a["kind"] == "compile" or w in seen:
             continue
         seen.add(w)
-        if not had(a["title"], artist, mine, songs):
+        if not had(a["title"], artist, mine, songs, a["kind"]):
             out.append(a)
     return out
 
@@ -204,12 +210,14 @@ class Deezer:
         self.open = opener or urllib.request.urlopen
         self.pause = pause
         self._last = 0.0
+        self._gate = threading.Lock()  # one pace for every thread that asks
 
     def get(self, path):
-        wait = self._last + self.pause - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
-        self._last = time.monotonic()
+        with self._gate:
+            wait = self._last + self.pause - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            self._last = time.monotonic()
         request = urllib.request.Request(DEEZER + path, headers={"User-Agent": "Siansa-Beats"})
         with self.open(request, timeout=20) as r:
             data = json.loads(r.read().decode("utf-8"))
@@ -269,7 +277,9 @@ class Discover:
         self.deezer = deezer or Deezer()
         self.background = background
         self.working = set()
+        self.failed_at = {}  # {user: when their last run failed}: not tried again before RETRY_SECONDS
         self._lock = threading.Lock()
+        self._one = threading.Lock()  # listeners are worked out one after another, never side by side
         with store._write():
             store.db.executescript(SCHEMA)
 
@@ -318,16 +328,20 @@ class Discover:
         return made < night.timestamp()
 
     def start(self, user):
-        """Works ``user``'s Discover out in the background, unless it's already being worked out."""
+        """Works ``user``'s Discover out in the background, unless it's already being worked out or its last run failed
+        less than :data:`RETRY_SECONDS` ago. One listener at a time: Deezer's pace is shared."""
         with self._lock:
-            if user in self.working:
+            if user in self.working or self.now() - self.failed_at.get(user, -RETRY_SECONDS) < RETRY_SECONDS:
                 return False
             self.working.add(user)
 
         def work():
             try:
-                self.work(user)
-            except Exception:  # noqa: BLE001 - kept as it was; tried again the next time it's asked or due
+                with self._one:
+                    self.work(user)
+                self.failed_at.pop(user, None)
+            except Exception:  # noqa: BLE001 - kept as it was; tried again after RETRY_SECONDS
+                self.failed_at[user] = self.now()
                 _log.exception("Discover for %s wasn't worked out", user or "the listener")
             finally:
                 with self._lock:
@@ -396,7 +410,7 @@ class Discover:
                 ids[name] = found and found["id"]
             return ids[name]
 
-        related = {}
+        related, related_ok, related_broken, albums_ok, albums_broken = {}, 0, 0, 0, 0
         for s in chosen[:RELATED_SEEDS]:
             i = deezer_id(s["name"])
             if not i:
@@ -404,7 +418,9 @@ class Discover:
             try:
                 asked += 1
                 related[name_key(s["name"])] = self.deezer.related(i)
+                related_ok += 1
             except Exception as e:  # noqa: BLE001
+                related_broken += 1
                 _log.info("No related artists of %s from Deezer: %s", s["name"], e)
         if chosen and failed and not any(ids.values()):
             raise RuntimeError("Deezer couldn't be reached: what was kept stays")
@@ -423,7 +439,9 @@ class Discover:
             try:
                 asked += 1
                 theirs = self.deezer.albums(i)
+                albums_ok += 1
             except Exception as e:  # noqa: BLE001
+                albums_broken += 1
                 _log.info("No albums of %s from Deezer: %s", s["name"], e)
                 continue
             mine = lib.get(name_key(s["name"]), {})
@@ -435,6 +453,9 @@ class Discover:
                 if total:
                     lacking.append({"artist": s["name"], "deezer": i, "have": have, "total": total,
                                     "servers": s["servers"], "albums": gone})
+        # Deezer went away partway (or refused on its quota), in either part: what was kept stays, rather than empty lists.
+        if (related_broken and not related_ok) or (albums_broken and not albums_ok):
+            raise RuntimeError(f"Deezer stopped answering after the artists were found ({related_broken + albums_broken} questions failed)")
         releases.sort(key=lambda r: r["released"], reverse=True)
         data = {"seeds": chosen, "artists": artists, "releases": releases[:40], "missing": lacking}
         with self.store._write():

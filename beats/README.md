@@ -249,6 +249,11 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Discover, steadier (0.91.1).** Listeners are worked out one after another at Deezer's pace, never side by side.
+If Deezer stops answering partway, what was kept stays instead of empty lists, and it isn't tried again for half an
+hour. A whole album named after a song you have as a single now counts as missing, and a sequel ("Greatest Hits II",
+"Vol. 2") is another album.
+
 **Discover, worked out here (0.91).** The Siansa app's Discover page (artists like yours, new releases and missing
 albums) is worked out here instead of on the phone, and shown on **Listening › Discover** too. Once a night, after
 3 am on your clock, for each listener whose app asked for Discover in the last two weeks (or who opened it here):

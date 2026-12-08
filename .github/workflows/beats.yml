@@ -63,6 +63,8 @@ jobs:
         run: cd beats && python3 -P tests/test_rest.py
       - name: Mixes made from a listener's own listening (0.53)
         run: cd beats && python3 -P tests/test_mixes.py
+      - name: Discover, worked out here from the listening (0.91)
+        run: cd beats && python3 -P tests/test_discover.py
       - name: The AI service that names the mixes (0.54)
         run: cd beats && python3 -P tests/test_ai.py
       - name: Memory handed back (0.34)
