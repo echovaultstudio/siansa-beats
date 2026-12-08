@@ -2058,6 +2058,34 @@
         }
       }
     },
+    "/api/v1/discover": {
+      "get": {
+        "summary": "A listener's Discover, worked out once a night from their own listening (0.91)",
+        "description": "Artists like the ones the listener plays (Deezer's related artists), new releases of their most played artists, and those artists' albums the library lacks. Their most played artists of the last 30 days lead; all their listening counts a little. Worked out after 3 am on the listener's clock for every listener asked for in the last 14 days; the first time it's asked for, it's worked out in the background (working: true) and the lists are empty until then. Each artist, release and artist's albums say the music servers the listener's artist is on (servers), so the app can leave a server's music out.",
+        "parameters": [
+          {"name": "user", "in": "query", "schema": {"type": "string"}},
+          {"name": "tz", "in": "query", "schema": {"type": "string"}, "description": "The listener's IANA time zone: when their night is"}],
+        "responses": {"200": {"description": "{schema_version, user, made, working, seeds: [{name, weight, month, all, servers}], artists: [{id, name, photo, albums, fans, link, because, servers, score}], releases: [{id, title, released, kind, cover, link, artist, servers}], missing: [{artist, deezer, have, total, servers, albums: [{id, title, released, kind, cover, link}]}]}"}}
+      }
+    },
+    "/api/v1/discover/preview": {
+      "get": {
+        "summary": "Thirty seconds of an artist's most played song or an album's first, from Deezer (0.91)",
+        "parameters": [
+          {"name": "artist", "in": "query", "schema": {"type": "integer"}, "description": "Deezer's id of the artist"},
+          {"name": "album", "in": "query", "schema": {"type": "integer"}, "description": "Deezer's id of the album"}],
+        "responses": {"200": {"description": "{schema_version, title, url}: the sound is fetched from Deezer, where its address lasts a while"},
+                      "404": {"description": "Deezer has no preview of it"}}
+      }
+    },
+    "/api/v1/discover/hide": {
+      "post": {
+        "summary": "An artist that isn't for the listener: never suggested to them again (0.91)",
+        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {
+          "user": {"type": "string"}, "name": {"type": "string"}}}}}},
+        "responses": {"200": {"description": "{schema_version, hidden}"}}
+      }
+    },
     "/api/v1/mixes/again": {
       "post": {
         "summary": "Makes a listener's mixes again now, picked anew from the same songs and settings (0.60.4)",

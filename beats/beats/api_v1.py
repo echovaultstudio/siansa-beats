@@ -120,6 +120,8 @@ def capabilities(app, server=None):
             # Plans for the app's own playlists (0.57): its vibes, Today's mix, Flow's words and the mood radios, by the
             # AI set up here (POST /api/v1/plan). While it's available the app uses no AI of its own.
             "plans": {"available": app.ai.ready},
+            # Discover worked out here once a night from the listener's own listening (0.91, GET /api/v1/discover).
+            "discover": {"available": True, "source": "deezer", "previews": True, "hide": True},
             # How each end meets each start, by the ends' fingerprints (0.78, POST /api/v1/meet).
             "meet": {"available": bool(getattr(app, "fingerprinter", None) and app.fingerprinter.available)},
             # The AI's pick among DJ blends that fit about as well (0.76, POST /api/v1/blend-pick).
@@ -226,6 +228,21 @@ def get(handler, path, query, server=None):
         return handler._json({"schema_version": SCHEMA_VERSION, "keep_days": app.mixes.keep_days(), "mixes": mixes}) or True
     if path == "/api/v1/mixes/settings":  # what goes into a listener's mixes (0.56): ?user=
         return handler._json({"schema_version": SCHEMA_VERSION, **app.mix_settings_of(arg("user"))}) or True
+    if path == "/api/v1/discover":  # a listener's Discover, worked out once a night (0.91): ?user=&tz=
+        return handler._json({"schema_version": SCHEMA_VERSION, **app.discover.answer(arg("user") or app.default_listener(),
+                                                                                        arg("tz") or app._listening_zone)}) or True
+    if path == "/api/v1/discover/preview":  # thirty seconds from Deezer, asked when played: ?artist=<Deezer id> or ?album=
+        kind = "artist" if arg("artist") else "album"
+        item = arg(kind)
+        if not item.isdigit():
+            return handler._error(HTTPStatus.BAD_REQUEST, "artist or album needed: Deezer's id") or True
+        try:
+            found = app.discover.deezer.preview(kind, int(item))
+        except Exception as e:  # noqa: BLE001 - Deezer couldn't be reached
+            return handler._error(HTTPStatus.BAD_GATEWAY, f"Deezer: {e}") or True
+        if not found:
+            return handler._error(HTTPStatus.NOT_FOUND, "Deezer has no preview of it") or True
+        return handler._json({"schema_version": SCHEMA_VERSION, **found}) or True
     if path == "/api/v1/mixes":  # mixes made for a listener from their own listening (0.53)
         from . import mixes as mixes_module
 
@@ -352,6 +369,12 @@ def post(handler, path, body, server=None):
             return handler._json({"schema_version": SCHEMA_VERSION, **handler.app.set_mix_settings(body.get("user"), body.get("settings"))}) or True
         except ValueError as e:
             return handler._error(HTTPStatus.BAD_REQUEST, str(e)) or True
+    if path == "/api/v1/discover/hide":  # {"user", "name"}: an artist that isn't for them, never suggested again (0.91)
+        name = str(body.get("name") or "").strip()
+        if not name:
+            return handler._error(HTTPStatus.BAD_REQUEST, "name needed") or True
+        handler.app.discover.hide(body.get("user") or handler.app.default_listener(), name)
+        return handler._json({"schema_version": SCHEMA_VERSION, "hidden": name}) or True
     if path == "/api/v1/mixes/again":  # {"user", "tz"}: their mixes made again now, picked anew (0.60.4)
         return handler._json({"schema_version": SCHEMA_VERSION, **handler.app.mixes_again(body.get("user"), body.get("tz"))}) or True
     if path == "/api/v1/loves":  # a heart from the app: on to Last.fm for a listener who sends listens on

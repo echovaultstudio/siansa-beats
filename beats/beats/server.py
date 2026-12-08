@@ -333,6 +333,11 @@ class App:
         self.mixes = Mixes(self.store, self.sound, self.listens, self.traits, self.arousal, ai=self.ai)
         self.rest = rest.Rest(self)  # the OpenSubsonic side (0.70)
         self._mixes_ahead()
+        # Discover (0.91): worked out once a night for each listener the app or the page asked for.
+        from .discover import Discover
+
+        self.discover = Discover(self.store, self.listens)
+        self._discover_nightly()
         self.listens.warm(self.default_listener(), self._listening_zone)
         self.cleaner = Cleaner(self)  # cleaning the database (0.40): looked at first, removed as shown
         self.style_switch = None  # {"model", "model_name", "phase", "since", "songs", "doubted"} while a switch runs
@@ -481,6 +486,20 @@ class App:
                     _log.exception("The mixes weren't made ahead")
                 time.sleep(60)
         threading.Thread(target=loop, name="mixes-ahead", daemon=True).start()
+
+    def _discover_nightly(self):
+        """Every ten minutes: the listeners whose Discover is from before last night get it worked out again (0.91)."""
+        def loop():
+            time.sleep(120)  # after the start's own work
+            while True:
+                try:
+                    started = self.discover.nightly(self._listening_zone)
+                    if started:
+                        _log.info("Working out Discover for %d listener(s)", started)
+                except Exception:  # noqa: BLE001 - tried again in ten minutes
+                    _log.exception("Discover wasn't worked out")
+                time.sleep(600)
+        threading.Thread(target=loop, name="discover-nightly", daemon=True).start()
 
     def mix_settings_of(self, user=None):
         """What goes into ``user``'s mixes (0.56): ``{"user", "settings": {name: value}, "described": [{"name", "kind",
@@ -1608,6 +1627,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(HTTPStatus.OK, drawn, "image/jpeg", {"Cache-Control": "private, max-age=604800"})
             if path == "/api/listens/import":
                 return self._json(dict(app.listens.importing))
+            if path == "/api/discover":  # Listening › Discover (0.91): ?user=&tz=
+                return self._json(app.discover.answer((query.get("user") or [None])[0] or app.default_listener(),
+                                                      (query.get("tz") or [None])[0] or app._listening_zone))
             if path == "/api/listens/profile":  # how a listener listens, all time (0.59): ?user=&tz=
                 return self._json(app.listening_profile((query.get("user") or [None])[0], (query.get("tz") or [None])[0]))
             if path == "/api/listens/artist":  # one artist in a listener's history: its own page
@@ -1818,6 +1840,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(app.set_mix_settings(body.get("user"), body.get("settings")))
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
+            if path == "/api/discover/again":  # {"user"}: Discover worked out again now (0.91)
+                user = app.discover.asked(body.get("user") or app.default_listener())
+                return self._json({"user": user, "started": app.discover.start(user)})
+            if path == "/api/discover/hide":  # {"user", "name"}: an artist that isn't for them (0.91)
+                app.discover.hide(body.get("user") or app.default_listener(), str(body.get("name") or "").strip())
+                return self._json({"ok": True})
             if path == "/api/mixes/again":  # {"user"}: their mixes made again now, picked anew (0.60.4)
                 return self._json(app.mixes_again(body.get("user"), body.get("tz")))
             if path == "/api/mixes/keep":  # {"days"}: how long the mixes given out are kept (0.55)
