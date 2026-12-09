@@ -481,14 +481,20 @@ class Vocals:
         self.store.event(f"Let go of the vocal separation model after {idle // 60} minutes without a song")
         return True
 
-    def status(self, fresh=False):
+    def counts(self):
+        """The counts :meth:`status` shows, worked out now (kept by the service, 0.93.3)."""
+        return {**self.store.vocal_counts(VERSION), **self.store.median_seconds(TIMED_SONGS)}
+
+    def status(self, fresh=False, counts=None):
         """The page's numbers: ``{"available", "only_sung", "separated", "none", "failed", "waiting", "working",
         "last_seconds", "alone"}``. The counts are kept for :data:`COUNTS_SECONDS` (the Overview asks every 2 s) unless ``fresh``."""
         now = time.monotonic()
-        if fresh or self._counts is None or now - self._counts[0] > COUNTS_SECONDS:
+        if counts is not None and not fresh:
+            self._counts = (now, counts)
+        elif fresh or self._counts is None or now - self._counts[0] > COUNTS_SECONDS:
             # With how long a song takes on this machine (the median of the latest), against the rest of the analysis:
             # the warning beside the switch, in this machine's own numbers.
-            self._counts = (now, {**self.store.vocal_counts(VERSION), **self.store.median_seconds(TIMED_SONGS)})
+            self._counts = (now, self.counts())
         counts = self._counts[1]
         working = self.working
         return {"available": self.available, "on": self.on(), "chosen": self.chosen(), "only_sung": self.only_sung(), **counts,
