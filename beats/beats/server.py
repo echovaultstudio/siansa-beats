@@ -932,7 +932,10 @@ class App:
                                                         lambda: self.store.writes).get()),
                     timed("sound", lambda: self.sound_status(server)),
                     timed("voice", lambda: self.voice(server)),
-                    timed("servers", self.server_list))
+                    timed("servers", self.server_list),
+                    # Inside the hurried read, so it waits no longer than the rest (Gitar, #234).
+                    timed("vocal counts", lambda: self.kept("vocal-counts", None, lambda _: self.vocals.counts(), 30,
+                                                            lambda: self.store.writes).get()))
 
         # The kept numbers that changed are worked out again together, waiting at most Kept.WAIT for them all, not
         # each in turn (the owner, 28 Nov: the Overview took ~3.5 s, half a second for each of seven).
@@ -944,7 +947,7 @@ class App:
                 settling = time.monotonic()
                 Kept.settle(started, wait=self.STATUS_SETTLE)
                 parts["settle"] = time.monotonic() - settling
-            counts, map_counts, bad_blends, styles, measured, sound, voice, servers = kept_parts()
+            counts, map_counts, bad_blends, styles, measured, sound, voice, servers, vocal_counts = kept_parts()
         events = timed("events", self.store.events)
         self.status_parts = parts
         worker = self.worker
@@ -980,8 +983,7 @@ class App:
             # Voice and mood (0.52): how many of the songs with a sound are scored, for the Overview's card.
             "traits": {k: voice[k] for k in ("available", "total", "scored")},
             # Where the vocals are (0.60): the Overview's bar for it.
-            "vocals": timed("vocals", lambda: self.vocals.status(counts=self.kept(
-                "vocal-counts", None, lambda _: self.vocals.counts(), 30, lambda: self.store.writes).get())),
+            "vocals": timed("vocals", lambda: self.vocals.status(counts=vocal_counts)),
             "libraries": {"chosen": self.store.setting(folders_key(server)) or [],
                           "read_at": self.store.setting("library_read_at")},
             # The server these numbers are of, and all of them (for the page's switch).
