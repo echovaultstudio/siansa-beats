@@ -82,9 +82,10 @@ def continent_of(country):
     """The continent of a listing's place's last part ("Finland", "Germany"); a US state ("TX") is North America;
     None when it isn't known."""
     country = (country or "").strip()
-    if re.fullmatch(r"[A-Z]{2}", country):
-        return "North America"
-    return _PLACES.get(country.casefold())
+    known = _PLACES.get(country.casefold())  # first: "UK" is a country, not a state (Gitar)
+    if known:
+        return known
+    return "North America" if re.fullmatch(r"[A-Z]{2}", country) else None
 
 
 _MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
@@ -402,13 +403,14 @@ class Concerts:
             today = datetime.datetime.fromtimestamp(self.now(), zone(tz or "UTC")).date()
             shares = self.shares(users, today)
             looked, failed = 0, None
+            asking = [MB_A_NIGHT, False]  # MusicBrainz questions left this turn, and whether one was asked (Gitar: per turn)
             for user in users:
                 names = self.artists(user)
                 if not names or not shares.get(user):
                     continue
                 # From the most played ([top], Look now) or where the turn left off.
                 start = 0 if top else int(self.store.setting(NEXT + user) or 0) % len(names)
-                taken, i, asking = 0, 0, [MB_A_NIGHT, False]
+                taken, i = 0, 0
                 try:
                     while taken < shares[user] and i < len(names):
                         artist, like = names[(start + i) % len(names)]

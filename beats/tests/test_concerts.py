@@ -67,6 +67,7 @@ class Areas(unittest.TestCase):
         self.assertEqual([(c["city"], c["near"]) for c in europe], [("Helsinki", True), ("Berlin", False)])
         self.assertEqual(C.continent_of("TX"), "North America")
         self.assertEqual(C.continent_of("United Kingdom"), "Europe")
+        self.assertEqual(C.continent_of("UK"), "Europe")  # a country, not a US state (Gitar)
         self.assertIsNone(C.continent_of("Atlantis"))
 
     def test_four_kinds_taken_in_turn(self):
