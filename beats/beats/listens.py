@@ -824,8 +824,9 @@ class Listens:
             mine = relays.pop(old)
             relays.setdefault(new, mine)
             self.store.set_setting("lastfm_relay", relays)
-        since = (relays.get(new) or {}).get("since")
-        if since:  # the app's listens since sending on was connected (under the other name) go on now
+        mine = relays.get(new) or {}
+        since = mine.get("since")
+        if since and not mine.get("paused"):  # switched off: nothing is queued for Last.fm  # the app's listens since sending on was connected (under the other name) go on now
             with self.store._write():
                 self.store.db.execute("UPDATE listens SET relayed=0 WHERE user=? AND source='siansa' AND relayed IS NULL "
                                       "AND at>=?", (new, since))
@@ -1398,6 +1399,9 @@ class Listens:
         saved[user] = {**saved[user], "paused": bool(paused)}
         if not paused:
             saved[user].pop("paused")
+            # Sent on from now (Gitar's finding): a rename, which queues the app's listens since then again, never
+            # reaches back to those from while it was off.
+            saved[user]["since"] = int(self.now())
         self.store.set_setting("lastfm_relay", saved)
         if paused:
             with self.store._write():  # what was waiting stays here

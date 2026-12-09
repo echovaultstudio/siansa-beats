@@ -327,17 +327,23 @@ class History(unittest.TestCase):
         self.assertFalse(self.listens.pause_lastfm("kids", True))  # not connected: nothing to switch
         status = self.listens.lastfm_status("max")
         self.assertEqual((status["connected"], status["paused"], status["waiting"]), (True, True, 0))  # still connected
-        self.listens.add("max", [self.row("2026-11-11T11:00:00", "Moby", "Honey")])
+        self.listens.add("max", [self.row("2026-11-11T12:05:00", "Moby", "Honey")])  # after it was connected, while off
         self.assertEqual(self.listens.relay(), {})  # nothing goes while it's off
         self.assertFalse(self.listens.love("max", "Moby", "Honey"))
         self.listens.set_playing("max", {"artist": "Moby", "title": "Honey"})
         time.sleep(0.1)
         self.assertEqual(self.lastfm.playing, [])
+        self.now = at("2026-11-11T12:10:00")
         self.assertTrue(self.listens.pause_lastfm("max", False))  # on again: new listens go, those from while off never
         self.assertFalse(self.listens.lastfm_status("max")["paused"])
-        self.listens.add("max", [self.row("2026-11-11T12:00:00", "Burial", "Archangel")])
+        self.listens.add("max", [self.row("2026-11-11T12:12:00", "Burial", "Archangel")])
         self.assertEqual(self.listens.relay(), {"max": 1})
-        self.assertEqual(self.lastfm.sent, [[(at("2026-11-11T12:00:00"), "Burial", "Archangel")]])
+        self.assertEqual(self.lastfm.sent, [[(at("2026-11-11T12:12:00"), "Burial", "Archangel")]])
+        # A rename queues the app's listens since sending on again (a name in other capitals): never those from while off.
+        self.listens.add("Max", [self.row("2026-11-11T12:13:00", "Moby", "Go")])
+        self.listens.rename("Max", "max")
+        self.assertEqual(self.listens.relay(), {"max": 1})
+        self.assertEqual(self.lastfm.sent[-1], [(at("2026-11-11T12:13:00"), "Moby", "Go")])  # not Honey, from while off
 
     def test_whats_playing_is_said_to_last_fm(self):
         self.connect()
