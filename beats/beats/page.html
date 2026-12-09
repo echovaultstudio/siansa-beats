@@ -3861,10 +3861,10 @@ async function drawConcertSettings() {
     if (document.activeElement !== $("cc-area")) $("cc-area").value = c.area || "";
     $("cc-forget").hidden = !c.key;
     $("cc-now").hidden = !c.on;
-    $("cc-now").disabled = !!(c.looking || c.today);
-    $("cc-now").title = c.today ? "Today's searches are done: the next ones come tonight" : "";
+    $("cc-now").disabled = !!c.looking;
+    $("cc-now").title = "Looks up the next 3 artists now, the most played first";
     $("cc-state").textContent = c.on
-      ? (c.looking ? `Looking up your most played artists near ${c.town} now…` : `Looking near ${c.town}: ${num(c.used)} of ${num(c.budget)} searches used this month.` + (c.today ? " Today's are done: the next ones come tonight." : "")) + (c.error ? ` ${c.error}.` : "")
+      ? (c.looking ? `Looking up your most played artists near ${c.town} now…` : `Looking near ${c.town}: ${num(c.used)} of ${num(c.budget)} searches used this month.`) + (c.error ? ` ${c.error}.` : "")
       : "Off. Set your town and a free SerpApi key to see concerts by the artists you play.";
   } catch (e) { $("cc-state").textContent = e.message; }
 }
@@ -3879,11 +3879,11 @@ $("cc-form").addEventListener("submit", async (e) => {
 // Tonight's searches now (0.93.1): what's found shows under Discover › Concerts.
 $("cc-now").addEventListener("click", async () => {
   try {
-    await api("api/concerts/now", {method: "POST", body: "{}"});
+    await api("api/concerts/now", {method: "POST", body: JSON.stringify({user: tm.user || ""})});
     drawConcertSettings();
     const wait = setInterval(async () => {
       const c = await api("api/concerts").catch(() => null);
-      if (!c || !c.looking) { clearInterval(wait); drawConcertSettings(); }
+      if (!c || !c.looking) { clearInterval(wait); drawConcertSettings(); refreshListening(); }
     }, 3000);
   } catch (err) { $("cc-state").textContent = err.message; }
 });

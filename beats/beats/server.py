@@ -905,8 +905,9 @@ class App:
         }
 
     def status(self, server=None):
+        from . import fingerprint
+
         server = server or self.servers.default_id
-        only = self.only(server)
         parts = {}  # where the time went, for the log when the answer is slow
 
         def timed(name, work):
@@ -916,10 +917,15 @@ class App:
             finally:
                 parts[name] = time.monotonic() - started
 
-        counts = timed("queue", lambda: self.store.counts(only))
-
+        # The queue's and the fingerprints' counts are kept too (0.93.2, the owner's log: GET /api/status took 2-4 s, with
+        # "queue 0.2s, fingerprints 0.6s" on every ask): worked out behind the answer, as the others are.
         def kept_parts():
-            return (timed("styles", lambda: self.styles_status(server)),
+            return (timed("queue", lambda: self.kept("queue-counts", server, self.store.counts, 10, lambda: self.store.writes).get()),
+                    timed("fingerprints", lambda: self.kept("map-counts", None, lambda _: self.store.map_counts(
+                        fingerprint.VERSION, ticked=self.worker.ticked()), 10, lambda: self.store.writes).get()),
+                    timed("bad blends", lambda: self.kept("bad-blends", None, lambda _: self.store.bad_blend_count(), 30,
+                                                          lambda: self.store.writes).get()),
+                    timed("styles", lambda: self.styles_status(server)),
                     timed("loudness", lambda: self.kept("measure-counts", server, lambda o: self.store.measure_counts(loudness.VERSION, o), 30,
                                                         lambda: self.store.writes).get()),
                     timed("sound", lambda: self.sound_status(server)),
@@ -934,7 +940,7 @@ class App:
                 settling = time.monotonic()
                 Kept.settle(started)
                 parts["settle"] = time.monotonic() - settling
-            styles, measured, sound, voice, servers = kept_parts()
+            counts, map_counts, bad_blends, styles, measured, sound, voice, servers = kept_parts()
         events = timed("events", self.store.events)
         self.status_parts = parts
         worker = self.worker
@@ -953,7 +959,7 @@ class App:
             "counts": counts,
             "current": current,
             "next": preparing,
-            "bad_blends": self.store.bad_blend_count(),
+            "bad_blends": bad_blends,
             "styles": styles,
             "connections": {"navidrome": bool(shown),
                             "api_key": bool(self.access().get("api_key")), "password": bool(self.access().get("password")),
@@ -964,7 +970,7 @@ class App:
                          "measuring": dict(worker.measuring) if worker.measuring else None},
             "regridding": dict(worker.regridding) if worker.regridding else None,
             # Each end's neural fingerprint (0.78): the Overview's own bar for it (the owner, 4 Dec).
-            "fingerprints": timed("fingerprints", self.fingerprint_status),
+            "fingerprints": self.fingerprint_status(map_counts),
             "reading": dict(worker.reading) if worker.reading else None,
             "sound": sound,
             # Voice and mood (0.52): how many of the songs with a sound are scored, for the Overview's card.
@@ -1024,13 +1030,13 @@ class App:
             out[asked] = entry
         return out
 
-    def fingerprint_status(self):
+    def fingerprint_status(self, counts=None):
         """``{"available", "loaded", "device", "problem", "done", "failed", "waiting", "total", "working",
-        "seconds"}`` of the ends' fingerprints (0.78)."""
+        "seconds"}`` of the ends' fingerprints (0.78). ``counts``: the songs' maps' counts, when they're kept."""
         from . import fingerprint
 
         model, worker = self.fingerprinter, self.worker
-        counts = self.store.map_counts(fingerprint.VERSION, ticked=worker.ticked())
+        counts = counts or self.store.map_counts(fingerprint.VERSION, ticked=worker.ticked())
         return {"available": bool(model is not None and model.available), "loaded": bool(model and model.loaded),
                 "device": getattr(model, "device", None), "problem": getattr(model, "problem", None), **counts,
                 "total": counts["done"] + counts["failed"] + counts["waiting"],
@@ -1849,7 +1855,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
             if path == "/api/concerts/now":  # tonight's searches now, the most played artists first (0.93.1)
-                return self._json({"started": app.concerts.look_now(app._listening_zone), **app.concerts.status(app._listening_zone)})
+                user = app.discover.asked(body.get("user") or app.default_listener())
+                return self._json({"started": app.concerts.look_now(user, app._listening_zone), **app.concerts.status(app._listening_zone)})
             if path == "/api/concerts":  # {"key", "town"} or {"forget": true}: SerpApi's key and the town (0.93)
                 return self._json(app.concerts.set(body.get("key"), body.get("town"), bool(body.get("forget")), body.get("area")))
             if path == "/api/discover/again":  # {"user"}: Discover worked out again now (0.91)

@@ -37,6 +37,7 @@ GENRE_DAYS = 90  # the genres of what was played lately …
 GENRES = 3  # … the most played of them …
 GENRE_ARTISTS = 15  # … and this many artists of the library in them, played less
 RELATED = 15  # artists like yours, from Discover
+LOOK_NOW = 3  # searches one press of Look now takes (the owner: "should be able to trigger it any time")
 FAVOURITES_HOURS = 24  # the music server's favourites are read again after this long
 # Artists not looked up (0.93.1, the owner: "some of my most played artists aren't even active anymore"): those
 # MusicBrainz says have ended (a band split, an artist who died), and those whose last few looks found nothing, for a while.
@@ -193,7 +194,7 @@ class Concerts:
         return {"on": bool(s.get("key") and s.get("town")), "town": s.get("town") or "", "key": bool(s.get("key")),
                 "area": s.get("area") or "", "areas": list(CONTINENTS),
                 "used": used, "budget": BUDGET, "error": self.error or spent, "looking": self.looking,
-                "today": not self.due(tz)}  # today's searches are done: Look now waits for tomorrow
+                "today": not self.due(tz)}  # tonight's turn is done
 
     def set(self, key=None, town=None, forget=False, area=None):
         """Keeps the SerpApi ``key`` (sealed), the ``town`` and the ``area`` (a continent, or "" for the town only);
@@ -388,25 +389,35 @@ class Concerts:
         _, data = self.discover.kept(user)
         return [(a["name"], (a.get("because") or [""])[0]) for a in (data or {}).get("artists") or []][:RELATED]
 
-    def night(self, tz=None, top=False):
+    def night(self, tz=None, top=False, only=None, share=None):
         """Tonight's turn: the month's searches shared out over its days and the listeners asked for lately, each
-        looking up their next artists. How many were looked up."""
+        looking up their next artists. ``only`` and ``share``: one listener's next ``share`` artists (Look now). How
+        many were looked up. Why it does nothing is said in the log."""
         s = self._saved()
-        if not (s.get("key") and s.get("town")) or not self._lock.acquire(blocking=False):
+        if not (s.get("key") and s.get("town")):
+            _log.info("Concerts: off, as no town or SerpApi key is set (Listening › Settings › Concerts)")
+            return 0
+        if not self._lock.acquire(blocking=False):
+            _log.info("Concerts: already looking")
             return 0
         try:
             key, town, area = self.vault.open(s["key"]), s["town"], s.get("area") or ""
             asked = self.store.setting(ASKED) or {}
             users = [u for u, at in asked.items() if at >= self.now() - ASKED_DAYS * 86400]
+            if only is not None:
+                users = [self.listens.who(only)]
             if not users:
+                _log.info("Concerts: nobody to look up for yet (the app or the page asks for a listener's Discover first)")
                 return 0
             today = datetime.datetime.fromtimestamp(self.now(), zone(tz or "UTC")).date()
-            shares = self.shares(users, today)
+            shares = {u: share for u in users} if share is not None else self.shares(users, today)
             looked, failed = 0, None
             asking = [MB_A_NIGHT, False]  # MusicBrainz questions left this turn, and whether one was asked (Gitar: per turn)
             for user in users:
                 names = self.artists(user)
                 if not names or not shares.get(user):
+                    _log.info("Concerts: none to look up for %s %s", user or "the listener",
+                              "tonight (the month's searches are shared out)" if names else "(no listens yet)")
                     continue
                 # From the most played ([top], Look now) or where the turn left off.
                 start = 0 if top else int(self.store.setting(NEXT + user) or 0) % len(names)
@@ -458,18 +469,17 @@ class Concerts:
             night -= datetime.timedelta(days=1)
         return (self.store.setting("concerts_last") or 0) < night.timestamp()
 
-    def look_now(self, tz=None, background=True):
-        """Tonight's turn now (0.93.1, the owner: "trigger the search right away … see if it works"), in the background:
-        the same searches the night takes, the most played artists first. False when it's off or already looking."""
-        # Today's turn (Gitar): once a day, so pressing it again spends nothing more, and the night doesn't run as well.
-        if not self.status()["on"] or self._lock.locked() or not self.due(tz):
+    def look_now(self, user="", tz=None, background=True):
+        """``user``'s next :data:`LOOK_NOW` artists looked up now, in the background (the owner: "should be able to
+        trigger it any time… I need to test it first"): the most played first, then on in turn, as the nights go on.
+        Any time, from the month's searches; the night still takes its turn. False when it's off or already looking."""
+        if not self.status()["on"] or self._lock.locked():
             return False
-        self.store.set_setting("concerts_last", int(self.now()))
         self.looking = True
 
         def run():
             try:
-                self.night(tz, top=True)
+                self.night(tz, only=user, share=LOOK_NOW)
             except Exception:  # noqa: BLE001 - said in the log; the page shows what's kept
                 _log.exception("Concerts weren't looked up")
             finally:
@@ -482,7 +492,8 @@ class Concerts:
 
     def nightly(self, tz=None):
         # Off (no key or town yet): nothing is marked done, so saving them is followed by a turn within minutes.
-        if not self.status()["on"] or not self.due(tz):
+        # While Look now is looking, the night waits for the next tick rather than being marked done unrun (Gitar).
+        if not self.status()["on"] or not self.due(tz) or self._lock.locked():
             return 0
         self.store.set_setting("concerts_last", int(self.now()))
         return self.night(tz)
