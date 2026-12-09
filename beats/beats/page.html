@@ -225,7 +225,7 @@ main > section.on { display: grid; gap: 16px; }
 .tm-facts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; margin: 0; }
 .tm-facts dt { color: var(--muted); } .tm-facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .tm-empty { text-align: center; padding: 32px 16px; color: var(--muted); }
-.tm-tabs { position: sticky; top: var(--header-h); z-index: 4; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px;
+.tm-tabs { position: sticky; top: var(--header-h); z-index: 4; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px;
   background: color-mix(in srgb, var(--raised) 92%, transparent); backdrop-filter: blur(10px); border: 1px solid var(--line); }
 .tm-tabs button { justify-content: center; text-align: center; min-width: 0; border: 0; padding: 8px 4px; font-weight: 600; color: var(--muted); background: none;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.15s ease, color 0.15s ease; }
@@ -262,7 +262,12 @@ main > section.on { display: grid; gap: 16px; }
   :root { --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; --c4: #eda100; --c5: #e87ba4; --c6: #008300; --c7: #6250d6; --c8: #e34948; }
 }
 .tm-top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
-.tm-top > div:first-child { min-width: 0; }
+.tm-top > div:first-child { min-width: 0; padding-right: 48px; }
+/* The cog in the heading's corner: Listening's settings (0.91.2). A finger wide; filled while they're open. */
+.tm-cog { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--raised) 70%, transparent); color: var(--text); }
+.tm-cog:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.tm-cog[aria-pressed=true] { background: var(--amber); color: var(--on-amber); border-color: transparent; }
 .tm-hero .tm-who { margin-top: 0; }
 .lx-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .lx-stat { position: relative; overflow: hidden; background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 12px; min-width: 0;
@@ -1168,6 +1173,11 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <h2 id="tm-label">Listening</h2>
             <p class="sub" id="tm-sub" role="status">Loading…</p>
           </div>
+          <!-- Listening's settings, behind a cog in the heading (0.91.2, the owner, 9 Dec: "put a cog symbol in header for
+               settings"): five tabs wrapped onto two lines on a phone; four fit on one. -->
+          <button type="button" class="tm-cog" id="tm-cog" aria-label="Listening settings" title="Listening settings" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.35a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+          </button>
           <div class="tm-who" id="tm-who" hidden>
             <label for="tm-user" class="sub">Listener</label>
             <select id="tm-user" title="Whose listening is shown"></select>
@@ -1183,7 +1193,6 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <button type="button" role="tab" data-tab="profile" aria-selected="false">My profile</button>
         <button type="button" role="tab" data-tab="machine" aria-selected="false">Time machine</button>
         <button type="button" role="tab" data-tab="discover" aria-selected="false">Discover</button>
-        <button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button>
       </div>
       <div class="card tm-empty" id="tm-empty" hidden></div>
 
@@ -3631,9 +3640,11 @@ function drawHero() {
 function drawShown() {
   const all = (tm.now && tm.now.all) || {}, nothing = tm.now && !all.listens;
   $("tm-empty").hidden = !nothing || tm.tab === "settings";
-  $("tm-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Settings.";
+  $("tm-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under the cog at the top.";
   document.querySelectorAll(".tm-panel").forEach((p) => { p.hidden = p.dataset.tab !== tm.tab || (nothing && tm.tab !== "settings"); });
   document.querySelectorAll(".tm-tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tm.tab)));
+  $("tm-cog").setAttribute("aria-pressed", String(tm.tab === "settings"));
+  $("tm-cog").title = tm.tab === "settings" ? "Close Listening settings" : "Listening settings";
   drawHero();
 }
 
@@ -3651,6 +3662,7 @@ function tmGo(year, month) { tm.year = year; tm.month = month; tm.picked = true;
 // The part shown, kept in this browser (an old one's name, from before 0.59, opens This month).
 tm.tab = (() => { try { const kept = localStorage.getItem("beats-tm-tab"); return ["month", "profile", "machine", "discover", "settings"].includes(kept) ? kept : "month"; } catch (e) { return "month"; } })();
 function tmTab(tab) {
+  if (tab === "settings" && tm.tab !== "settings") tm.before = tm.tab;  // where the cog goes back to
   tm.tab = tab;
   try { localStorage.setItem("beats-tm-tab", tab); } catch (e) { /* private window */ }
   document.querySelectorAll(".tm-tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
@@ -3658,6 +3670,8 @@ function tmTab(tab) {
   if (currentView === "listening") refreshListening();
 }
 document.querySelectorAll(".tm-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => { tmTab(b.dataset.tab); window.scrollTo({top: 0}); }));
+// The cog opens Listening's settings, and pressed again goes back to the part it was opened from.
+$("tm-cog").addEventListener("click", () => { tmTab(tm.tab === "settings" ? (tm.before || "month") : "settings"); window.scrollTo({top: 0}); });
 // Settings › Listeners: who has a history here, and joining two that are one person's (the owner, 15 Nov: "max"
 // from a file and "Max" from the app, both theirs).
 function drawPeople(users) {

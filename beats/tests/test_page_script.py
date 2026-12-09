@@ -79,6 +79,21 @@ class PageScriptTest(unittest.TestCase):
         self.assertNotIn("audiomuse", signin.lower())
 
 
+class ListeningTabsTest(unittest.TestCase):
+    def test_four_tabs_on_one_line_and_settings_behind_the_cog(self):
+        """0.91.2 (the owner, 9 Dec: "fix the nav bar… put a cog symbol in header for settings"): Listening's tabs are
+        four, as its one-line grid has four columns, and its settings open from the cog in the heading."""
+        page = open(PAGE, encoding="utf-8").read()
+        tabs = page[page.index('<div class="tm-tabs"'):page.index('<div class="card tm-empty"')]
+        self.assertEqual(re.findall(r'data-tab="(\w+)"', tabs), ["month", "profile", "machine", "discover"])
+        self.assertNotIn("repeat(5", "".join(re.findall(r"\.tm-tabs \{[^}]*\}", page)))
+        hero = page[page.index('<div class="tm-hero">'):page.index('<div class="tm-tabs"')]
+        self.assertIn('id="tm-cog"', hero)
+        self.assertIn('aria-label="Listening settings"', hero)
+        self.assertIn('<div class="tm-panel" data-tab="settings"', page)  # the settings themselves are still there
+        self.assertIn('tmTab(tm.tab === "settings" ? (tm.before || "month") : "settings")', page)
+
+
 if __name__ == "__main__":
     unittest.main()
 
