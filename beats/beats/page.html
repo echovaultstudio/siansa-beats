@@ -3858,9 +3858,10 @@ async function drawConcertSettings() {
     if (document.activeElement !== $("cc-town")) $("cc-town").value = c.town || "";
     $("cc-forget").hidden = !c.key;
     $("cc-now").hidden = !c.on;
-    $("cc-now").disabled = !!c.looking;
+    $("cc-now").disabled = !!(c.looking || c.today);
+    $("cc-now").title = c.today ? "Today's searches are done: the next ones come tonight" : "";
     $("cc-state").textContent = c.on
-      ? (c.looking ? `Looking up your most played artists near ${c.town} now…` : `Looking near ${c.town}: ${num(c.used)} of ${num(c.budget)} searches used this month.`) + (c.error ? ` ${c.error}.` : "")
+      ? (c.looking ? `Looking up your most played artists near ${c.town} now…` : `Looking near ${c.town}: ${num(c.used)} of ${num(c.budget)} searches used this month.` + (c.today ? " Today's are done: the next ones come tonight." : "")) + (c.error ? ` ${c.error}.` : "")
       : "Off. Set your town and a free SerpApi key to see concerts by the artists you play.";
   } catch (e) { $("cc-state").textContent = e.message; }
 }

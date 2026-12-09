@@ -119,14 +119,15 @@ class Concerts:
         saved = self.store.setting(SETTING) or {}
         return saved if isinstance(saved, dict) else {}
 
-    def status(self):
+    def status(self, tz=None):
         """``{"on", "town", "used", "budget", "error"}``: never the key."""
         s = self._saved()
         month = self._month()
         used = s.get("used", 0) if s.get("month") == month else 0
         spent = "This month's searches are used up: looked for again next month" if used >= BUDGET else None
         return {"on": bool(s.get("key") and s.get("town")), "town": s.get("town") or "", "key": bool(s.get("key")),
-                "used": used, "budget": BUDGET, "error": self.error or spent, "looking": self.looking}
+                "used": used, "budget": BUDGET, "error": self.error or spent, "looking": self.looking,
+                "today": not self.due(tz)}  # today's searches are done: Look now waits for tomorrow
 
     def set(self, key=None, town=None, forget=False):
         """Keeps the SerpApi ``key`` (sealed) and the ``town``; ``forget`` takes both away, and what was found."""
@@ -200,7 +201,7 @@ class Concerts:
         every = self.listens.top(user, "artists", 0, now + 1, limit=80)
         return [s["name"] for s in seeds(month, every, most=ARTISTS)]
 
-    def night(self, tz=None):
+    def night(self, tz=None, top=False):
         """Tonight's turn: the month's searches shared out over its days and the listeners asked for lately, each
         looking up their next artists. How many were looked up."""
         s = self._saved()
@@ -219,7 +220,8 @@ class Concerts:
                 names = self.artists(user)
                 if not names or not shares.get(user):
                     continue
-                start = int(self.store.setting(NEXT + user) or 0) % len(names)
+                # From the most played ([top], Look now) or where the turn left off.
+                start = 0 if top else int(self.store.setting(NEXT + user) or 0) % len(names)
                 taken = 0
                 try:
                     for i in range(min(shares[user], len(names))):
@@ -241,8 +243,10 @@ class Concerts:
                                                   (user, name_key(artist), int(self.now()), json.dumps(found)))
                         looked += 1
                 finally:
-                    # Where the next turn starts, whatever happened: an artist that fails never holds the turn up.
-                    self.store.set_setting(NEXT + user, (start + taken) % len(names))
+                    # Where the next turn starts, whatever happened: an artist that fails never holds the turn up. Look
+                    # now leaves the turn where it was.
+                    if not top:
+                        self.store.set_setting(NEXT + user, (start + taken) % len(names))
             self.error = failed
             _log.info("Concerts: %d artist(s) looked up near %s", looked, town)
             return looked
@@ -265,13 +269,15 @@ class Concerts:
     def look_now(self, tz=None, background=True):
         """Tonight's turn now (0.93.1, the owner: "trigger the search right away … see if it works"), in the background:
         the same searches the night takes, the most played artists first. False when it's off or already looking."""
-        if not self.status()["on"] or self._lock.locked():
+        # Today's turn (Gitar): once a day, so pressing it again spends nothing more, and the night doesn't run as well.
+        if not self.status()["on"] or self._lock.locked() or not self.due(tz):
             return False
+        self.store.set_setting("concerts_last", int(self.now()))
         self.looking = True
 
         def run():
             try:
-                self.night(tz)
+                self.night(tz, top=True)
             except Exception:  # noqa: BLE001 - said in the log; the page shows what's kept
                 _log.exception("Concerts weren't looked up")
             finally:
@@ -283,7 +289,8 @@ class Concerts:
         return True
 
     def nightly(self, tz=None):
-        if not self.due(tz):
+        # Off (no key or town yet): nothing is marked done, so saving them is followed by a turn within minutes.
+        if not self.status()["on"] or not self.due(tz):
             return 0
         self.store.set_setting("concerts_last", int(self.now()))
         return self.night(tz)
@@ -292,7 +299,7 @@ class Concerts:
 
     def answer(self, user, tz=None):
         """``user``'s concerts still to come, soonest first: ``{"on", "town", "concerts", "checked", "artists"}``."""
-        status = self.status()
+        status = self.status(tz)
         user = self.listens.who(user)
         today = datetime.datetime.fromtimestamp(self.now(), zone(tz or "UTC")).date().isoformat()
         rows = self.store._rows("SELECT artist, checked, data FROM concerts_kept WHERE user=? AND checked >= ?",

@@ -143,6 +143,26 @@ class Nights(unittest.TestCase):
         self.assertFalse(self.concerts.status()["looking"])
         self.assertEqual(len(self.concerts.answer("max")["concerts"]), 1)
 
+    def test_look_now_starts_at_the_top_once_a_day(self):
+        """Gitar, #232: from the most played even after a night has run, and one day's searches at most."""
+        self.concerts.set("secret", "Helsinki")
+        tonight = self.concerts.night()  # a night has run: the turn has moved on
+        self.asked.clear()
+        self.now += 86400  # the next day
+        self.assertTrue(self.concerts.look_now(background=False))
+        self.assertEqual(self.asked[0], "Band 0 concerts in Helsinki")  # the most played again
+        self.assertEqual(int(self.store.setting(C.NEXT + "max")), tonight)  # the turn is left where it was
+        self.assertTrue(self.concerts.status()["today"])
+        asked = len(self.asked)
+        self.assertFalse(self.concerts.look_now(background=False))  # pressed again: nothing more spent
+        self.assertEqual(self.concerts.nightly(), 0)  # and the night doesn't run as well
+        self.assertEqual(len(self.asked), asked)
+
+    def test_off_marks_nothing_done(self):
+        self.assertEqual(self.concerts.nightly(), 0)  # no key yet
+        self.concerts.set("secret", "Helsinki")
+        self.assertGreater(self.concerts.nightly(), 0)  # set: looked up at the next turn, not tomorrow
+
     def test_once_a_night_and_never_past_the_months_searches(self):
         self.concerts.set("secret", "Helsinki")
         self.assertGreater(self.concerts.nightly(), 0)
