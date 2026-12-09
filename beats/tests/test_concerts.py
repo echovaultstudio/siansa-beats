@@ -65,13 +65,19 @@ class Nights(unittest.TestCase):
         self.listens = L.Listens(self.store, vault, now=lambda: self.now)
         self.asked = []
         self.answers = {}
-        self.concerts = C.Concerts(self.store, self.listens, vault, opener=self.opener, now=lambda: self.now)
+        self.ended = set()  # bands MusicBrainz says have ended
+        self.mb = []
+        self.concerts = C.Concerts(self.store, self.listens, vault, opener=self.opener, now=lambda: self.now, pause=0)
         artists = [f"Band {n}" for n in range(30)]
         self.listens.add("max", [{"at": self.now - 3600 * (i + 1) - 60 * k, "artist": a, "title": "Song"} for i, a in enumerate(artists) for k in range(30 - i)])
         self.store.set_setting("discover_asked", {"max": self.now})
 
     def opener(self, request, timeout=None):
         q = urllib.parse.parse_qs(urllib.parse.urlparse(request.full_url).query)
+        if "musicbrainz" in request.full_url:
+            name = q["query"][0].removeprefix('artist:"').removesuffix('"')
+            self.mb.append(name)
+            return io.BytesIO(json.dumps({"artists": [{"name": name, "score": 100, "life-span": {"ended": name in self.ended}}]}).encode())
         self.asked.append(q["q"][0])
         assert q["api_key"] == ["secret"] and q["engine"] == ["google_events"]
         artist = q["q"][0].removesuffix(" concerts in Helsinki")
@@ -157,6 +163,28 @@ class Nights(unittest.TestCase):
         self.assertFalse(self.concerts.look_now(background=False))  # pressed again: nothing more spent
         self.assertEqual(self.concerts.nightly(), 0)  # and the night doesn't run as well
         self.assertEqual(len(self.asked), asked)
+
+    def test_artists_who_stopped_are_left_out(self):
+        """0.93.1, the owner: "some of my most played artists aren't even active anymore"."""
+        self.concerts.set("secret", "Helsinki")
+        self.ended = {"Band 0", "Band 2"}
+        self.concerts.look_now(background=False)
+        self.assertEqual(self.asked[:2], ["Band 1 concerts in Helsinki", "Band 3 concerts in Helsinki"])  # no search spent on them
+        self.assertNotIn("Band 0 concerts in Helsinki", self.asked)
+        asked = len(self.mb)
+        self.now += 86400
+        self.concerts.look_now(background=False)
+        self.assertEqual(self.mb[asked:asked + 1], [])  # MusicBrainz isn't asked again about the ones it answered
+
+    def test_an_artist_found_nowhere_rests_a_while(self):
+        self.concerts.set("secret", "Helsinki")
+        for _ in range(C.EMPTY_LOOKS):
+            self.concerts._looked("Band 0", [])
+        self.assertTrue(self.concerts.skipped("Band 0", [0, False]))
+        self.now += (C.QUIET_DAYS + 1) * 86400
+        self.assertFalse(self.concerts.skipped("Band 0", [0, False]))  # looked up again after the rest
+        self.concerts._looked("Band 0", [{"id": "x"}])
+        self.assertEqual(self.concerts._artist("Band 0")["empty"], 0)
 
     def test_off_marks_nothing_done(self):
         self.assertEqual(self.concerts.nightly(), 0)  # no key yet

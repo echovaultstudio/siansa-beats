@@ -250,7 +250,9 @@ of the day, so the AI is asked for names and covers only when a new set comes. *
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
 **Concerts: Look now (0.93.1).** Listening › Settings › Concerts has **Look now**: tonight's searches straight away, the
-most played artists first, to see that the key works.
+most played artists first, to see that the key works. Artists who have stopped (a band that split, an artist who died, as MusicBrainz
+says) aren't looked up, and an artist found nowhere three times in a row rests for two months, so the searches go to
+artists who play.
 
 **Concerts (0.93.0, for now).** Concerts near your town by the artists each listener plays, from Google's event
 listings through SerpApi. Set your town and a free key from serpapi.com (250 searches a month) under Listening ›

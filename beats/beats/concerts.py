@@ -32,10 +32,21 @@ BUDGET = 240  # searches a month (SerpApi's free plan has 250: a few left for tr
 ARTISTS = 40  # a listener's artists looked up in turn
 KEEP_DAYS = 21  # what an artist's last look found is shown for at most this long
 MOST = 60  # concerts given out at most
+# Artists not looked up (0.93.1, the owner: "some of my most played artists aren't even active anymore"): those
+# MusicBrainz says have ended (a band split, an artist who died), and those whose last few looks found nothing, for a while.
+MUSICBRAINZ = "https://musicbrainz.org/ws/2/artist/"
+MB_AGAIN_DAYS = 90  # what MusicBrainz said is asked again after this long
+MB_PAUSE = 1.1  # MusicBrainz takes one question a second
+MB_A_NIGHT = 20  # artists asked about at most in one turn
+EMPTY_LOOKS = 3  # looks in a row that found nothing …
+QUIET_DAYS = 60  # … rest the artist this long
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS concerts_kept (
     user TEXT, artist TEXT, checked INTEGER, data TEXT, PRIMARY KEY (user, artist)
+);
+CREATE TABLE IF NOT EXISTS concerts_artists (
+    artist TEXT PRIMARY KEY, ended INTEGER, asked INTEGER, empty INTEGER DEFAULT 0, last INTEGER DEFAULT 0
 );
 """
 
@@ -104,8 +115,8 @@ def concerts_of(artist, results, today):
 class Concerts:
     """Concerts for each listener asked for lately (``discover_asked``), looked up a few artists a night."""
 
-    def __init__(self, store, listens, vault, opener=None, now=time.time):
-        self.store, self.listens, self.vault, self.now = store, listens, vault, now
+    def __init__(self, store, listens, vault, opener=None, now=time.time, pause=MB_PAUSE):
+        self.store, self.listens, self.vault, self.now, self.pause = store, listens, vault, now, pause
         self.open = opener or urllib.request.urlopen
         self._lock = threading.Lock()
         self.error = None
@@ -194,6 +205,55 @@ class Concerts:
             out[users[(start + i) % len(users)]] += 1
         return out
 
+    # ---- who's still playing ----
+
+    def _artist(self, artist):
+        rows = self.store._rows("SELECT ended, asked, empty, last FROM concerts_artists WHERE artist=?", (name_key(artist),))
+        return dict(rows[0]) if rows else {"ended": None, "asked": 0, "empty": 0, "last": 0}
+
+    def _keep_artist(self, artist, **changed):
+        row = {**self._artist(artist), **changed}
+        with self.store._write():
+            self.store.db.execute("INSERT OR REPLACE INTO concerts_artists (artist, ended, asked, empty, last) VALUES (?, ?, ?, ?, ?)",
+                                  (name_key(artist), row["ended"], row["asked"], row["empty"], row["last"]))
+
+    def ended(self, artist):
+        """Whether MusicBrainz says ``artist`` has ended (a band that split, an artist who died): the best match with
+        their name, else not ended. ``None`` when it couldn't be asked."""
+        query = urllib.parse.urlencode({"query": f'artist:"{artist}"', "fmt": "json", "limit": 5})
+        try:
+            with self.open(urllib.request.Request(f"{MUSICBRAINZ}?{query}", headers={"User-Agent": "SiansaBeats (https://siansa.app)"}), timeout=20) as r:
+                data = json.loads(r.read().decode("utf-8"))
+        except (OSError, ValueError) as e:
+            _log.debug("MusicBrainz wasn't asked about %s: %s", artist, e)
+            return None
+        same = [a for a in data.get("artists") or [] if name_key(a.get("name")) == name_key(artist) and int(a.get("score") or 0) >= 90]
+        return bool(same and (same[0].get("life-span") or {}).get("ended"))
+
+    def skipped(self, artist, asking):
+        """Whether ``artist`` isn't looked up tonight: ended, or resting after :data:`EMPTY_LOOKS` empty looks.
+        ``asking``: how many more MusicBrainz may be asked about this turn (a list, so it's counted down)."""
+        known = self._artist(artist)
+        if known["ended"] is None or known["asked"] < self.now() - MB_AGAIN_DAYS * 86400:
+            if asking[0] > 0:
+                asking[0] -= 1
+                if self.pause and asking[1]:
+                    time.sleep(self.pause)
+                asking[1] = True
+                said = self.ended(artist)
+                if said is not None:
+                    self._keep_artist(artist, ended=int(said), asked=int(self.now()))
+                    known["ended"] = int(said)
+        if known["ended"]:
+            return True
+        return known["empty"] >= EMPTY_LOOKS and known["last"] >= self.now() - QUIET_DAYS * 86400
+
+    def _looked(self, artist, found):
+        """After a look: an artist found playing starts over; an empty look counts towards a rest."""
+        known = self._artist(artist)
+        empty = 0 if found else (0 if known["empty"] >= EMPTY_LOOKS else known["empty"]) + 1
+        self._keep_artist(artist, empty=empty, last=int(self.now()))
+
     def artists(self, user):
         """``user``'s artists to look up, most played first: this month's weighted with all their listening."""
         now = int(self.now())
@@ -222,10 +282,13 @@ class Concerts:
                     continue
                 # From the most played ([top], Look now) or where the turn left off.
                 start = 0 if top else int(self.store.setting(NEXT + user) or 0) % len(names)
-                taken = 0
+                taken, i, asking = 0, 0, [MB_A_NIGHT, False]
                 try:
-                    for i in range(min(shares[user], len(names))):
+                    while taken < shares[user] and i < len(names):
                         artist = names[(start + i) % len(names)]
+                        i += 1
+                        if self.skipped(artist, asking):  # ended, or resting: no search spent on them
+                            continue
                         if not self._spend():
                             self.error = "This month's searches are used up: looked for again next month"
                             return looked
@@ -241,12 +304,13 @@ class Concerts:
                         with self.store._write():
                             self.store.db.execute("INSERT OR REPLACE INTO concerts_kept (user, artist, checked, data) VALUES (?, ?, ?, ?)",
                                                   (user, name_key(artist), int(self.now()), json.dumps(found)))
+                        self._looked(artist, found)
                         looked += 1
                 finally:
                     # Where the next turn starts, whatever happened: an artist that fails never holds the turn up. Look
                     # now leaves the turn where it was.
                     if not top:
-                        self.store.set_setting(NEXT + user, (start + taken) % len(names))
+                        self.store.set_setting(NEXT + user, (start + i) % len(names))
             self.error = failed
             _log.info("Concerts: %d artist(s) looked up near %s", looked, town)
             return looked
