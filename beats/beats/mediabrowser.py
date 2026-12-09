@@ -202,6 +202,21 @@ class MediaBrowser:
                 return songs
             start += page
 
+    def favourite_artists(self):
+        """The artists this user marked as favourites, and those of their favourite albums and songs (0.93.1)."""
+        def items(user_id, token):
+            return (self._json(self._items_path(user_id, IncludeItemTypes="MusicArtist,MusicAlbum,Audio", Recursive="true",
+                                                Filters="IsFavorite", Fields="AlbumArtist,Artists", Limit=500), token)
+                    or {}).get("Items") or []
+
+        names = []
+        for e in self._as_user(items):
+            if e.get("Type") == "MusicArtist":
+                names.append(e.get("Name"))
+            else:
+                names.append(e.get("AlbumArtist") or next(iter(e.get("Artists") or []), None))
+        return [n for n in names if n]
+
     def most_played(self, limit=20):
         """The ids of the songs this user has played most, the most played first."""
         def items(user_id, token):

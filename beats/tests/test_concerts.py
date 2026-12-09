@@ -54,6 +54,26 @@ class Reading(unittest.TestCase):
         self.assertFalse(C.theirs("Air", "Fair Play live"))
 
 
+class Areas(unittest.TestCase):
+    today = datetime.date(2026, 12, 9)
+
+    def test_the_town_first_then_the_continent(self):
+        results = [listing("Band live", "Mar 14", "Sat, Mar 14, 8 PM", "Tavastia", "Helsinki, Finland"),
+                   listing("Band live", "Feb 2", "Mon, Feb 2, 8 PM", "Columbiahalle", "Berlin, Germany"),
+                   listing("Band live", "Feb 3", "Tue, Feb 3, 8 PM", "Stubb's", "Austin, TX")]
+        town_only = C.concerts_of("Band", results, self.today, town="Helsinki")
+        self.assertEqual([c["city"] for c in town_only], ["Helsinki"])
+        europe = C.concerts_of("Band", results, self.today, town="Helsinki", area="Europe")
+        self.assertEqual([(c["city"], c["near"]) for c in europe], [("Helsinki", True), ("Berlin", False)])
+        self.assertEqual(C.continent_of("TX"), "North America")
+        self.assertEqual(C.continent_of("United Kingdom"), "Europe")
+        self.assertEqual(C.continent_of("UK"), "Europe")  # a country, not a US state (Gitar)
+        self.assertIsNone(C.continent_of("Atlantis"))
+
+    def test_four_kinds_taken_in_turn(self):
+        self.assertEqual(C.interleave([1, 2, 3, 4, 5], ["a", "b", "c"], 2), [1, 2, "a", 3, 4, "b", 5, "c"])
+
+
 class Nights(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -65,13 +85,19 @@ class Nights(unittest.TestCase):
         self.listens = L.Listens(self.store, vault, now=lambda: self.now)
         self.asked = []
         self.answers = {}
-        self.concerts = C.Concerts(self.store, self.listens, vault, opener=self.opener, now=lambda: self.now)
+        self.ended = set()  # bands MusicBrainz says have ended
+        self.mb = []
+        self.concerts = C.Concerts(self.store, self.listens, vault, opener=self.opener, now=lambda: self.now, pause=0)
         artists = [f"Band {n}" for n in range(30)]
         self.listens.add("max", [{"at": self.now - 3600 * (i + 1) - 60 * k, "artist": a, "title": "Song"} for i, a in enumerate(artists) for k in range(30 - i)])
         self.store.set_setting("discover_asked", {"max": self.now})
 
     def opener(self, request, timeout=None):
         q = urllib.parse.parse_qs(urllib.parse.urlparse(request.full_url).query)
+        if "musicbrainz" in request.full_url:
+            name = q["query"][0].removeprefix('artist:"').removesuffix('"')
+            self.mb.append(name)
+            return io.BytesIO(json.dumps({"artists": [{"name": name, "score": 100, "life-span": {"ended": name in self.ended}}]}).encode())
         self.asked.append(q["q"][0])
         assert q["api_key"] == ["secret"] and q["engine"] == ["google_events"]
         artist = q["q"][0].removesuffix(" concerts in Helsinki")
@@ -132,6 +158,98 @@ class Nights(unittest.TestCase):
         self.assertEqual(int(self.store.setting(C.NEXT + "max")), tonight + 1)  # past Band 1 too
         self.concerts.night()
         self.assertNotIn("Band 0 concerts in Helsinki", self.asked[tonight:])
+
+    def test_looked_up_now_the_most_played_first(self):
+        """0.93.1, the owner: "trigger the search right away … fetch only top artists first"."""
+        self.assertFalse(self.concerts.look_now(background=False))  # off: nothing to do
+        self.concerts.set("secret", "Helsinki")
+        self.answers["Band 0"] = [listing("Band 0", "Mar 14", "Sat, Mar 14, 8 PM")]
+        self.assertTrue(self.concerts.look_now(background=False))
+        self.assertEqual(self.asked[:3], [f"Band {n} concerts in Helsinki" for n in range(3)])
+        self.assertFalse(self.concerts.status()["looking"])
+        self.assertEqual(len(self.concerts.answer("max")["concerts"]), 1)
+
+    def test_look_now_starts_at_the_top_once_a_day(self):
+        """Gitar, #232: from the most played even after a night has run, and one day's searches at most."""
+        self.concerts.set("secret", "Helsinki")
+        tonight = self.concerts.night()  # a night has run: the turn has moved on
+        self.asked.clear()
+        self.now += 86400  # the next day
+        self.assertTrue(self.concerts.look_now(background=False))
+        self.assertEqual(self.asked[0], "Band 0 concerts in Helsinki")  # the most played again
+        self.assertEqual(int(self.store.setting(C.NEXT + "max")), tonight)  # the turn is left where it was
+        self.assertTrue(self.concerts.status()["today"])
+        asked = len(self.asked)
+        self.assertFalse(self.concerts.look_now(background=False))  # pressed again: nothing more spent
+        self.assertEqual(self.concerts.nightly(), 0)  # and the night doesn't run as well
+        self.assertEqual(len(self.asked), asked)
+
+    def test_artists_who_stopped_are_left_out(self):
+        """0.93.1, the owner: "some of my most played artists aren't even active anymore"."""
+        self.concerts.set("secret", "Helsinki")
+        self.ended = {"Band 0", "Band 2"}
+        self.concerts.look_now(background=False)
+        self.assertEqual(self.asked[:2], ["Band 1 concerts in Helsinki", "Band 3 concerts in Helsinki"])  # no search spent on them
+        self.assertNotIn("Band 0 concerts in Helsinki", self.asked)
+        asked = len(self.mb)
+        self.now += 86400
+        self.concerts.look_now(background=False)
+        self.assertEqual(self.mb[asked:asked + 1], [])  # MusicBrainz isn't asked again about the ones it answered
+
+    def test_an_artist_found_nowhere_rests_a_while(self):
+        self.concerts.set("secret", "Helsinki")
+        for _ in range(C.EMPTY_LOOKS):
+            self.concerts._looked("Band 0", [])
+        self.assertTrue(self.concerts.skipped("Band 0", [0, False]))
+        self.now += (C.QUIET_DAYS + 1) * 86400
+        self.assertFalse(self.concerts.skipped("Band 0", [0, False]))  # looked up again after the rest
+        self.concerts._looked("Band 0", [{"id": "x"}])
+        self.assertEqual(self.concerts._artist("Band 0")["empty"], 0)
+
+    def test_favourites_genres_and_artists_like_yours_are_looked_up_too(self):
+        """The owner, 9 Dec: favourites from the music server, the genres played most lately, artists like theirs."""
+        class Servers:
+            def all(self):
+                return [{"id": "main", "user": "Max", "name": "Navidrome"}, {"id": "kids", "user": "Kids", "name": "Kids"}]
+
+            def client(self, server_id):
+                class Client:
+                    def favourite_artists(self):
+                        return {"main": ["Starred Band", "Band 0"], "kids": ["Baby Shark Band"]}[server_id]
+                return Client()
+
+        class Discover:
+            def kept(self, user):
+                return 1, {"artists": [{"name": "Like Band", "because": ["Band 0"]}]}
+        self.concerts.servers, self.concerts.discover = Servers(), Discover()
+        names = self.concerts.artists("max")
+        self.assertIn(("Starred Band", ""), names)  # max's favourites, not Kids'
+        self.assertNotIn("Baby Shark Band", [n for n, _ in names])
+        self.assertIn(("Like Band", "Band 0"), names)
+        self.assertEqual(names[:2], [("Band 0", ""), ("Band 1", "")])  # the most played still first
+        self.assertEqual([n for n, _ in names].count("Band 0"), 1)  # a favourite already played is there once
+        self.concerts.servers = None  # read once a day: kept
+
+    def test_artists_of_the_genres_played_lately(self):
+        song = {"duration": 200.0, "suffix": "flac", "path": None, "tag_bpm": None}
+        self.store.add_songs([{**song, "id": "p1", "title": "Played", "artist": "Band 0", "album": "A"},
+                              {**song, "id": "q1", "title": "One", "artist": "Quiet Metal Band", "album": "B"},
+                              {**song, "id": "q2", "title": "Two", "artist": "Quiet Metal Band", "album": "B"},
+                              {**song, "id": "j1", "title": "Jazz", "artist": "Jazz Trio", "album": "C"}])
+        with self.store._write():
+            self.store.db.executemany("INSERT INTO genres (song_id, source, label, weight) VALUES (?, 'sound', ?, 0.9)",
+                                      [("p1", "Rock---Metal"), ("q1", "Rock---Metal"), ("q2", "Rock---Metal"), ("j1", "Jazz---Bebop")])
+        self.store.library_changes += 1
+        self.listens.add("max", [{"at": self.now - 600 * k, "artist": "Band 0", "title": "Played"} for k in range(5)])
+        genre = self.concerts.genre_artists("max")
+        self.assertIn("Quiet Metal Band", [n for n, _ in genre])  # in the genre played lately, played less
+        self.assertNotIn("Jazz Trio", [n for n, _ in genre])  # not a genre played lately
+        self.assertIn(("Quiet Metal Band", ""), self.concerts.artists("max"))
+
+    def test_off_marks_nothing_done(self):
+        self.assertEqual(self.concerts.nightly(), 0)  # no key yet
+        self.concerts.set("secret", "Helsinki")
+        self.assertGreater(self.concerts.nightly(), 0)  # set: looked up at the next turn, not tomorrow
 
     def test_once_a_night_and_never_past_the_months_searches(self):
         self.concerts.set("secret", "Helsinki")

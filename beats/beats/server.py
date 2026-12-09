@@ -340,7 +340,7 @@ class App:
         # Concerts (0.93, for now: the owner may take it out again): from Google's listings through SerpApi.
         from .concerts import Concerts
 
-        self.concerts = Concerts(self.store, self.listens, self.vault)
+        self.concerts = Concerts(self.store, self.listens, self.vault, discover=self.discover, servers=self.servers)
         self._discover_nightly()
         self.listens.warm(self.default_listener(), self._listening_zone)
         self.cleaner = Cleaner(self)  # cleaning the database (0.40): looked at first, removed as shown
@@ -1634,7 +1634,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(dict(app.listens.importing))
             if path == "/api/concerts":  # Listening › Discover's concerts (0.93): ?user=&tz=
                 return self._json({**app.concerts.answer((query.get("user") or [None])[0] or app.default_listener(),
-                                                         (query.get("tz") or [None])[0] or app._listening_zone), **app.concerts.status()})
+                                                         (query.get("tz") or [None])[0] or app._listening_zone), **app.concerts.status(app._listening_zone)})
             if path == "/api/discover":  # Listening › Discover (0.91): ?user=&tz=
                 return self._json(app.discover.answer((query.get("user") or [None])[0] or app.default_listener(),
                                                       (query.get("tz") or [None])[0] or app._listening_zone))
@@ -1848,8 +1848,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(app.set_mix_settings(body.get("user"), body.get("settings")))
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
+            if path == "/api/concerts/now":  # tonight's searches now, the most played artists first (0.93.1)
+                return self._json({"started": app.concerts.look_now(app._listening_zone), **app.concerts.status(app._listening_zone)})
             if path == "/api/concerts":  # {"key", "town"} or {"forget": true}: SerpApi's key and the town (0.93)
-                return self._json(app.concerts.set(body.get("key"), body.get("town"), bool(body.get("forget"))))
+                return self._json(app.concerts.set(body.get("key"), body.get("town"), bool(body.get("forget")), body.get("area")))
             if path == "/api/discover/again":  # {"user"}: Discover worked out again now (0.91)
                 user = app.discover.asked(body.get("user") or app.default_listener())
                 return self._json({"user": user, "started": app.discover.start(user)})
