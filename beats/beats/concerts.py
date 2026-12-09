@@ -492,7 +492,8 @@ class Concerts:
 
     def nightly(self, tz=None):
         # Off (no key or town yet): nothing is marked done, so saving them is followed by a turn within minutes.
-        if not self.status()["on"] or not self.due(tz):
+        # While Look now is looking, the night waits for the next tick rather than being marked done unrun (Gitar).
+        if not self.status()["on"] or not self.due(tz) or self._lock.locked():
             return 0
         self.store.set_setting("concerts_last", int(self.now()))
         return self.night(tz)

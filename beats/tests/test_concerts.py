@@ -174,6 +174,13 @@ class Nights(unittest.TestCase):
         self.assertGreater(self.concerts.nightly(), 0)  # and the night still takes its turn, from there on
         self.assertEqual(self.concerts.status()["used"], len(self.asked))  # all from the month's searches
 
+    def test_the_night_waits_while_look_now_is_looking(self):
+        """Gitar, #233: a night that came while Look now looked wasn't marked done unrun."""
+        self.concerts.set("secret", "Helsinki")
+        with self.concerts._lock:
+            self.assertEqual(self.concerts.nightly(), 0)
+        self.assertGreater(self.concerts.nightly(), 0)  # the next tick takes it
+
     def test_why_nothing_was_looked_up_is_said(self):
         with self.assertLogs("siansa_beats.concerts", level="INFO") as said:
             self.concerts.night()
