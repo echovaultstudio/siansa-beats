@@ -1205,6 +1205,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <button type="button" data-dv="artists" aria-pressed="true">Artists like yours</button>
             <button type="button" data-dv="releases" aria-pressed="false">New releases</button>
             <button type="button" data-dv="missing" aria-pressed="false">Missing albums</button>
+            <button type="button" data-dv="concerts" aria-pressed="false" id="dv-concerts-tab" hidden>Concerts</button>
           </div>
           <button type="button" id="dv-again">Look again now</button>
         </div>
@@ -1308,6 +1309,17 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <label class="toggle"><input type="checkbox" id="tm-lf-send"> Send to Last.fm</label>
             <button type="button" id="tm-lf-off">Disconnect</button>
           </div>
+        </div>
+        <!-- Concerts (0.93, for now): from Google's listings through SerpApi, with a free key of your own. -->
+        <div class="card" data-fold>
+          <h3>Concerts</h3>
+          <p class="sub" id="cc-state" role="status"></p>
+          <form class="form" id="cc-form">
+            <label>Your town<input type="text" id="cc-town" autocomplete="off" placeholder="Helsinki" required></label>
+            <label>SerpApi key<input type="password" id="cc-key" autocomplete="off" placeholder="Kept as it is when left empty"></label>
+            <div class="controls"><button type="submit" class="primary">Save</button><button type="button" id="cc-forget" hidden>Turn off</button></div>
+            <p class="sub wide">Concerts near your town by the artists each listener plays, from Google's listings. A free key from serpapi.com (250 searches a month): each night a few artists are looked up in turn, so each is checked about once a week. Shown under Discover, and in the app.</p>
+          </form>
         </div>
       </div>
     </section>
@@ -3609,6 +3621,7 @@ function drawCommon(d) {
   $("tm-lastfm").hidden = !!lf.connected;
   $("tm-lf-off-box").hidden = !lf.connected;
   $("tm-lf-send").checked = !!lf.connected && !lf.paused;
+  drawConcertSettings();
   $("tm-lastfm-state").textContent = lf.connected && lf.paused
     ? `${d.user || "This listener"}'s listens aren't sent to Last.fm (${lf.name}): switched off. Still connected; switch it on to send new ones again.`
     : lf.connected
@@ -3634,7 +3647,7 @@ function drawHero() {
     kicker = "Time machine"; label = tm.data ? tm.data.period.label : "Time machine";
     sub = tm.data ? (tm.data.totals.listens ? `${lxPlays(tm.data.totals.listens)} · ${tmHours(tm.data.totals.seconds)} hours` : "Nothing played") +
       (tm.data.period.year ? "" : ` · since ${new Date(all.first * 1000).toLocaleDateString(undefined, {year: "numeric", month: "long"})}`) : "Loading…";
-  } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories and Last.fm"; }
+  } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories, Last.fm and concerts"; }
   else if (tab === "discover") { kicker = "Discover"; label = "Music you don't have yet"; sub = "From the artists you play, most of all this month. New each night."; }
   if (shown && shown.top) face = (shown.top.artists.find((a) => a.face) || {}).face;
   $("tm-kicker").textContent = kicker;
@@ -3737,9 +3750,12 @@ async function refreshListening() {
       if (k !== tm.dataKey) { tm.dataKey = k; drawMachine(got); }
     }
     if (tm.tab === "discover") {
-      const got = await api("api/discover?" + base());
+      const [got, concerts] = await Promise.all([api("api/discover?" + base()), api("api/concerts?" + base()).catch(() => null)]);
       if (seq !== tm.seq) return;
       tm.discover = got;
+      tm.concerts = concerts;
+      $("dv-concerts-tab").hidden = !(concerts && concerts.on);
+      if (tm.dvPart === "concerts" && !(concerts && concerts.on)) tm.dvPart = "artists";
       drawDiscover();
     }
     if (has && tm.tab === "profile") {
@@ -3778,6 +3794,15 @@ function drawDiscover() {
     rows = (d.artists || []).map((a) => dvRow(a.photo, true, a.name, `Like ${a.because.slice(0, 2).join(" and ")}` + (a.fans ? ` · ${num(a.fans)} fans` : ""), a.link)).join("");
   } else if (tm.dvPart === "releases") {
     rows = (d.releases || []).map((r) => dvRow(r.cover, false, r.title, [r.artist, DV_KIND[r.kind] || "Album", r.released].filter(Boolean).join(" · "), r.link)).join("");
+  } else if (tm.dvPart === "concerts") {
+    const c = tm.concerts || {};
+    rows = (c.concerts || []).map((x) => {
+      const day = new Date(x.date + "T12:00:00");
+      const said = day.toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short", year: day.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined});
+      return `<li><span class="dv-blank"></span><span class="t"><b>${esc(x.artist)}</b><span>${esc([said, x.time, [x.venue, x.city].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</span></span>` +
+        (x.link && /^https:\/\//.test(x.link) ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Tickets</a>` : "<span></span>") + "</li>";
+    }).join("");
+    if (!rows) rows = `<li class="dv-head">${c.checked ? `None near ${esc(c.town)} yet: ${c.checked} of the artists looked up so far.` : "Looked up a few artists each night: the first ones come tomorrow."}</li>`;
   } else {
     rows = (d.missing || []).filter((m) => m.albums.length).map((m) => `<li class="dv-head">${esc(m.artist)}: you have ${m.have} of ${m.total} albums</li>` +
       m.albums.map((a) => dvRow(a.cover, false, a.title, [DV_KIND[a.kind] || "Album", (a.released || "").slice(0, 4)].filter(Boolean).join(" · "), a.link)).join("")).join("");
@@ -3825,6 +3850,30 @@ $("tm-lastfm").addEventListener("submit", async (e) => {
     ["tm-lf-key", "tm-lf-secret", "tm-lf-name", "tm-lf-password"].forEach((id) => { $(id).value = ""; });
     refreshListening();
   } catch (err) { $("tm-lastfm-state").textContent = err.message; }
+});
+// Concerts (0.93): the town and SerpApi's key, kept here for every listener.
+async function drawConcertSettings() {
+  try {
+    const c = await api("api/concerts?user=" + encodeURIComponent(tm.user || ""));
+    if (document.activeElement !== $("cc-town")) $("cc-town").value = c.town || "";
+    $("cc-forget").hidden = !c.key;
+    $("cc-state").textContent = c.on
+      ? `Looking near ${c.town}: ${num(c.used)} of ${num(c.budget)} searches used this month.` + (c.error ? ` ${c.error}.` : "")
+      : "Off. Set your town and a free SerpApi key to see concerts by the artists you play.";
+  } catch (e) { $("cc-state").textContent = e.message; }
+}
+$("cc-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("api/concerts", {method: "POST", body: JSON.stringify({town: $("cc-town").value.trim(), key: $("cc-key").value.trim() || null})});
+    $("cc-key").value = "";
+    drawConcertSettings();
+  } catch (err) { $("cc-state").textContent = err.message; }
+});
+$("cc-forget").addEventListener("click", async () => {
+  if (!confirm("Turn concerts off and forget the key?")) return;
+  try { await api("api/concerts", {method: "POST", body: JSON.stringify({forget: true})}); drawConcertSettings(); }
+  catch (err) { banner(err.message); }
 });
 // Each listener's own switch (0.92): off sends nothing of theirs, still connected.
 $("tm-lf-send").addEventListener("change", async (e) => {

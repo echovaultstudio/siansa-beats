@@ -122,6 +122,9 @@ def capabilities(app, server=None):
             "plans": {"available": app.ai.ready},
             # Discover worked out here once a night from the listener's own listening (0.91, GET /api/v1/discover).
             "discover": {"available": True, "source": "deezer", "previews": True, "hide": True},
+            # Concerts by the listener's artists near the town set here (0.93, GET /api/v1/concerts), while a SerpApi
+            # key and a town are set. For now: it may be taken out again.
+            "concerts": {"available": app.concerts.status()["on"]},
             # How each end meets each start, by the ends' fingerprints (0.78, POST /api/v1/meet).
             "meet": {"available": bool(getattr(app, "fingerprinter", None) and app.fingerprinter.available)},
             # The AI's pick among DJ blends that fit about as well (0.76, POST /api/v1/blend-pick).
@@ -231,6 +234,10 @@ def get(handler, path, query, server=None):
         return handler._json({"schema_version": SCHEMA_VERSION, **app.mix_settings_of(arg("user"))}) or True
     if path == "/api/v1/discover":  # a listener's Discover, worked out once a night (0.91): ?user=&tz=
         return handler._json({"schema_version": SCHEMA_VERSION, **app.discover.answer(arg("user") or app.default_listener(),
+                                                                                        arg("tz") or app._listening_zone)}) or True
+    if path == "/api/v1/concerts":  # a listener's concerts near the town set here (0.93): ?user=&tz=
+        app.discover.asked(arg("user") or app.default_listener())  # looked up for them each night from now on
+        return handler._json({"schema_version": SCHEMA_VERSION, **app.concerts.answer(arg("user") or app.default_listener(),
                                                                                         arg("tz") or app._listening_zone)}) or True
     if path == "/api/v1/discover/preview":  # thirty seconds from Deezer, asked when played: ?artist=<Deezer id> or ?album=
         kind = "artist" if arg("artist") else "album"
