@@ -88,7 +88,8 @@ class Nights(unittest.TestCase):
     def test_each_night_looks_up_the_next_few_artists(self):
         self.concerts.set("secret", "Helsinki")
         self.answers["Band 0"] = [listing("Band 0 live", "Mar 14", "Sat, Mar 14, 8 PM")]
-        tonight = C.BUDGET // 30
+        tonight = self.concerts.shares(["max"], datetime.date(2026, 12, 9))["max"]
+        self.assertEqual(tonight, C.BUDGET // 23)  # what's left over the 23 nights left in December
         self.assertEqual(self.concerts.night(), tonight)
         self.assertEqual(self.asked, [f"Band {n} concerts in Helsinki" for n in range(tonight)])  # the most played first
         self.assertEqual(self.concerts.status()["used"], tonight)
@@ -96,7 +97,41 @@ class Nights(unittest.TestCase):
         self.assertEqual(self.asked[tonight], f"Band {tonight} concerts in Helsinki")
         answer = self.concerts.answer("max")
         self.assertEqual([(c["artist"], c["date"]) for c in answer["concerts"]], [("Band 0", "2027-03-14")])
-        self.assertEqual(answer["checked"], 2 * tonight)
+        self.assertEqual(answer["checked"], len(self.asked))
+
+    def test_the_months_searches_last_to_its_end_however_many_listen(self):
+        """Gitar's finding: a share of 240 // 30 ran out on a month's 31st, and more listeners than searches ran it out early."""
+        for users in (["max"], [f"u{n}" for n in range(12)]):
+            self.store.set_setting(C.SETTING, {"month": "2026-12", "used": 0})
+            used = 0
+            for day in range(1, 32):
+                tonight = sum(self.concerts.shares(users, datetime.date(2026, 12, day)).values())
+                used += tonight
+                self.store.set_setting(C.SETTING, {"month": "2026-12", "used": used})
+            self.assertLessEqual(used, C.BUDGET)
+            self.assertGreaterEqual(used, C.BUDGET - 31)  # and nearly all of them are used
+        # With more listeners than tonight's searches, they take turns.
+        twelve = [f"u{n}" for n in range(12)]
+        self.store.set_setting(C.SETTING, {"month": "2026-12", "used": 0})
+        a = self.concerts.shares(twelve, datetime.date(2026, 12, 9))
+        b = self.concerts.shares(twelve, datetime.date(2026, 12, 10))
+        self.assertNotEqual([u for u in twelve if a[u]], [u for u in twelve if b[u]])
+
+    def test_an_artist_that_fails_never_holds_the_turn_up(self):
+        """Gitar's finding: a failed search stopped the turn, so the same artists were looked up every night."""
+        self.concerts.set("secret", "Helsinki")
+        good = self.opener
+
+        def flaky(request, timeout=None):
+            if "Band 1 concerts" in request.full_url.replace("+", " "):
+                raise OSError("timed out")
+            return good(request, timeout)
+        self.concerts.open = flaky
+        tonight = self.concerts.night()
+        self.assertIn("Band 1", self.concerts.status()["error"])
+        self.assertEqual(int(self.store.setting(C.NEXT + "max")), tonight + 1)  # past Band 1 too
+        self.concerts.night()
+        self.assertNotIn("Band 0 concerts in Helsinki", self.asked[tonight:])
 
     def test_once_a_night_and_never_past_the_months_searches(self):
         self.concerts.set("secret", "Helsinki")

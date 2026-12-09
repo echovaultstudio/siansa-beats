@@ -122,8 +122,10 @@ class Concerts:
         """``{"on", "town", "used", "budget", "error"}``: never the key."""
         s = self._saved()
         month = self._month()
+        used = s.get("used", 0) if s.get("month") == month else 0
+        spent = "This month's searches are used up: looked for again next month" if used >= BUDGET else None
         return {"on": bool(s.get("key") and s.get("town")), "town": s.get("town") or "", "key": bool(s.get("key")),
-                "used": s.get("used", 0) if s.get("month") == month else 0, "budget": BUDGET, "error": self.error}
+                "used": used, "budget": BUDGET, "error": self.error or spent}
 
     def set(self, key=None, town=None, forget=False):
         """Keeps the SerpApi ``key`` (sealed) and the ``town``; ``forget`` takes both away, and what was found."""
@@ -176,6 +178,20 @@ class Concerts:
             raise RuntimeError(str(data["error"]))
         return data.get("events_results") or []
 
+    def shares(self, users, today):
+        """How many searches each of ``users`` gets tonight (Gitar's finding): what's left of the month spread over the
+        nights left in it, so the month never runs out early; taken in turn when there are fewer than listeners."""
+        s = self._saved()
+        left = BUDGET - (s.get("used", 0) if s.get("month") == self._month() else 0)
+        nights = (datetime.date(today.year + (today.month == 12), today.month % 12 + 1, 1) - today).days
+        tonight = max(0, left) // max(1, nights)
+        out = {u: tonight // len(users) for u in users}
+        extra = tonight % len(users)
+        start = today.toordinal() % len(users)
+        for i in range(extra):
+            out[users[(start + i) % len(users)]] += 1
+        return out
+
     def artists(self, user):
         """``user``'s artists to look up, most played first: this month's weighted with all their listening."""
         now = int(self.now())
@@ -195,26 +211,38 @@ class Concerts:
             users = [u for u, at in asked.items() if at >= self.now() - ASKED_DAYS * 86400]
             if not users:
                 return 0
-            tonight = max(1, BUDGET // 30 // len(users))
             today = datetime.datetime.fromtimestamp(self.now(), zone(tz or "UTC")).date()
-            looked = 0
+            shares = self.shares(users, today)
+            looked, failed = 0, None
             for user in users:
                 names = self.artists(user)
-                if not names:
+                if not names or not shares.get(user):
                     continue
                 start = int(self.store.setting(NEXT + user) or 0) % len(names)
-                for i in range(min(tonight, len(names))):
-                    artist = names[(start + i) % len(names)]
-                    if not self._spend():
-                        self.error = "This month's searches are used up: looked for again next month"
-                        return looked
-                    found = concerts_of(artist, self.search(key, artist, town), today)
-                    with self.store._write():
-                        self.store.db.execute("INSERT OR REPLACE INTO concerts_kept (user, artist, checked, data) VALUES (?, ?, ?, ?)",
-                                              (user, name_key(artist), int(self.now()), json.dumps(found)))
-                    looked += 1
-                self.store.set_setting(NEXT + user, (start + tonight) % len(names))
-            self.error = None
+                taken = 0
+                try:
+                    for i in range(min(shares[user], len(names))):
+                        artist = names[(start + i) % len(names)]
+                        if not self._spend():
+                            self.error = "This month's searches are used up: looked for again next month"
+                            return looked
+                        taken += 1
+                        try:
+                            found = concerts_of(artist, self.search(key, artist, town), today)
+                        except PermissionError:
+                            raise
+                        except (RuntimeError, OSError, ValueError) as e:  # this artist's search failed: on to the next (Gitar)
+                            _log.warning("Concerts: %s wasn't looked up: %s", artist, e)
+                            failed = f"{artist} wasn't looked up: {e}"
+                            continue
+                        with self.store._write():
+                            self.store.db.execute("INSERT OR REPLACE INTO concerts_kept (user, artist, checked, data) VALUES (?, ?, ?, ?)",
+                                                  (user, name_key(artist), int(self.now()), json.dumps(found)))
+                        looked += 1
+                finally:
+                    # Where the next turn starts, whatever happened: an artist that fails never holds the turn up.
+                    self.store.set_setting(NEXT + user, (start + taken) % len(names))
+            self.error = failed
             _log.info("Concerts: %d artist(s) looked up near %s", looked, town)
             return looked
         except PermissionError as e:
