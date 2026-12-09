@@ -159,42 +159,41 @@ class Nights(unittest.TestCase):
         self.concerts.night()
         self.assertNotIn("Band 0 concerts in Helsinki", self.asked[tonight:])
 
-    def test_looked_up_now_the_most_played_first(self):
-        """0.93.1, the owner: "trigger the search right away … fetch only top artists first"."""
-        self.assertFalse(self.concerts.look_now(background=False))  # off: nothing to do
+    def test_looked_up_now_the_most_played_first_any_time(self):
+        """The owner: "trigger the search right away … fetch only top artists first"; "should be able to trigger it any
+        time… I need to test it first and can't wait a day"."""
+        self.assertFalse(self.concerts.look_now("max", background=False))  # off: nothing to do
         self.concerts.set("secret", "Helsinki")
         self.answers["Band 0"] = [listing("Band 0", "Mar 14", "Sat, Mar 14, 8 PM")]
-        self.assertTrue(self.concerts.look_now(background=False))
-        self.assertEqual(self.asked[:3], [f"Band {n} concerts in Helsinki" for n in range(3)])
+        self.assertTrue(self.concerts.look_now("max", background=False))
+        self.assertEqual(self.asked, [f"Band {n} concerts in Helsinki" for n in range(C.LOOK_NOW)])  # the top 3 only
         self.assertFalse(self.concerts.status()["looking"])
         self.assertEqual(len(self.concerts.answer("max")["concerts"]), 1)
+        self.assertTrue(self.concerts.look_now("max", background=False))  # pressed again at once: the next 3
+        self.assertEqual(self.asked[C.LOOK_NOW:], [f"Band {n} concerts in Helsinki" for n in range(C.LOOK_NOW, 2 * C.LOOK_NOW)])
+        self.assertGreater(self.concerts.nightly(), 0)  # and the night still takes its turn, from there on
+        self.assertEqual(self.concerts.status()["used"], len(self.asked))  # all from the month's searches
 
-    def test_look_now_starts_at_the_top_once_a_day(self):
-        """Gitar, #232: from the most played even after a night has run, and one day's searches at most."""
+    def test_why_nothing_was_looked_up_is_said(self):
+        with self.assertLogs("siansa_beats.concerts", level="INFO") as said:
+            self.concerts.night()
+        self.assertIn("no town or SerpApi key", said.output[0])
         self.concerts.set("secret", "Helsinki")
-        tonight = self.concerts.night()  # a night has run: the turn has moved on
-        self.asked.clear()
-        self.now += 86400  # the next day
-        self.assertTrue(self.concerts.look_now(background=False))
-        self.assertEqual(self.asked[0], "Band 0 concerts in Helsinki")  # the most played again
-        self.assertEqual(int(self.store.setting(C.NEXT + "max")), tonight)  # the turn is left where it was
-        self.assertTrue(self.concerts.status()["today"])
-        asked = len(self.asked)
-        self.assertFalse(self.concerts.look_now(background=False))  # pressed again: nothing more spent
-        self.assertEqual(self.concerts.nightly(), 0)  # and the night doesn't run as well
-        self.assertEqual(len(self.asked), asked)
+        self.store.set_setting("discover_asked", {})
+        with self.assertLogs("siansa_beats.concerts", level="INFO") as said:
+            self.concerts.night()
+        self.assertIn("nobody to look up for", said.output[0])
 
     def test_artists_who_stopped_are_left_out(self):
         """0.93.1, the owner: "some of my most played artists aren't even active anymore"."""
         self.concerts.set("secret", "Helsinki")
         self.ended = {"Band 0", "Band 2"}
-        self.concerts.look_now(background=False)
+        self.concerts.look_now("max", background=False)
         self.assertEqual(self.asked[:2], ["Band 1 concerts in Helsinki", "Band 3 concerts in Helsinki"])  # no search spent on them
         self.assertNotIn("Band 0 concerts in Helsinki", self.asked)
         asked = len(self.mb)
-        self.now += 86400
-        self.concerts.look_now(background=False)
-        self.assertEqual(self.mb[asked:asked + 1], [])  # MusicBrainz isn't asked again about the ones it answered
+        self.concerts.look_now("max", background=False)
+        self.assertFalse({"Band 0", "Band 1", "Band 2", "Band 3"} & set(self.mb[asked:]))  # not asked again about those it answered
 
     def test_an_artist_found_nowhere_rests_a_while(self):
         self.concerts.set("secret", "Helsinki")

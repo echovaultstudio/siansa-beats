@@ -1849,7 +1849,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
             if path == "/api/concerts/now":  # tonight's searches now, the most played artists first (0.93.1)
-                return self._json({"started": app.concerts.look_now(app._listening_zone), **app.concerts.status(app._listening_zone)})
+                user = app.discover.asked(body.get("user") or app.default_listener())
+                return self._json({"started": app.concerts.look_now(user, app._listening_zone), **app.concerts.status(app._listening_zone)})
             if path == "/api/concerts":  # {"key", "town"} or {"forget": true}: SerpApi's key and the town (0.93)
                 return self._json(app.concerts.set(body.get("key"), body.get("town"), bool(body.get("forget")), body.get("area")))
             if path == "/api/discover/again":  # {"user"}: Discover worked out again now (0.91)

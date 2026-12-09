@@ -249,6 +249,10 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Concerts: Look now any time (0.93.2).** Each press of **Look now** looks up the listener's next 3 artists straight
+away, the most played first, from the month's searches; the night still takes its turn. When concerts do nothing, the
+log says why (no town or key, nobody to look up for yet).
+
 **Concerts: Look now (0.93.1).** Listening › Settings › Concerts has **Look now**: tonight's searches straight away, the
 most played artists first, to see that the key works. Artists who have stopped (a band that split, an artist who died, as MusicBrainz
 says) aren't looked up, and an artist found nowhere three times in a row rests for two months, so the searches go to
