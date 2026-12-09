@@ -54,6 +54,25 @@ class Reading(unittest.TestCase):
         self.assertFalse(C.theirs("Air", "Fair Play live"))
 
 
+class Areas(unittest.TestCase):
+    today = datetime.date(2026, 12, 9)
+
+    def test_the_town_first_then_the_continent(self):
+        results = [listing("Band live", "Mar 14", "Sat, Mar 14, 8 PM", "Tavastia", "Helsinki, Finland"),
+                   listing("Band live", "Feb 2", "Mon, Feb 2, 8 PM", "Columbiahalle", "Berlin, Germany"),
+                   listing("Band live", "Feb 3", "Tue, Feb 3, 8 PM", "Stubb's", "Austin, TX")]
+        town_only = C.concerts_of("Band", results, self.today, town="Helsinki")
+        self.assertEqual([c["city"] for c in town_only], ["Helsinki"])
+        europe = C.concerts_of("Band", results, self.today, town="Helsinki", area="Europe")
+        self.assertEqual([(c["city"], c["near"]) for c in europe], [("Helsinki", True), ("Berlin", False)])
+        self.assertEqual(C.continent_of("TX"), "North America")
+        self.assertEqual(C.continent_of("United Kingdom"), "Europe")
+        self.assertIsNone(C.continent_of("Atlantis"))
+
+    def test_four_kinds_taken_in_turn(self):
+        self.assertEqual(C.interleave([1, 2, 3, 4, 5], ["a", "b", "c"], 2), [1, 2, "a", 3, 4, "b", 5, "c"])
+
+
 class Nights(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -185,6 +204,46 @@ class Nights(unittest.TestCase):
         self.assertFalse(self.concerts.skipped("Band 0", [0, False]))  # looked up again after the rest
         self.concerts._looked("Band 0", [{"id": "x"}])
         self.assertEqual(self.concerts._artist("Band 0")["empty"], 0)
+
+    def test_favourites_genres_and_artists_like_yours_are_looked_up_too(self):
+        """The owner, 9 Dec: favourites from the music server, the genres played most lately, artists like theirs."""
+        class Servers:
+            def all(self):
+                return [{"id": "main", "user": "Max", "name": "Navidrome"}, {"id": "kids", "user": "Kids", "name": "Kids"}]
+
+            def client(self, server_id):
+                class Client:
+                    def favourite_artists(self):
+                        return {"main": ["Starred Band", "Band 0"], "kids": ["Baby Shark Band"]}[server_id]
+                return Client()
+
+        class Discover:
+            def kept(self, user):
+                return 1, {"artists": [{"name": "Like Band", "because": ["Band 0"]}]}
+        self.concerts.servers, self.concerts.discover = Servers(), Discover()
+        names = self.concerts.artists("max")
+        self.assertIn(("Starred Band", ""), names)  # max's favourites, not Kids'
+        self.assertNotIn("Baby Shark Band", [n for n, _ in names])
+        self.assertIn(("Like Band", "Band 0"), names)
+        self.assertEqual(names[:2], [("Band 0", ""), ("Band 1", "")])  # the most played still first
+        self.assertEqual([n for n, _ in names].count("Band 0"), 1)  # a favourite already played is there once
+        self.concerts.servers = None  # read once a day: kept
+
+    def test_artists_of_the_genres_played_lately(self):
+        song = {"duration": 200.0, "suffix": "flac", "path": None, "tag_bpm": None}
+        self.store.add_songs([{**song, "id": "p1", "title": "Played", "artist": "Band 0", "album": "A"},
+                              {**song, "id": "q1", "title": "One", "artist": "Quiet Metal Band", "album": "B"},
+                              {**song, "id": "q2", "title": "Two", "artist": "Quiet Metal Band", "album": "B"},
+                              {**song, "id": "j1", "title": "Jazz", "artist": "Jazz Trio", "album": "C"}])
+        with self.store._write():
+            self.store.db.executemany("INSERT INTO genres (song_id, source, label, weight) VALUES (?, 'sound', ?, 0.9)",
+                                      [("p1", "Rock---Metal"), ("q1", "Rock---Metal"), ("q2", "Rock---Metal"), ("j1", "Jazz---Bebop")])
+        self.store.library_changes += 1
+        self.listens.add("max", [{"at": self.now - 600 * k, "artist": "Band 0", "title": "Played"} for k in range(5)])
+        genre = self.concerts.genre_artists("max")
+        self.assertIn("Quiet Metal Band", [n for n, _ in genre])  # in the genre played lately, played less
+        self.assertNotIn("Jazz Trio", [n for n, _ in genre])  # not a genre played lately
+        self.assertIn(("Quiet Metal Band", ""), self.concerts.artists("max"))
 
     def test_off_marks_nothing_done(self):
         self.assertEqual(self.concerts.nightly(), 0)  # no key yet

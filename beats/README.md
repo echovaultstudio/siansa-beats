@@ -252,7 +252,10 @@ starts a new set at once. Each answer says the moment its mixes are made for (`m
 **Concerts: Look now (0.93.1).** Listening › Settings › Concerts has **Look now**: tonight's searches straight away, the
 most played artists first, to see that the key works. Artists who have stopped (a band that split, an artist who died, as MusicBrainz
 says) aren't looked up, and an artist found nowhere three times in a row rests for two months, so the searches go to
-artists who play.
+artists who play. Beside your most played, it also looks up your music server's favourites (Navidrome's stars,
+Emby's or Jellyfin's favourites, for the user of the same name), artists of your library in the genres you played most
+in the last three months, and artists like yours (Discover's), in turn. **Also elsewhere in** picks a continent:
+concerts in your town come first, then the rest of it.
 
 **Concerts (0.93.0, for now).** Concerts near your town by the artists each listener plays, from Google's event
 listings through SerpApi. Set your town and a free key from serpapi.com (250 searches a month) under Listening ›

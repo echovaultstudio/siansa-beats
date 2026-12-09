@@ -13,6 +13,7 @@ whole: this file, its lines in server.py and api_v1.py, its card on the page, an
 import datetime
 import json
 import re
+from collections import Counter
 import threading
 import time
 import urllib.error
@@ -21,7 +22,7 @@ import urllib.request
 
 from . import log
 from .discover import ASKED, ASKED_DAYS, MONTH_DAYS, NIGHT_HOUR, name_key, seeds
-from .listens import zone
+from .listens import SONG, style_name, zone
 
 _log = log.get("concerts")
 
@@ -32,6 +33,11 @@ BUDGET = 240  # searches a month (SerpApi's free plan has 250: a few left for tr
 ARTISTS = 40  # a listener's artists looked up in turn
 KEEP_DAYS = 21  # what an artist's last look found is shown for at most this long
 MOST = 60  # concerts given out at most
+GENRE_DAYS = 90  # the genres of what was played lately …
+GENRES = 3  # … the most played of them …
+GENRE_ARTISTS = 15  # … and this many artists of the library in them, played less
+RELATED = 15  # artists like yours, from Discover
+FAVOURITES_HOURS = 24  # the music server's favourites are read again after this long
 # Artists not looked up (0.93.1, the owner: "some of my most played artists aren't even active anymore"): those
 # MusicBrainz says have ended (a band split, an artist who died), and those whose last few looks found nothing, for a while.
 MUSICBRAINZ = "https://musicbrainz.org/ws/2/artist/"
@@ -49,6 +55,37 @@ CREATE TABLE IF NOT EXISTS concerts_artists (
     artist TEXT PRIMARY KEY, ended INTEGER, asked INTEGER, empty INTEGER DEFAULT 0, last INTEGER DEFAULT 0
 );
 """
+
+# Where a country is (0.93.1, the owner: "Should be possible to set this by continent… With your town first").
+CONTINENTS = ("Europe", "North America", "South America", "Asia", "Oceania", "Africa")
+_COUNTRIES = {
+    "Europe": "Albania Andorra Austria Belarus Belgium Bosnia and Herzegovina Bulgaria Croatia Cyprus Czechia Czech Republic "
+              "Denmark Estonia Finland France Germany Greece Hungary Iceland Ireland Italy Kosovo Latvia Liechtenstein Lithuania "
+              "Luxembourg Malta Moldova Monaco Montenegro Netherlands North Macedonia Norway Poland Portugal Romania San Marino "
+              "Serbia Slovakia Slovenia Spain Sweden Switzerland Ukraine United Kingdom UK England Scotland Wales Northern Ireland",
+    "North America": "United States USA US Canada Mexico Cuba Jamaica Puerto Rico Costa Rica Panama Guatemala Dominican Republic",
+    "South America": "Argentina Bolivia Brazil Chile Colombia Ecuador Paraguay Peru Uruguay Venezuela",
+    "Asia": "China Hong Kong India Indonesia Israel Japan Malaysia Philippines Singapore South Korea Korea Taiwan Thailand "
+            "Turkey Türkiye United Arab Emirates UAE Vietnam Saudi Arabia Qatar",
+    "Oceania": "Australia New Zealand",
+    "Africa": "Egypt Kenya Morocco Nigeria South Africa Tunisia Ghana",
+}
+_PLACES = {}
+for _continent, _names in _COUNTRIES.items():
+    for _country in re.findall(r"Bosnia and Herzegovina|Czech Republic|North Macedonia|San Marino|United Kingdom|Northern Ireland|"
+                               r"United States|Costa Rica|Puerto Rico|Dominican Republic|South America|Hong Kong|South Korea|"
+                               r"United Arab Emirates|Saudi Arabia|New Zealand|South Africa|\S+", _names):
+        _PLACES[_country.casefold()] = _continent
+
+
+def continent_of(country):
+    """The continent of a listing's place's last part ("Finland", "Germany"); a US state ("TX") is North America;
+    None when it isn't known."""
+    country = (country or "").strip()
+    if re.fullmatch(r"[A-Z]{2}", country):
+        return "North America"
+    return _PLACES.get(country.casefold())
+
 
 _MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 _DAY = re.compile(r"([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})\b")
@@ -89,9 +126,10 @@ def theirs(artist, title):
     return bool(key) and re.search(r"(^| )" + re.escape(key) + r"( |$)", name_key(title)) is not None
 
 
-def concerts_of(artist, results, today):
+def concerts_of(artist, results, today, like="", town="", area=""):
     """``artist``'s concerts in SerpApi's ``events_results``, as the app shows them: ``{"id", "artist", "name", "date",
-    "time", "venue", "city", "country", "link", "like"}``."""
+    "time", "venue", "city", "country", "link", "like", "near"}``. ``near``: in ``town``. With an ``area`` (a continent)
+    only those there are kept, the town's too; without one, only the town's."""
     out = []
     for e in results or []:
         title = str(e.get("title") or "")
@@ -104,19 +142,34 @@ def concerts_of(artist, results, today):
         venue = str((e.get("venue") or {}).get("name") or (address[0] if address else ""))
         place = address[-1] if len(address) > 1 else ""
         city, _, country = place.partition(", ")
+        near = bool(town) and name_key(town) in {name_key(city), name_key(place)}
+        if town and not near and (not area or continent_of(country) != area):
+            continue
         tickets = [t.get("link") for t in (e.get("ticket_info") or []) if t.get("link")]
         link = tickets[0] if tickets else (e.get("link") or (e.get("venue") or {}).get("link"))
         out.append({"id": f"{name_key(artist)}|{day[0]}|{name_key(venue)}", "artist": artist,
                     "name": "" if name_key(title) == name_key(artist) else title, "date": day[0], "time": day[1],
-                    "venue": venue, "city": city, "country": country, "link": link, "like": ""})
+                    "venue": venue, "city": city, "country": country, "link": link, "like": like, "near": near})
     return out
+
+
+def interleave(first, second, every):
+    """``first`` with one of ``second`` after each ``every`` of it, the rest of either after."""
+    out, j = [], 0
+    for i, item in enumerate(first, 1):
+        out.append(item)
+        if i % every == 0 and j < len(second):
+            out.append(second[j])
+            j += 1
+    return out + list(second[j:])
 
 
 class Concerts:
     """Concerts for each listener asked for lately (``discover_asked``), looked up a few artists a night."""
 
-    def __init__(self, store, listens, vault, opener=None, now=time.time, pause=MB_PAUSE):
+    def __init__(self, store, listens, vault, opener=None, now=time.time, pause=MB_PAUSE, discover=None, servers=None):
         self.store, self.listens, self.vault, self.now, self.pause = store, listens, vault, now, pause
+        self.discover, self.servers = discover, servers  # artists like yours; the music servers' favourites
         self.open = opener or urllib.request.urlopen
         self._lock = threading.Lock()
         self.error = None
@@ -137,11 +190,13 @@ class Concerts:
         used = s.get("used", 0) if s.get("month") == month else 0
         spent = "This month's searches are used up: looked for again next month" if used >= BUDGET else None
         return {"on": bool(s.get("key") and s.get("town")), "town": s.get("town") or "", "key": bool(s.get("key")),
+                "area": s.get("area") or "", "areas": list(CONTINENTS),
                 "used": used, "budget": BUDGET, "error": self.error or spent, "looking": self.looking,
                 "today": not self.due(tz)}  # today's searches are done: Look now waits for tomorrow
 
-    def set(self, key=None, town=None, forget=False):
-        """Keeps the SerpApi ``key`` (sealed) and the ``town``; ``forget`` takes both away, and what was found."""
+    def set(self, key=None, town=None, forget=False, area=None):
+        """Keeps the SerpApi ``key`` (sealed), the ``town`` and the ``area`` (a continent, or "" for the town only);
+        ``forget`` takes them away, and what was found."""
         s = dict(self._saved())
         if forget:
             self.store.set_setting(SETTING, {k: v for k, v in s.items() if k in ("month", "used")})
@@ -156,6 +211,12 @@ class Concerts:
                 with self.store._write():
                     self.store.db.execute("DELETE FROM concerts_kept")
             s["town"] = str(town).strip()
+        if area is not None:
+            area = area if area in CONTINENTS else ""
+            if area != (s.get("area") or ""):  # looked for elsewhere now: what was found was for the old area
+                with self.store._write():
+                    self.store.db.execute("DELETE FROM concerts_kept")
+            s["area"] = area
         self.store.set_setting(SETTING, s)
         self.error = None
         return self.status()
@@ -176,8 +237,9 @@ class Concerts:
 
     # ---- looking ----
 
-    def search(self, key, artist, town):
-        query = urllib.parse.urlencode({"engine": "google_events", "q": f"{artist} concerts in {town}", "api_key": key})
+    def search(self, key, artist, town, area=""):
+        """One search: near ``town``, or across ``area`` (a continent) when one's set."""
+        query = urllib.parse.urlencode({"engine": "google_events", "q": f"{artist} concerts in {area or town}", "api_key": key})
         try:
             with self.open(urllib.request.Request(f"{SERPAPI}?{query}", headers={"User-Agent": "SiansaBeats"}), timeout=30) as r:
                 data = json.loads(r.read().decode("utf-8"))
@@ -255,11 +317,75 @@ class Concerts:
         self._keep_artist(artist, empty=empty, last=int(self.now()))
 
     def artists(self, user):
-        """``user``'s artists to look up, most played first: this month's weighted with all their listening."""
+        """``user``'s artists to look up, ``[(name, like)]``: their most played (this month's weighted with all their
+        listening) and their music server's favourites, then artists of their library in the genres they played most
+        lately and artists like theirs (Discover's), taken in turn (0.93.1, the owner: "worth looking at top genres …
+        and artists related around those genres"; "favourite artists from navidrome"). ``like``: who a related one is
+        like; "" for their own and their library's."""
         now = int(self.now())
         month = self.listens.top(user, "artists", now - MONTH_DAYS * 86400, now + 1, limit=80)
         every = self.listens.top(user, "artists", 0, now + 1, limit=80)
-        return [s["name"] for s in seeds(month, every, most=ARTISTS)]
+        top = [s["name"] for s in seeds(month, every, most=ARTISTS)]
+        favourites = self.favourites(user)
+        played = {name_key(n) for n in top + favourites}
+        # In your library, so shown as yours ("You play them"); the genre only picks them.
+        genre = [(n, "") for n, _ in self.genre_artists(user) if name_key(n) not in played]
+        related = [(n, like) for n, like in self.related(user) if name_key(n) not in played]
+        yours = interleave([(n, "") for n in top], [(n, "") for n in favourites], 2)
+        out, seen = [], set()
+        for name, like in interleave(interleave(yours, genre, 2), related, 3):
+            if name_key(name) not in seen:
+                seen.add(name_key(name))
+                out.append((name, like))
+        return out
+
+    def favourites(self, user):
+        """The artists ``user`` marked as favourites on the music servers they sign in to here (by the same user
+        name): read once a day, kept between."""
+        if self.servers is None:
+            return []
+        kept = self.store.setting("concerts_favourites:" + user) or {}
+        if kept.get("at", 0) >= self.now() - FAVOURITES_HOURS * 3600:
+            return kept.get("names") or []
+        names = []
+        for server in self.servers.all():
+            if str(server.get("user") or "").casefold() != str(user or "").casefold():
+                continue
+            try:
+                names += self.servers.client(server["id"]).favourite_artists()
+            except Exception as e:  # noqa: BLE001 - a server out of reach: its favourites next time
+                _log.info("Concerts: %s's favourites weren't read: %s", server.get("name") or server["id"], e)
+        names = list(dict.fromkeys(n for n in names if n))
+        self.store.set_setting("concerts_favourites:" + user, {"at": int(self.now()), "names": names})
+        return names
+
+    def genre_artists(self, user):
+        """``[(artist, genre)]``: artists of the library in the :data:`GENRES` genres ``user`` played most in the last
+        :data:`GENRE_DAYS` days, the ones with the most songs in them first, taken from each genre in turn."""
+        _, styles_of = self.listens.song_facts()
+        now = int(self.now())
+        played = Counter(styles_of.get(r[SONG]) for r in self.listens.book(user).between(now - GENRE_DAYS * 86400, now + 1))
+        played.pop(None, None)
+        tops = [g for g, _ in played.most_common(GENRES)]
+        if not tops:
+            return []
+        artist_of = {r["id"]: r["artist"] for r in self.store._rows("SELECT id, artist FROM songs")}
+        by_genre = {g: Counter() for g in tops}
+        for song, style in styles_of.items():
+            if style in by_genre and artist_of.get(song):
+                by_genre[style][artist_of[song]] += 1
+        lists = [[(a, style_name(g)) for a, _ in by_genre[g].most_common(GENRE_ARTISTS)] for g in tops]
+        out = []
+        for i in range(GENRE_ARTISTS):
+            out += [lst[i] for lst in lists if i < len(lst)]
+        return out[:GENRE_ARTISTS]
+
+    def related(self, user):
+        """``[(artist, who they're like)]``: Discover's artists like ``user``'s, as it worked them out last night."""
+        if self.discover is None:
+            return []
+        _, data = self.discover.kept(user)
+        return [(a["name"], (a.get("because") or [""])[0]) for a in (data or {}).get("artists") or []][:RELATED]
 
     def night(self, tz=None, top=False):
         """Tonight's turn: the month's searches shared out over its days and the listeners asked for lately, each
@@ -268,7 +394,7 @@ class Concerts:
         if not (s.get("key") and s.get("town")) or not self._lock.acquire(blocking=False):
             return 0
         try:
-            key, town = self.vault.open(s["key"]), s["town"]
+            key, town, area = self.vault.open(s["key"]), s["town"], s.get("area") or ""
             asked = self.store.setting(ASKED) or {}
             users = [u for u, at in asked.items() if at >= self.now() - ASKED_DAYS * 86400]
             if not users:
@@ -285,7 +411,7 @@ class Concerts:
                 taken, i, asking = 0, 0, [MB_A_NIGHT, False]
                 try:
                     while taken < shares[user] and i < len(names):
-                        artist = names[(start + i) % len(names)]
+                        artist, like = names[(start + i) % len(names)]
                         i += 1
                         if self.skipped(artist, asking):  # ended, or resting: no search spent on them
                             continue
@@ -294,7 +420,7 @@ class Concerts:
                             return looked
                         taken += 1
                         try:
-                            found = concerts_of(artist, self.search(key, artist, town), today)
+                            found = concerts_of(artist, self.search(key, artist, town, area), today, like, town, area)
                         except PermissionError:
                             raise
                         except (RuntimeError, OSError, ValueError) as e:  # this artist's search failed: on to the next (Gitar)
@@ -373,6 +499,7 @@ class Concerts:
             for c in json.loads(r["data"] or "[]"):
                 if c.get("date", "") >= today:
                     found.setdefault(c["id"], c)
-        concerts = sorted(found.values(), key=lambda c: (c["date"], c.get("time") or ""))[:MOST]
-        return {"on": status["on"], "town": status["town"], "source": "google", "error": status["error"],
+        # The town's first, then the rest of the area, each soonest first (the owner: "With your town first").
+        concerts = sorted(found.values(), key=lambda c: (not c.get("near", True), c["date"], c.get("time") or ""))[:MOST]
+        return {"on": status["on"], "town": status["town"], "area": status["area"], "source": "google", "error": status["error"],
                 "checked": len(rows), "concerts": concerts}

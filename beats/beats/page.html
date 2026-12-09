@@ -1316,9 +1316,10 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           <p class="sub" id="cc-state" role="status"></p>
           <form class="form" id="cc-form">
             <label>Your town<input type="text" id="cc-town" autocomplete="off" placeholder="Helsinki" required></label>
+            <label>Also elsewhere in<select id="cc-area"><option value="">Nowhere else: your town only</option><option>Europe</option><option>North America</option><option>South America</option><option>Asia</option><option>Oceania</option><option>Africa</option></select></label>
             <label>SerpApi key<input type="password" id="cc-key" autocomplete="off" placeholder="Kept as it is when left empty"></label>
             <div class="controls"><button type="submit" class="primary">Save</button><button type="button" id="cc-now" hidden>Look now</button><button type="button" id="cc-forget" hidden>Turn off</button></div>
-            <p class="sub wide">Concerts near your town by the artists each listener plays, from Google's listings. A free key from serpapi.com (250 searches a month): each night a few artists are looked up in turn, so each is checked about once a week. Shown under Discover, and in the app.</p>
+            <p class="sub wide">Concerts by the artists each listener plays, their favourites, artists in the genres they play most and artists like theirs: in your town first, then across the continent you choose, from Google's listings. A free key from serpapi.com (250 searches a month): each night a few artists are looked up in turn, so each is checked about once a week. Shown under Discover, and in the app.</p>
           </form>
         </div>
       </div>
@@ -3799,7 +3800,8 @@ function drawDiscover() {
     rows = (c.concerts || []).map((x) => {
       const day = new Date(x.date + "T12:00:00");
       const said = day.toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short", year: day.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined});
-      return `<li><span class="dv-blank"></span><span class="t"><b>${esc(x.artist)}</b><span>${esc([said, x.time, [x.venue, x.city].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</span></span>` +
+      const why = x.like ? ` · like ${x.like}` : "";
+      return `<li><span class="dv-blank"></span><span class="t"><b>${esc(x.artist)}</b><span>${esc([said, x.time, [x.venue, x.city, x.near ? "" : x.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ") + why)}</span></span>` +
         (x.link && /^https:\/\//.test(x.link) ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Tickets</a>` : "<span></span>") + "</li>";
     }).join("");
     if (!rows) rows = `<li class="dv-head">${c.checked ? `None near ${esc(c.town)} yet: ${c.checked} of the artists looked up so far.` : "Looked up a few artists each night: the first ones come tomorrow."}</li>`;
@@ -3856,6 +3858,7 @@ async function drawConcertSettings() {
   try {
     const c = await api("api/concerts?user=" + encodeURIComponent(tm.user || ""));
     if (document.activeElement !== $("cc-town")) $("cc-town").value = c.town || "";
+    if (document.activeElement !== $("cc-area")) $("cc-area").value = c.area || "";
     $("cc-forget").hidden = !c.key;
     $("cc-now").hidden = !c.on;
     $("cc-now").disabled = !!(c.looking || c.today);
@@ -3868,7 +3871,7 @@ async function drawConcertSettings() {
 $("cc-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await api("api/concerts", {method: "POST", body: JSON.stringify({town: $("cc-town").value.trim(), key: $("cc-key").value.trim() || null})});
+    await api("api/concerts", {method: "POST", body: JSON.stringify({town: $("cc-town").value.trim(), area: $("cc-area").value, key: $("cc-key").value.trim() || null})});
     $("cc-key").value = "";
     drawConcertSettings();
   } catch (err) { $("cc-state").textContent = err.message; }
