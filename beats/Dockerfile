@@ -5,7 +5,7 @@
 # built and kept in /models, so the service itself needs no internet: only your music server.
 # How energetic a song is (0.35): Essentia's emoMusic arousal model (MTG, UPF; CC BY-NC-SA 4.0), published as a
 # TensorFlow file, made into ONNX here. TensorFlow is in this stage only: the image itself gets the one small file.
-FROM python:3.11-slim-bookworm AS arousal
+FROM python:3.13-slim-bookworm AS arousal
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
 RUN pip install tensorflow-cpu==2.15.1 tf2onnx==1.16.1 "numpy<2"
 COPY arousal_model.py /tmp/arousal_model.py
@@ -14,7 +14,7 @@ RUN python /tmp/arousal_model.py /emomusic-msd-musicnn-2.onnx && ls -la /emomusi
 # Each end's neural fingerprint (0.78): Araz, Serra and Bogdanov's model (ISMIR 2025; AGPL-3.0), published as a
 # TensorFlow checkpoint with its code. Restored here with their code at a fixed commit and written out as plain arrays,
 # with a probe of what their model makes of random input; the service runs it with PyTorch and checks the probe.
-FROM python:3.11-slim-bookworm AS fingerprint
+FROM python:3.13-slim-bookworm AS fingerprint
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
 ARG NMFP_COMMIT=52c6c6df61e3045c78b9009e3f26037c553a0fb0
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* \
@@ -24,7 +24,7 @@ RUN pip install tensorflow-cpu==2.15.1 "numpy<2" pyyaml==6.0.2
 COPY fingerprint_model.py /tmp/fingerprint_model.py
 RUN python /tmp/fingerprint_model.py /nmfp-code /nmfp-triplet.npz && ls -la /nmfp-triplet.npz
 
-FROM python:3.12-slim-bookworm
+FROM python:3.13-slim-bookworm
 
 LABEL org.opencontainers.image.source="https://github.com/echovaultstudio/siansa-beats" \
       org.opencontainers.image.description="Siansa Beats: Beat This! beat and downbeat tracking for a Navidrome playlist, with a page to compare it" \
