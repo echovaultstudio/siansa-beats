@@ -249,6 +249,10 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Listening's settings behind a cog (0.91.2).** With Discover, Listening had five tabs, which wrapped onto two lines
+on a phone. Settings is now the cog in the corner of Listening's heading (press it again to go back to where you
+were), and the four tabs fit on one line.
+
 **Discover, steadier (0.91.1).** Listeners are worked out one after another at Deezer's pace, never side by side.
 If Deezer stops answering partway, what was kept stays instead of empty lists, and it isn't tried again for half an
 hour. A whole album named after a song you have as a single now counts as missing, and a sequel ("Greatest Hits II",
