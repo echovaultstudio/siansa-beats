@@ -1304,7 +1304,10 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <div class="controls"><button type="submit" class="primary">Connect</button></div>
             <p class="sub wide">Your own Last.fm API account (last.fm/api/account/create). The key, secret and sign-in are kept encrypted; the password isn't kept. New listens of this listener are then sent on; turn the app's own Last.fm off, so they aren't sent twice.</p>
           </form>
-          <div class="controls" id="tm-lf-off-box" hidden><button type="button" id="tm-lf-off">Disconnect</button></div>
+          <div class="controls" id="tm-lf-off-box" hidden>
+            <label class="toggle"><input type="checkbox" id="tm-lf-send"> Send to Last.fm</label>
+            <button type="button" id="tm-lf-off">Disconnect</button>
+          </div>
         </div>
       </div>
     </section>
@@ -3605,7 +3608,10 @@ function drawCommon(d) {
   const lf = (users.find((u) => u.user === d.user) || {}).lastfm || {};
   $("tm-lastfm").hidden = !!lf.connected;
   $("tm-lf-off-box").hidden = !lf.connected;
-  $("tm-lastfm-state").textContent = lf.connected
+  $("tm-lf-send").checked = !!lf.connected && !lf.paused;
+  $("tm-lastfm-state").textContent = lf.connected && lf.paused
+    ? `${d.user || "This listener"}'s listens aren't sent to Last.fm (${lf.name}): switched off. Still connected; switch it on to send new ones again.`
+    : lf.connected
     ? `${d.user || "This listener"}'s new listens are sent on to ${lf.name} on Last.fm: ${num(lf.sent)} sent` + (lf.waiting ? `, ${num(lf.waiting)} waiting` : "") +
       (lf.turned_away ? `, ${num(lf.turned_away)} not taken (too old, or turned away)` : "") + (lf.error ? `. ${lf.error}` : ".")
     : `Send ${d.user ? d.user + "'s" : "this listener's"} new listens on to a Last.fm account, as they come in. Listens from a file aren't sent.`;
@@ -3819,6 +3825,11 @@ $("tm-lastfm").addEventListener("submit", async (e) => {
     ["tm-lf-key", "tm-lf-secret", "tm-lf-name", "tm-lf-password"].forEach((id) => { $(id).value = ""; });
     refreshListening();
   } catch (err) { $("tm-lastfm-state").textContent = err.message; }
+});
+// Each listener's own switch (0.92): off sends nothing of theirs, still connected.
+$("tm-lf-send").addEventListener("change", async (e) => {
+  try { await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", paused: !e.target.checked})}); refreshListening(); }
+  catch (err) { e.target.checked = !e.target.checked; banner(err.message); }
 });
 $("tm-lf-off").addEventListener("click", async () => {
   if (!confirm("Stop sending listens on to Last.fm?")) return;
