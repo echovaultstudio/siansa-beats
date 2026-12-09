@@ -1862,6 +1862,9 @@ class Handler(BaseHTTPRequestHandler):
                     if body.get("disconnect"):
                         app.listens.disconnect_lastfm(user)
                         return self._json(app.listens.lastfm_status(user))
+                    if "paused" in body:  # switched off or on again, still connected (0.92)
+                        app.listens.pause_lastfm(user, bool(body.get("paused")))
+                        return self._json(app.listens.lastfm_status(app.listens.who(user)))
                     return self._json(app.listens.connect_lastfm(user, body.get("api_key"), body.get("secret"),
                                                                  body.get("name"), body.get("password")))
                 except ValueError as e:

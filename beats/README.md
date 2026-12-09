@@ -249,6 +249,11 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Each listener's own Last.fm switch (0.92.0).** Under Listening › Settings, a listener connected to Last.fm has a
+"Send to Last.fm" switch. Off, nothing of theirs goes to Last.fm (not their listens, what's playing or a heart), and
+they stay connected. Listens from while it was off are never sent. So a child's listening can stay here, for their own
+mixes, without reaching anyone's Last.fm.
+
 **Mix covers from the listener's own songs (0.91.3).** With more than one music server, mixes are also made ahead
 from each server's library, and they had the same names as the listener's own. So a cover could show another
 library's albums (another user's, a children's library). Each server's mixes are now kept apart, and a mix made again

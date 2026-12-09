@@ -319,6 +319,26 @@ class History(unittest.TestCase):
         self.assertEqual(self.listens.relay(), {})
         self.assertEqual(self.listens.lastfm_status("max")["waiting"], 0)
 
+    def test_each_listener_has_their_own_switch_for_last_fm(self):
+        """0.92, the owner: "kids should also have a separate toggle in beats to not send to lastfm"."""
+        self.connect()
+        self.listens.add("max", [self.row("2026-11-11T10:00:00")])
+        self.assertTrue(self.listens.pause_lastfm("max", True))
+        self.assertFalse(self.listens.pause_lastfm("kids", True))  # not connected: nothing to switch
+        status = self.listens.lastfm_status("max")
+        self.assertEqual((status["connected"], status["paused"], status["waiting"]), (True, True, 0))  # still connected
+        self.listens.add("max", [self.row("2026-11-11T11:00:00", "Moby", "Honey")])
+        self.assertEqual(self.listens.relay(), {})  # nothing goes while it's off
+        self.assertFalse(self.listens.love("max", "Moby", "Honey"))
+        self.listens.set_playing("max", {"artist": "Moby", "title": "Honey"})
+        time.sleep(0.1)
+        self.assertEqual(self.lastfm.playing, [])
+        self.assertTrue(self.listens.pause_lastfm("max", False))  # on again: new listens go, those from while off never
+        self.assertFalse(self.listens.lastfm_status("max")["paused"])
+        self.listens.add("max", [self.row("2026-11-11T12:00:00", "Burial", "Archangel")])
+        self.assertEqual(self.listens.relay(), {"max": 1})
+        self.assertEqual(self.lastfm.sent, [[(at("2026-11-11T12:00:00"), "Burial", "Archangel")]])
+
     def test_whats_playing_is_said_to_last_fm(self):
         self.connect()
         self.listens.set_playing("max", {"artist": "Moby", "title": "Honey"})
