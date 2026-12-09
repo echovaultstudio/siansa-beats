@@ -249,6 +249,10 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**A quicker Overview (0.93.2).** Siansa Beats' status, asked every two seconds while its page is open, counted the
+queue, the fingerprints and the bad blends anew each time: 2 to 4 seconds an answer on a big library. They're now kept
+and worked out again behind the answer, as its other numbers are.
+
 **Concerts: Look now any time (0.93.2).** Each press of **Look now** looks up the listener's next 3 artists straight
 away, the most played first, from the month's searches; the night still takes its turn. When concerts do nothing, the
 log says why (no town or key, nobody to look up for yet).
