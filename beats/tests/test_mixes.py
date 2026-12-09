@@ -547,6 +547,39 @@ class TheMixes(Library):
         self.clock[0] = at("2026-11-17 12:00")
         self.assertEqual(self.mixes.ahead(default_tz=TZ), 1)  # now and ten minutes on are both the afternoon
 
+    def test_each_servers_mixes_are_kept_apart_with_their_own_songs(self):
+        """0.91.3, the owner: "Beats is using kids library to make covers for user max". Max's mixes made ahead from
+        another server's library had the same keys as his own, so his cover was drawn from the other library's songs."""
+        self.store.db.execute("DELETE FROM links")
+        for kind, server in (("piano", "kids"), ("rock", "main"), ("techno", "main")):
+            self.store.db.executemany("INSERT INTO links (server, item_id, song_id, folder) VALUES (?, ?, ?, ?)",
+                                      [(server, f"{kind}{n}", f"{kind}{n}", None) for n in range(60)])
+        self.store.db.commit()
+        self.store.writes += 1
+        self.play("rock", "2026-11-10 12:30")
+        self.play("piano", "2026-11-11 12:30")
+        theirs = self.make(server="kids")["shelves"][0]["mixes"][0]
+        own = self.make(server="main")["shelves"][0]["mixes"][0]
+        self.assertNotEqual(own["key"], theirs["key"])
+        self.assertTrue(own["key"].endswith("@main"))
+        kept = self.mixes.kept("max", own["key"])[0]["songs"]
+        self.assertEqual(kept, [s["id"] for s in own["songs"]])
+        self.assertFalse([s for s in kept if s.startswith("piano")])  # none of the other library's songs
+        self.assertEqual({s.rstrip("0123456789") for s in self.mixes.kept("max", theirs["key"])[0]["songs"]}, {"piano"})
+        # The list of kept mixes for one server has only that server's.
+        self.assertTrue(self.mixes.kept("max", server="main"))
+        self.assertTrue(all(m["key"].endswith("@main") for m in self.mixes.kept("max", server="main")))
+        self.assertTrue(all(m["key"].endswith("@kids") for m in self.mixes.kept("max", server="kids")))
+        self.assertEqual(self.mixes.kept("max"), [])  # none made from every server's songs at once
+
+    def test_a_mix_made_again_keeps_its_new_songs(self):
+        """Its cover is drawn from the songs kept: a mix made again later the same day keeps the ones it has now."""
+        mix = {"key": "2026-11-17-daily-1", "name": "Rock", "about": "", "why": "", "design": None,
+               "songs": [{"id": "rock1"}, {"id": "rock2"}]}
+        self.mixes._keep("max", {"shelves": [{"mixes": [mix]}]})
+        self.mixes._keep("max", {"shelves": [{"mixes": [dict(mix, songs=[{"id": "rock3"}])]}]})
+        self.assertEqual(self.mixes.kept("max", "2026-11-17-daily-1")[0]["songs"], ["rock3"])
+
     def test_made_ahead_for_every_server_when_nobody_asked(self):
         """0.86.2: with several music servers, only the last one's mixes were made ahead."""
         self.play("rock", "2026-11-10 12:30")

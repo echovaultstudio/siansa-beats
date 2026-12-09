@@ -407,7 +407,7 @@ class Mixes:
         self.cover_dir = None  # where drawn covers are kept (the data folder's mix-covers; in memory alone without)
         self._remembered = False  # whether the AI's kept names were read
         self.asked = {}  # listener -> (tz, lat, lon, server, size): how the app last asked, to make theirs ahead
-        self._stored = {}  # (listener, key) -> (name, about, cover) as kept in the database: written again only when changed
+        self._stored = {}  # (listener, key) -> (name, about, cover, songs) as kept in the database: written again only when changed
         self._drawn = {}  # (a cover's version, size, its art) -> its JPEG, drawn once
         self.art = None  # beats.art.Art, set by the service: a mix's covers are made from its own pictures (0.87)
         with store._write():
@@ -683,6 +683,10 @@ class Mixes:
                 self._kept[key] = kept
             _log.info("Mixes for %s, %s on %s: %d made from %s in %.1fs", user or "nobody", said(slot_part), slot_days,
                       sum(len(s["mixes"]) for s in kept["shelves"]), kept["basis"], time.monotonic() - started)
+        # Which server's songs they're of (0.91.3, the owner: "Beats is using kids library to make covers for user max"):
+        # mixes made ahead from another server's library had the same keys, so one server's mix was kept and its
+        # cover drawn under another's name.
+        kept = {**kept, "server": server}
         if self.ai is not None and self.ai.ready and chosen["ai_names"]:
             # Waited for a little (0.61.2): the first answer had the mixes' own names, the AI's only the next time
             # the app asked (the owner saw "Hushed Folk" beside the AI's "Kinetic Luster").
@@ -717,6 +721,8 @@ class Mixes:
                 designed = self._designs.get((user, kept["day"], m["id"], m.get("signature")))
                 # The mixes of now are for one part of the week; the others are the same all day.
                 key = f"{day}-{kept['part']}-{kept['days']}-{m['id']}" if m["id"].startswith("now-") else f"{day}-{m['id']}"
+                if kept.get("server"):  # one server's songs: its own mixes, kept apart from every other server's
+                    key += "@" + kept["server"]
                 name, about, named = (given or {}).get("name") or m["name"], (given or {}).get("about") or m["about"], "ai" if given else "sound"
                 if m.get("signature"):
                     if name.casefold() in seen and given:
@@ -732,7 +738,7 @@ class Mixes:
                               "covered": "ai" if designed and not chosen else "beats"})
             shelves.append(dict(shelf, mixes=mixes))
         shelves = one_row(shelves, self.settings(user))
-        return {k: v for k, v in kept.items() if k != "day"} | {"shelves": shelves}
+        return {k: v for k, v in kept.items() if k not in ("day", "server")} | {"shelves": shelves}
 
     # ---- the listener's choices ----
 
@@ -815,10 +821,11 @@ class Mixes:
         for shelf in answer["shelves"]:
             for m in shelf["mixes"]:
                 design = json.dumps(m.get("design"), separators=(",", ":")) if m.get("design") else None
-                said = (m["name"], m["about"], design)
+                songs = json.dumps([s["id"] for s in m["songs"]])
+                said = (m["name"], m["about"], design, songs)
                 if self._stored.get((user, m["key"])) == said:
                     continue
-                rows.append((user, m["key"], m["name"], m["about"], m["why"], json.dumps([s["id"] for s in m["songs"]]), self.now(), design))
+                rows.append((user, m["key"], m["name"], m["about"], m["why"], songs, self.now(), design))
                 self._stored[(user, m["key"])] = said
         if not rows:
             return
@@ -828,23 +835,27 @@ class Mixes:
             # A mix kept before keeps the day it was first made: it's let go of that many days after.
             self.store.db.executemany(
                 "INSERT INTO kept_mixes (user, key, name, about, why, songs, made, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT (user, key) DO UPDATE SET name=excluded.name, about=excluded.about, cover=excluded.cover", rows)
+                # Its songs too (0.91.3): a mix made again later that day has other songs, and its cover is drawn from them.
+                "ON CONFLICT (user, key) DO UPDATE SET name=excluded.name, about=excluded.about, why=excluded.why, "
+                "songs=excluded.songs, cover=excluded.cover", rows)
         self._tidy()
 
     def _tidy(self):
         with self.store._write():
             self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self.now() - self.keep_days() * 86400,))
 
-    def kept(self, user, key=None):
+    def kept(self, user, key=None, server=None):
         """``user``'s kept mixes, the newest first (or the one by ``key``): ``[{"key", "name", "about", "why", "made",
-        "songs": [song ids here]}]``."""
+        "songs": [song ids here]}]``. Without a ``key``, only those made from ``server``'s songs (0.91.3: each server's
+        mixes are kept apart, their keys ending in ``@server``; none without one, as with a single server)."""
         user = self.listens.who(user)
         sql, args = "SELECT key, name, about, why, songs, made, cover FROM kept_mixes WHERE user=? AND made >= ?", \
             [user, self.now() - self.keep_days() * 86400]
         if key is not None:
             sql, args = sql + " AND key=?", args + [key]
         return [dict(r, songs=json.loads(r["songs"] or "[]"), made=int(r["made"]), cover=json.loads(r["cover"]) if r["cover"] else None)
-                for r in self.store._rows(sql + " ORDER BY made DESC, key", args)]
+                for r in self.store._rows(sql + " ORDER BY made DESC, key", args)
+                if key is not None or (r["key"].partition("@")[2] or None) == (server or None)]
 
     def _remember(self):
         """The AI's names and designs kept in the store, read once (0.90): a restart asks the AI for none again."""
