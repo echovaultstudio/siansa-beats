@@ -249,6 +249,11 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Mix covers from the listener's own songs (0.91.3).** With more than one music server, mixes are also made ahead
+from each server's library, and they had the same names as the listener's own. So a cover could show another
+library's albums (another user's, a children's library). Each server's mixes are now kept apart, and a mix made again
+later in the day keeps its new songs, so its cover shows them.
+
 **Listening's settings behind a cog (0.91.2).** With Discover, Listening had five tabs, which wrapped onto two lines
 on a phone. Settings is now the cog in the corner of Listening's heading (press it again to go back to where you
 were), and the four tabs fit on one line.
