@@ -32,7 +32,8 @@ NEXT = "concerts_next:"  # + user: where in their artists the next night starts
 BUDGET = 240  # searches a month (SerpApi's free plan has 250: a few left for trying the key)
 ARTISTS = 40  # a listener's artists looked up in turn
 KEEP_DAYS = 21  # what an artist's last look found is shown for at most this long
-MOST = 60  # concerts given out at most
+MOST = 150  # concerts given out at most (grouped by artist where they're shown)
+PHOTOS_A_TURN = 10  # pictures asked for at most in one turn, of artists found playing before there were pictures
 GENRE_DAYS = 90  # the genres of what was played lately …
 GENRES = 3  # … the most played of them …
 GENRE_ARTISTS = 15  # … and this many artists of the library in them, played less
@@ -178,6 +179,9 @@ class Concerts:
         self.looking = False
         with store._write():
             store.db.executescript(SCHEMA)
+            # Each artist's picture (0.93.3, the owner: "No picture"), from Deezer as Discover finds it.
+            if "photo" not in {r[1] for r in store.db.execute("PRAGMA table_info(concerts_artists)")}:
+                store.db.execute("ALTER TABLE concerts_artists ADD COLUMN photo TEXT")
 
     # ---- settings ----
 
@@ -278,8 +282,10 @@ class Concerts:
     def _keep_artist(self, artist, **changed):
         row = {**self._artist(artist), **changed}
         with self.store._write():
-            self.store.db.execute("INSERT OR REPLACE INTO concerts_artists (artist, ended, asked, empty, last) VALUES (?, ?, ?, ?, ?)",
-                                  (name_key(artist), row["ended"], row["asked"], row["empty"], row["last"]))
+            self.store.db.execute(  # its picture kept as it is
+                "INSERT INTO concerts_artists (artist, ended, asked, empty, last) VALUES (?, ?, ?, ?, ?) ON CONFLICT (artist) DO UPDATE "
+                "SET ended=excluded.ended, asked=excluded.asked, empty=excluded.empty, last=excluded.last",
+                (name_key(artist), row["ended"], row["asked"], row["empty"], row["last"]))
 
     def ended(self, artist):
         """Whether MusicBrainz says ``artist`` has ended (a band that split, an artist who died): the best match with
@@ -313,10 +319,31 @@ class Concerts:
         return known["empty"] >= EMPTY_LOOKS and known["last"] >= self.now() - QUIET_DAYS * 86400
 
     def _looked(self, artist, found):
-        """After a look: an artist found playing starts over; an empty look counts towards a rest."""
+        """After a look: an artist found playing starts over; an empty look counts towards a rest. One found playing
+        gets their picture, once."""
         known = self._artist(artist)
         empty = 0 if found else (0 if known["empty"] >= EMPTY_LOOKS else known["empty"]) + 1
         self._keep_artist(artist, empty=empty, last=int(self.now()))
+        if found and self.photo(artist) is None:
+            self.find_photo(artist)
+
+    def photo(self, artist):
+        """``artist``'s picture's address: "" when Deezer had none, None when it wasn't asked yet."""
+        rows = self.store._rows("SELECT photo FROM concerts_artists WHERE artist=?", (name_key(artist),))
+        return rows[0]["photo"] if rows else None
+
+    def find_photo(self, artist):
+        """Asks Deezer for ``artist``'s picture (through Discover's client, at its pace) and keeps it."""
+        deezer = getattr(self.discover, "deezer", None)
+        if deezer is None:
+            return
+        try:
+            found = deezer.find(artist)
+        except Exception as e:  # noqa: BLE001 - without a picture: asked again at the artist's next turn
+            _log.debug("Concerts: no picture of %s: %s", artist, e)
+            return
+        with self.store._write():
+            self.store.db.execute("UPDATE concerts_artists SET photo=? WHERE artist=?", ((found or {}).get("photo") or "", name_key(artist)))
 
     def artists(self, user):
         """``user``'s artists to look up, ``[(name, like)]``: their most played (this month's weighted with all their
@@ -450,6 +477,15 @@ class Concerts:
                     # now leaves the turn where it was.
                     if not top:
                         self.store.set_setting(NEXT + user, (start + i) % len(names))
+            # Pictures of artists found playing before they had one (0.93.3).
+            missing = self.store._rows("SELECT DISTINCT k.data, a.artist FROM concerts_kept k LEFT JOIN concerts_artists a ON a.artist = k.artist "
+                                       "WHERE k.data != '[]' AND a.photo IS NULL LIMIT ?", (PHOTOS_A_TURN,))
+            for r in missing:
+                first = json.loads(r["data"] or "[]")
+                if first:
+                    if r["artist"] is None:
+                        self._keep_artist(first[0]["artist"])
+                    self.find_photo(first[0]["artist"])
             self.error = failed
             _log.info("Concerts: %d artist(s) looked up near %s", looked, town)
             return looked
@@ -514,5 +550,7 @@ class Concerts:
                     found.setdefault(c["id"], c)
         # The town's first, then the rest of the area, each soonest first (the owner: "With your town first").
         concerts = sorted(found.values(), key=lambda c: (not c.get("near", True), c["date"], c.get("time") or ""))[:MOST]
+        photos = {r["artist"]: r["photo"] for r in self.store._rows("SELECT artist, photo FROM concerts_artists WHERE photo != ''")}
+        concerts = [{**c, "photo": photos.get(name_key(c["artist"]))} for c in concerts]
         return {"on": status["on"], "town": status["town"], "area": status["area"], "source": "google", "error": status["error"],
                 "checked": len(rows), "concerts": concerts}

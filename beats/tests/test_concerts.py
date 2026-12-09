@@ -252,6 +252,30 @@ class Nights(unittest.TestCase):
         self.assertNotIn("Jazz Trio", [n for n, _ in genre])  # not a genre played lately
         self.assertIn(("Quiet Metal Band", ""), self.concerts.artists("max"))
 
+    def test_an_artist_found_playing_gets_their_picture(self):
+        """0.93.3, the owner: "No picture"."""
+        asked = []
+
+        class Deezer:
+            def find(self, name):
+                asked.append(name)
+                return {"photo": f"https://pictures.example/{name}.jpg"}
+
+        class Discover:
+            deezer = Deezer()
+
+            def kept(self, user):
+                return 0, {}
+        self.concerts.discover = Discover()
+        self.concerts.set("secret", "Helsinki")
+        self.answers["Band 0"] = [listing("Band 0", "Mar 14", "Sat, Mar 14, 8 PM")]
+        self.concerts.look_now("max", background=False)
+        self.assertEqual(asked, ["Band 0"])  # only those found playing
+        self.assertEqual(self.concerts.answer("max")["concerts"][0]["photo"], "https://pictures.example/Band 0.jpg")
+        self.concerts._looked("Band 0", [{"id": "x"}])  # their row changes: the picture stays, not asked again
+        self.assertEqual(asked, ["Band 0"])
+        self.assertEqual(self.concerts.photo("Band 0"), "https://pictures.example/Band 0.jpg")
+
     def test_off_marks_nothing_done(self):
         self.assertEqual(self.concerts.nightly(), 0)  # no key yet
         self.concerts.set("secret", "Helsinki")

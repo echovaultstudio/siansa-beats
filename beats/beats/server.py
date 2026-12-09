@@ -557,7 +557,7 @@ class App:
                                "loaded": self.words.loaded, "load_seconds": self.words.load_seconds},
                 # Heard here (0.27): whether this image can, where each song's sound came from, what's being heard.
                 "hears": self.hearer.available, "sources": sources,
-                "again": self.store.sound_waiting(),  # 0.46: marked to be heard again, still in use
+                "again": self.kept("sound-again", None, lambda _: self.store.sound_waiting(), 60, lambda: self.store.writes).get(),  # 0.46
                 "hearing": dict(self.worker.hearing) if self.worker.hearing else None}
 
     def voice(self, server=None):
@@ -904,6 +904,8 @@ class App:
             "failed_songs": summary["failed"],
         }
 
+    STATUS_SETTLE = 0.2  # seconds the status waits for its kept numbers being worked out again
+
     def status(self, server=None):
         from . import fingerprint
 
@@ -930,17 +932,22 @@ class App:
                                                         lambda: self.store.writes).get()),
                     timed("sound", lambda: self.sound_status(server)),
                     timed("voice", lambda: self.voice(server)),
-                    timed("servers", self.server_list))
+                    timed("servers", self.server_list),
+                    # Inside the hurried read, so it waits no longer than the rest (Gitar, #234).
+                    timed("vocal counts", lambda: self.kept("vocal-counts", None, lambda _: self.vocals.counts(), 30,
+                                                            lambda: self.store.writes).get()))
 
         # The kept numbers that changed are worked out again together, waiting at most Kept.WAIT for them all, not
         # each in turn (the owner, 28 Nov: the Overview took ~3.5 s, half a second for each of seven).
+        # Waited for 0.2 s at most (0.93.3, the owner's log: still 2-3 s, "settle 0.5s" each time): a quiet database
+        # answers in that, so the numbers are fresh; a busy one's are in the next answer, two seconds later.
         with Kept.hurried() as started:
             kept_parts()
             if started:
                 settling = time.monotonic()
-                Kept.settle(started)
+                Kept.settle(started, wait=self.STATUS_SETTLE)
                 parts["settle"] = time.monotonic() - settling
-            counts, map_counts, bad_blends, styles, measured, sound, voice, servers = kept_parts()
+            counts, map_counts, bad_blends, styles, measured, sound, voice, servers, vocal_counts = kept_parts()
         events = timed("events", self.store.events)
         self.status_parts = parts
         worker = self.worker
@@ -976,7 +983,7 @@ class App:
             # Voice and mood (0.52): how many of the songs with a sound are scored, for the Overview's card.
             "traits": {k: voice[k] for k in ("available", "total", "scored")},
             # Where the vocals are (0.60): the Overview's bar for it.
-            "vocals": timed("vocals", self.vocals.status),
+            "vocals": timed("vocals", lambda: self.vocals.status(counts=vocal_counts)),
             "libraries": {"chosen": self.store.setting(folders_key(server)) or [],
                           "read_at": self.store.setting("library_read_at")},
             # The server these numbers are of, and all of them (for the page's switch).
@@ -1361,7 +1368,9 @@ class Handler(BaseHTTPRequestHandler):
             worker = self.app.worker if self.app else None
             busy = (worker.current or {}).get("step") if worker else None
             parts = getattr(self.app, "status_parts", None) if path == "/api/status" and self.app else None
-            where = " · " + ", ".join(f"{k} {v:.1f}s" for k, v in parts.items() if v >= 0.05) if parts else ""
+            # What the parts don't cover too (0.93.3): waiting for the database, the answer's sending.
+            rest = took - sum(parts.values()) if parts else 0
+            where = " · " + ", ".join(f"{k} {v:.1f}s" for k, v in [*parts.items(), ("the rest", rest)] if v >= 0.05) if parts else ""
             _log.warning("%s %s took %.1fs%s%s", self.command, log.redact(path), took,
                          f" (busy {busy})" if busy else "", where)
         code = int(getattr(code, "value", code)) if str(getattr(code, "value", code)).isdigit() else 0

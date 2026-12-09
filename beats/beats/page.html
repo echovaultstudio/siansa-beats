@@ -245,6 +245,15 @@ main > section.on { display: grid; gap: 16px; }
 .dv-list .t b { font-weight: 600; white-space: nowrap; } .dv-list .t span { font-size: 0.8125rem; color: var(--muted); }
 .dv-list .dv-head { display: block; padding: 12px 8px 4px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
 .dv-list .dv-head:first-child { padding-top: 0; }
+/* Concerts grouped by artist (0.93.3): one row each, opened to their evenings; a mark on those in your town. */
+.dv-list li.cc-group { display: block; padding: 0; }
+.cc-group summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; border-radius: 12px; }
+.cc-group summary::-webkit-details-marker { display: none; }
+.cc-group summary::after { content: "▾"; color: var(--muted); transition: transform .2s; }
+.cc-group details[open] summary::after { transform: rotate(180deg); }
+.cc-group ul { list-style: none; margin: 0 0 8px; padding: 0 0 0 68px; display: grid; gap: 2px; }
+.cc-group ul li { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 8px; }
+.cc-home { display: inline-block; margin: 0 4px 0 0; padding: 1px 8px; border-radius: 999px; background: var(--amber); color: var(--on-amber); font-size: 0.75rem; font-weight: 600; vertical-align: middle; }
 .tm-seg { margin-bottom: 12px; }
 .tm-seg button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); }
 .tm-join { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
@@ -3796,13 +3805,29 @@ function drawDiscover() {
   } else if (tm.dvPart === "releases") {
     rows = (d.releases || []).map((r) => dvRow(r.cover, false, r.title, [r.artist, DV_KIND[r.kind] || "Album", r.released].filter(Boolean).join(" · "), r.link)).join("");
   } else if (tm.dvPart === "concerts") {
+    // One row per artist (0.93.3, the owner: "group artists so all concerts fall under the one group after expanding,
+    // with a special mark if the artist is performing in your home town"): those in your town first, as given.
     const c = tm.concerts || {};
-    rows = (c.concerts || []).map((x) => {
+    const groups = new Map();
+    for (const x of c.concerts || []) {
+      if (!groups.has(x.artist)) groups.set(x.artist, []);
+      groups.get(x.artist).push(x);
+    }
+    const dayOf = (x) => {
       const day = new Date(x.date + "T12:00:00");
-      const said = day.toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short", year: day.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined});
-      const why = x.like ? ` · like ${x.like}` : "";
-      return `<li><span class="dv-blank"></span><span class="t"><b>${esc(x.artist)}</b><span>${esc([said, x.time, [x.venue, x.city, x.near ? "" : x.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ") + why)}</span></span>` +
-        (x.link && /^https:\/\//.test(x.link) ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Tickets</a>` : "<span></span>") + "</li>";
+      return day.toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short", year: day.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined});
+    };
+    const place = (x) => [x.venue, x.city, x.near ? "" : x.country].filter(Boolean).join(", ");
+    // Each artist's soonest first; those with an evening in your town before the rest (as Siansa Beats gives them).
+    for (const list of groups.values()) list.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+    rows = [...groups.entries()].map(([artist, list]) => {
+      const first = list[0];
+      const home = list.some((x) => x.near);
+      const img = first.photo ? `<img loading="lazy" decoding="async" alt="" src="${esc(first.photo)}" onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'dv-blank'}))">` : '<span class="dv-blank"></span>';
+      const line = `${list.length === 1 ? "1 concert" : `${list.length} concerts`} · next ${dayOf(first)}, ${first.city || first.venue}` + (first.like ? ` · like ${first.like}` : "");
+      const evenings = list.map((x) => `<li><span class="t"><b>${esc(dayOf(x))}${x.time ? " · " + esc(x.time) : ""}</b><span>${x.near ? '<span class="cc-home">Your town</span> ' : ""}${esc(place(x))}</span></span>` +
+        (x.link && /^https:\/\//.test(x.link) ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Tickets</a>` : "<span></span>") + "</li>").join("");
+      return `<li class="cc-group round"><details><summary>${img}<span class="t"><b>${home ? `<span class="cc-home">In ${esc(c.town)}</span>` : ""}${esc(artist)}</b><span>${esc(line)}</span></span></summary><ul>${evenings}</ul></details></li>`;
     }).join("");
     if (!rows) rows = `<li class="dv-head">${c.checked ? `None near ${esc(c.town)} yet: ${c.checked} of the artists looked up so far.` : "Looked up a few artists each night: the first ones come tomorrow."}</li>`;
   } else {

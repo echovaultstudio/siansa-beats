@@ -249,6 +249,12 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Concerts by artist, with pictures; a quieter status (0.93.3).** Listening › Discover › Concerts shows one row per
+artist, with their picture (from Deezer), how many concerts and the next one; open it for every evening. An artist
+playing in your town has an **In Helsinki** mark, and that evening a **Your town** mark. The Overview's status no longer
+waits half a second for its numbers each time (0.2 s at most), counts the vocals and the songs to hear again behind the
+answer too, and a slow answer's log line says what the rest of the time went to.
+
 **A quicker Overview (0.93.2).** Siansa Beats' status, asked every two seconds while its page is open, counted the
 queue, the fingerprints and the bad blends anew each time: 2 to 4 seconds an answer on a big library. They're now kept
 and worked out again behind the answer, as its other numbers are.
