@@ -21,6 +21,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 from beats import __version__, grid  # noqa: E402
 from beats import ai as A  # noqa: E402
 from beats.server import App, Config, make_server  # noqa: E402
+
+# The status waits only 0.2 s for its numbers (0.93.3), so a busy machine answers with the last ones; these tests read
+# the numbers straight after a change, so they wait as long as it takes (#234: a slow runner saw 2 styles of 3).
+App.STATUS_SETTLE = 10
 from beats.store import Store  # noqa: E402
 from beats.worker import Worker  # noqa: E402
 from beats.subsonic import Subsonic, SubsonicError  # noqa: E402
