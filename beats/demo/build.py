@@ -437,7 +437,7 @@ ADDRESSES = {
                  "api/servers", "api/log", "api/songs", "api/songs/", "api/browse", "api/listens", "api/listens/profile", "api/listens/artist",
                  "api/mixes", "api/voice/songs", "api/v1/similar/"},
     # made in the browser: pictures drawn, a sound for each song
-    "made": {"api/art/", "api/audio/", "api/discover"},  # Discover: made-up artists, as the real one asks Deezer
+    "made": {"api/art/", "api/audio/", "api/discover", "api/concerts"},  # Discover: made-up artists, as the real one asks Deezer; Concerts: off
     # a switch or a number, kept until the page is closed
     "kept": {"api/discover/again", "api/mixes/keep", "api/mixes/again", "api/log/level", "api/pause", "api/resume", "api/listens/memory", "api/signout"},
     # needs a real service: the demo says so, and changes nothing
