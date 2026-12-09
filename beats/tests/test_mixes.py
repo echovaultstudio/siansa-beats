@@ -566,6 +566,11 @@ class TheMixes(Library):
         self.assertEqual(kept, [s["id"] for s in own["songs"]])
         self.assertFalse([s for s in kept if s.startswith("piano")])  # none of the other library's songs
         self.assertEqual({s.rstrip("0123456789") for s in self.mixes.kept("max", theirs["key"])[0]["songs"]}, {"piano"})
+        # The list of kept mixes for one server has only that server's.
+        self.assertTrue(self.mixes.kept("max", server="main"))
+        self.assertTrue(all(m["key"].endswith("@main") for m in self.mixes.kept("max", server="main")))
+        self.assertTrue(all(m["key"].endswith("@kids") for m in self.mixes.kept("max", server="kids")))
+        self.assertEqual(self.mixes.kept("max"), [])  # none made from every server's songs at once
 
     def test_a_mix_made_again_keeps_its_new_songs(self):
         """Its cover is drawn from the songs kept: a mix made again later the same day keeps the ones it has now."""

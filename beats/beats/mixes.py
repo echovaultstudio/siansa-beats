@@ -844,16 +844,18 @@ class Mixes:
         with self.store._write():
             self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self.now() - self.keep_days() * 86400,))
 
-    def kept(self, user, key=None):
+    def kept(self, user, key=None, server=None):
         """``user``'s kept mixes, the newest first (or the one by ``key``): ``[{"key", "name", "about", "why", "made",
-        "songs": [song ids here]}]``."""
+        "songs": [song ids here]}]``. Without a ``key``, only those made from ``server``'s songs (0.91.3: each server's
+        mixes are kept apart, their keys ending in ``@server``; none without one, as with a single server)."""
         user = self.listens.who(user)
         sql, args = "SELECT key, name, about, why, songs, made, cover FROM kept_mixes WHERE user=? AND made >= ?", \
             [user, self.now() - self.keep_days() * 86400]
         if key is not None:
             sql, args = sql + " AND key=?", args + [key]
         return [dict(r, songs=json.loads(r["songs"] or "[]"), made=int(r["made"]), cover=json.loads(r["cover"]) if r["cover"] else None)
-                for r in self.store._rows(sql + " ORDER BY made DESC, key", args)]
+                for r in self.store._rows(sql + " ORDER BY made DESC, key", args)
+                if key is not None or (r["key"].partition("@")[2] or None) == (server or None)]
 
     def _remember(self):
         """The AI's names and designs kept in the store, read once (0.90): a restart asks the AI for none again."""

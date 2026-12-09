@@ -220,7 +220,8 @@ def get(handler, path, query, server=None):
                               "note": "its sound isn't known here yet"}) or True
     if path == "/api/v1/mixes/kept":  # the mixes given out lately, kept for days (0.55): ?user=&key=
         named = server or app.servers.default_id
-        found = app.mixes.kept(arg("user") or app.default_listener(), arg("key") or None)
+        # The asking server's own mixes (0.91.3): each server's are kept apart, so its list has none of another library's.
+        found = app.mixes.kept(arg("user") or app.default_listener(), arg("key") or None, app.only(named))
         ids = app.store.item_ids([s for m in found for s in m["songs"]], named)
         mixes = [{**m, "songs": [ids[s] for s in m["songs"] if s in ids]} for m in found]
         if arg("key") and not mixes:
