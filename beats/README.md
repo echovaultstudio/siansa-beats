@@ -249,6 +249,9 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Concerts: Look now (0.93.1).** Listening › Settings › Concerts has **Look now**: tonight's searches straight away, the
+most played artists first, to see that the key works.
+
 **Concerts (0.93.0, for now).** Concerts near your town by the artists each listener plays, from Google's event
 listings through SerpApi. Set your town and a free key from serpapi.com (250 searches a month) under Listening ›
 Settings › Concerts. Each night a few of each listener's most played artists are looked up in turn, so each is checked

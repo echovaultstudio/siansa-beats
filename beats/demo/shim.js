@@ -206,6 +206,7 @@
     if (path === "api/mixes/keep") { answers["api/mixes/settings"].keep_days = body.days; return ok({keep_days: body.days}); }
     if (path === "api/discover/again") return ok({user: "", started: false});
     if (path === "api/concerts") return ok(concertsOff());  // a key isn't kept in the demo: it stays off
+    if (path === "api/concerts/now") return ok({started: false, ...concertsOff()});
     if (path === "api/mixes/again") { mixesTurn += 1; return ok({user: answers["api/mixes/settings"].user, times: mixesTurn}); }
     if (path === "api/vocals") {
       for (const where of [answers["api/vocals"], answers["api/status"].vocals]) for (const k of ["on", "only_sung", "alone"]) if (k in body) where[k] = body[k];

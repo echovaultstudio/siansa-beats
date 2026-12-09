@@ -109,6 +109,7 @@ class Concerts:
         self.open = opener or urllib.request.urlopen
         self._lock = threading.Lock()
         self.error = None
+        self.looking = False
         with store._write():
             store.db.executescript(SCHEMA)
 
@@ -125,7 +126,7 @@ class Concerts:
         used = s.get("used", 0) if s.get("month") == month else 0
         spent = "This month's searches are used up: looked for again next month" if used >= BUDGET else None
         return {"on": bool(s.get("key") and s.get("town")), "town": s.get("town") or "", "key": bool(s.get("key")),
-                "used": used, "budget": BUDGET, "error": self.error or spent}
+                "used": used, "budget": BUDGET, "error": self.error or spent, "looking": self.looking}
 
     def set(self, key=None, town=None, forget=False):
         """Keeps the SerpApi ``key`` (sealed) and the ``town``; ``forget`` takes both away, and what was found."""
@@ -260,6 +261,26 @@ class Concerts:
         if now < night:
             night -= datetime.timedelta(days=1)
         return (self.store.setting("concerts_last") or 0) < night.timestamp()
+
+    def look_now(self, tz=None, background=True):
+        """Tonight's turn now (0.93.1, the owner: "trigger the search right away … see if it works"), in the background:
+        the same searches the night takes, the most played artists first. False when it's off or already looking."""
+        if not self.status()["on"] or self._lock.locked():
+            return False
+        self.looking = True
+
+        def run():
+            try:
+                self.night(tz)
+            except Exception:  # noqa: BLE001 - said in the log; the page shows what's kept
+                _log.exception("Concerts weren't looked up")
+            finally:
+                self.looking = False
+        if background:
+            threading.Thread(target=run, name="concerts-now", daemon=True).start()
+        else:
+            run()
+        return True
 
     def nightly(self, tz=None):
         if not self.due(tz):

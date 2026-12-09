@@ -1317,7 +1317,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           <form class="form" id="cc-form">
             <label>Your town<input type="text" id="cc-town" autocomplete="off" placeholder="Helsinki" required></label>
             <label>SerpApi key<input type="password" id="cc-key" autocomplete="off" placeholder="Kept as it is when left empty"></label>
-            <div class="controls"><button type="submit" class="primary">Save</button><button type="button" id="cc-forget" hidden>Turn off</button></div>
+            <div class="controls"><button type="submit" class="primary">Save</button><button type="button" id="cc-now" hidden>Look now</button><button type="button" id="cc-forget" hidden>Turn off</button></div>
             <p class="sub wide">Concerts near your town by the artists each listener plays, from Google's listings. A free key from serpapi.com (250 searches a month): each night a few artists are looked up in turn, so each is checked about once a week. Shown under Discover, and in the app.</p>
           </form>
         </div>
@@ -3857,8 +3857,10 @@ async function drawConcertSettings() {
     const c = await api("api/concerts?user=" + encodeURIComponent(tm.user || ""));
     if (document.activeElement !== $("cc-town")) $("cc-town").value = c.town || "";
     $("cc-forget").hidden = !c.key;
+    $("cc-now").hidden = !c.on;
+    $("cc-now").disabled = !!c.looking;
     $("cc-state").textContent = c.on
-      ? `Looking near ${c.town}: ${num(c.used)} of ${num(c.budget)} searches used this month.` + (c.error ? ` ${c.error}.` : "")
+      ? (c.looking ? `Looking up your most played artists near ${c.town} now…` : `Looking near ${c.town}: ${num(c.used)} of ${num(c.budget)} searches used this month.`) + (c.error ? ` ${c.error}.` : "")
       : "Off. Set your town and a free SerpApi key to see concerts by the artists you play.";
   } catch (e) { $("cc-state").textContent = e.message; }
 }
@@ -3868,6 +3870,17 @@ $("cc-form").addEventListener("submit", async (e) => {
     await api("api/concerts", {method: "POST", body: JSON.stringify({town: $("cc-town").value.trim(), key: $("cc-key").value.trim() || null})});
     $("cc-key").value = "";
     drawConcertSettings();
+  } catch (err) { $("cc-state").textContent = err.message; }
+});
+// Tonight's searches now (0.93.1): what's found shows under Discover › Concerts.
+$("cc-now").addEventListener("click", async () => {
+  try {
+    await api("api/concerts/now", {method: "POST", body: "{}"});
+    drawConcertSettings();
+    const wait = setInterval(async () => {
+      const c = await api("api/concerts").catch(() => null);
+      if (!c || !c.looking) { clearInterval(wait); drawConcertSettings(); }
+    }, 3000);
   } catch (err) { $("cc-state").textContent = err.message; }
 });
 $("cc-forget").addEventListener("click", async () => {

@@ -133,6 +133,16 @@ class Nights(unittest.TestCase):
         self.concerts.night()
         self.assertNotIn("Band 0 concerts in Helsinki", self.asked[tonight:])
 
+    def test_looked_up_now_the_most_played_first(self):
+        """0.93.1, the owner: "trigger the search right away … fetch only top artists first"."""
+        self.assertFalse(self.concerts.look_now(background=False))  # off: nothing to do
+        self.concerts.set("secret", "Helsinki")
+        self.answers["Band 0"] = [listing("Band 0", "Mar 14", "Sat, Mar 14, 8 PM")]
+        self.assertTrue(self.concerts.look_now(background=False))
+        self.assertEqual(self.asked[:3], [f"Band {n} concerts in Helsinki" for n in range(3)])
+        self.assertFalse(self.concerts.status()["looking"])
+        self.assertEqual(len(self.concerts.answer("max")["concerts"]), 1)
+
     def test_once_a_night_and_never_past_the_months_searches(self):
         self.concerts.set("secret", "Helsinki")
         self.assertGreater(self.concerts.nightly(), 0)
