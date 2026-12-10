@@ -3,7 +3,7 @@
   "id": "siansabeats",
   "author": "Siansa",
   "website": "https://github.com/echovaultstudio/siansa-beats",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Songs that sound alike, song paths and similar artists from Siansa Beats, for every app that plays from this server",
   "permissions": {
     "config": {
