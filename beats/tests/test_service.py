@@ -570,6 +570,45 @@ class ServiceTest(Service):
         self.assertEqual(self.app.worker.regrid(), 0)
         self.assertEqual(self.tracker.calls, 3)  # no model needed
 
+    def test_an_apps_request_is_a_line_in_the_log(self):
+        # 0.95: a request that worked was a debug line without who or how long; now one info line, with the app's id.
+        self.start()
+        import logging
+
+        from beats import log
+        with self.assertLogs(log.logger, logging.DEBUG) as got:
+            self.call("/api/v1/capabilities?user=max", headers={"User-Agent": "Siansa/1.4.2 (Pixel 8) okhttp/4.12",
+                                                               "X-Request-Id": "r42"})
+            self.call("/api/status")
+            time.sleep(0.2)  # the line is written as the answer starts
+        lines = [(r.levelname, r.getMessage()) for r in got.records if r.name.endswith("requests")]
+        app_line = [m for level, m in lines if level == "INFO" and "/api/v1/capabilities" in m]
+        self.assertEqual(1, len(app_line), lines)
+        self.assertRegex(app_line[0], r"^max · Siansa/1\.4\.2 \(Pixel 8\) · GET /api/v1/capabilities\?user=max → 200 · "
+                                      r"\d+ (B|kB) · .* · id r42$")
+        self.assertIn("DEBUG", [level for level, m in lines if "/api/status" in m])
+
+    def test_a_kept_open_connection_doesnt_carry_one_requests_size_to_the_next(self):
+        # Gitar, #238: one handler answers every request of a kept-open connection.
+        self.start()
+        import http.client
+        import logging
+
+        from beats import log
+        host, port = urllib.parse.urlsplit(self.base).netloc.split(":")
+        conn = http.client.HTTPConnection(host, int(port), timeout=10)
+        auth = {"Authorization": "Basic " + base64.b64encode(f"siansa:{self.password}".encode()).decode()} if self.password else {}
+        with self.assertLogs(log.logger, logging.DEBUG) as got:
+            conn.request("GET", "/api/v1/capabilities", headers=auth)
+            conn.getresponse().read()
+            conn.request("BREW", "/api/v1/capabilities", headers=auth)  # answered by http.server itself
+            conn.getresponse().read()
+            time.sleep(0.2)
+        conn.close()
+        brewed = [r.getMessage() for r in got.records if r.name.endswith("requests") and "BREW" in r.getMessage()]
+        self.assertEqual(1, len(brewed), brewed)
+        self.assertNotRegex(brewed[0], r"\d+ (B|kB|MB) ·")  # no size: none was sent with it
+
     def test_a_result_without_saved_beats_is_analysed_again_once(self):
         # 0.94.1: a result whose saved beats were empty was "worked out again" at every start, and never was.
         self.start()

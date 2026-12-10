@@ -234,6 +234,11 @@ class Rest:
             return handler._send(HTTPStatus.BAD_GATEWAY, {"error": f"{server['name']} can't be reached"}, headers=OPEN)
         with upstream:
             status = getattr(upstream, "status", None) or upstream.code
+            try:  # for the request log (0.95)
+                handler._size = int(upstream.headers.get("Content-Length"))
+            except (TypeError, ValueError):
+                handler._size = None
+            handler._kind = upstream.headers.get("Content-Type", "")
             handler.send_response(status)
             for name in ANSWERED_WITH:
                 if upstream.headers.get(name):

@@ -102,6 +102,7 @@ import gzip
 from . import __version__, api_v1, grid, loudness, rest
 from .checks import Checks
 from .clean import Cleaner
+from .requests import Requests
 from .servers import KINDS, MAIN, Servers, folders_key
 from .store import Store
 from .vault import Vault
@@ -125,6 +126,14 @@ SESSION_COOKIE = "beats_session"
 SESSION_SECONDS = 30 * 24 * 3600  # how long a browser stays signed in
 SIGN_IN_TRIES, SIGN_IN_WITHIN = 5, 60.0  # wrong passwords from one address before it must wait, and for how long
 PASSTHROUGH = ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges")
+
+
+def _length(answer):
+    """An answer's ``Content-Length``, or None when it isn't said (sent in chunks)."""
+    try:
+        return int(answer.headers.get("Content-Length"))
+    except (TypeError, ValueError):
+        return None
 
 
 class Config:
@@ -337,6 +346,7 @@ class App:
         from .discover import Discover
 
         self.discover = Discover(self.store, self.listens)
+        self.requests = Requests()  # the request log (0.95)
         self._discover_nightly()
         self.listens.warm(self.default_listener(), self._listening_zone)
         self.cleaner = Cleaner(self)  # cleaning the database (0.40): looked at first, removed as shown
@@ -372,6 +382,7 @@ class App:
             while True:
                 time.sleep(60)
                 self.mind_memory()
+                self.requests.tick()  # the pictures of the last minute, though no request came since
 
         threading.Thread(target=loop, name="memory-minder", daemon=True).start()
 
@@ -1345,36 +1356,32 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     # The page asks for these every few seconds: logged only when they fail, so the debug log stays readable.
-    POLLED = ("/api/status", "/api/songs", "/api/libraries", "/api/log", "/api/bad-blends", "/api/health", "/api/art/")
 
     def log_message(self, fmt, *args):  # http.server's own complaints (a malformed request); requests: log_request
         _log.debug("%s: %s", self.client_address[0], log.redact(fmt % args if args else fmt))
 
-    SLOW = 1.0  # seconds: a request slower than this is logged as a warning, with where the time went
 
     def parse_request(self):
         self._started = time.monotonic()
+        # The request log's, for this request only: a kept-open connection reuses the handler (Gitar, #238).
+        self._size, self._kind = None, ""
         return super().parse_request()
 
     def log_request(self, code="-", size="-"):
-        path = self.path.split("?", 1)[0]
-        took = time.monotonic() - getattr(self, "_started", time.monotonic())
-        if took > self.SLOW:
-            worker = self.app.worker if self.app else None
-            busy = (worker.current or {}).get("step") if worker else None
-            parts = getattr(self.app, "status_parts", None) if path == "/api/status" and self.app else None
-            # What the parts don't cover too (0.93.3): waiting for the database, the answer's sending.
-            rest = took - sum(parts.values()) if parts else 0
-            where = " · " + ", ".join(f"{k} {v:.1f}s" for k, v in [*parts.items(), ("the rest", rest)] if v >= 0.05) if parts else ""
-            _log.warning("%s %s took %.1fs%s%s", self.command, log.redact(path), took,
-                         f" (busy {busy})" if busy else "", where)
+        """Each request into the request log (0.95, :mod:`beats.requests`): a line at the level it's worth."""
         code = int(getattr(code, "value", code)) if str(getattr(code, "value", code)).isdigit() else 0
-        if code >= 500:
-            _log.warning("%s %s -> %s", self.command, log.redact(self.path), code)
-        elif code >= 400 and path not in ("/favicon.ico",):
-            _log.info("%s %s -> %s", self.command, log.redact(self.path), code)
-        elif self.command != "GET" or not path.startswith(self.POLLED):
-            _log.debug("%s %s -> %s", self.command, log.redact(self.path), code)
+        if self.path.split("?", 1)[0] == "/favicon.ico" or not self.app:
+            return
+        took = time.monotonic() - getattr(self, "_started", time.monotonic())
+        parts = getattr(self.app, "status_parts", None) if self.path.startswith("/api/status") else None
+        try:
+            self.app.requests.seen(self.command, self.path, code, took, getattr(self, "_size", None),
+                                   self.client_address[0] if self.client_address else "",
+                                   self.headers.get("User-Agent", "") if self.headers else "",
+                                   self.headers.get("X-Request-Id", "") if self.headers else "",
+                                   getattr(self, "_kind", ""), parts)
+        except Exception:  # noqa: BLE001 - a log line never breaks an answer
+            _log.debug("A request wasn't logged", exc_info=True)
 
     # ---- plumbing ----
 
@@ -1412,6 +1419,7 @@ class Handler(BaseHTTPRequestHandler):
                     and kind.startswith(("application/json", "text/")))
         if squeezed:  # the songs' table is a megabyte of JSON: a tenth of it over a phone's Wi-Fi
             body = gzip.compress(body, 5)
+        self._size, self._kind = len(body), kind  # for the request log
         self.send_response(status)
         # A header's value never carries a line break, whoever it came from (a music server's picture type, say):
         # one would start a header of its own.
@@ -1434,6 +1442,7 @@ class Handler(BaseHTTPRequestHandler):
         """An answer sent as it's made, in chunks (HTTP/1.1 chunked), so the first bytes go at once however long the
         whole takes: a proxy in front (nginx's 60 s) never waits for it, and nothing big is held in memory. Not gzipped:
         a phone's download manager saves what it's sent. A failure part-way is logged; the file then ends short."""
+        self._kind = kind  # for the request log: its size isn't known until it's sent
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", kind)
         self.send_header("Cache-Control", "no-store")
@@ -2122,6 +2131,7 @@ class Handler(BaseHTTPRequestHandler):
         if upstream is None:
             return self._error(*problem)
         with upstream:
+            self._size, self._kind = _length(upstream), upstream.headers.get("Content-Type", "")  # the request log
             self.send_response(upstream.status)
             for name in PASSTHROUGH:
                 if upstream.headers.get(name):
