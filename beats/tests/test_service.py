@@ -588,6 +588,27 @@ class ServiceTest(Service):
                                       r"\d+ (B|kB) · .* · id r42$")
         self.assertIn("DEBUG", [level for level, m in lines if "/api/status" in m])
 
+    def test_a_kept_open_connection_doesnt_carry_one_requests_size_to_the_next(self):
+        # Gitar, #238: one handler answers every request of a kept-open connection.
+        self.start()
+        import http.client
+        import logging
+
+        from beats import log
+        host, port = urllib.parse.urlsplit(self.base).netloc.split(":")
+        conn = http.client.HTTPConnection(host, int(port), timeout=10)
+        auth = {"Authorization": "Basic " + base64.b64encode(f"siansa:{self.password}".encode()).decode()} if self.password else {}
+        with self.assertLogs(log.logger, logging.DEBUG) as got:
+            conn.request("GET", "/api/v1/capabilities", headers=auth)
+            conn.getresponse().read()
+            conn.request("BREW", "/api/v1/capabilities", headers=auth)  # answered by http.server itself
+            conn.getresponse().read()
+            time.sleep(0.2)
+        conn.close()
+        brewed = [r.getMessage() for r in got.records if r.name.endswith("requests") and "BREW" in r.getMessage()]
+        self.assertEqual(1, len(brewed), brewed)
+        self.assertNotRegex(brewed[0], r"\d+ (B|kB|MB) ·")  # no size: none was sent with it
+
     def test_a_result_without_saved_beats_is_analysed_again_once(self):
         # 0.94.1: a result whose saved beats were empty was "worked out again" at every start, and never was.
         self.start()

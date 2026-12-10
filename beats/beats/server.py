@@ -1363,6 +1363,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def parse_request(self):
         self._started = time.monotonic()
+        # The request log's, for this request only: a kept-open connection reuses the handler (Gitar, #238).
+        self._size, self._kind = None, ""
         return super().parse_request()
 
     def log_request(self, code="-", size="-"):
@@ -1440,6 +1442,7 @@ class Handler(BaseHTTPRequestHandler):
         """An answer sent as it's made, in chunks (HTTP/1.1 chunked), so the first bytes go at once however long the
         whole takes: a proxy in front (nginx's 60 s) never waits for it, and nothing big is held in memory. Not gzipped:
         a phone's download manager saves what it's sent. A failure part-way is logged; the file then ends short."""
+        self._kind = kind  # for the request log: its size isn't known until it's sent
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", kind)
         self.send_header("Cache-Control", "no-store")
