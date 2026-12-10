@@ -249,6 +249,12 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**A quieter start (0.94.1).** Two things done at every start are done once now. Songs whose saved beats were empty
+were "worked out again from their saved beats" each time, and never were: each is analysed once more from its sound
+(in case the beats went missing), and a song that fails then shows as failed. How often the sound agrees with the
+tags' genres is kept, and counted again only when a song's tag or sound genres change; reading the library no longer
+rewrites tag genres that didn't change.
+
 **Concerts taken out (0.94.0).** Listening › Discover › Concerts, its settings and `GET /api/v1/concerts` are gone.
 On the first start, the concerts kept here, the town and the SerpApi key are removed from the database.
 
