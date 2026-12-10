@@ -70,6 +70,18 @@ CREATE TABLE IF NOT EXISTS marks (
 CREATE INDEX IF NOT EXISTS marks_song ON marks (song_id);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 DELETE FROM settings WHERE key IN ('concerts', 'concerts_last') OR substr(key, 1, 9) = 'concerts_';  -- and its settings
+-- Each change to a song's tag or sound genres counts one (0.94.1): the sound's agreement with the tags is counted
+-- again only when this moved, not at every start.
+CREATE TRIGGER IF NOT EXISTS genres_changed_insert AFTER INSERT ON genres WHEN NEW.source IN ('sound', 'tag') BEGIN
+    INSERT INTO settings VALUES ('genres_changed', '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS genres_changed_delete AFTER DELETE ON genres WHEN OLD.source IN ('sound', 'tag') BEGIN
+    INSERT INTO settings VALUES ('genres_changed', '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS genres_changed_update AFTER UPDATE ON genres
+    WHEN OLD.source IN ('sound', 'tag') OR NEW.source IN ('sound', 'tag') BEGIN
+    INSERT INTO settings VALUES ('genres_changed', '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1;
+END;
 CREATE TABLE IF NOT EXISTS measures (
     song_id TEXT PRIMARY KEY, ref_lufs REAL, start_ramp TEXT, end_ramp TEXT, duration_ms INTEGER, key TEXT, scale TEXT,
     key_strength REAL, version INTEGER, measured_at REAL, error TEXT, source TEXT
@@ -514,9 +526,14 @@ class Store:
             self.db.execute("UPDATE songs SET path=?, tail=? WHERE id=? AND path IS NULL",
                             (song["path"], match.tail(song["path"]), song_id))
         if home is None or home[0] == server and how is None:
-            self.db.execute("DELETE FROM genres WHERE song_id=? AND source=?", (song_id, source))
-            for label in song.get("genres") or []:
-                self.db.execute("INSERT OR REPLACE INTO genres VALUES (?,?,?,?)", (song_id, source, label, 1.0))
+            # Written only when they differ (0.94.1): each read of the library used to rewrite every song's, so the
+            # count of changes below (``genres_changed``) moved with nothing changed.
+            labels = list(dict.fromkeys(song.get("genres") or []))
+            had = {r[0] for r in self.db.execute("SELECT label FROM genres WHERE song_id=? AND source=?", (song_id, source))}
+            if had != set(labels):
+                self.db.execute("DELETE FROM genres WHERE song_id=? AND source=?", (song_id, source))
+                for label in labels:
+                    self.db.execute("INSERT OR REPLACE INTO genres VALUES (?,?,?,?)", (song_id, source, label, 1.0))
         if queued is not None and self.db.execute(
                 "INSERT OR IGNORE INTO jobs (song_id, state, queued_at) VALUES (?, 'queued', ?)",
                 (song_id, time.time())).rowcount:
@@ -1047,6 +1064,12 @@ class Store:
         return [(r["song_id"], r["model"]) for r in self._rows(
             "SELECT song_id, model FROM results WHERE (analysis_version IS NULL OR analysis_version < ?) "
             "AND beats IS NOT NULL", (version,))]
+
+    def stale_without_beats(self, version):
+        """Those of :meth:`stale_results` whose saved beats are empty: nothing to work out again from (0.94.1)."""
+        return [(r["song_id"], r["model"]) for r in self._rows(
+            "SELECT song_id, model FROM results WHERE (analysis_version IS NULL OR analysis_version < ?) "
+            "AND beats IS NOT NULL AND TRIM(beats) IN ('', '[]')", (version,))]
 
     def without_levels(self):
         """Songs analysed before their sound was measured (0.5.0), to be analysed again for their phrases."""

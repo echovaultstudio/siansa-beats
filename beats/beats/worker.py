@@ -441,6 +441,18 @@ class Worker:
         if kept:
             self.store.event(f"{kept} songs come out the same after the update: kept as they are")
         stale = self.store.stale_results(grid.ANALYSIS_VERSION)
+        # A result without saved beats can't be worked out from them (0.94.1: 221 songs were "worked out again" at
+        # every start and never were). Each is analysed once more from its sound, in case the beats went missing
+        # (a bad download): its new result is up to date, and one that fails shows as failed. Its old result is
+        # marked up to date meanwhile, so it isn't counted here again.
+        empty = self.store.stale_without_beats(grid.ANALYSIS_VERSION)
+        if empty:
+            queued = sum(1 for song_id, _ in empty if self.store.queue(song_id, force=True))
+            for song_id, model in empty:
+                self.store.update_result(song_id, model, {"analysis_version": grid.ANALYSIS_VERSION})
+            self.store.event(f"{len(empty)} songs had no saved beats to work out again: {queued} analysed again from "
+                             "their sound, once")
+            stale = [s for s in stale if s not in set(empty)]
         if stale:
             self.store.event(f"Working out {len(stale)} songs again from their saved beats (an update changed how)…")
             self.regridding = {"done": 0, "total": len(stale)}
@@ -557,7 +569,16 @@ class Worker:
 
     def compare_with_tags(self):
         """Works out how often the songs' sound agrees with their tags (:func:`beats.genres.agreement`, shown on the
-        page; the tags play no part in a song's genres). The number of songs with styles."""
+        page; the tags play no part in a song's genres). The number of songs compared, or 0 when nothing changed.
+
+        Kept in the database with the count of genre changes it was made at (0.94.1): it read every song's genres at
+        every start, a few seconds that held up the first answers to the apps. It's counted again only when a song's
+        tag or sound genres changed since."""
+        changed = self.store.setting("genres_changed", 0)
+        kept = self.store.setting("genre_report")
+        if kept and kept.get("changed") == changed and kept.get("report") is not None:
+            self.genre_report = kept["report"]
+            return 0
         taxonomy = self.taxonomy()
         if taxonomy is None:
             return 0
@@ -565,6 +586,7 @@ class Worker:
         report = [(by["sound"], _merge(taxonomy.match(label) for label, _ in by.get("tag", [])))
                   for by in rows.values() if by.get("sound")]
         self.genre_report = genres.agreement(report)
+        self.store.set_setting("genre_report", {"changed": changed, "report": self.genre_report})
         return len(report)
 
     def _style_loop(self):

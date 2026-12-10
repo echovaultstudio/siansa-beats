@@ -254,6 +254,12 @@ phone, what, the answer, its size and how long it took. Pictures are counted onc
 questions show only with Debug details. A slow request no longer makes a warning each: a request that keeps being slow
 does, once. See [Requests in the log](#use-it).
 
+**A quieter start (0.94.1).** Two things done at every start are done once now. Songs whose saved beats were empty
+were "worked out again from their saved beats" each time, and never were: each is analysed once more from its sound
+(in case the beats went missing), and a song that fails then shows as failed. How often the sound agrees with the
+tags' genres is kept, and counted again only when a song's tag or sound genres change; reading the library no longer
+rewrites tag genres that didn't change.
+
 **Concerts taken out (0.94.0).** Listening › Discover › Concerts, its settings and `GET /api/v1/concerts` are gone.
 On the first start, the concerts kept here, the town and the SerpApi key are removed from the database.
 

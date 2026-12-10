@@ -42,6 +42,17 @@ CATALOG = [
 ]
 
 
+
+
+class _Taxonomy:
+    """Matches no tag: enough for the agreement to be counted."""
+
+    def match(self, label):
+        return set(), set()
+
+
+D_TAXONOMY = _Taxonomy()
+
 class FakeStyle:
     """The style model's stand-in: Control sounds like trance, Deep like deep house, Waltz like trance too (its Pop
     tag is wrong)."""
@@ -576,6 +587,47 @@ class ServiceTest(Service):
         self.assertRegex(app_line[0], r"^max · Siansa/1\.4\.2 \(Pixel 8\) · GET /api/v1/capabilities\?user=max → 200 · "
                                       r"\d+ (B|kB) · .* · id r42$")
         self.assertIn("DEBUG", [level for level, m in lines if "/api/status" in m])
+
+    def test_a_result_without_saved_beats_is_analysed_again_once(self):
+        # 0.94.1: a result whose saved beats were empty was "worked out again" at every start, and never was.
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        db = self.app.store
+        with db.lock, db.db:
+            db.db.execute("UPDATE results SET beats='[]', analysis_version=NULL WHERE song_id='t140'")
+        calls = self.tracker.calls
+        self.assertEqual(self.app.worker.regrid(), 0)  # nothing to work out from its beats
+        self.wait_done()
+        self.assertEqual(self.tracker.calls, calls + 1)  # analysed again from its sound
+        self.assertTrue(db.result("t140", self.app.config.model, with_beats=True)["beats"])
+        self.assertEqual(self.app.worker.regrid(), 0)
+        self.wait_done()
+        self.assertEqual(self.tracker.calls, calls + 1)  # once: not again at the next start
+
+    def test_the_genre_agreement_is_kept_until_a_genre_changes(self):
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        worker, store = self.app.worker, self.app.store
+        counted = []
+        worker.taxonomy = lambda: (counted.append(1), D_TAXONOMY)[1]
+        store.set_genres("t140", "sound", ["Rock---Punk"], [0.9])
+        self.assertEqual(worker.compare_with_tags(), 1)
+        report = worker.genre_report
+        worker.genre_report = None
+        self.assertEqual(worker.compare_with_tags(), 0)  # as at a start: read back, nothing counted
+        self.assertEqual(worker.genre_report, report)
+        self.assertEqual(len(counted), 1)
+        before = store.setting("genres_changed")
+        song = dict(store.song("t140"))
+        song["genres"] = [label for label, _ in store.genre_rows(["t140"]).get("t140", {}).get("tag", [])]
+        store.add_song(song)
+        self.assertEqual(store.setting("genres_changed"), before)  # read again with the same tags: no change
+        store.set_genres("t140", "sound", ["Electronic---House"], [0.8])
+        self.assertGreater(store.setting("genres_changed"), before)
+        self.assertEqual(worker.compare_with_tags(), 1)  # a genre changed: counted again
+        self.assertEqual(len(counted), 2)
 
     def test_the_data_comes_out_for_tuning(self):
         self.start()
