@@ -245,15 +245,6 @@ main > section.on { display: grid; gap: 16px; }
 .dv-list .t b { font-weight: 600; white-space: nowrap; } .dv-list .t span { font-size: 0.8125rem; color: var(--muted); }
 .dv-list .dv-head { display: block; padding: 12px 8px 4px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
 .dv-list .dv-head:first-child { padding-top: 0; }
-/* Concerts grouped by artist (0.93.3): one row each, opened to their evenings; a mark on those in your town. */
-.dv-list li.cc-group { display: block; padding: 0; }
-.cc-group summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; border-radius: 12px; }
-.cc-group summary::-webkit-details-marker { display: none; }
-.cc-group summary::after { content: "▾"; color: var(--muted); transition: transform .2s; }
-.cc-group details[open] summary::after { transform: rotate(180deg); }
-.cc-group ul { list-style: none; margin: 0 0 8px; padding: 0 0 0 68px; display: grid; gap: 2px; }
-.cc-group ul li { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 8px; }
-.cc-home { display: inline-block; margin: 0 4px 0 0; padding: 1px 8px; border-radius: 999px; background: var(--amber); color: var(--on-amber); font-size: 0.75rem; font-weight: 600; vertical-align: middle; }
 .tm-seg { margin-bottom: 12px; }
 .tm-seg button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); }
 .tm-join { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
@@ -1214,7 +1205,6 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <button type="button" data-dv="artists" aria-pressed="true">Artists like yours</button>
             <button type="button" data-dv="releases" aria-pressed="false">New releases</button>
             <button type="button" data-dv="missing" aria-pressed="false">Missing albums</button>
-            <button type="button" data-dv="concerts" aria-pressed="false" id="dv-concerts-tab" hidden>Concerts</button>
           </div>
           <button type="button" id="dv-again">Look again now</button>
         </div>
@@ -1318,18 +1308,6 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <label class="toggle"><input type="checkbox" id="tm-lf-send"> Send to Last.fm</label>
             <button type="button" id="tm-lf-off">Disconnect</button>
           </div>
-        </div>
-        <!-- Concerts (0.93, for now): from Google's listings through SerpApi, with a free key of your own. -->
-        <div class="card" data-fold>
-          <h3>Concerts</h3>
-          <p class="sub" id="cc-state" role="status"></p>
-          <form class="form" id="cc-form">
-            <label>Your town<input type="text" id="cc-town" autocomplete="off" placeholder="Helsinki" required></label>
-            <label>Also elsewhere in<select id="cc-area"><option value="">Nowhere else: your town only</option><option>Europe</option><option>North America</option><option>South America</option><option>Asia</option><option>Oceania</option><option>Africa</option></select></label>
-            <label>SerpApi key<input type="password" id="cc-key" autocomplete="off" placeholder="Kept as it is when left empty"></label>
-            <div class="controls"><button type="submit" class="primary">Save</button><button type="button" id="cc-now" hidden>Look now</button><button type="button" id="cc-forget" hidden>Turn off</button></div>
-            <p class="sub wide">Concerts by the artists each listener plays, their favourites, artists in the genres they play most and artists like theirs: in your town first, then across the continent you choose, from Google's listings. A free key from serpapi.com (250 searches a month): each night a few artists are looked up in turn, so each is checked about once a week. Shown under Discover, and in the app.</p>
-          </form>
         </div>
       </div>
     </section>
@@ -3631,7 +3609,6 @@ function drawCommon(d) {
   $("tm-lastfm").hidden = !!lf.connected;
   $("tm-lf-off-box").hidden = !lf.connected;
   $("tm-lf-send").checked = !!lf.connected && !lf.paused;
-  drawConcertSettings();
   $("tm-lastfm-state").textContent = lf.connected && lf.paused
     ? `${d.user || "This listener"}'s listens aren't sent to Last.fm (${lf.name}): switched off. Still connected; switch it on to send new ones again.`
     : lf.connected
@@ -3657,7 +3634,7 @@ function drawHero() {
     kicker = "Time machine"; label = tm.data ? tm.data.period.label : "Time machine";
     sub = tm.data ? (tm.data.totals.listens ? `${lxPlays(tm.data.totals.listens)} · ${tmHours(tm.data.totals.seconds)} hours` : "Nothing played") +
       (tm.data.period.year ? "" : ` · since ${new Date(all.first * 1000).toLocaleDateString(undefined, {year: "numeric", month: "long"})}`) : "Loading…";
-  } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories, Last.fm and concerts"; }
+  } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories and Last.fm"; }
   else if (tab === "discover") { kicker = "Discover"; label = "Music you don't have yet"; sub = "From the artists you play, most of all this month. New each night."; }
   if (shown && shown.top) face = (shown.top.artists.find((a) => a.face) || {}).face;
   $("tm-kicker").textContent = kicker;
@@ -3760,12 +3737,9 @@ async function refreshListening() {
       if (k !== tm.dataKey) { tm.dataKey = k; drawMachine(got); }
     }
     if (tm.tab === "discover") {
-      const [got, concerts] = await Promise.all([api("api/discover?" + base()), api("api/concerts?" + base()).catch(() => null)]);
+      const got = await api("api/discover?" + base());
       if (seq !== tm.seq) return;
       tm.discover = got;
-      tm.concerts = concerts;
-      $("dv-concerts-tab").hidden = !(concerts && concerts.on);
-      if (tm.dvPart === "concerts" && !(concerts && concerts.on)) tm.dvPart = "artists";
       drawDiscover();
     }
     if (has && tm.tab === "profile") {
@@ -3804,32 +3778,6 @@ function drawDiscover() {
     rows = (d.artists || []).map((a) => dvRow(a.photo, true, a.name, `Like ${a.because.slice(0, 2).join(" and ")}` + (a.fans ? ` · ${num(a.fans)} fans` : ""), a.link)).join("");
   } else if (tm.dvPart === "releases") {
     rows = (d.releases || []).map((r) => dvRow(r.cover, false, r.title, [r.artist, DV_KIND[r.kind] || "Album", r.released].filter(Boolean).join(" · "), r.link)).join("");
-  } else if (tm.dvPart === "concerts") {
-    // One row per artist (0.93.3, the owner: "group artists so all concerts fall under the one group after expanding,
-    // with a special mark if the artist is performing in your home town"): those in your town first, as given.
-    const c = tm.concerts || {};
-    const groups = new Map();
-    for (const x of c.concerts || []) {
-      if (!groups.has(x.artist)) groups.set(x.artist, []);
-      groups.get(x.artist).push(x);
-    }
-    const dayOf = (x) => {
-      const day = new Date(x.date + "T12:00:00");
-      return day.toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short", year: day.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined});
-    };
-    const place = (x) => [x.venue, x.city, x.near ? "" : x.country].filter(Boolean).join(", ");
-    // Each artist's soonest first; those with an evening in your town before the rest (as Siansa Beats gives them).
-    for (const list of groups.values()) list.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
-    rows = [...groups.entries()].map(([artist, list]) => {
-      const first = list[0];
-      const home = list.some((x) => x.near);
-      const img = first.photo ? `<img loading="lazy" decoding="async" alt="" src="${esc(first.photo)}" onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'dv-blank'}))">` : '<span class="dv-blank"></span>';
-      const line = `${list.length === 1 ? "1 concert" : `${list.length} concerts`} · next ${dayOf(first)}, ${first.city || first.venue}` + (first.like ? ` · like ${first.like}` : "");
-      const evenings = list.map((x) => `<li><span class="t"><b>${esc(dayOf(x))}${x.time ? " · " + esc(x.time) : ""}</b><span>${x.near ? '<span class="cc-home">Your town</span> ' : ""}${esc(place(x))}</span></span>` +
-        (x.link && /^https:\/\//.test(x.link) ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Tickets</a>` : "<span></span>") + "</li>").join("");
-      return `<li class="cc-group round"><details><summary>${img}<span class="t"><b>${home ? `<span class="cc-home">In ${esc(c.town)}</span>` : ""}${esc(artist)}</b><span>${esc(line)}</span></span></summary><ul>${evenings}</ul></details></li>`;
-    }).join("");
-    if (!rows) rows = `<li class="dv-head">${c.checked ? `None near ${esc(c.town)} yet: ${c.checked} of the artists looked up so far.` : "Looked up a few artists each night: the first ones come tomorrow."}</li>`;
   } else {
     rows = (d.missing || []).filter((m) => m.albums.length).map((m) => `<li class="dv-head">${esc(m.artist)}: you have ${m.have} of ${m.total} albums</li>` +
       m.albums.map((a) => dvRow(a.cover, false, a.title, [DV_KIND[a.kind] || "Album", (a.released || "").slice(0, 4)].filter(Boolean).join(" · "), a.link)).join("")).join("");
@@ -3877,45 +3825,6 @@ $("tm-lastfm").addEventListener("submit", async (e) => {
     ["tm-lf-key", "tm-lf-secret", "tm-lf-name", "tm-lf-password"].forEach((id) => { $(id).value = ""; });
     refreshListening();
   } catch (err) { $("tm-lastfm-state").textContent = err.message; }
-});
-// Concerts (0.93): the town and SerpApi's key, kept here for every listener.
-async function drawConcertSettings() {
-  try {
-    const c = await api("api/concerts?user=" + encodeURIComponent(tm.user || ""));
-    if (document.activeElement !== $("cc-town")) $("cc-town").value = c.town || "";
-    if (document.activeElement !== $("cc-area")) $("cc-area").value = c.area || "";
-    $("cc-forget").hidden = !c.key;
-    $("cc-now").hidden = !c.on;
-    $("cc-now").disabled = !!c.looking;
-    $("cc-now").title = "Looks up the next 3 artists now, the most played first";
-    $("cc-state").textContent = c.on
-      ? (c.looking ? `Looking up your most played artists near ${c.town} now…` : `Looking near ${c.town}: ${num(c.used)} of ${num(c.budget)} searches used this month.`) + (c.error ? ` ${c.error}.` : "")
-      : "Off. Set your town and a free SerpApi key to see concerts by the artists you play.";
-  } catch (e) { $("cc-state").textContent = e.message; }
-}
-$("cc-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  try {
-    await api("api/concerts", {method: "POST", body: JSON.stringify({town: $("cc-town").value.trim(), area: $("cc-area").value, key: $("cc-key").value.trim() || null})});
-    $("cc-key").value = "";
-    drawConcertSettings();
-  } catch (err) { $("cc-state").textContent = err.message; }
-});
-// Tonight's searches now (0.93.1): what's found shows under Discover › Concerts.
-$("cc-now").addEventListener("click", async () => {
-  try {
-    await api("api/concerts/now", {method: "POST", body: JSON.stringify({user: tm.user || ""})});
-    drawConcertSettings();
-    const wait = setInterval(async () => {
-      const c = await api("api/concerts").catch(() => null);
-      if (!c || !c.looking) { clearInterval(wait); drawConcertSettings(); refreshListening(); }
-    }, 3000);
-  } catch (err) { $("cc-state").textContent = err.message; }
-});
-$("cc-forget").addEventListener("click", async () => {
-  if (!confirm("Turn concerts off and forget the key?")) return;
-  try { await api("api/concerts", {method: "POST", body: JSON.stringify({forget: true})}); drawConcertSettings(); }
-  catch (err) { banner(err.message); }
 });
 // Each listener's own switch (0.92): off sends nothing of theirs, still connected.
 $("tm-lf-send").addEventListener("change", async (e) => {

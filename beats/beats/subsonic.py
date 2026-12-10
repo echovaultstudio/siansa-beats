@@ -229,13 +229,6 @@ class Subsonic:
                 return out
             start += page
 
-    def favourite_artists(self):
-        """The artists this user starred, and those of the albums and songs they starred (0.93.1, for concerts)."""
-        starred = self._get("getStarred2").get("starred2") or {}
-        names = [a.get("name") for a in starred.get("artist") or []]
-        names += [a.get("artist") for a in starred.get("album") or []] + [s.get("artist") for s in starred.get("song") or []]
-        return [n for n in names if n]
-
     def most_played(self, limit=20):
         """The ids of the songs this user has played most, the most played first (Navidrome's own API)."""
         if not self.configured:

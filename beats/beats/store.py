@@ -61,12 +61,15 @@ CREATE TABLE IF NOT EXISTS results (
     model_seconds REAL, analysed_at REAL, beats TEXT, downbeats TEXT, PRIMARY KEY (song_id, model)
 );
 DROP TABLE IF EXISTS plugin;  -- the Siansa plugin's readings, compared with up to 0.13: no longer asked for
+DROP TABLE IF EXISTS concerts_kept;  -- concerts (0.93 to 0.93.3): taken out in 0.94.0, with what they kept
+DROP TABLE IF EXISTS concerts_artists;
 CREATE TABLE IF NOT EXISTS events (at REAL, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS marks (
     id INTEGER PRIMARY KEY AUTOINCREMENT, song_id TEXT, seconds REAL, created_at REAL
 );
 CREATE INDEX IF NOT EXISTS marks_song ON marks (song_id);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+DELETE FROM settings WHERE key IN ('concerts', 'concerts_last') OR substr(key, 1, 9) = 'concerts_';  -- and its settings
 CREATE TABLE IF NOT EXISTS measures (
     song_id TEXT PRIMARY KEY, ref_lufs REAL, start_ramp TEXT, end_ramp TEXT, duration_ms INTEGER, key TEXT, scale TEXT,
     key_strength REAL, version INTEGER, measured_at REAL, error TEXT, source TEXT

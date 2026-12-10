@@ -249,33 +249,16 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
-**Concerts by artist, with pictures; a quieter status (0.93.3).** Listening › Discover › Concerts shows one row per
-artist, with their picture (from Deezer), how many concerts and the next one; open it for every evening. An artist
-playing in your town has an **In Helsinki** mark, and that evening a **Your town** mark. The Overview's status no longer
-waits half a second for its numbers each time (0.2 s at most), counts the vocals and the songs to hear again behind the
-answer too, and a slow answer's log line says what the rest of the time went to.
+**Concerts taken out (0.94.0).** Listening › Discover › Concerts, its settings and `GET /api/v1/concerts` are gone.
+On the first start, the concerts kept here, the town and the SerpApi key are removed from the database.
+
+**A quieter status (0.93.3).** The Overview's status no longer waits half a second for its numbers each time (0.2 s at
+most), counts the vocals and the songs to hear again behind the answer too, and a slow answer's log line says what the
+rest of the time went to.
 
 **A quicker Overview (0.93.2).** Siansa Beats' status, asked every two seconds while its page is open, counted the
 queue, the fingerprints and the bad blends anew each time: 2 to 4 seconds an answer on a big library. They're now kept
 and worked out again behind the answer, as its other numbers are.
-
-**Concerts: Look now any time (0.93.2).** Each press of **Look now** looks up the listener's next 3 artists straight
-away, the most played first, from the month's searches; the night still takes its turn. When concerts do nothing, the
-log says why (no town or key, nobody to look up for yet).
-
-**Concerts: Look now (0.93.1).** Listening › Settings › Concerts has **Look now**: tonight's searches straight away, the
-most played artists first, to see that the key works. Artists who have stopped (a band that split, an artist who died, as MusicBrainz
-says) aren't looked up, and an artist found nowhere three times in a row rests for two months, so the searches go to
-artists who play. Beside your most played, it also looks up your music server's favourites (Navidrome's stars,
-Emby's or Jellyfin's favourites, for the user of the same name), artists of your library in the genres you played most
-in the last three months, and artists like yours (Discover's), in turn. **Also elsewhere in** picks a continent:
-concerts in your town come first, then the rest of it.
-
-**Concerts (0.93.0, for now).** Concerts near your town by the artists each listener plays, from Google's event
-listings through SerpApi. Set your town and a free key from serpapi.com (250 searches a month) under Listening ›
-Settings › Concerts. Each night a few of each listener's most played artists are looked up in turn, so each is checked
-about once a week and the month's searches never run out. They show under Listening › Discover › Concerts, and in the
-app's Discover (`GET /api/v1/concerts`). This may be taken out again later.
 
 **Each listener's own Last.fm switch (0.92.0).** Under Listening › Settings, a listener connected to Last.fm has a
 "Send to Last.fm" switch. Off, nothing of theirs goes to Last.fm (not their listens, what's playing or a heart), and
