@@ -249,6 +249,11 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**A log of the apps' requests (0.95.0).** The log has a line for each request an app makes: who, from which app and
+phone, what, the answer, its size and how long it took. Pictures are counted once a minute, and the page's own
+questions show only with Debug details. A slow request no longer makes a warning each: a request that keeps being slow
+does, once. See [Requests in the log](#use-it).
+
 **Concerts taken out (0.94.0).** Listening › Discover › Concerts, its settings and `GET /api/v1/concerts` are gone.
 On the first start, the concerts kept here, the town and the SerpApi key are removed from the database.
 
@@ -716,6 +721,19 @@ done or failed, errors with their traceback. Tick **Debug details** to add every
 sizes, what the model and the grid found, and every request to Navidrome with how long it took; it's kept across
 restarts, so turn it off when the problem is found (a pill at the top says while it's on). `LOG_LEVEL=debug` turns it
 on from the start. Passwords and tokens are never written: Navidrome's login token is taken out of every line.
+
+**Requests in the log (0.95).** Each request an app makes (the Siansa app, the TV, another app through the
+OpenSubsonic side) is one line, in the `requests` part: who it's for, the app and phone when it says (`Siansa/1.4.2
+(Pixel 8)`), what was asked, the answer, its size, how long it took, and the app's request id, which the app's own log
+has too:
+
+    max · Siansa/1.4.2 (Pixel 8) · GET /api/v1/mixes?user=max → 200 · 12 kB · 0.4 s · id 7f3a9c
+
+- **Usual (info):** those lines, the page's changes (Save, Look again), and the pictures sent counted once a minute
+  ("Pictures: 120 sent in the last minute"). A slow request says **slow** on its own line.
+- **Debug details:** every request too: each picture and the page's own questions every few seconds.
+- **Warnings** stay for what needs a look: a request that failed here, and a request that keeps being slow (3 times in
+  5 minutes), said once in one line. Not in the first two minutes after a start, while everything is first worked out.
 
 **When something's wrong or stuck,** **Download debug report** saves one file with the versions (torch, CUDA, the
 GPU), the setup (addresses, never passwords), the status, where each part of the service is right now (a stuck one
