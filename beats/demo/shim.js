@@ -148,15 +148,11 @@
     return {rows: rows.slice(offset, offset + limit), total: rows.length, letters};
   }
 
-  // Concerts (0.93) ask SerpApi with a key of your own: off in the demo.
-  function concertsOff() { return {on: false, town: "", key: false, used: 0, budget: 240, error: null, source: "google", checked: 0, concerts: []}; }
-
   async function get(path, q) {
     const key = path + (q.toString() ? "?" + sorted(q) : "");
     if (path === "api/songs") return ok(songsList(q));
     if (path === "api/browse") return ok(browseList(q));
     if (path === "api/discover") return ok(discoverDemo());
-    if (path === "api/concerts") return ok(concertsOff());
     if (path === "api/mixes" && !q.get("part") && mixesTurn) return ok(answers["mixes:again"][(mixesTurn - 1) % answers["mixes:again"].length]);
     if (path === "api/voice/songs") {
       const whole = answers[`api/voice/songs?limit=1000&line=${q.get("line")}&offset=0&order=${q.get("order")}`];
@@ -205,8 +201,6 @@
     }
     if (path === "api/mixes/keep") { answers["api/mixes/settings"].keep_days = body.days; return ok({keep_days: body.days}); }
     if (path === "api/discover/again") return ok({user: "", started: false});
-    if (path === "api/concerts") return ok(concertsOff());  // a key isn't kept in the demo: it stays off
-    if (path === "api/concerts/now") return ok({started: false, ...concertsOff()});
     if (path === "api/mixes/again") { mixesTurn += 1; return ok({user: answers["api/mixes/settings"].user, times: mixesTurn}); }
     if (path === "api/vocals") {
       for (const where of [answers["api/vocals"], answers["api/status"].vocals]) for (const k of ["on", "only_sung", "alone"]) if (k in body) where[k] = body[k];

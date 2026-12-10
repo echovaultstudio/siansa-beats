@@ -65,8 +65,6 @@ jobs:
         run: cd beats && python3 -P tests/test_mixes.py
       - name: Discover, worked out here from the listening (0.91)
         run: cd beats && python3 -P tests/test_discover.py
-      - name: Concerts by the listener's artists, from Google's listings (0.93)
-        run: cd beats && python3 -P tests/test_concerts.py
       - name: The AI service that names the mixes (0.54)
         run: cd beats && python3 -P tests/test_ai.py
       - name: Memory handed back (0.34)

@@ -203,5 +203,32 @@ class Working(unittest.TestCase):
         self.assertEqual(self.discover.answer("max")["artists"], before)
 
 
+
+class ConcertsGoneTest(unittest.TestCase):
+    """Concerts were taken out in 0.94.0: what they kept goes on the first start, Discover's own settings stay."""
+
+    def test_what_concerts_kept_is_removed(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = os.path.join(folder, "beats.db")
+        import sqlite3
+        db = sqlite3.connect(path)
+        db.executescript("""
+            CREATE TABLE concerts_kept (user TEXT, at REAL, answer TEXT);
+            CREATE TABLE concerts_artists (artist TEXT PRIMARY KEY, ended INTEGER, photo TEXT);
+            CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+            INSERT INTO settings VALUES ('concerts', '{"town": "Helsinki"}'), ('concerts_last', '1'),
+                ('concerts_next:max', '3'), ('concerts_favourites:max', '{}'), ('discover_asked', '{}');
+        """)
+        db.commit()
+        db.close()
+        store = Store(path)
+        tables = {r[0] for r in store.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        self.assertFalse({"concerts_kept", "concerts_artists"} & tables)
+        keys = [r[0] for r in store.db.execute("SELECT key FROM settings")]
+        self.assertIn("discover_asked", keys)
+        self.assertEqual([], [k for k in keys if k.startswith("concerts")])
+
+
 if __name__ == "__main__":
     unittest.main()
