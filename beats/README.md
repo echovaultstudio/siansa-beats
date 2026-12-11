@@ -249,11 +249,21 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
+Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the
+network now: the TV or phone puts its **public** key in the code (made for that one code; its private half never
+leaves it), the key Siansa Beats makes is encrypted to it (ECDH P-256, HKDF-SHA256, AES-GCM), and only the device itself,
+with its new key, can say it has it. The page and the device show the same six-digit number, worked out from that
+public key, so a request changed on the way wouldn't match. **Make a key** under Setup › Access now makes a named key
+for one app or phone, listed with the TVs and phones: each says when it was last used and by what, and **Remove** stops
+only that one. The one key every app shared before is listed too, with when it was last used, until you remove it.
+This page's own password still crosses your home network as it's typed unless Siansa Beats is behind HTTPS.
+
 **TVs added from their QR code (0.96.0).** On a Siansa TV, Settings › Siansa Beats shows a QR code. Scan it with your
 phone on the home network: it opens **Add this TV** here (sign in first when the page has a password), and one press
-gives the TV a key of its own, which the TV picks up encrypted within a few seconds (Siansa Beats connects to nothing
-itself; a key its TV hasn't confirmed having within ten minutes is removed). The TV then uses everything Siansa Beats does (it has a switch
-for each), with nothing typed on the TV. Each TV is listed under Setup › Access with **Remove**: removing one stops only that TV. A TV
+gives the TV a key of its own, which the TV picks up within a few seconds (Siansa Beats connects to nothing itself; a
+key its device hasn't confirmed having within ten minutes is removed). The TV then uses everything Siansa Beats does
+(it has a switch for each), with nothing typed on the TV. Each is listed under Setup › Access with **Remove**. A device
 is added, and picks up its key, only from the home network (the request and every proxy it came through on a private
 address), and only a browser signed in on the page can add one.
 
@@ -1032,8 +1042,8 @@ No secret is kept as plain text, and none belongs in the YAML (0.24.0).
 | Secret | How it's kept |
 |---|---|
 | The page's password | **Hashed** (scrypt, salted). It can't be read back, only checked. |
-| The app's key | **Hashed** (SHA-256 of a random key). It's shown once, when you make it under Settings › Access. |
-| A TV's key | **Hashed** (SHA-256 of a random key, 0.96). It's given once to the TV that was added, sealed with the one-time key in that TV's QR code (AES-GCM), and never shown. |
+| The one key every app shared (before 0.97) | **Hashed** (SHA-256 of a random key). Listed under Setup › Access until you remove it; keys are now made one per app. |
+| A device's key | **Hashed** (SHA-256 of a random key, 0.96). A TV's or phone's is given once to it, encrypted to the public key in its code (0.97), and never shown; a key made on the page for an app is shown once. |
 | Emby's and Jellyfin's password | **Not kept.** It's used once to sign in; the sign-in token the server gives is kept, encrypted. If the server stops taking it (you signed its devices out), Edit the server and enter the password again. |
 | Navidrome's password | **Encrypted.** It can't be hashed: Siansa Beats has to say it to Navidrome each time, and a hash can't be said in its place. |
 | A browser's sign-in | **Hashed** (SHA-256 of a random session token, 0.43). The token itself is only in the browser's cookie, which scripts can't read and other sites aren't sent; it lasts 30 days, and ends at Sign out, a changed password or a reset. |

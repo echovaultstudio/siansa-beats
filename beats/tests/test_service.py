@@ -999,41 +999,50 @@ class ServiceTest(Service):
 
     @staticmethod
     def _tv_code():
-        """A TV's QR code: its claim code and its one-time key."""
+        """A device's code: its claim code, its private key, and its public key as the code says it."""
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
         b64 = lambda raw: base64.urlsafe_b64encode(raw).decode().rstrip("=")  # noqa: E731
-        key = os.urandom(32)
-        return b64(os.urandom(16)), key, b64(key)
+        private = ec.generate_private_key(ec.SECP256R1())
+        public = private.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        return b64(os.urandom(16)), private, b64(public)
 
     def test_a_tv_added_from_its_qr_code_gets_a_key_of_its_own(self):
-        # 0.96: the owner, 11 Dec 2026: "scanning it, automatically adds the tv app to beats… only work from LAN".
-        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        # 0.96, 0.97: the owner, 11 Dec 2026: "make sure adding the devices over network is 100% secure".
+        from beats.devices import open_sealed
 
         self.start(password="s3cret")
         cookie = {"Cookie": self._signed_in()}
-        code, one_time, k = self._tv_code()
-        # The TV asks while its code shows: nothing yet, and it needs no key to ask.
+        code, private, pk = self._tv_code()
+        # The page shows the same six digits as the device, from its public key.
+        self.assertRegex(self.call(f"/api/tv/check?pk={pk}", password="", headers=cookie)["check"], r"^\d{3} \d{3}$")
+        # The device asks while its code shows: nothing yet, and it needs no key to ask.
         self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), {"waiting": True})
-        added = self.call("/api/tv/add", "POST", {"code": code, "name": "Living room", "k": k}, password="", headers=cookie)
-        sealed = self.call(f"/api/tv/claim?code={code}", password="")["sealed"]
-        raw = base64.urlsafe_b64decode(sealed + "=" * (-len(sealed) % 4))
-        given = json.loads(AESGCM(one_time).decrypt(raw[:12], raw[12:], None))
+        added = self.call("/api/tv/add", "POST", {"code": code, "name": "Living room", "pk": pk}, password="", headers=cookie)
+        sealed = self.call(f"/api/tv/claim?code={code}", password="")
+        given = open_sealed(private, sealed)
         self.assertEqual((given["id"], given["name"]), (added["added"], "Living room"))
-        # Again until the TV says it has it; the same code can't be added twice meanwhile.
-        self.assertEqual(self.call(f"/api/tv/claim?code={code}", password="")["sealed"], sealed)
+        # Again until the device says it has it; the same code can't be added twice meanwhile.
+        self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), sealed)
         with self.assertRaises(urllib.error.HTTPError) as caught:
-            self.call("/api/tv/add", "POST", {"code": code, "name": "Living room", "k": k}, password="", headers=cookie)
+            self.call("/api/tv/add", "POST", {"code": code, "name": "Living room", "pk": pk}, password="", headers=cookie)
         self.assertEqual(caught.exception.code, 409)
-        self.assertEqual(self.call("/api/tv/claimed", "POST", {"code": code}, password=""), {"claimed": True})
-        self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), {"waiting": True})
-        with self.assertRaises(urllib.error.HTTPError) as caught:
-            self.call("/api/tv/claimed", "POST", {"code": code}, password="")
-        self.assertEqual(caught.exception.code, 404)
-        # The TV's key works as the app's key does, and only until the TV is removed.
+        # Only with the new key can it say it has it.
+        for headers in ({}, {"Authorization": "Bearer not-the-key"}):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call("/api/tv/claimed", "POST", {"code": code}, password="", headers=headers)
+            self.assertEqual(caught.exception.code, 404)
         bearer = {"Authorization": f"Bearer {given['key']}"}
-        self.assertEqual(self.call("/api/v1/capabilities", password="", headers=bearer)["api"], 1)
-        self.assertEqual(self.call("/api/devices", password="", headers=cookie)["devices"][0]["name"], "Living room")
-        # A TV's key can't add or remove TVs: only a browser signed in on the page.
-        for method, path, body in (("POST", "/api/tv/add", {"code": self._tv_code()[0], "k": k}), ("DELETE", f"/api/devices/{given['id']}", None)):
+        self.assertEqual(self.call("/api/tv/claimed", "POST", {"code": code}, password="", headers=bearer), {"claimed": True})
+        self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), {"waiting": True})
+        # The device's key works as an app's key does, its use written down, and only until it's removed.
+        self.assertEqual(self.call("/api/v1/capabilities", password="", headers={**bearer, "User-Agent": "Siansa TV/1.9"})["api"], 1)
+        listed = self.call("/api/devices", password="", headers=cookie)["devices"][0]
+        self.assertEqual((listed["name"], listed["kind"]), ("Living room", "tv"))
+        self.assertIsNotNone(listed["used"])
+        # A device's key can't add or remove devices: only a browser signed in on the page.
+        for method, path, body in (("POST", "/api/tv/add", {"code": self._tv_code()[0], "pk": pk}), ("DELETE", f"/api/devices/{given['id']}", None)):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call(path, method, body, password="", headers=bearer)
             self.assertEqual(caught.exception.code, 403, path)
@@ -1042,28 +1051,34 @@ class ServiceTest(Service):
             self.call("/api/v1/profiles?ids=t140", password="", headers=bearer)
         self.assertEqual(caught.exception.code, 401)
 
+    def test_a_phone_is_added_the_same_way(self):
+        self.start()
+        code, private, pk = self._tv_code()
+        self.call("/api/tv/add", "POST", {"code": code, "name": "Siansa (Pixel 8)", "pk": pk, "kind": "phone"})
+        self.assertEqual(self.call("/api/devices")["devices"][0]["kind"], "phone")
+
     def test_a_tv_is_added_only_from_the_home_network(self):
         self.start()
-        code, _, k = self._tv_code()
+        code, _, pk = self._tv_code()
         outside = {"X-Forwarded-For": "8.8.8.8"}
-        for method, path, body in (("POST", "/api/tv/add", {"code": code, "k": k}), ("GET", f"/api/tv/claim?code={code}", None),
-                                   ("POST", "/api/tv/claimed", {"code": code}),
-                                   ("GET", f"/add-tv?code={code}", None)):
+        for method, path, body in (("POST", "/api/tv/add", {"code": code, "pk": pk}), ("GET", f"/api/tv/claim?code={code}", None),
+                                   ("POST", "/api/tv/claimed", {"code": code}), ("GET", f"/add-tv?code={code}&pk={pk}", None)):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call(path, method, body, headers=outside, raw=True)
             self.assertEqual(caught.exception.code, 403, path)
         self.assertEqual(self.app.devices.listed(), [])
-        r, page = self.call(f"/add-tv?code={code}&name=TV", raw=True)
+        r, page = self.call(f"/add-tv?code={code}&pk={pk}&name=TV", raw=True)
         self.assertIn(b"Add this TV", page)
         self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
-        # Only with a TV's claim code and one-time key.
-        for body in ({"code": "short", "k": k}, {"code": code, "k": "short"}, {"k": k}):
+        # Only with a device's claim code and public key.
+        for body in ({"code": "short", "pk": pk}, {"code": code, "pk": "short"}, {"pk": pk}):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call("/api/tv/add", "POST", body)
             self.assertEqual(caught.exception.code, 400, body)
-        with self.assertRaises(urllib.error.HTTPError) as caught:
-            self.call("/api/tv/claim?code=short")
-        self.assertEqual(caught.exception.code, 400)
+        for path in ("/api/tv/claim?code=short", "/api/tv/check?pk=short"):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call(path)
+            self.assertEqual(caught.exception.code, 400, path)
 
     def test_an_api_key_for_the_app(self):
         self.start(password="s3cret", api_key="k3y")

@@ -1,16 +1,26 @@
-"""TVs added from their QR code (0.96.0; the owner, 11 Dec 2026: "scanning it, automatically adds the tv app to beats…
-needs to be secure though and only work from LAN").
+"""Devices with a key of their own (0.96, 0.97; the owner, 11 Dec 2026: "scanning it, automatically adds the tv app to
+beats… needs to be secure though and only work from LAN", then "make sure adding the devices over network is 100%
+secure… a device added via api key should also show as a connected device in beats and have an option to revoke
+access").
 
-The Siansa TV app shows a QR code that opens ``/add-tv`` here on the phone, with a claim code the TV made and, after the
-``#`` (which a browser never sends), a one-time key it made too. Signed in on this page, you press Add: Siansa Beats
-makes the TV a key of its own and seals it with the one-time key (AES-GCM, as the app's own sign-in does). The TV,
-asking Siansa Beats for its claim code every few seconds while its code shows, takes it and says it has it. Siansa
-Beats never connects to anything itself. A key its TV hasn't confirmed within ten minutes is removed again. Only a hash of each TV's key is
-kept; the TVs are listed on the page under Access, each removed on its own. Adding and claiming are taken only from the
-home network, and adding only from a browser signed in here (or from any, when the page has no password).
+A Siansa TV shows a QR code, and the phone app has a button, that open ``/add-tv`` here with a claim code and the
+device's **public** key (an EC P-256 point the device made for this one code; its private half never leaves it). Signed
+in on this page you press Add: Siansa Beats makes the device a key of its own and encrypts it to that public key (an
+ephemeral ECDH key, HKDF-SHA256, AES-GCM). The device, asking for its claim code every few seconds, takes it and opens
+it with its private key, then says it has it, signing that request with the new key itself. So nothing that crosses
+the network can be used by anyone listening: the public key, the claim code and the sealed key are no good without
+the device's private key, and only the device itself can confirm. The device and this page show the same six-digit
+check number, worked out from the public key, so a request changed on the way doesn't match. A key its device hasn't
+confirmed within ten minutes is removed again.
+
+A key made on the page for an app (Setup › Access) is a device too, named when it's made. Each device is listed with
+when it was last used and by what, and removed on its own. Only a hash of each key is kept. Adding and claiming are
+taken only from the home network, and adding only from a browser signed in here (or from any, when the page has no
+password).
 """
 
 import base64
+import hashlib
 import ipaddress
 import json
 import os
@@ -18,15 +28,20 @@ import secrets
 import threading
 import time
 
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .vault import Vault
 
-KEY_BYTES = 32
 CODE_BYTES = 16
 NONCE_BYTES = 12
 NAME_MAX = 60
-CLAIM_SECONDS = 600  # a key not taken by its TV within this is removed again
+CLAIM_SECONDS = 600  # a key not confirmed by its device within this is removed again
+SEEN_EVERY = 60  # seconds: how often a device's last use is written down
+KDF_INFO = b"siansa-beats-device-key"
+KINDS = ("tv", "phone", "app")
 
 
 def home_network(address):
@@ -40,64 +55,104 @@ def home_network(address):
     return (ip.is_private or ip.is_loopback) and not ip.is_unspecified and not ip.is_multicast
 
 
+def _unb64(text):
+    text = str(text or "").strip()
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _b64(raw):
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
 def claim_code(text):
-    """The TV's claim code from the QR code (16 random bytes, base64url without padding), as given, or None."""
-    text = str(text or "").strip()
+    """The device's claim code (16 random bytes, base64url without padding), as given, or None."""
     try:
-        raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+        raw = _unb64(text)
     except (ValueError, TypeError):
         return None
-    return text if len(raw) == CODE_BYTES else None
+    return str(text).strip() if len(raw) == CODE_BYTES else None
 
 
-def one_time_key(text):
-    """The TV's one-time key from the QR code (32 bytes, base64url without padding), or None."""
-    text = str(text or "").strip()
+def public_key(text):
+    """The device's public key from its code (an uncompressed P-256 point, base64url), or None when it isn't one."""
     try:
-        key = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+        raw = _unb64(text)
+        key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), raw)
     except (ValueError, TypeError):
         return None
-    return key if len(key) == KEY_BYTES else None
+    return raw if raw[:1] == b"\x04" and key else None
 
 
-def seal(payload, key):
-    """``payload`` (a dict) as JSON sealed with ``key``: the nonce, then the ciphertext, as base64url without padding."""
+def check_number(raw_public_key):
+    """The six digits the device and this page both show for ``raw_public_key``: "482 913"."""
+    number = int.from_bytes(hashlib.sha256(raw_public_key).digest()[:4], "big") % 1_000_000
+    digits = f"{number:06d}"
+    return f"{digits[:3]} {digits[3:]}"
+
+
+def _box_key(shared):
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=KDF_INFO).derive(shared)
+
+
+def seal_for(raw_public_key, payload):
+    """``payload`` (a dict) encrypted to the device's public key: ``{"epk", "sealed"}``, the ephemeral public key and
+    the nonce then the ciphertext, each base64url. Only the device's private key opens it."""
+    theirs = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), raw_public_key)
+    mine = ec.generate_private_key(ec.SECP256R1())
+    box = _box_key(mine.exchange(ec.ECDH(), theirs))
     nonce = os.urandom(NONCE_BYTES)
-    sealed = AESGCM(key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), None)
-    return base64.urlsafe_b64encode(nonce + sealed).decode().rstrip("=")
+    sealed = AESGCM(box).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), None)
+    epk = mine.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    return {"epk": _b64(epk), "sealed": _b64(nonce + sealed)}
 
 
-def clean_name(name):
+def open_sealed(private_key, answer):
+    """What :func:`seal_for` sealed, with the device's ``private_key``: the device's side, for the tests."""
+    theirs = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), _unb64(answer["epk"]))
+    raw = _unb64(answer["sealed"])
+    return json.loads(AESGCM(_box_key(private_key.exchange(ec.ECDH(), theirs))).decrypt(raw[:NONCE_BYTES], raw[NONCE_BYTES:], None))
+
+
+def clean_name(name, kind="tv"):
     name = " ".join(str(name or "").split())[:NAME_MAX]
-    return name or "Siansa TV"
+    return name or {"tv": "Siansa TV", "phone": "Siansa", "app": "An app"}.get(kind, "A device")
+
+
+def clean_kind(kind):
+    return kind if kind in KINDS else "tv"
 
 
 class Devices:
-    """The TVs added (setting ``devices``): ``[{"id", "name", "key": its hash, "added"}]``."""
+    """The devices with a key of their own (setting ``devices``): ``[{"id", "name", "kind", "key": its hash, "added",
+    "used", "by"}]``."""
 
     def __init__(self, store, now=time.time):
         self.store = store
         self.now = now
-        self._waiting = {}  # claim code: (the sealed key, its TV's id, until when), kept in memory only
+        self._waiting = {}  # claim code: (the sealed key, its device's id, until when), kept in memory only
         self._lock = threading.Lock()
+        self._seen = {}  # device id: when its last use was written down
 
     def _all(self):
         return list(self.store.setting("devices") or [])
 
     def listed(self):
-        """For the page: each TV's id, name and when it was added; never its key's hash."""
-        return [{"id": d["id"], "name": d["name"], "added": d.get("added")} for d in self._all()]
+        """For the page: each device's id, name, kind, when it was added, last used and by what; never its key's hash."""
+        return [{"id": d["id"], "name": d["name"], "kind": d.get("kind", "tv"), "added": d.get("added"),
+                 "used": d.get("used"), "by": d.get("by", "")} for d in self._all()]
 
-    def add(self, name):
-        """A new TV: ``(its id, its key)``; the key is said this once, only its hash is kept."""
+    def add(self, name, kind="tv"):
+        """A new device: ``(its id, its key)``; the key is said this once, only its hash is kept."""
+        kind = clean_kind(kind)
         key, hashed = Vault.new_key()
-        device = {"id": secrets.token_hex(4), "name": clean_name(name), "key": hashed, "added": int(time.time())}
+        device = {"id": secrets.token_hex(4), "name": clean_name(name, kind), "kind": kind, "key": hashed,
+                  "added": int(self.now())}
         self.store.set_setting("devices", self._all() + [device])
-        self.store.event(f"{device['name']} was added (its own key)")
+        self.store.event(f"{device['name']} was given a key of its own")
         return device["id"], key
 
     def remove(self, device_id):
-        # A key still waiting for this TV goes too: it would open nothing (Gitar's review of #240).
+        # A key still waiting for this device goes too: it would open nothing (Gitar's review of #240).
         with self._lock:
             for code in [c for c, (_, waiting_id, _) in self._waiting.items() if waiting_id == device_id]:
                 del self._waiting[code]
@@ -105,21 +160,42 @@ class Devices:
         gone = len(kept) != len(self._all())
         if gone:
             self.store.set_setting("devices", kept)
-            self.store.event(f"A TV was removed ({device_id}): its key no longer works")
+            self.store.event(f"A device's key was removed ({device_id}): it no longer works")
         return gone
 
+    def find(self, given):
+        """The id of the device whose key ``given`` is, or None."""
+        if not given:
+            return None
+        return next((d["id"] for d in self._all() if Vault.check_key(given, d.get("key"))), None)
+
     def check(self, given):
-        """Whether ``given`` is one of the TVs' keys."""
-        return bool(given) and any(Vault.check_key(given, d.get("key")) for d in self._all())
+        """Whether ``given`` is one of the devices' keys."""
+        return self.find(given) is not None
+
+    def seen(self, device_id, by):
+        """A device's key was used just now, by ``by`` (the app and phone its request named): written down at most
+        once a minute, so the page can say when each was last used."""
+        now = self.now()
+        with self._lock:
+            if now - self._seen.get(device_id, 0) < SEEN_EVERY:
+                return
+            self._seen[device_id] = now
+        devices = self._all()
+        for d in devices:
+            if d["id"] == device_id:
+                d["used"], d["by"] = int(now), str(by or "")[:120]
+        self.store.set_setting("devices", devices)
 
     def waiting(self, code):
-        """Whether a key waits under ``code`` (added already, not yet confirmed by its TV)."""
+        """Whether a key waits under ``code`` (added already, not yet confirmed by its device)."""
         self.expire()
         with self._lock:
             return code in self._waiting
 
     def offer(self, code, sealed, device_id):
-        """Keeps ``sealed`` (a TV's key) for the TV with claim ``code`` to take and confirm, for :data:`CLAIM_SECONDS`."""
+        """Keeps ``sealed`` (a device's key) for the device with claim ``code`` to take and confirm, for
+        :data:`CLAIM_SECONDS`."""
         self.expire()
         with self._lock:
             replaced = self._waiting.get(code)
@@ -128,20 +204,27 @@ class Devices:
             self.remove(replaced[1])
 
     def claim(self, code):
-        """The sealed key for ``code``, or None while there's none. Given again until the TV confirms it has it
-        (:meth:`confirm`), so an answer lost on the way is asked for again (Gitar's review of #240)."""
+        """The sealed key for ``code``, or None while there's none. Given again until the device confirms it has it
+        (:meth:`confirm`), so an answer lost on the way is asked for again (Gitar's review of #240). It's no good to
+        anyone without the device's private key."""
         self.expire()
         with self._lock:
             found = self._waiting.get(code)
         return found[0] if found else None
 
-    def confirm(self, code):
-        """The TV has its key: it isn't kept waiting any more. True when one was waiting."""
+    def confirm(self, code, given):
+        """The device has its key, as shown by ``given`` being that key: it isn't kept waiting any more. True when one
+        was waiting for that very key; anyone else can't confirm in the device's place (0.97)."""
         with self._lock:
-            return self._waiting.pop(code, None) is not None
+            found = self._waiting.get(code)
+        if not found or self.find(given) != found[1]:
+            return False
+        with self._lock:
+            self._waiting.pop(code, None)
+        return True
 
     def expire(self):
-        """Keys their TV never confirmed: their TVs removed, so no key is left that nobody has."""
+        """Keys their device never confirmed: their devices removed, so no key is left that nobody has."""
         with self._lock:
             gone = [(code, device_id) for code, (_, device_id, until) in self._waiting.items() if until <= self.now()]
             for code, _ in gone:

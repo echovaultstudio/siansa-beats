@@ -1415,17 +1415,21 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <div class="controls">
               <button type="submit" id="pw-set">Set password</button>
               <button type="button" id="pw-remove" hidden>Remove password</button>
-              <button type="button" id="key-new">Make a key for the app</button>
-              <button type="button" id="key-remove" hidden>Remove key</button>
             </div>
             <p class="sub" id="pw-note" role="status"></p>
+            <h4>Devices with access</h4>
+            <p class="sub">Each has a key of its own; remove one and only it stops working. A Siansa TV is added from the code under its Settings › Siansa Beats, and a phone from Settings › Services › Siansa Beats › Add this phone: each opens a page here, and its key reaches it encrypted to a key only it has. For another app, or a phone you'd rather type a key into, make a key here.</p>
+            <ul class="sub" id="devices"><li>None yet.</li></ul>
+            <div class="form">
+              <label class="wide">A key for <input type="text" id="key-name" autocomplete="off" maxlength="60" placeholder="My phone, another app…"></label>
+            </div>
+            <div class="controls">
+              <button type="button" id="key-new">Make a key</button>
+            </div>
             <div id="key-shown" hidden>
-              <p class="sub">The app's key, shown this once (only its hash is kept). Copy it into Siansa now:</p>
+              <p class="sub">Its key, shown this once (only its hash is kept). Copy it into the app now:</p>
               <div class="controls"><code id="key-text"></code><button type="button" id="key-copy">Copy</button></div>
             </div>
-            <h4>TVs</h4>
-            <p class="sub">A Siansa TV is added from the QR code under its Settings › Siansa Beats: scanned with your phone on the home network, it opens a page here to add it. Each TV has a key of its own; remove one and only that TV stops working.</p>
-            <ul class="sub" id="devices"><li>None added yet.</li></ul>
             <p class="sub">With a password set, you sign in on a page of its own and stay signed in on this browser. Only a hash of the password and of the key is kept: neither can be read back. Forgotten the password? On the server, run <code>docker exec siansa-beats python -m beats.reset</code>.</p>
           </form>
         </div>
@@ -4089,12 +4093,11 @@ function drawSetup(s) {
   const yes = (v, on, off) => `<span class="${v ? "yes" : "no"}">${v ? on : off}</span>`, cn = s.connections || {};
   $("setup-connections").innerHTML = [
     ["Page password", yes(cn.password, "set", "none: anyone on your network can open this page")],
-    ["Key for the app", yes(cn.api_key, "set", cn.password ? "none: the app uses the page password" : "none")],
+    ["One key for every app", yes(cn.api_key, "set (from before 0.97: listed under Devices with access)", "none")],
     ["Kept secrets", `encrypted with a key ${cn.secret_key === "container" ? "from the container (BEATS_SECRET_KEY)" : "in the data folder (secret.key)"}`],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
   $("pw-set").textContent = cn.password ? "Change password" : "Set password";
-  $("pw-remove").hidden = !cn.password; $("key-remove").hidden = !cn.api_key;
-  $("key-new").textContent = cn.api_key ? "Make a new key" : "Make a key for the app";
+  $("pw-remove").hidden = !cn.password;
   $("key-new").disabled = !cn.password; $("key-new").title = cn.password ? "" : "Set the page's password first: without one the page is open and the app needs no key";
   const left = cn.left_in_container || [];
   $("left-card").hidden = !left.length; $("left-names").textContent = left.join(", ");
@@ -4299,33 +4302,42 @@ $("pw-remove").addEventListener("click", async () => {
   catch (err) { $("pw-note").textContent = err.message; }
 });
 $("key-new").addEventListener("click", async () => {
-  if (status && status.connections.api_key && !confirm("Make a new key? The one the app has now stops working until you give it the new one.")) return;
+  const name = $("key-name").value.trim();
+  if (!name) { $("pw-note").textContent = "Name the key first: what it's for."; return; }
   try {
-    const r = await api("api/access/key", {method: "POST"});
-    $("key-text").textContent = r.key; $("key-shown").hidden = false; $("pw-note").textContent = ""; statusLoop();
+    const r = await api("api/access/key", {method: "POST", body: JSON.stringify({name})});
+    $("key-text").textContent = r.key; $("key-shown").hidden = false; $("key-name").value = ""; $("pw-note").textContent = "";
+    drawDevices();
   } catch (err) { $("pw-note").textContent = err.message; }
 });
 $("key-copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("key-text").textContent); $("key-copy").textContent = "Copied"; }
   catch (e) { const r = document.createRange(); r.selectNodeContents($("key-text")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
 });
-$("key-remove").addEventListener("click", async () => {
-  if (!confirm("Remove the app's key? The app then needs the page's password, or nothing when there's none.")) return;
-  try { await api("api/access/key", {method: "DELETE"}); $("key-shown").hidden = true; $("pw-note").textContent = "Key removed."; statusLoop(); }
-  catch (err) { $("pw-note").textContent = err.message; }
-});
 
-// ---- the TVs added from their QR code (0.96) ----
+// ---- the devices with access (0.96, 0.97) ----
+// Each device with access (0.96, 0.97): its kind, when it was added, when it was last used and by what, and Remove.
+const DEVICE_KIND = {tv: "TV", phone: "Phone", app: "Key"};
+function lastUsed(when, by) {
+  if (!when) return "not used yet";
+  return `last used ${new Date(when * 1000).toLocaleString()}` + (by ? ` by ${by}` : "");
+}
 async function drawDevices() {
   let r;
   try { r = await api("api/devices"); } catch (e) { return; }
-  $("devices").innerHTML = r.devices.length ? r.devices.map((d) =>
-    `<li>${esc(d.name)} <span class="sub">added ${esc(new Date(d.added * 1000).toLocaleDateString())}</span> <button type="button" data-device="${esc(d.id)}">Remove</button></li>`
-  ).join("") : "<li>None added yet.</li>";
+  const rows = r.devices.map((d) =>
+    `<li><b>${esc(d.name)}</b> <span class="sub">${esc(DEVICE_KIND[d.kind] || "Device")} · added ${esc(new Date(d.added * 1000).toLocaleDateString())} · ${esc(lastUsed(d.used, d.by))}</span> <button type="button" data-device="${esc(d.id)}">Remove</button></li>`);
+  if (r.shared) rows.push(`<li><b>One key for every app</b> <span class="sub">from before 0.97, shared by whatever was given it · ${esc(lastUsed(r.shared.used, r.shared.by))}</span> <button type="button" data-shared="1">Remove</button></li>`);
+  $("devices").innerHTML = rows.length ? rows.join("") : "<li>None yet.</li>";
 }
 $("devices").addEventListener("click", async (e) => {
-  const id = e.target.dataset?.device;
-  if (!id || !confirm("Remove this TV? Its key stops working: it needs adding again to reach Siansa Beats.")) return;
+  const id = e.target.dataset?.device, shared = e.target.dataset?.shared;
+  if (shared) {
+    if (!confirm("Remove the one key every app shared? Every app given it stops working until it has a key of its own.")) return;
+    try { await api("api/access/key", {method: "DELETE"}); drawDevices(); statusLoop(); } catch (err) { $("pw-note").textContent = err.message; }
+    return;
+  }
+  if (!id || !confirm("Remove this one's access? Its key stops working: it needs adding again to reach Siansa Beats.")) return;
   try { await api("api/devices/" + encodeURIComponent(id), {method: "DELETE"}); drawDevices(); }
   catch (err) { $("pw-note").textContent = err.message; }
 });
