@@ -9,7 +9,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from cryptography.exceptions import InvalidTag  # noqa: E402
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: E402
+from cryptography.hazmat.primitives import serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
 
 from beats import devices  # noqa: E402
 from beats.devices import Devices  # noqa: E402
@@ -33,9 +34,15 @@ def b64(raw):
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def unseal(text, key):
-    raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-    return json.loads(AESGCM(key).decrypt(raw[:12], raw[12:], None))
+def device_keys():
+    """A device's key pair for one code, as the app makes it: its private key, and its public key as the code says it."""
+    private = ec.generate_private_key(ec.SECP256R1())
+    raw = private.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    return private, raw
+
+
+# The check number of the bytes 0 to 64, worked out once here and in the app's BeatsPairingTest.
+CHECK_OF_0_TO_64 = "883 211"
 
 
 class AddressesTest(unittest.TestCase):
@@ -51,21 +58,32 @@ class AddressesTest(unittest.TestCase):
         for text in (b64(os.urandom(32)), "not base64!", "", None):
             self.assertIsNone(devices.claim_code(text), text)
 
-    def test_the_one_time_key_is_32_bytes(self):
-        key = os.urandom(32)
-        self.assertEqual(devices.one_time_key(b64(key)), key)
-        for text in (b64(os.urandom(16)), "not base64!", "", None):
-            self.assertIsNone(devices.one_time_key(text), text)
+    def test_the_public_key_is_a_p256_point(self):
+        _, raw = device_keys()
+        self.assertEqual(devices.public_key(b64(raw)), raw)
+        for text in (b64(raw[:-1]), b64(b"\x04" + os.urandom(64)), b64(os.urandom(32)), "not base64!", "", None):
+            self.assertIsNone(devices.public_key(text), text)
+
+    def test_the_check_number_is_six_digits_both_sides_agree_on(self):
+        _, raw = device_keys()
+        number = devices.check_number(raw)
+        self.assertRegex(number, r"^\d{3} \d{3}$")
+        self.assertEqual(number, devices.check_number(raw))
+        # A fixed key's number, as the app works it out (BeatsPairingTest has the same).
+        self.assertEqual(devices.check_number(bytes(range(65))), CHECK_OF_0_TO_64)
 
 
 class SealTest(unittest.TestCase):
-    def test_only_the_tvs_key_opens_it(self):
-        key = os.urandom(32)
-        sealed = devices.seal({"id": "ab12", "key": "k"}, key)
-        self.assertEqual(unseal(sealed, key), {"id": "ab12", "key": "k"})
+    def test_only_the_devices_private_key_opens_it(self):
+        private, raw = device_keys()
+        sealed = devices.seal_for(raw, {"id": "ab12", "key": "the-devices-key"})
+        self.assertEqual(devices.open_sealed(private, sealed), {"id": "ab12", "key": "the-devices-key"})
+        # Someone who saw the public key, the code and the sealed key can't open it.
+        other, _ = device_keys()
         with self.assertRaises(InvalidTag):
-            unseal(sealed, os.urandom(32))
-        self.assertNotEqual(sealed, devices.seal({"id": "ab12", "key": "k"}, key))  # a new nonce each time
+            devices.open_sealed(other, sealed)
+        self.assertNotIn("the-devices-key", json.dumps(sealed))
+        self.assertNotEqual(sealed, devices.seal_for(raw, {"id": "ab12", "key": "the-devices-key"}))  # a new key pair and nonce each time
 
 
 class DevicesTest(unittest.TestCase):
@@ -76,7 +94,8 @@ class DevicesTest(unittest.TestCase):
         self.assertTrue(tvs.check(key))
         self.assertFalse(tvs.check("wrong") or tvs.check(""))
         self.assertNotIn(key, json.dumps(store.settings))
-        self.assertEqual(tvs.listed(), [{"id": device_id, "name": "Siansa TV (SHIELD)", "added": tvs.listed()[0]["added"]}])
+        listed = tvs.listed()[0]
+        self.assertEqual((listed["id"], listed["name"], listed["kind"], listed["used"]), (device_id, "Siansa TV (SHIELD)", "tv", None))
         self.assertNotIn("key", tvs.listed()[0])
 
     def test_removing_one_tv_leaves_the_others(self):
@@ -98,8 +117,11 @@ class DevicesTest(unittest.TestCase):
         # An answer lost on the way is asked for again (Gitar's review of #240).
         self.assertEqual(tvs.claim("code"), "sealed")
         self.assertEqual(tvs.claim("code"), "sealed")
-        self.assertTrue(tvs.confirm("code"))
-        self.assertFalse(tvs.confirm("code"))
+        # Only with the key itself (0.97): someone else can't confirm in the device's place.
+        self.assertFalse(tvs.confirm("code", "not-the-key"))
+        self.assertEqual(tvs.claim("code"), "sealed")
+        self.assertTrue(tvs.confirm("code", key))
+        self.assertFalse(tvs.confirm("code", key))
         self.assertIsNone(tvs.claim("code"))
         # Confirmed, it stays after the ten minutes.
         clock[0] += devices.CLAIM_SECONDS + 1
@@ -125,6 +147,50 @@ class DevicesTest(unittest.TestCase):
         self.assertFalse(tvs.check(first_key))
         self.assertEqual([d["id"] for d in tvs.listed()], [second])
         self.assertEqual(tvs.claim("code"), "sealed-2")
+
+    def test_each_use_is_written_down_at_most_once_a_minute(self):
+        clock = [1000.0]
+        tvs = Devices(FakeStore(), now=lambda: clock[0])
+        device_id, key = tvs.add("My phone", "app")
+        self.assertEqual(tvs.find(key), device_id)
+        tvs.seen(device_id, "Siansa/1.9 (Pixel 8)")
+        clock[0] += 10
+        tvs.seen(device_id, "Someone else")
+        self.assertEqual((tvs.listed()[0]["used"], tvs.listed()[0]["by"], tvs.listed()[0]["kind"]), (1000, "Siansa/1.9 (Pixel 8)", "app"))
+        clock[0] += devices.SEEN_EVERY
+        tvs.seen(device_id, "Siansa/1.9 (Pixel 8)")
+        self.assertEqual(tvs.listed()[0]["used"], 1070)
+
+    def test_a_removed_key_never_comes_back_with_a_use_written_at_once(self):
+        # Gitar's review of #241: seen() and remove() at once, from two requests, mustn't write back a stale list.
+        import threading
+
+        store = FakeStore()
+        tvs = Devices(store)
+        device_id, key = tvs.add("TV")
+        reading = threading.Event()
+        removed = threading.Event()
+        real = store.setting
+
+        def slow(name, default=None):
+            value = real(name, default)
+            if threading.current_thread().name == "seen":
+                reading.set()
+                removed.wait(0.2)  # remove() runs now, if it can
+            return value
+
+        store.setting = slow
+        seen = threading.Thread(target=tvs.seen, args=(device_id, "Siansa"), name="seen")
+        seen.start()
+        reading.wait(1)
+        remover = threading.Thread(target=lambda: (tvs.remove(device_id), removed.set()))
+        remover.start()
+        seen.join(2)
+        remover.join(2)
+        self.assertFalse(tvs.check(key))
+        self.assertEqual(tvs.listed(), [])
+        tvs.seen(device_id, "Siansa")  # a use after it's gone writes nothing back
+        self.assertEqual(tvs.listed(), [])
 
     def test_a_tv_removed_while_waiting_has_nothing_to_take(self):
         tvs = Devices(FakeStore())

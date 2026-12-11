@@ -109,7 +109,7 @@ class SecretsTest(Service):
         self.call("/api/libraries", "POST", {"ids": ["1"]})
         self.call("/api/libraries?server=emby", "POST", {"ids": ["lib1"]})
         self.wait_done()
-        key = self.call("/api/access/key", "POST")["key"]
+        key = self.call("/api/access/key", "POST", {"name": "The phone"})["key"]
 
         disk = self.on_disk()
         for secret in (EMBY_PASSWORD, SECOND_PASSWORD, "page-pass-5531", "app-key-from-yaml-8842", key, "tok-1"):
@@ -143,9 +143,13 @@ class SecretsTest(Service):
         self.assertEqual(self.call("/api/v1/similar/artists?artist=Ecsape")["source"], "beats")
         for bearer in (key, "page-pass-5531"):
             self.assertEqual(self.call("/api/v1/capabilities", password="", headers={"Authorization": f"Bearer {bearer}"})["api"], 1)
-        # The key from the YAML stopped working when a new one was made.
-        self.assertEqual(self.refused("/api/v1/capabilities", "GET", password="",
-                                      headers={"Authorization": "Bearer app-key-from-yaml-8842"})[0], 401)
+        # The key from the YAML, shared by every app before 0.97, works until it's removed; the new key is one of the
+        # devices, removed on its own.
+        shared = {"Authorization": "Bearer app-key-from-yaml-8842"}
+        self.assertEqual(self.call("/api/v1/capabilities", password="", headers=shared)["api"], 1)
+        self.assertEqual(self.call("/api/devices")["shared"]["used"] is not None, True)
+        self.call("/api/access/key", "DELETE")
+        self.assertEqual(self.refused("/api/v1/capabilities", "GET", password="", headers=shared)[0], 401)
 
     def test_the_containers_settings_are_taken_once(self):
         self.start(password="page-pass-5531")
@@ -178,16 +182,25 @@ class SecretsTest(Service):
         self.assertIn("The page's password was set", [e["message"] for e in self.call("/api/status")["events"]])
         self.assertNotIn("long enough", json.dumps(self.call("/api/status")))
 
-        first = self.call("/api/access/key", "POST")["key"]
-        second = self.call("/api/access/key", "POST")["key"]
-        self.assertNotEqual(first, second)
+        # 0.97: each key made here is an app's own, named, listed with the devices and removed on its own.
+        first = self.call("/api/access/key", "POST", {"name": "My phone"})
+        second = self.call("/api/access/key", "POST", {"name": "Another app"})
+        self.assertNotEqual(first["key"], second["key"])
         bearer = lambda k: {"Authorization": f"Bearer {k}"}  # noqa: E731
-        self.assertEqual(self.refused("/api/v1/capabilities", "GET", password="", headers=bearer(first))[0], 401)
-        self.assertEqual(self.call("/api/v1/capabilities", password="", headers=bearer(second))["api"], 1)
-        self.assertEqual(self.call("/api/access/key", "DELETE"), {"api_key": False})
-        self.assertEqual(self.refused("/api/v1/capabilities", "GET", password="", headers=bearer(second))[0], 401)
+        for made in (first, second):
+            self.assertEqual(self.call("/api/v1/capabilities", password="", headers=bearer(made["key"]))["api"], 1)
+        listed = {d["id"]: d for d in self.call("/api/devices")["devices"]}
+        self.assertEqual((listed[first["id"]]["name"], listed[first["id"]]["kind"]), ("My phone", "app"))
+        self.assertIsNotNone(listed[first["id"]]["used"])  # used just now, and by what
+        self.assertNotIn(first["key"], json.dumps(self.call("/api/devices")))
+        # An app's key can't make another or remove one: only the page's password or a browser signed in.
+        self.assertEqual(self.refused("/api/access/key", body={"name": "x"}, password="", headers=bearer(first["key"]))[0], 403)
+        self.call(f"/api/devices/{first['id']}", "DELETE")
+        self.assertEqual(self.refused("/api/v1/capabilities", "GET", password="", headers=bearer(first["key"]))[0], 401)
+        self.assertEqual(self.call("/api/v1/capabilities", password="", headers=bearer(second["key"]))["api"], 1)
+        self.call(f"/api/devices/{second['id']}", "DELETE")
 
-        third = self.call("/api/access/key", "POST")["key"]
+        third = self.call("/api/access/key", "POST", {"name": "Third"})["key"]
         self.assertEqual(self.call("/api/access/password", "DELETE"), {"password": False})
         self.password = ""
         self.assertEqual(self.call("/api/health")["status"], "ok")
