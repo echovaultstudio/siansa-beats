@@ -1423,6 +1423,9 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
               <p class="sub">The app's key, shown this once (only its hash is kept). Copy it into Siansa now:</p>
               <div class="controls"><code id="key-text"></code><button type="button" id="key-copy">Copy</button></div>
             </div>
+            <h4>TVs</h4>
+            <p class="sub">A Siansa TV is added from the QR code under its Settings › Siansa Beats: scanned with your phone on the home network, it opens a page here to add it. Each TV has a key of its own; remove one and only that TV stops working.</p>
+            <ul class="sub" id="devices"><li>None added yet.</li></ul>
             <p class="sub">With a password set, you sign in on a page of its own and stay signed in on this browser. Only a hash of the password and of the key is kept: neither can be read back. Forgotten the password? On the server, run <code>docker exec siansa-beats python -m beats.reset</code>.</p>
           </form>
         </div>
@@ -4311,6 +4314,22 @@ $("key-remove").addEventListener("click", async () => {
   try { await api("api/access/key", {method: "DELETE"}); $("key-shown").hidden = true; $("pw-note").textContent = "Key removed."; statusLoop(); }
   catch (err) { $("pw-note").textContent = err.message; }
 });
+
+// ---- the TVs added from their QR code (0.96) ----
+async function drawDevices() {
+  let r;
+  try { r = await api("api/devices"); } catch (e) { return; }
+  $("devices").innerHTML = r.devices.length ? r.devices.map((d) =>
+    `<li>${esc(d.name)} <span class="sub">added ${esc(new Date(d.added * 1000).toLocaleDateString())}</span> <button type="button" data-device="${esc(d.id)}">Remove</button></li>`
+  ).join("") : "<li>None added yet.</li>";
+}
+$("devices").addEventListener("click", async (e) => {
+  const id = e.target.dataset?.device;
+  if (!id || !confirm("Remove this TV? Its key stops working: it needs adding again to reach Siansa Beats.")) return;
+  try { await api("api/devices/" + encodeURIComponent(id), {method: "DELETE"}); drawDevices(); }
+  catch (err) { $("pw-note").textContent = err.message; }
+});
+drawDevices();
 
 // ---- loudness, fades and key ----
 function soundCell(m) {

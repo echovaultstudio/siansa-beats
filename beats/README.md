@@ -249,6 +249,14 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**TVs added from their QR code (0.96.0).** On a Siansa TV, Settings › Siansa Beats shows a QR code. Scan it with your
+phone on the home network: it opens **Add this TV** here (sign in first when the page has a password), and one press
+gives the TV a key of its own, which the TV picks up encrypted within a few seconds (Siansa Beats connects to nothing
+itself; a key its TV hasn't confirmed having within ten minutes is removed). The TV then uses everything Siansa Beats does (it has a switch
+for each), with nothing typed on the TV. Each TV is listed under Setup › Access with **Remove**: removing one stops only that TV. A TV
+is added, and picks up its key, only from the home network (the request and every proxy it came through on a private
+address), and only a browser signed in on the page can add one.
+
 **A log of the apps' requests (0.95.0).** The log has a line for each request an app makes: who, from which app and
 phone, what, the answer, its size and how long it took. Pictures are counted once a minute, and the page's own
 questions show only with Debug details. A slow request no longer makes a warning each: a request that keeps being slow
@@ -1025,6 +1033,7 @@ No secret is kept as plain text, and none belongs in the YAML (0.24.0).
 |---|---|
 | The page's password | **Hashed** (scrypt, salted). It can't be read back, only checked. |
 | The app's key | **Hashed** (SHA-256 of a random key). It's shown once, when you make it under Settings › Access. |
+| A TV's key | **Hashed** (SHA-256 of a random key, 0.96). It's given once to the TV that was added, sealed with the one-time key in that TV's QR code (AES-GCM), and never shown. |
 | Emby's and Jellyfin's password | **Not kept.** It's used once to sign in; the sign-in token the server gives is kept, encrypted. If the server stops taking it (you signed its devices out), Edit the server and enter the password again. |
 | Navidrome's password | **Encrypted.** It can't be hashed: Siansa Beats has to say it to Navidrome each time, and a hash can't be said in its place. |
 | A browser's sign-in | **Hashed** (SHA-256 of a random session token, 0.43). The token itself is only in the browser's cookie, which scripts can't read and other sites aren't sent; it lasts 30 days, and ends at Sign out, a changed password or a reset. |

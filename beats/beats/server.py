@@ -38,6 +38,14 @@ page (JSON):
     DELETE /api/access/password       takes it away
     POST /api/access/key              makes a new key for the app: {"key"}, said this once (its hash is kept)
     DELETE /api/access/key            takes it away
+    GET  /add-tv?code=&name=          the page a Siansa TV's QR code opens: Add this TV (home network only, 0.96)
+    POST /api/tv/add                  {"code", "name", "k"}: makes the TV a key of its own, sealed with its one-time key
+                                      "k", for it to take (home network only; signed in here when the page has a password)
+    GET  /api/tv/claim?code=          the TV takes its sealed key: {"sealed"}, or {"waiting": true} until it's added
+                                      (open, as the TV has no key yet; home network only)
+    POST /api/tv/claimed              {"code"}: the TV has its key, so it isn't kept waiting (or removed after ten minutes)
+    GET  /api/devices                 the TVs added: {"devices": [{"id", "name", "added"}]} (never their keys)
+    DELETE /api/devices/<id>          takes one away: its key stops working
 
 What's asked about a server's songs (status, libraries, songs, genres, loudness, the exports) takes ``?server=``, its
 id or name: the default server's without it.
@@ -102,6 +110,7 @@ import gzip
 from . import __version__, api_v1, grid, loudness, rest
 from .checks import Checks
 from .clean import Cleaner
+from .devices import Devices, claim_code, home_network, one_time_key, seal
 from .requests import Requests
 from .servers import KINDS, MAIN, Servers, folders_key
 from .store import Store
@@ -122,6 +131,7 @@ SURE = 0.4
 
 PAGE = os.path.join(os.path.dirname(__file__), "page.html")
 SIGN_IN = os.path.join(os.path.dirname(__file__), "signin.html")  # shown instead of the page until signed in (0.43)
+ADD_TV = os.path.join(os.path.dirname(__file__), "add_tv.html")  # a Siansa TV's QR code opens it (0.96)
 SESSION_COOKIE = "beats_session"
 SESSION_SECONDS = 30 * 24 * 3600  # how long a browser stays signed in
 SIGN_IN_TRIES, SIGN_IN_WITHIN = 5, 60.0  # wrong passwords from one address before it must wait, and for how long
@@ -272,6 +282,7 @@ class App:
         os.makedirs(config.data_dir, exist_ok=True)
         self.store = Store(os.path.join(config.data_dir, "beats.db"))
         self.vault = Vault(config.data_dir, config.secret_key)
+        self.devices = Devices(self.store)  # the TVs added from their QR code, each with a key of its own (0.96)
         self.servers = Servers(self.store, config, self.vault)
         self._take_from_container()
         self.tracker = tracker or analyser.BeatThis(config.model, config.device, config.models_dir, config.threads,
@@ -1397,7 +1408,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if header.startswith("Bearer "):
                 given = header[7:].strip()
-                return vault.check_key(given, api_key) or (bool(password) and self.app.password_ok(given, self.client_address[0]))
+                # A TV's own key (0.96) works as the app's key does.
+                return (vault.check_key(given, api_key) or self.app.devices.check(given)
+                        or (bool(password) and self.app.password_ok(given, self.client_address[0])))
             if header.startswith("Basic ") and password:
                 try:
                     user, _, given = base64.b64decode(header[6:]).decode().partition(":")
@@ -1407,6 +1420,19 @@ class Handler(BaseHTTPRequestHandler):
         except PermissionError:
             self._limited = True
         return False
+
+    def _from_home(self):
+        """Whether this request comes from the home network (0.96): its own address and every address a proxy in
+        front says it came through (``X-Forwarded-For``) private, never the internet."""
+        hops = [self.client_address[0] if self.client_address else ""]
+        hops += [h.strip() for h in (self.headers.get("X-Forwarded-For", "") or "").split(",") if h.strip()]
+        real = self.headers.get("X-Real-IP", "").strip()
+        return all(home_network(h) for h in hops + ([real] if real else []))
+
+    def _signed_in_here(self):
+        """A browser signed in on this page, or any when the page has no password: who may add or remove a TV. A TV's
+        or the app's key can't (0.96)."""
+        return not self.app.access().get("password") or self.app.session_ok(self._session())
 
     SQUEEZE_FROM = 1024  # bytes: answers this big are sent gzipped to a browser or app that takes it
 
@@ -1603,12 +1629,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/health":  # always open, for Docker's health check
             return self._json({"status": "ok", "version": __version__, "model": self.app.config.model,
                                "model_loaded": self.app.tracker_loaded()})
+        if self.path.split("?", 1)[0] == "/add-tv" and not self._from_home():
+            return self._send(HTTPStatus.FORBIDDEN, "A TV is added only from your home network.", "text/plain; charset=utf-8")
+        if self.path.split("?", 1)[0] == "/api/tv/claim":  # open: the TV has no key until it takes this one (0.96)
+            return self._claim_tv()
         if not self._guard():
             return
         path = self.path.split("?", 1)[0]
         query = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
         app = self.app
         try:
+            if path == "/add-tv":  # a Siansa TV's QR code (0.96), once signed in
+                with open(ADD_TV, "rb") as f:
+                    return self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8", {"Referrer-Policy": "no-referrer"})
+            if path == "/api/devices":
+                return self._json({"devices": app.devices.listed()})
             if path in ("/", "/index.html"):
                 with open(PAGE, "rb") as f:
                     return self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8")
@@ -1810,6 +1845,8 @@ class Handler(BaseHTTPRequestHandler):
             if not token:
                 return self._error(HTTPStatus.UNAUTHORIZED, "That's not the password")
             return self._send(HTTPStatus.OK, {"signed_in": True}, headers=self._cookie(token))
+        if path == "/api/tv/claimed":  # open: the TV saying it has its key (0.96)
+            return self._tv_claimed()
         if path == "/api/signout":
             self.app.end_session(self._session() or "none")
             return self._send(HTTPStatus.OK, {"signed_in": False}, headers=self._cookie(None))
@@ -1923,6 +1960,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"key": app.new_api_key()})
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
+            if path == "/api/tv/add":  # a Siansa TV from its QR code (0.96)
+                return self._add_tv(body)
             server = self._server(self._query())
             if server is None:
                 return None
@@ -2061,6 +2100,48 @@ class Handler(BaseHTTPRequestHandler):
                          body.get("user") or "its user", e)
             return self._error(HTTPStatus.BAD_GATEWAY, str(e))
 
+    def _add_tv(self, body):
+        """Adds a Siansa TV from its QR code (0.96): a key of its own, sealed with its one-time key, kept for the TV to
+        take (:meth:`_claim_tv`). Only from the home network and only signed in on this page. Siansa Beats connects to
+        nothing: the TV comes for it."""
+        if not self._from_home():
+            return self._error(HTTPStatus.FORBIDDEN, "A TV is added only from your home network")
+        if not self._signed_in_here():
+            return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page first")
+        code, one_time = claim_code(body.get("code")), one_time_key(body.get("k"))
+        if not code or not one_time:
+            return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa TV's code: scan the one on the TV again")
+        if self.app.devices.waiting(code):  # added already: a second key would never be taken (Gitar's review of #240)
+            return self._error(HTTPStatus.CONFLICT, "This TV is added already: it picks up its key in a few seconds")
+        device_id, key = self.app.devices.add(str(body.get("name") or ""))
+        name = next(d["name"] for d in self.app.devices.listed() if d["id"] == device_id)
+        self.app.devices.offer(code, seal({"id": device_id, "key": key, "name": name}, one_time), device_id)
+        _log.info("A TV was added from its QR code (%s); it takes its key next", device_id)
+        return self._json({"added": device_id, "name": name})
+
+    def _claim_tv(self):
+        """The TV taking its key (0.96): sealed with the one-time key only that TV has, given once."""
+        if not self._from_home():
+            return self._error(HTTPStatus.FORBIDDEN, "Only from your home network")
+        query = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+        code = claim_code((query.get("code") or [""])[0])
+        if not code:
+            return self._error(HTTPStatus.BAD_REQUEST, "code needed")
+        sealed = self.app.devices.claim(code)
+        return self._json({"sealed": sealed} if sealed else {"waiting": True})
+
+    def _tv_claimed(self):
+        """The TV saying it has its key (0.96): it isn't kept waiting, so it isn't removed after ten minutes."""
+        if not self._from_home():
+            return self._error(HTTPStatus.FORBIDDEN, "Only from your home network")
+        code = claim_code(self._body().get("code"))
+        if not code:
+            return self._error(HTTPStatus.BAD_REQUEST, "code needed")
+        if not self.app.devices.confirm(code):
+            return self._error(HTTPStatus.NOT_FOUND, "No key is waiting for this code: add the TV again")
+        _log.info("A TV took its key")
+        return self._json({"claimed": True})
+
     def do_DELETE(self):
         if not self._guard():
             return
@@ -2071,6 +2152,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/access/key":
             self.app.remove_api_key()
             return self._json({"api_key": False})
+        m = re.fullmatch(r"/api/devices/([0-9a-f]{1,16})", path)
+        if m:  # a TV taken away (0.96): its key stops working
+            if not self._signed_in_here():
+                return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to remove a TV")
+            if not self.app.devices.remove(m[1]):
+                return self._error(HTTPStatus.NOT_FOUND, "No such TV")
+            return self._json({"removed": m[1]})
         m = re.fullmatch(r"/api/servers/([^/]+)", path)
         if m:
             server_id = _id(m[1])
