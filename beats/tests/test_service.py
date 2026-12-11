@@ -1018,8 +1018,16 @@ class ServiceTest(Service):
         raw = base64.urlsafe_b64decode(sealed + "=" * (-len(sealed) % 4))
         given = json.loads(AESGCM(one_time).decrypt(raw[:12], raw[12:], None))
         self.assertEqual((given["id"], given["name"]), (added["added"], "Living room"))
-        # Once only.
+        # Again until the TV says it has it; the same code can't be added twice meanwhile.
+        self.assertEqual(self.call(f"/api/tv/claim?code={code}", password="")["sealed"], sealed)
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/tv/add", "POST", {"code": code, "name": "Living room", "k": k}, password="", headers=cookie)
+        self.assertEqual(caught.exception.code, 409)
+        self.assertEqual(self.call("/api/tv/claimed", "POST", {"code": code}, password=""), {"claimed": True})
         self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), {"waiting": True})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/tv/claimed", "POST", {"code": code}, password="")
+        self.assertEqual(caught.exception.code, 404)
         # The TV's key works as the app's key does, and only until the TV is removed.
         bearer = {"Authorization": f"Bearer {given['key']}"}
         self.assertEqual(self.call("/api/v1/capabilities", password="", headers=bearer)["api"], 1)
@@ -1039,6 +1047,7 @@ class ServiceTest(Service):
         code, _, k = self._tv_code()
         outside = {"X-Forwarded-For": "8.8.8.8"}
         for method, path, body in (("POST", "/api/tv/add", {"code": code, "k": k}), ("GET", f"/api/tv/claim?code={code}", None),
+                                   ("POST", "/api/tv/claimed", {"code": code}),
                                    ("GET", f"/add-tv?code={code}", None)):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call(path, method, body, headers=outside, raw=True)

@@ -89,14 +89,50 @@ class DevicesTest(unittest.TestCase):
         self.assertFalse(tvs.check(first_key))
         self.assertTrue(tvs.check(second_key))
 
-    def test_the_tv_takes_its_key_once(self):
-        tvs = Devices(FakeStore())
+    def test_the_tv_takes_its_key_until_it_says_it_has_it(self):
+        clock = [1000.0]
+        tvs = Devices(FakeStore(), now=lambda: clock[0])
         device_id, key = tvs.add("TV")
         self.assertIsNone(tvs.claim("code"))
         tvs.offer("code", "sealed", device_id)
+        # An answer lost on the way is asked for again (Gitar's review of #240).
         self.assertEqual(tvs.claim("code"), "sealed")
+        self.assertEqual(tvs.claim("code"), "sealed")
+        self.assertTrue(tvs.confirm("code"))
+        self.assertFalse(tvs.confirm("code"))
         self.assertIsNone(tvs.claim("code"))
+        # Confirmed, it stays after the ten minutes.
+        clock[0] += devices.CLAIM_SECONDS + 1
+        tvs.expire()
         self.assertTrue(tvs.check(key))
+
+    def test_a_key_taken_but_never_confirmed_is_removed(self):
+        clock = [1000.0]
+        tvs = Devices(FakeStore(), now=lambda: clock[0])
+        device_id, key = tvs.add("TV")
+        tvs.offer("code", "sealed", device_id)
+        self.assertEqual(tvs.claim("code"), "sealed")
+        clock[0] += devices.CLAIM_SECONDS + 1
+        tvs.expire()
+        self.assertFalse(tvs.check(key))
+
+    def test_the_same_code_added_again_leaves_no_key_behind(self):
+        tvs = Devices(FakeStore())
+        first, first_key = tvs.add("TV")
+        tvs.offer("code", "sealed-1", first)
+        second, _ = tvs.add("TV")
+        tvs.offer("code", "sealed-2", second)
+        self.assertFalse(tvs.check(first_key))
+        self.assertEqual([d["id"] for d in tvs.listed()], [second])
+        self.assertEqual(tvs.claim("code"), "sealed-2")
+
+    def test_a_tv_removed_while_waiting_has_nothing_to_take(self):
+        tvs = Devices(FakeStore())
+        device_id, _ = tvs.add("TV")
+        tvs.offer("code", "sealed", device_id)
+        tvs.remove(device_id)
+        self.assertIsNone(tvs.claim("code"))
+        self.assertFalse(tvs.waiting("code"))
 
     def test_a_key_its_tv_never_takes_is_removed(self):
         clock = [1000.0]

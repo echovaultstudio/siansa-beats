@@ -4,8 +4,8 @@ needs to be secure though and only work from LAN").
 The Siansa TV app shows a QR code that opens ``/add-tv`` here on the phone, with a claim code the TV made and, after the
 ``#`` (which a browser never sends), a one-time key it made too. Signed in on this page, you press Add: Siansa Beats
 makes the TV a key of its own and seals it with the one-time key (AES-GCM, as the app's own sign-in does). The TV,
-asking Siansa Beats for its claim code every few seconds while its code shows, takes it once. Siansa Beats never
-connects to anything itself. A key not taken within ten minutes is removed again. Only a hash of each TV's key is
+asking Siansa Beats for its claim code every few seconds while its code shows, takes it and says it has it. Siansa
+Beats never connects to anything itself. A key its TV hasn't confirmed within ten minutes is removed again. Only a hash of each TV's key is
 kept; the TVs are listed on the page under Access, each removed on its own. Adding and claiming are taken only from the
 home network, and adding only from a browser signed in here (or from any, when the page has no password).
 """
@@ -97,6 +97,10 @@ class Devices:
         return device["id"], key
 
     def remove(self, device_id):
+        # A key still waiting for this TV goes too: it would open nothing (Gitar's review of #240).
+        with self._lock:
+            for code in [c for c, (_, waiting_id, _) in self._waiting.items() if waiting_id == device_id]:
+                del self._waiting[code]
         kept = [d for d in self._all() if d["id"] != device_id]
         gone = len(kept) != len(self._all())
         if gone:
@@ -108,21 +112,36 @@ class Devices:
         """Whether ``given`` is one of the TVs' keys."""
         return bool(given) and any(Vault.check_key(given, d.get("key")) for d in self._all())
 
-    def offer(self, code, sealed, device_id):
-        """Keeps ``sealed`` (a TV's key) for the TV with claim ``code`` to take, for :data:`CLAIM_SECONDS`."""
+    def waiting(self, code):
+        """Whether a key waits under ``code`` (added already, not yet confirmed by its TV)."""
         self.expire()
         with self._lock:
+            return code in self._waiting
+
+    def offer(self, code, sealed, device_id):
+        """Keeps ``sealed`` (a TV's key) for the TV with claim ``code`` to take and confirm, for :data:`CLAIM_SECONDS`."""
+        self.expire()
+        with self._lock:
+            replaced = self._waiting.get(code)
             self._waiting[code] = (sealed, device_id, self.now() + CLAIM_SECONDS)
+        if replaced and replaced[1] != device_id:  # the same code added again: its earlier key would never be taken
+            self.remove(replaced[1])
 
     def claim(self, code):
-        """The sealed key for ``code``, once (it's gone after), or None while there's none."""
+        """The sealed key for ``code``, or None while there's none. Given again until the TV confirms it has it
+        (:meth:`confirm`), so an answer lost on the way is asked for again (Gitar's review of #240)."""
         self.expire()
         with self._lock:
-            found = self._waiting.pop(code, None)
+            found = self._waiting.get(code)
         return found[0] if found else None
 
+    def confirm(self, code):
+        """The TV has its key: it isn't kept waiting any more. True when one was waiting."""
+        with self._lock:
+            return self._waiting.pop(code, None) is not None
+
     def expire(self):
-        """Keys their TV never took: their TVs removed, so no key is left that nobody has."""
+        """Keys their TV never confirmed: their TVs removed, so no key is left that nobody has."""
         with self._lock:
             gone = [(code, device_id) for code, (_, device_id, until) in self._waiting.items() if until <= self.now()]
             for code, _ in gone:

@@ -41,8 +41,9 @@ page (JSON):
     GET  /add-tv?code=&name=          the page a Siansa TV's QR code opens: Add this TV (home network only, 0.96)
     POST /api/tv/add                  {"code", "name", "k"}: makes the TV a key of its own, sealed with its one-time key
                                       "k", for it to take (home network only; signed in here when the page has a password)
-    GET  /api/tv/claim?code=          the TV takes its sealed key once: {"sealed"}, or {"waiting": true} until it's added
+    GET  /api/tv/claim?code=          the TV takes its sealed key: {"sealed"}, or {"waiting": true} until it's added
                                       (open, as the TV has no key yet; home network only)
+    POST /api/tv/claimed              {"code"}: the TV has its key, so it isn't kept waiting (or removed after ten minutes)
     GET  /api/devices                 the TVs added: {"devices": [{"id", "name", "added"}]} (never their keys)
     DELETE /api/devices/<id>          takes one away: its key stops working
 
@@ -1844,6 +1845,8 @@ class Handler(BaseHTTPRequestHandler):
             if not token:
                 return self._error(HTTPStatus.UNAUTHORIZED, "That's not the password")
             return self._send(HTTPStatus.OK, {"signed_in": True}, headers=self._cookie(token))
+        if path == "/api/tv/claimed":  # open: the TV saying it has its key (0.96)
+            return self._tv_claimed()
         if path == "/api/signout":
             self.app.end_session(self._session() or "none")
             return self._send(HTTPStatus.OK, {"signed_in": False}, headers=self._cookie(None))
@@ -2108,6 +2111,8 @@ class Handler(BaseHTTPRequestHandler):
         code, one_time = claim_code(body.get("code")), one_time_key(body.get("k"))
         if not code or not one_time:
             return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa TV's code: scan the one on the TV again")
+        if self.app.devices.waiting(code):  # added already: a second key would never be taken (Gitar's review of #240)
+            return self._error(HTTPStatus.CONFLICT, "This TV is added already: it picks up its key in a few seconds")
         device_id, key = self.app.devices.add(str(body.get("name") or ""))
         name = next(d["name"] for d in self.app.devices.listed() if d["id"] == device_id)
         self.app.devices.offer(code, seal({"id": device_id, "key": key, "name": name}, one_time), device_id)
@@ -2123,9 +2128,19 @@ class Handler(BaseHTTPRequestHandler):
         if not code:
             return self._error(HTTPStatus.BAD_REQUEST, "code needed")
         sealed = self.app.devices.claim(code)
-        if sealed:
-            _log.info("A TV took its key")
         return self._json({"sealed": sealed} if sealed else {"waiting": True})
+
+    def _tv_claimed(self):
+        """The TV saying it has its key (0.96): it isn't kept waiting, so it isn't removed after ten minutes."""
+        if not self._from_home():
+            return self._error(HTTPStatus.FORBIDDEN, "Only from your home network")
+        code = claim_code(self._body().get("code"))
+        if not code:
+            return self._error(HTTPStatus.BAD_REQUEST, "code needed")
+        if not self.app.devices.confirm(code):
+            return self._error(HTTPStatus.NOT_FOUND, "No key is waiting for this code: add the TV again")
+        _log.info("A TV took its key")
+        return self._json({"claimed": True})
 
     def do_DELETE(self):
         if not self._guard():

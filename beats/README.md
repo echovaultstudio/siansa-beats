@@ -252,7 +252,7 @@ starts a new set at once. Each answer says the moment its mixes are made for (`m
 **TVs added from their QR code (0.96.0).** On a Siansa TV, Settings › Siansa Beats shows a QR code. Scan it with your
 phone on the home network: it opens **Add this TV** here (sign in first when the page has a password), and one press
 gives the TV a key of its own, which the TV picks up encrypted within a few seconds (Siansa Beats connects to nothing
-itself; a key not picked up within ten minutes is removed). The TV then uses everything Siansa Beats does (it has a switch
+itself; a key its TV hasn't confirmed having within ten minutes is removed). The TV then uses everything Siansa Beats does (it has a switch
 for each), with nothing typed on the TV. Each TV is listed under Setup › Access with **Remove**: removing one stops only that TV. A TV
 is added, and picks up its key, only from the home network (the request and every proxy it came through on a private
 address), and only a browser signed in on the page can add one.
