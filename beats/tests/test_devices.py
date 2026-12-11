@@ -5,7 +5,6 @@ import json
 import os
 import sys
 import unittest
-import urllib.error
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -46,11 +45,11 @@ class AddressesTest(unittest.TestCase):
         for address in ("8.8.8.8", "2001:4860::1", "", "nonsense", "0.0.0.0", "224.0.0.1"):
             self.assertFalse(devices.home_network(address), address)
 
-    def test_a_tv_is_a_private_ipv4_address_and_a_port(self):
-        self.assertEqual(devices.tv_address(" 192.168.1.20:8123 "), "192.168.1.20:8123")
-        for text in ("192.168.1.20", "8.8.8.8:80", "127.0.0.1:80", "192.168.1.20:0", "192.168.1.20:70000",
-                     "example.com:80", "169.254.1.1:80", "[fd00::1]:80", None):
-            self.assertIsNone(devices.tv_address(text), text)
+    def test_the_claim_code_is_16_bytes(self):
+        code = b64(os.urandom(16))
+        self.assertEqual(devices.claim_code(f" {code} "), code)
+        for text in (b64(os.urandom(32)), "not base64!", "", None):
+            self.assertIsNone(devices.claim_code(text), text)
 
     def test_the_one_time_key_is_32_bytes(self):
         key = os.urandom(32)
@@ -90,39 +89,24 @@ class DevicesTest(unittest.TestCase):
         self.assertFalse(tvs.check(first_key))
         self.assertTrue(tvs.check(second_key))
 
-    def test_the_key_goes_to_the_tv_sealed(self):
-        sent, one_time = [], os.urandom(32)
+    def test_the_tv_takes_its_key_once(self):
+        tvs = Devices(FakeStore())
+        device_id, key = tvs.add("TV")
+        self.assertIsNone(tvs.claim("code"))
+        tvs.offer("code", "sealed", device_id)
+        self.assertEqual(tvs.claim("code"), "sealed")
+        self.assertIsNone(tvs.claim("code"))
+        self.assertTrue(tvs.check(key))
 
-        class Answer:
-            status = 200
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *_):
-                return False
-
-        def opener(request, timeout):
-            sent.append((request.full_url, request.data, timeout))
-            return Answer()
-
-        Devices(FakeStore()).send("192.168.1.20:8123", one_time, "ab12", "the-key", "TV", opener=opener)
-        url, data, _ = sent[0]
-        self.assertEqual(url, "http://192.168.1.20:8123/beats")
-        self.assertNotIn(b"the-key", data)
-        self.assertEqual(unseal(data.decode(), one_time), {"id": "ab12", "key": "the-key", "name": "TV"})
-
-    def test_a_tv_that_turns_it_down_says_so(self):
-        def refused(request, timeout):
-            raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
-
-        def gone(request, timeout):
-            raise urllib.error.URLError("timed out")
-
-        for opener, said in ((refused, "still on screen"), (gone, "couldn't be reached")):
-            with self.assertRaises(OSError) as caught:
-                Devices(FakeStore()).send("192.168.1.20:8123", os.urandom(32), "ab12", "k", "TV", opener=opener)
-            self.assertIn(said, str(caught.exception))
+    def test_a_key_its_tv_never_takes_is_removed(self):
+        clock = [1000.0]
+        tvs = Devices(FakeStore(), now=lambda: clock[0])
+        device_id, key = tvs.add("TV")
+        tvs.offer("code", "sealed", device_id)
+        clock[0] += devices.CLAIM_SECONDS + 1
+        self.assertIsNone(tvs.claim("code"))
+        self.assertFalse(tvs.check(key))
+        self.assertEqual(tvs.listed(), [])
 
 
 if __name__ == "__main__":

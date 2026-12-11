@@ -56,12 +56,12 @@ code { font: 0.75rem var(--mono); background: var(--raised-2); border-radius: 8p
 </main>
 <script>
 "use strict";
-// The TV's address and name are in the address; its one-time key is after the #, which the browser never sends.
+// The TV's claim code and name are in the address; its one-time key is after the #, which the browser never sends.
 const query = new URLSearchParams(location.search);
-const tv = query.get("tv") || "", name = query.get("name") || "Siansa TV", key = location.hash.slice(1);
+const code = query.get("code") || "", name = query.get("name") || "Siansa TV", key = location.hash.slice(1);
 const note = document.getElementById("note"), go = document.getElementById("go");
 document.getElementById("name").textContent = name;
-if (!tv || !key) {
+if (!code || !key) {
   go.disabled = true;
   note.textContent = "This isn't a Siansa TV's code. Open Settings › Siansa Beats on the TV and scan the code it shows.";
 }
@@ -69,12 +69,12 @@ go.addEventListener("click", async () => {
   go.disabled = true; note.className = ""; note.textContent = "Adding…";
   try {
     const r = await fetch("api/tv/add", {method: "POST", headers: {"Content-Type": "application/json"},
-                                         body: JSON.stringify({tv, name, k: key})});
+                                         body: JSON.stringify({code, name, k: key})});
     const answer = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(answer.error || "Siansa Beats answered " + r.status);
     history.replaceState(null, "", location.pathname);  // the key isn't kept in the browser's history
     note.className = "ok";
-    note.textContent = "Added. The TV says so too, and has a switch there for each thing Siansa Beats does.";
+    note.textContent = "Added. The TV picks up its key in a few seconds and says so; it has a switch there for each thing Siansa Beats does.";
     go.textContent = "Added";
   } catch (e) {
     note.textContent = e.message;

@@ -1,12 +1,13 @@
-"""TVs added to Siansa Beats from their QR code (0.96.0; the owner, 11 Dec 2026: "scanning it, automatically adds the tv
-app to beats… needs to be secure though and only work from LAN").
+"""TVs added from their QR code (0.96.0; the owner, 11 Dec 2026: "scanning it, automatically adds the tv app to beats…
+needs to be secure though and only work from LAN").
 
-The Siansa TV app shows a QR code that opens ``/add-tv`` here on the phone, with the TV's address on the home network
-and, after the ``#`` (which a browser never sends), a one-time key the TV made. Signed in on this page, you press Add:
-Siansa Beats makes the TV a key of its own, seals it with the TV's one-time key (AES-GCM, as the app's own sign-in
-does) and sends it to the TV. Only a hash of each TV's key is kept here; the TVs are listed on the page under Access,
-each one removed on its own. Adding a TV is taken only from the home network, and only from a browser signed in here
-(or from any, when the page has no password).
+The Siansa TV app shows a QR code that opens ``/add-tv`` here on the phone, with a claim code the TV made and, after the
+``#`` (which a browser never sends), a one-time key it made too. Signed in on this page, you press Add: Siansa Beats
+makes the TV a key of its own and seals it with the one-time key (AES-GCM, as the app's own sign-in does). The TV,
+asking Siansa Beats for its claim code every few seconds while its code shows, takes it once. Siansa Beats never
+connects to anything itself. A key not taken within ten minutes is removed again. Only a hash of each TV's key is
+kept; the TVs are listed on the page under Access, each removed on its own. Adding and claiming are taken only from the
+home network, and adding only from a browser signed in here (or from any, when the page has no password).
 """
 
 import base64
@@ -14,19 +15,18 @@ import ipaddress
 import json
 import os
 import secrets
+import threading
 import time
-import urllib.error
-import urllib.request
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .vault import Vault
 
 KEY_BYTES = 32
+CODE_BYTES = 16
 NONCE_BYTES = 12
 NAME_MAX = 60
-TV_PATH = "/beats"  # where the TV takes its key (the app's PairingServer)
-SEND_TIMEOUT = 8
+CLAIM_SECONDS = 600  # a key not taken by its TV within this is removed again
 
 
 def home_network(address):
@@ -40,19 +40,14 @@ def home_network(address):
     return (ip.is_private or ip.is_loopback) and not ip.is_unspecified and not ip.is_multicast
 
 
-def tv_address(text):
-    """``"192.168.1.20:8123"`` when ``text`` is a private IPv4 address and a port, else None: the TV is only ever
-    reached on the home network, so a QR code from anywhere else can't send a key out."""
-    host, _, port = str(text or "").strip().rpartition(":")
+def claim_code(text):
+    """The TV's claim code from the QR code (16 random bytes, base64url without padding), as given, or None."""
+    text = str(text or "").strip()
     try:
-        ip = ipaddress.IPv4Address(host)
-    except ValueError:
+        raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except (ValueError, TypeError):
         return None
-    if not port.isdigit() or not 1 <= int(port) <= 65535:
-        return None
-    if not ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified:
-        return None
-    return f"{ip}:{int(port)}"
+    return text if len(raw) == CODE_BYTES else None
 
 
 def one_time_key(text):
@@ -80,8 +75,11 @@ def clean_name(name):
 class Devices:
     """The TVs added (setting ``devices``): ``[{"id", "name", "key": its hash, "added"}]``."""
 
-    def __init__(self, store):
+    def __init__(self, store, now=time.time):
         self.store = store
+        self.now = now
+        self._waiting = {}  # claim code: (the sealed key, its TV's id, until when), kept in memory only
+        self._lock = threading.Lock()
 
     def _all(self):
         return list(self.store.setting("devices") or [])
@@ -110,16 +108,24 @@ class Devices:
         """Whether ``given`` is one of the TVs' keys."""
         return bool(given) and any(Vault.check_key(given, d.get("key")) for d in self._all())
 
-    def send(self, tv, one_time, device_id, key, name, opener=None):
-        """Sends a TV its key, sealed with its one-time key. Raises ``OSError`` with what went wrong."""
-        body = seal({"id": device_id, "key": key, "name": name}, one_time).encode()
-        request = urllib.request.Request(f"http://{tv}{TV_PATH}", data=body, method="POST",
-                                         headers={"Content-Type": "text/plain"})
-        try:
-            with (opener or urllib.request.urlopen)(request, timeout=SEND_TIMEOUT) as answer:
-                if answer.status != 200:
-                    raise OSError(f"the TV answered {answer.status}")
-        except urllib.error.HTTPError as e:
-            raise OSError("the TV turned it down: is its code still on screen?" if e.code == 403 else f"the TV answered {e.code}") from e
-        except urllib.error.URLError as e:
-            raise OSError(f"the TV couldn't be reached ({e.reason})") from e
+    def offer(self, code, sealed, device_id):
+        """Keeps ``sealed`` (a TV's key) for the TV with claim ``code`` to take, for :data:`CLAIM_SECONDS`."""
+        self.expire()
+        with self._lock:
+            self._waiting[code] = (sealed, device_id, self.now() + CLAIM_SECONDS)
+
+    def claim(self, code):
+        """The sealed key for ``code``, once (it's gone after), or None while there's none."""
+        self.expire()
+        with self._lock:
+            found = self._waiting.pop(code, None)
+        return found[0] if found else None
+
+    def expire(self):
+        """Keys their TV never took: their TVs removed, so no key is left that nobody has."""
+        with self._lock:
+            gone = [(code, device_id) for code, (_, device_id, until) in self._waiting.items() if until <= self.now()]
+            for code, _ in gone:
+                del self._waiting[code]
+        for _, device_id in gone:
+            self.remove(device_id)

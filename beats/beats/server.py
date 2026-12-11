@@ -38,9 +38,11 @@ page (JSON):
     DELETE /api/access/password       takes it away
     POST /api/access/key              makes a new key for the app: {"key"}, said this once (its hash is kept)
     DELETE /api/access/key            takes it away
-    GET  /add-tv?tv=&name=            the page a Siansa TV's QR code opens: Add this TV (home network only, 0.96)
-    POST /api/tv/add                  {"tv", "name", "k"}: makes the TV a key of its own and sends it there, sealed with
-                                      its one-time key "k" (home network only; signed in on this page when it has a password)
+    GET  /add-tv?code=&name=          the page a Siansa TV's QR code opens: Add this TV (home network only, 0.96)
+    POST /api/tv/add                  {"code", "name", "k"}: makes the TV a key of its own, sealed with its one-time key
+                                      "k", for it to take (home network only; signed in here when the page has a password)
+    GET  /api/tv/claim?code=          the TV takes its sealed key once: {"sealed"}, or {"waiting": true} until it's added
+                                      (open, as the TV has no key yet; home network only)
     GET  /api/devices                 the TVs added: {"devices": [{"id", "name", "added"}]} (never their keys)
     DELETE /api/devices/<id>          takes one away: its key stops working
 
@@ -107,7 +109,7 @@ import gzip
 from . import __version__, api_v1, grid, loudness, rest
 from .checks import Checks
 from .clean import Cleaner
-from .devices import Devices, home_network, one_time_key, tv_address
+from .devices import Devices, claim_code, home_network, one_time_key, seal
 from .requests import Requests
 from .servers import KINDS, MAIN, Servers, folders_key
 from .store import Store
@@ -1628,6 +1630,8 @@ class Handler(BaseHTTPRequestHandler):
                                "model_loaded": self.app.tracker_loaded()})
         if self.path.split("?", 1)[0] == "/add-tv" and not self._from_home():
             return self._send(HTTPStatus.FORBIDDEN, "A TV is added only from your home network.", "text/plain; charset=utf-8")
+        if self.path.split("?", 1)[0] == "/api/tv/claim":  # open: the TV has no key until it takes this one (0.96)
+            return self._claim_tv()
         if not self._guard():
             return
         path = self.path.split("?", 1)[0]
@@ -2094,25 +2098,34 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(HTTPStatus.BAD_GATEWAY, str(e))
 
     def _add_tv(self, body):
-        """Adds a Siansa TV from its QR code (0.96): a key of its own, sent to it sealed with its one-time key. Only from
-        the home network, only signed in on this page, and only to a TV on the home network."""
+        """Adds a Siansa TV from its QR code (0.96): a key of its own, sealed with its one-time key, kept for the TV to
+        take (:meth:`_claim_tv`). Only from the home network and only signed in on this page. Siansa Beats connects to
+        nothing: the TV comes for it."""
         if not self._from_home():
             return self._error(HTTPStatus.FORBIDDEN, "A TV is added only from your home network")
         if not self._signed_in_here():
             return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page first")
-        tv, one_time = tv_address(body.get("tv")), one_time_key(body.get("k"))
-        if not tv or not one_time:
+        code, one_time = claim_code(body.get("code")), one_time_key(body.get("k"))
+        if not code or not one_time:
             return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa TV's code: scan the one on the TV again")
-        name = str(body.get("name") or "")
-        device_id, key = self.app.devices.add(name)
-        try:
-            self.app.devices.send(tv, one_time, device_id, key, self.app.devices.listed()[-1]["name"])
-        except OSError as e:
-            self.app.devices.remove(device_id)  # never a key nobody has
-            _log.warning("A TV at %s wasn't added: %s", tv, e)
-            return self._error(HTTPStatus.BAD_GATEWAY, f"Couldn't add the TV: {e}")
-        _log.info("A TV was added from its QR code (%s, %s)", tv, device_id)
-        return self._json({"added": device_id})
+        device_id, key = self.app.devices.add(str(body.get("name") or ""))
+        name = next(d["name"] for d in self.app.devices.listed() if d["id"] == device_id)
+        self.app.devices.offer(code, seal({"id": device_id, "key": key, "name": name}, one_time), device_id)
+        _log.info("A TV was added from its QR code (%s); it takes its key next", device_id)
+        return self._json({"added": device_id, "name": name})
+
+    def _claim_tv(self):
+        """The TV taking its key (0.96): sealed with the one-time key only that TV has, given once."""
+        if not self._from_home():
+            return self._error(HTTPStatus.FORBIDDEN, "Only from your home network")
+        query = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+        code = claim_code((query.get("code") or [""])[0])
+        if not code:
+            return self._error(HTTPStatus.BAD_REQUEST, "code needed")
+        sealed = self.app.devices.claim(code)
+        if sealed:
+            _log.info("A TV took its key")
+        return self._json({"sealed": sealed} if sealed else {"waiting": True})
 
     def do_DELETE(self):
         if not self._guard():
