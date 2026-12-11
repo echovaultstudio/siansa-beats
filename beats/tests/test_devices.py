@@ -161,6 +161,37 @@ class DevicesTest(unittest.TestCase):
         tvs.seen(device_id, "Siansa/1.9 (Pixel 8)")
         self.assertEqual(tvs.listed()[0]["used"], 1070)
 
+    def test_a_removed_key_never_comes_back_with_a_use_written_at_once(self):
+        # Gitar's review of #241: seen() and remove() at once, from two requests, mustn't write back a stale list.
+        import threading
+
+        store = FakeStore()
+        tvs = Devices(store)
+        device_id, key = tvs.add("TV")
+        reading = threading.Event()
+        removed = threading.Event()
+        real = store.setting
+
+        def slow(name, default=None):
+            value = real(name, default)
+            if threading.current_thread().name == "seen":
+                reading.set()
+                removed.wait(0.2)  # remove() runs now, if it can
+            return value
+
+        store.setting = slow
+        seen = threading.Thread(target=tvs.seen, args=(device_id, "Siansa"), name="seen")
+        seen.start()
+        reading.wait(1)
+        remover = threading.Thread(target=lambda: (tvs.remove(device_id), removed.set()))
+        remover.start()
+        seen.join(2)
+        remover.join(2)
+        self.assertFalse(tvs.check(key))
+        self.assertEqual(tvs.listed(), [])
+        tvs.seen(device_id, "Siansa")  # a use after it's gone writes nothing back
+        self.assertEqual(tvs.listed(), [])
+
     def test_a_tv_removed_while_waiting_has_nothing_to_take(self):
         tvs = Devices(FakeStore())
         device_id, _ = tvs.add("TV")

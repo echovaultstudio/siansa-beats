@@ -130,7 +130,10 @@ class Devices:
         self.store = store
         self.now = now
         self._waiting = {}  # claim code: (the sealed key, its device's id, until when), kept in memory only
-        self._lock = threading.Lock()
+        # One lock for the waiting keys and every change to the devices list, read to write, so two requests at once
+        # never write back a stale list (Gitar's review of #241: a key removed could come back). Re-entrant, as
+        # offer and expire remove a device while holding it.
+        self._lock = threading.RLock()
         self._seen = {}  # device id: when its last use was written down
 
     def _all(self):
@@ -147,7 +150,8 @@ class Devices:
         key, hashed = Vault.new_key()
         device = {"id": secrets.token_hex(4), "name": clean_name(name, kind), "kind": kind, "key": hashed,
                   "added": int(self.now())}
-        self.store.set_setting("devices", self._all() + [device])
+        with self._lock:
+            self.store.set_setting("devices", self._all() + [device])
         self.store.event(f"{device['name']} was given a key of its own")
         return device["id"], key
 
@@ -156,10 +160,13 @@ class Devices:
         with self._lock:
             for code in [c for c, (_, waiting_id, _) in self._waiting.items() if waiting_id == device_id]:
                 del self._waiting[code]
-        kept = [d for d in self._all() if d["id"] != device_id]
-        gone = len(kept) != len(self._all())
+            devices = self._all()
+            kept = [d for d in devices if d["id"] != device_id]
+            gone = len(kept) != len(devices)
+            if gone:
+                self.store.set_setting("devices", kept)
+                self._seen.pop(device_id, None)
         if gone:
-            self.store.set_setting("devices", kept)
             self.store.event(f"A device's key was removed ({device_id}): it no longer works")
         return gone
 
@@ -180,12 +187,13 @@ class Devices:
         with self._lock:
             if now - self._seen.get(device_id, 0) < SEEN_EVERY:
                 return
+            devices = self._all()
+            found = next((d for d in devices if d["id"] == device_id), None)
+            if found is None:  # removed meanwhile: nothing to write, and nothing written back
+                return
             self._seen[device_id] = now
-        devices = self._all()
-        for d in devices:
-            if d["id"] == device_id:
-                d["used"], d["by"] = int(now), str(by or "")[:120]
-        self.store.set_setting("devices", devices)
+            found["used"], found["by"] = int(now), str(by or "")[:120]
+            self.store.set_setting("devices", devices)
 
     def waiting(self, code):
         """Whether a key waits under ``code`` (added already, not yet confirmed by its device)."""
