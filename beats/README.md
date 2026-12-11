@@ -249,10 +249,10 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
-**TVs added from their QR code (0.96.0).** On a Siansa TV, Settings › Scrobbling shows a QR code. Scan it with your
+**TVs added from their QR code (0.96.0).** On a Siansa TV, Settings › Siansa Beats shows a QR code. Scan it with your
 phone on the home network: it opens **Add this TV** here (sign in first when the page has a password), and one press
-gives the TV a key of its own, sent to it encrypted. The TV then sends your listens here and shows the mixes, with
-nothing typed on the TV. Each TV is listed under Setup › Access with **Remove**: removing one stops only that TV. A TV
+gives the TV a key of its own, sent to it encrypted. The TV then uses everything Siansa Beats does (it has a switch
+for each), with nothing typed on the TV. Each TV is listed under Setup › Access with **Remove**: removing one stops only that TV. A TV
 is added only from the home network (the request and every proxy it came through on a private address), only by a
 browser signed in on the page, and only to a TV on the home network.
 

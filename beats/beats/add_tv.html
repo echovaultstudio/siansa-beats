@@ -47,8 +47,8 @@ code { font: 0.75rem var(--mono); background: var(--raised-2); border-radius: 8p
 <body>
 <main>
   <h1><b>S</b>iansa Beats</h1>
-  <p id="what">Add <span class="tv" id="name">this TV</span> to Siansa Beats? It gets a key of its own, so it can send
-    your listens here and show the mixes Siansa Beats makes.</p>
+  <p id="what">Add <span class="tv" id="name">this TV</span> to Siansa Beats? It gets a key of its own, so it can use
+    everything Siansa Beats does: your listens, loudness, DJ blends, genres, similar music and mixes.</p>
   <button type="button" id="go">Add this TV</button>
   <div id="note" role="alert"></div>
   <p class="sub">Only a hash of the TV's key is kept here. Each TV added is listed under Setup › Access, where you can
@@ -63,7 +63,7 @@ const note = document.getElementById("note"), go = document.getElementById("go")
 document.getElementById("name").textContent = name;
 if (!tv || !key) {
   go.disabled = true;
-  note.textContent = "This isn't a Siansa TV's code. Open Settings › Scrobbling on the TV and scan the code it shows.";
+  note.textContent = "This isn't a Siansa TV's code. Open Settings › Siansa Beats on the TV and scan the code it shows.";
 }
 go.addEventListener("click", async () => {
   go.disabled = true; note.className = ""; note.textContent = "Adding…";
@@ -74,7 +74,7 @@ go.addEventListener("click", async () => {
     if (!r.ok) throw new Error(answer.error || "Siansa Beats answered " + r.status);
     history.replaceState(null, "", location.pathname);  // the key isn't kept in the browser's history
     note.className = "ok";
-    note.textContent = "Added. The TV says so too, and sends your listens here from now on.";
+    note.textContent = "Added. The TV says so too, and has a switch there for each thing Siansa Beats does.";
     go.textContent = "Added";
   } catch (e) {
     note.textContent = e.message;
