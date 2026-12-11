@@ -67,6 +67,8 @@ jobs:
         run: cd beats && python3 -P tests/test_discover.py
       - name: The request log, at each level (0.95)
         run: cd beats && python3 -P tests/test_requests.py
+      - name: TVs added from their QR code, each with a key of its own (0.96)
+        run: cd beats && python3 -P tests/test_devices.py
       - name: The AI service that names the mixes (0.54)
         run: cd beats && python3 -P tests/test_ai.py
       - name: Memory handed back (0.34)
