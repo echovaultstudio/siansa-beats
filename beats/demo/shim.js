@@ -142,7 +142,7 @@
     let rows = [...groups.values()].filter((g) => q.get("look") !== "1" || g.failed)
       .map((g) => ({name: g.name, songs: g.songs, others: g.seen.size, done: g.done, failed: g.failed, artist: albums && g.seen.size === 1 ? [...g.seen.values()][0] : null}))
       .sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
-    const letters = [...new Set(rows.map((g) => filed(g.name)))].sort();
+    const letters = [...new Set(rows.map((g) => filed(g.name)))].sort((a, b) => a.localeCompare(b));
     if (q.get("letter")) rows = rows.filter((g) => filed(g.name) === q.get("letter"));
     const offset = +(q.get("offset") || 0), limit = +(q.get("limit") || 25);
     return {rows: rows.slice(offset, offset + limit), total: rows.length, letters};
