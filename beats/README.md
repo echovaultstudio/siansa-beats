@@ -253,7 +253,9 @@ starts a new set at once. Each answer says the moment its mixes are made for (`m
 code and Siansa Beats switched on, the phone adds the TV here itself, with its own key: no page to open and no number
 to check, as the phone got the TV's code sealed by the TV. Only a phone added here can do this, only for a TV and only
 from your home network. The TV still gets a key of its own, encrypted to it, and is listed under Setup › Access as
-added by that phone, where you can remove it. An app's key, a TV's key and the one shared key can't add anything.
+added by that phone, where you can remove it. Its key lasts only as long as the phone's: removing the phone removes
+the TVs it added too, so a phone's key never leaves a key behind it. An app's key, a TV's key and the one shared key
+can't add anything.
 
 **Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
 Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the

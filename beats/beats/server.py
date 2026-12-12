@@ -2146,12 +2146,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code: open it again from the device")
         if self.app.devices.waiting(code):  # added already: a second key would never be taken (Gitar's review of #240)
             return self._error(HTTPStatus.CONFLICT, "It's added already: it picks up its key in a few seconds")
-        by = self.app.devices.name_of(phone) if phone else ""
-        device_id, key = self.app.devices.add(str(body.get("name") or ""), kind, added_by=by)
+        device_id, key = self.app.devices.add(str(body.get("name") or ""), kind, added_by=phone)
         name = next(d["name"] for d in self.app.devices.listed() if d["id"] == device_id)
         self.app.devices.offer(code, seal_for(raw, {"id": device_id, "key": key, "name": name}), device_id)
-        if phone:
-            self.app.store.event(f"{name} was added by {by}, set up from it")
         _log.info("A %s was added from its code (%s)%s; it takes its key next", kind, device_id,
                   f" by the phone {phone}" if phone else "")
         return self._json({"added": device_id, "name": name})

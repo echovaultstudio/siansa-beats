@@ -4326,7 +4326,7 @@ async function drawDevices() {
   let r;
   try { r = await api("api/devices"); } catch (e) { return; }
   const rows = r.devices.map((d) =>
-    `<li><b>${esc(d.name)}</b> <span class="sub">${esc(DEVICE_KIND[d.kind] || "Device")} · added ${esc(new Date(d.added * 1000).toLocaleDateString())}${d.added_by ? " by " + esc(d.added_by) : ""} · ${esc(lastUsed(d.used, d.by))}</span> <button type="button" data-device="${esc(d.id)}">Remove</button></li>`);
+    `<li><b>${esc(d.name)}</b> <span class="sub">${esc(DEVICE_KIND[d.kind] || "Device")} · added ${esc(new Date(d.added * 1000).toLocaleDateString())}${d.added_by ? " by " + esc(d.added_by) : ""} · ${esc(lastUsed(d.used, d.by))}</span> <button type="button" data-device="${esc(d.id)}" data-added="${r.devices.filter((t) => t.added_by_id === d.id).length}">Remove</button></li>`);
   if (r.shared) rows.push(`<li><b>One key for every app</b> <span class="sub">from before 0.97, shared by whatever was given it · ${esc(lastUsed(r.shared.used, r.shared.by))}</span> <button type="button" data-shared="1">Remove</button></li>`);
   $("devices").innerHTML = rows.length ? rows.join("") : "<li>None yet.</li>";
 }
@@ -4337,7 +4337,9 @@ $("devices").addEventListener("click", async (e) => {
     try { await api("api/access/key", {method: "DELETE"}); drawDevices(); statusLoop(); } catch (err) { $("pw-note").textContent = err.message; }
     return;
   }
-  if (!id || !confirm("Remove this one's access? Its key stops working: it needs adding again to reach Siansa Beats.")) return;
+  const added = Number(e.target.dataset?.added || 0);
+  if (!id || !confirm("Remove this one's access? Its key stops working: it needs adding again to reach Siansa Beats." +
+    (added ? ` The ${added === 1 ? "TV" : added + " TVs"} it added lose${added === 1 ? "s" : ""} theirs too.` : ""))) return;
   try { await api("api/devices/" + encodeURIComponent(id), {method: "DELETE"}); drawDevices(); }
   catch (err) { $("pw-note").textContent = err.message; }
 });

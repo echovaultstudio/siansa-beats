@@ -1073,11 +1073,19 @@ class ServiceTest(Service):
                 self.call("/api/tv/add", "POST", {"code": self._tv_code()[0], "pk": pk, "kind": kind}, password="",
                           headers={"Authorization": f"Bearer {key}", **extra})
             self.assertIn(caught.exception.code, (401, 403), (kind, extra))
-        # Removing the phone leaves the TV it added as it is; removing the TV stops its key.
+        # Its key lasts as long as the phone's: removing the phone removes the TV it added, and nothing else
+        # (Gitar's review of #242). Removing the TV alone leaves the phone.
+        self.assertEqual(self.call("/api/v1/capabilities", password="", headers={"Authorization": f"Bearer {given['key']}"})["api"], 1)
         self.assertTrue(self.app.devices.remove(phone_id))
-        self.assertEqual(self.app.devices.kind_of(added["added"]), "tv")
-        self.assertIsNone(self.app.devices.kind_of(phone_id))
-        self.assertEqual({tv_id, app_id, added["added"]}, {d["id"] for d in self.app.devices.listed()})
+        self.assertIsNone(self.app.devices.kind_of(added["added"]))
+        self.assertEqual({tv_id, app_id}, {d["id"] for d in self.app.devices.listed()})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/v1/capabilities", password="", headers={"Authorization": f"Bearer {given['key']}"})
+        self.assertEqual(caught.exception.code, 401)
+        other_phone, _ = self.app.devices.add("Siansa (Pixel 9)", "phone")
+        tv2, _ = self.app.devices.add("Siansa TV (2)", "tv", added_by=other_phone)
+        self.assertTrue(self.app.devices.remove(tv2))
+        self.assertEqual(self.app.devices.kind_of(other_phone), "phone")
 
     def test_a_phone_is_added_the_same_way(self):
         self.start()
