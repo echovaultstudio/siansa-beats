@@ -113,7 +113,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import gzip
 
-from . import __version__, api_v1, grid, loudness, rest
+from . import __version__, api_v1, grid, loudness, rest, web
 from .checks import Checks
 from .clean import Cleaner
 from .devices import Devices, check_number, claim_code, home_network, public_key, seal_for
@@ -135,9 +135,11 @@ _log = log.get("server")
 # A song scores a style this or more: the sound is sure of it (for the log and the app's radio, which prefers these).
 SURE = 0.4
 
-PAGE = os.path.join(os.path.dirname(__file__), "page.html")
-SIGN_IN = os.path.join(os.path.dirname(__file__), "signin.html")  # shown instead of the page until signed in (0.43)
-ADD_TV = os.path.join(os.path.dirname(__file__), "add_tv.html")  # a Siansa TV's QR code opens it (0.96)
+# The pages (0.99: each one's styles and script are files of their own, beats/web.py): "page", "signin" (shown instead
+# of the page until signed in, 0.43) and "add_tv" (a Siansa TV's QR code opens it, 0.96).
+SITE = web.Site()
+# A page's styles, script or icon, by the name the page gave it: "static/" and one plain file name, nothing else.
+STATIC_FILE = re.compile(r"(?:^|/)static/([A-Za-z0-9_.-]{1,80})$")
 SESSION_COOKIE = "beats_session"
 SESSION_SECONDS = 30 * 24 * 3600  # how long a browser stays signed in
 SIGN_IN_TRIES, SIGN_IN_WITHIN = 5, 60.0  # wrong passwords from one address before it must wait, and for how long
@@ -1485,6 +1487,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def _page(self, name, headers=None):
+        """One of the pages, with what a browser may do with it (web.HEADERS). Always sent fresh: it names its styles
+        and script by what's in them, so those are the part a browser keeps."""
+        return self._send(HTTPStatus.OK, SITE.page(name), "text/html; charset=utf-8", {**web.HEADERS, **(headers or {})})
+
+    def _static(self, name):
+        """A page's styles, script or icon (0.99). Open without signing in, as the sign-in page needs its own and
+        there's nothing in them that isn't in the public source; found only by an exact name beats/web.py made."""
+        found = SITE.file(name)
+        if not found:
+            return self._send(HTTPStatus.NOT_FOUND, b"", "text/plain", {"Cross-Origin-Resource-Policy": "same-origin"})
+        return self._send(HTTPStatus.OK, found[0], found[1], web.FILE_HEADERS)
+
     def _stream(self, chunks, kind, headers=None):
         """An answer sent as it's made, in chunks (HTTP/1.1 chunked), so the first bytes go at once however long the
         whole takes: a proxy in front (nginx's 60 s) never waits for it, and nothing big is held in memory. Not gzipped:
@@ -1619,8 +1634,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if self.command in ("GET", "HEAD") and not path.startswith("/api/"):
             # A browser opening the page: the sign-in page (0.43), not the browser's own password box.
-            with open(SIGN_IN, "rb") as f:
-                self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8")
+            self._page("signin")
             return False
         if getattr(self, "_limited", False):
             self._limited = False
@@ -1650,6 +1664,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/health":  # always open, for Docker's health check
             return self._json({"status": "ok", "version": __version__, "model": self.app.config.model,
                                "model_loaded": self.app.tracker_loaded()})
+        static = STATIC_FILE.search(self.path.split("?", 1)[0])
+        if static:
+            return self._static(static.group(1))
         if self.path.split("?", 1)[0] == "/add-tv" and not self._from_home():
             return self._send(HTTPStatus.FORBIDDEN, "A TV is added only from your home network.", "text/plain; charset=utf-8")
         if self.path.split("?", 1)[0] == "/api/tv/claim":  # open: the TV has no key until it takes this one (0.96)
@@ -1661,8 +1678,7 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app
         try:
             if path == "/add-tv":  # a Siansa TV's QR code (0.96), once signed in
-                with open(ADD_TV, "rb") as f:
-                    return self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8", {"Referrer-Policy": "no-referrer"})
+                return self._page("add_tv", {"Referrer-Policy": "no-referrer"})  # its address holds the TV's code
             if path == "/api/devices":
                 used, by = getattr(app, "shared_key_seen", (None, ""))
                 return self._json({"devices": app.devices.listed(),
@@ -1673,8 +1689,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code")
                 return self._json({"check": check_number(raw)})
             if path in ("/", "/index.html"):
-                with open(PAGE, "rb") as f:
-                    return self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8")
+                return self._page("page")
             if path == "/api/servers":
                 return self._json({"servers": app.server_list(), "default": app.servers.default_id,
                                    "kinds": [{"id": k, "name": v} for k, v in KINDS.items()]})

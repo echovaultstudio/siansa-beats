@@ -1,0 +1,21 @@
+/* ---- 0.53: Mixes. Shelves of mixes made from a listener's own listening: Listening's header and strips, the
+   artist page's cover tiles (a mix opens its songs), and its list of listens for a mix's songs. ---- */
+.mx-shelf > .sub { margin-top: -4px; }
+.mx-cover-tile { background: linear-gradient(135deg, var(--raised-2), color-mix(in srgb, var(--amber) 10%, var(--raised-2))); }
+.mx-cover-tile img { opacity: 0; transition: opacity 0.25s ease; }
+.mx-cover-tile img.in { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .mx-cover-tile img { transition: none; } }
+.mx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+a.ar-album { color: inherit; text-decoration: none; }
+a.ar-album:hover > b { color: var(--amber-text); }
+.mx-tiles .ar-album > span.why { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mx-meter { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.75rem; color: var(--faint); }
+.mx-meter .meter { flex: 1; height: 6px; border-radius: 999px; background: var(--raised-2); overflow: hidden; display: flex; }
+.mx-shelves { display: grid; gap: 16px; }
+.mx-tags .chip { margin: 0; }
+.mx-songs li { min-height: 44px; }
+.mx-songs a { color: inherit; text-decoration: none; display: contents; }
+.mx-songs a:hover b { color: var(--amber-text); }
+.mx-songs .own { font-size: 0.75rem; color: var(--faint); white-space: nowrap; }
+.mx-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+@media (max-width: 700px) { .mx-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
