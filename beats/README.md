@@ -249,6 +249,9 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**Safer item ids for Emby and Jellyfin (0.98.1).** An id that is "." or ".." is refused before anything is asked of
+the server, so it can't reach another address there.
+
 **A TV set up from the phone is added by the phone (0.98.0).** When a Siansa TV is set up from the phone with one QR
 code and Siansa Beats switched on, the phone adds the TV here itself, with its own key: no page to open and no number
 to check, as the phone got the TV's code sealed by the TV. Only a phone added here can do this, only for a TV and only

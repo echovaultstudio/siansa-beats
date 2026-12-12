@@ -28,6 +28,16 @@ TICKS_A_SECOND = 10_000_000
 FIELDS = "Path,Genres,MediaSources"
 
 
+
+def safe_path(path):
+    """[path] as asked of the server, when every part of it is a plain name (0.98.1): an id is put in a path quoted, but
+    one that is "." or ".." (from an app's request, say) would still climb to another address on the server, so a
+    path with such a part is refused before anything is sent."""
+    where = str(path).split("?", 1)[0]
+    if not where.startswith("/") or any(urllib.parse.unquote(part) in (".", "..") for part in where.split("/")[1:]):
+        raise ServerError("That item's id can't be asked of the server")
+    return path
+
 class MediaBrowser:
     def __init__(self, url, user, password, jellyfin=False, timeout=30.0, empty_password=False):
         self.url = (url or "").rstrip("/")
@@ -67,7 +77,7 @@ class MediaBrowser:
 
     def _open(self, path, token=None, body=None, headers=None, timeout=None):
         """One request, opened. Raises :class:`_Refused` for HTTP 401 with a token (an old login)."""
-        request = urllib.request.Request(self.url + path, data=json.dumps(body).encode() if body is not None else None,
+        request = urllib.request.Request(self.url + safe_path(path), data=json.dumps(body).encode() if body is not None else None,
                                          headers={"Content-Type": "application/json", "Accept": "application/json",
                                                   **self._headers(token), **(headers or {})})
         try:

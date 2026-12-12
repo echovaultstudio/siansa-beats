@@ -47,7 +47,8 @@ class TheDesign(unittest.TestCase):
         self.assertEqual((len(design["colors"]), len(design["shapes"])), (cover.MOST_COLORS, cover.MOST_SHAPES))
 
     def test_made_here_the_same_mix_gets_the_same_cover_and_its_name_can_be_read(self):
-        self.assertEqual(cover.plain("2026-12-07-flow-1", 0.3, 0.2), cover.plain("2026-12-07-flow-1", 0.3, 0.2))
+        first, again = (cover.plain("2026-12-07-flow-1", 0.3, 0.2) for _ in range(2))
+        self.assertEqual(first, again)
         looks = set()
         for n in range(200):
             design = cover.plain(f"mix-{n}", (n % 10) / 9, (n % 7) / 6)
