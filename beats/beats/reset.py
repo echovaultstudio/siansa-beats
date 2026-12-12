@@ -3,7 +3,7 @@
     docker exec siansa-beats python -m beats.reset
 
 takes the page's password and the app's key away, at once and without a restart (the service reads them from the data
-folder on every request): the page opens to anyone on the network again, and new ones are set under Setup. Nothing else
+folder on every request): the page opens to anyone on the network again, and new ones are set under Settings › Access. Nothing else
 is touched. ``BEATS_RESET_ACCESS=yes`` on the container does the same at its next start.
 """
 
@@ -31,7 +31,7 @@ def reset(data_dir):
             if had["password"] or had["api_key"]:
                 db.execute("INSERT INTO events VALUES (?,?,?)", (time.time(), "warn",
                            "The page's password and the app's key were taken away from Docker (python -m beats.reset): "
-                           "set new ones under Setup"))
+                           "set new ones under Settings › Access"))
         return had
     finally:
         db.close()
@@ -52,7 +52,7 @@ def main(argv=None, env=None, out=sys.stdout):
         print("No password or key was set: the page is open already.", file=out)
     else:
         gone = " and ".join(name for name, was in (("the page's password", had["password"]), ("the app's key", had["api_key"])) if was)
-        print(f"Taken away: {gone}. The page is open to your network now: set a new password under Setup, "
+        print(f"Taken away: {gone}. The page is open to your network now: set a new password under Settings › Access, "
               "and give the Siansa app its new key.", file=out)
     return 0
 

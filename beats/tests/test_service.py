@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +21,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 from beats import __version__, grid  # noqa: E402
 from beats import ai as A  # noqa: E402
 from beats.server import App, Config, make_server  # noqa: E402
+
+# The status waits only 0.2 s for its numbers (0.93.3), so a busy machine answers with the last ones; these tests read
+# the numbers straight after a change, so they wait as long as it takes (#234: a slow runner saw 2 styles of 3).
+App.STATUS_SETTLE = 10
 from beats.store import Store  # noqa: E402
 from beats.worker import Worker  # noqa: E402
 from beats.subsonic import Subsonic, SubsonicError  # noqa: E402
@@ -36,6 +41,17 @@ CATALOG = [
      "expect_bpm": None, "expect_bar": None, "plugin": None},
 ]
 
+
+
+
+class _Taxonomy:
+    """Matches no tag: enough for the agreement to be counted."""
+
+    def match(self, label):
+        return set(), set()
+
+
+D_TAXONOMY = _Taxonomy()
 
 class FakeStyle:
     """The style model's stand-in: Control sounds like trance, Deep like deep house, Waltz like trance too (its Pop
@@ -554,6 +570,86 @@ class ServiceTest(Service):
         self.assertEqual(self.app.worker.regrid(), 0)
         self.assertEqual(self.tracker.calls, 3)  # no model needed
 
+    def test_an_apps_request_is_a_line_in_the_log(self):
+        # 0.95: a request that worked was a debug line without who or how long; now one info line, with the app's id.
+        self.start()
+        import logging
+
+        from beats import log
+        with self.assertLogs(log.logger, logging.DEBUG) as got:
+            self.call("/api/v1/capabilities?user=max", headers={"User-Agent": "Siansa/1.4.2 (Pixel 8) okhttp/4.12",
+                                                               "X-Request-Id": "r42"})
+            self.call("/api/status")
+            time.sleep(0.2)  # the line is written as the answer starts
+        lines = [(r.levelname, r.getMessage()) for r in got.records if r.name.endswith("requests")]
+        app_line = [m for level, m in lines if level == "INFO" and "/api/v1/capabilities" in m]
+        self.assertEqual(1, len(app_line), lines)
+        self.assertRegex(app_line[0], r"^max · Siansa/1\.4\.2 \(Pixel 8\) · GET /api/v1/capabilities\?user=max → 200 · "
+                                      r"\d+ (B|kB) · .* · id r42$")
+        self.assertIn("DEBUG", [level for level, m in lines if "/api/status" in m])
+
+    def test_a_kept_open_connection_doesnt_carry_one_requests_size_to_the_next(self):
+        # Gitar, #238: one handler answers every request of a kept-open connection.
+        self.start()
+        import http.client
+        import logging
+
+        from beats import log
+        host, port = urllib.parse.urlsplit(self.base).netloc.split(":")
+        conn = http.client.HTTPConnection(host, int(port), timeout=10)
+        auth = {"Authorization": "Basic " + base64.b64encode(f"siansa:{self.password}".encode()).decode()} if self.password else {}
+        with self.assertLogs(log.logger, logging.DEBUG) as got:
+            conn.request("GET", "/api/v1/capabilities", headers=auth)
+            conn.getresponse().read()
+            conn.request("BREW", "/api/v1/capabilities", headers=auth)  # answered by http.server itself
+            conn.getresponse().read()
+            time.sleep(0.2)
+        conn.close()
+        brewed = [r.getMessage() for r in got.records if r.name.endswith("requests") and "BREW" in r.getMessage()]
+        self.assertEqual(1, len(brewed), brewed)
+        self.assertNotRegex(brewed[0], r"\d+ (B|kB|MB) ·")  # no size: none was sent with it
+
+    def test_a_result_without_saved_beats_is_analysed_again_once(self):
+        # 0.94.1: a result whose saved beats were empty was "worked out again" at every start, and never was.
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        db = self.app.store
+        with db.lock, db.db:
+            db.db.execute("UPDATE results SET beats='[]', analysis_version=NULL WHERE song_id='t140'")
+        calls = self.tracker.calls
+        self.assertEqual(self.app.worker.regrid(), 0)  # nothing to work out from its beats
+        self.wait_done()
+        self.assertEqual(self.tracker.calls, calls + 1)  # analysed again from its sound
+        self.assertTrue(db.result("t140", self.app.config.model, with_beats=True)["beats"])
+        self.assertEqual(self.app.worker.regrid(), 0)
+        self.wait_done()
+        self.assertEqual(self.tracker.calls, calls + 1)  # once: not again at the next start
+
+    def test_the_genre_agreement_is_kept_until_a_genre_changes(self):
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        worker, store = self.app.worker, self.app.store
+        counted = []
+        worker.taxonomy = lambda: (counted.append(1), D_TAXONOMY)[1]
+        store.set_genres("t140", "sound", ["Rock---Punk"], [0.9])
+        self.assertEqual(worker.compare_with_tags(), 1)
+        report = worker.genre_report
+        worker.genre_report = None
+        self.assertEqual(worker.compare_with_tags(), 0)  # as at a start: read back, nothing counted
+        self.assertEqual(worker.genre_report, report)
+        self.assertEqual(len(counted), 1)
+        before = store.setting("genres_changed")
+        song = dict(store.song("t140"))
+        song["genres"] = [label for label, _ in store.genre_rows(["t140"]).get("t140", {}).get("tag", [])]
+        store.add_song(song)
+        self.assertEqual(store.setting("genres_changed"), before)  # read again with the same tags: no change
+        store.set_genres("t140", "sound", ["Electronic---House"], [0.8])
+        self.assertGreater(store.setting("genres_changed"), before)
+        self.assertEqual(worker.compare_with_tags(), 1)  # a genre changed: counted again
+        self.assertEqual(len(counted), 2)
+
     def test_the_data_comes_out_for_tuning(self):
         self.start()
         self.call("/api/libraries", "POST", {"ids": ["1"]})
@@ -682,7 +778,8 @@ class ServiceTest(Service):
         self.call("/api/libraries", "POST", {"ids": ["1"]})
         self.wait_done()
         self.assertEqual(self.call("/api/v1/capabilities")["features"]["mixes"],
-                         {"available": False, "listeners": 0, "ai_names": False, "ahead": True, "keep_days": 7, "about": True, "settings": True})
+                         {"available": False, "listeners": 0, "ai_names": False, "ahead": True, "keep_days": 7, "about": True, "settings": True,
+                          "covers": True})
         page = self.call("/api/mixes?tz=Europe/Helsinki&part=early&days=weekdays")
         self.assertEqual((page["part"], page["days"], page["said"], page["hours"], page["basis"], page["songs"]),
                          ("early", "weekdays", "early morning", "05:00–09:00", "library", 0))
@@ -895,6 +992,130 @@ class ServiceTest(Service):
                 self.call(path)
             self.assertEqual(caught.exception.code, code, path)
 
+    def _signed_in(self):
+        """A session cookie for this browser, as the sign-in page gets one."""
+        r, _ = self.call("/api/signin", "POST", {"password": self.password}, password="", raw=True)
+        return r.headers["Set-Cookie"].split(";", 1)[0]
+
+    @staticmethod
+    def _tv_code():
+        """A device's code: its claim code, its private key, and its public key as the code says it."""
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        b64 = lambda raw: base64.urlsafe_b64encode(raw).decode().rstrip("=")  # noqa: E731
+        private = ec.generate_private_key(ec.SECP256R1())
+        public = private.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        return b64(os.urandom(16)), private, b64(public)
+
+    def test_a_tv_added_from_its_qr_code_gets_a_key_of_its_own(self):
+        # 0.96, 0.97: the owner, 11 Dec 2026: "make sure adding the devices over network is 100% secure".
+        from beats.devices import open_sealed
+
+        self.start(password="s3cret")
+        cookie = {"Cookie": self._signed_in()}
+        code, private, pk = self._tv_code()
+        # The page shows the same six digits as the device, from its public key.
+        self.assertRegex(self.call(f"/api/tv/check?pk={pk}", password="", headers=cookie)["check"], r"^\d{3} \d{3}$")
+        # The device asks while its code shows: nothing yet, and it needs no key to ask.
+        self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), {"waiting": True})
+        added = self.call("/api/tv/add", "POST", {"code": code, "name": "Living room", "pk": pk}, password="", headers=cookie)
+        sealed = self.call(f"/api/tv/claim?code={code}", password="")
+        given = open_sealed(private, sealed)
+        self.assertEqual((given["id"], given["name"]), (added["added"], "Living room"))
+        # Again until the device says it has it; the same code can't be added twice meanwhile.
+        self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), sealed)
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/tv/add", "POST", {"code": code, "name": "Living room", "pk": pk}, password="", headers=cookie)
+        self.assertEqual(caught.exception.code, 409)
+        # Only with the new key can it say it has it.
+        for headers in ({}, {"Authorization": "Bearer not-the-key"}):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call("/api/tv/claimed", "POST", {"code": code}, password="", headers=headers)
+            self.assertEqual(caught.exception.code, 404)
+        bearer = {"Authorization": f"Bearer {given['key']}"}
+        self.assertEqual(self.call("/api/tv/claimed", "POST", {"code": code}, password="", headers=bearer), {"claimed": True})
+        self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), {"waiting": True})
+        # The device's key works as an app's key does, its use written down, and only until it's removed.
+        self.assertEqual(self.call("/api/v1/capabilities", password="", headers={**bearer, "User-Agent": "Siansa TV/1.9"})["api"], 1)
+        listed = self.call("/api/devices", password="", headers=cookie)["devices"][0]
+        self.assertEqual((listed["name"], listed["kind"]), ("Living room", "tv"))
+        self.assertIsNotNone(listed["used"])
+        # A device's key can't add or remove devices: only a browser signed in on the page.
+        for method, path, body in (("POST", "/api/tv/add", {"code": self._tv_code()[0], "pk": pk}), ("DELETE", f"/api/devices/{given['id']}", None)):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call(path, method, body, password="", headers=bearer)
+            self.assertEqual(caught.exception.code, 403, path)
+        self.assertEqual(self.call(f"/api/devices/{given['id']}", "DELETE", password="", headers=cookie)["removed"], given["id"])
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/v1/profiles?ids=t140", password="", headers=bearer)
+        self.assertEqual(caught.exception.code, 401)
+
+    def test_a_phone_adds_the_tv_it_set_up(self):
+        # 0.98: the owner, 12 Dec 2026: Siansa Beats connects "automatically" when the TV is set up from the phone.
+        from beats.devices import open_sealed
+
+        self.start(password="s3cret", api_key="k3y")
+        phone_id, phone_key = self.app.devices.add("Siansa (Pixel 8)", "phone")
+        tv_id, tv_key = self.app.devices.add("Siansa TV (old)", "tv")
+        app_id, app_key = self.app.devices.add("Another app", "app")
+        code, private, pk = self._tv_code()
+        bearer = {"Authorization": f"Bearer {phone_key}"}
+        added = self.call("/api/tv/add", "POST", {"code": code, "name": "Siansa TV (SHIELD)", "pk": pk}, password="", headers=bearer)
+        given = open_sealed(private, self.call(f"/api/tv/claim?code={code}", password=""))
+        self.assertEqual(given["id"], added["added"])
+        listed = next(d for d in self.call("/api/devices", password="", headers=bearer)["devices"] if d["id"] == added["added"])
+        self.assertEqual((listed["kind"], listed["added_by"]), ("tv", "Siansa (Pixel 8)"))
+        # Only a phone, only for a TV, only from the home network.
+        for key, kind, extra in ((phone_key, "phone", {}), (tv_key, "tv", {}), (app_key, "tv", {}), ("k3y", "tv", {}),
+                                 ("not-a-key", "tv", {}), (phone_key, "tv", {"X-Forwarded-For": "8.8.8.8"})):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call("/api/tv/add", "POST", {"code": self._tv_code()[0], "pk": pk, "kind": kind}, password="",
+                          headers={"Authorization": f"Bearer {key}", **extra})
+            self.assertIn(caught.exception.code, (401, 403), (kind, extra))
+        # Its key lasts as long as the phone's: removing the phone removes the TV it added, and nothing else
+        # (Gitar's review of #242). Removing the TV alone leaves the phone.
+        self.assertEqual(self.call("/api/v1/capabilities", password="", headers={"Authorization": f"Bearer {given['key']}"})["api"], 1)
+        self.assertTrue(self.app.devices.remove(phone_id))
+        self.assertIsNone(self.app.devices.kind_of(added["added"]))
+        self.assertEqual({tv_id, app_id}, {d["id"] for d in self.app.devices.listed()})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/v1/capabilities", password="", headers={"Authorization": f"Bearer {given['key']}"})
+        self.assertEqual(caught.exception.code, 401)
+        other_phone, _ = self.app.devices.add("Siansa (Pixel 9)", "phone")
+        tv2, _ = self.app.devices.add("Siansa TV (2)", "tv", added_by=other_phone)
+        self.assertTrue(self.app.devices.remove(tv2))
+        self.assertEqual(self.app.devices.kind_of(other_phone), "phone")
+
+    def test_a_phone_is_added_the_same_way(self):
+        self.start()
+        code, private, pk = self._tv_code()
+        self.call("/api/tv/add", "POST", {"code": code, "name": "Siansa (Pixel 8)", "pk": pk, "kind": "phone"})
+        self.assertEqual(self.call("/api/devices")["devices"][0]["kind"], "phone")
+
+    def test_a_tv_is_added_only_from_the_home_network(self):
+        self.start()
+        code, _, pk = self._tv_code()
+        outside = {"X-Forwarded-For": "8.8.8.8"}
+        for method, path, body in (("POST", "/api/tv/add", {"code": code, "pk": pk}), ("GET", f"/api/tv/claim?code={code}", None),
+                                   ("POST", "/api/tv/claimed", {"code": code}), ("GET", f"/add-tv?code={code}&pk={pk}", None)):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call(path, method, body, headers=outside, raw=True)
+            self.assertEqual(caught.exception.code, 403, path)
+        self.assertEqual(self.app.devices.listed(), [])
+        r, page = self.call(f"/add-tv?code={code}&pk={pk}&name=TV", raw=True)
+        self.assertIn(b"Add this TV", page)
+        self.assertEqual(r.headers["Referrer-Policy"], "no-referrer")
+        # Only with a device's claim code and public key.
+        for body in ({"code": "short", "pk": pk}, {"code": code, "pk": "short"}, {"pk": pk}):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call("/api/tv/add", "POST", body)
+            self.assertEqual(caught.exception.code, 400, body)
+        for path in ("/api/tv/claim?code=short", "/api/tv/check?pk=short"):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call(path)
+            self.assertEqual(caught.exception.code, 400, path)
+
     def test_an_api_key_for_the_app(self):
         self.start(password="s3cret", api_key="k3y")
         self.assertEqual(self.call("/api/v1/capabilities", password="", headers={"Authorization": "Bearer k3y"})["api"], 1)
@@ -941,6 +1162,17 @@ class ServiceTest(Service):
         self.assertTrue(all(l["n"] > lines[-1]["n"] for l in newer))
         self.assertEqual(self.call("/api/log?level=warn&limit=5000")["lines"],
                          [l for l in self.call("/api/log?limit=5000")["lines"] if l["level"] in ("warn", "error")])
+        # The Overview's analysis log (0.88.1): the songs and the libraries, not the rest, and only of the last minutes.
+        log.get("mixes").info("Mixes for max made")
+        self.app.store.event("A new key for the app was made")
+        own = "\n".join(l["message"] for l in self.call("/api/log?analysis=1&level=info&limit=5000")["lines"])
+        self.assertIn("Broken failed", own)
+        self.assertIn("Read the libraries", own)
+        self.assertNotIn("Mixes for max", own)
+        self.assertNotIn("A new key", own)
+        self.assertNotIn("getMusicFolders", "\n".join(l["message"] for l in self.call("/api/log?analysis=1&limit=5000")["lines"]))
+        with mock.patch.object(log, "ANALYSIS_SECONDS", -1):
+            self.assertEqual(self.call("/api/log?analysis=1")["lines"], [])
         r, body = self.call("/api/log/download", raw=True)
         self.assertIn("attachment", r.headers["Content-Disposition"])
         self.assertIn(b"ERROR", body)
@@ -1138,7 +1370,6 @@ class ServiceTest(Service):
     def test_the_style_model_can_be_changed_in_setup_and_every_song_is_heard_again(self):
         """0.39 (the owner, 13 Nov): Discogs-EffNet or MAEST, chosen on the page; the choice is kept, the songs'
         styles are doubted (still used) and heard again with the new model; one not in the image can't be chosen."""
-        from beats import style as style_module
 
         models = os.path.join(self.tmp, "models")
         made = []

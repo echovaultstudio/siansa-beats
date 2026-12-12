@@ -21,7 +21,7 @@ what songs sound like: the [app's API](#the-apps-api-v1). It needs no other serv
 ## Set it up
 
 You need Docker on a machine that can reach your music server (Navidrome, Emby or Jellyfin), about 3 GB of disk
-for the image, and 2–3 GB of memory free while it works. An NVIDIA GPU makes it many times faster; it isn't needed.
+for the image, and about 4 GB of memory free while it works. An NVIDIA GPU makes it many times faster; it isn't needed.
 
 1. **Start it.** One file, with nothing to fill in. The image is public, so no login is needed:
 
@@ -38,15 +38,15 @@ for the image, and 2–3 GB of memory free while it works. An NVIDIA GPU makes i
 2. **Open http://\<the server\>:8090.** The Overview's **Get started** card walks through the rest, and ticks each
    step as it's done:
 
-   - **Add your music server** (Setup › Music servers): its address, user name and password, as you sign in to
+   - **Add your music server** (Settings › Servers): its address, user name and password, as you sign in to
      Siansa.
    - **Choose what to analyse** (Libraries): switch on the libraries you want and press **Start analysis**. Try one
      small library first: a song takes a few seconds on a GPU, much longer on a CPU. Compilations or audiobooks can
      be left off.
-   - **Connect the Siansa app**: in the app, Settings › Connections › Siansa Beats, with the address and key shown
-     under Setup › Connect the Siansa app.
+   - **Connect the Siansa app**: in the app, Settings › Services › Siansa Beats, with the address and key shown
+     under Settings › Connect apps.
 
-3. **Optional.** A password for the page and a key for the app (Setup › Access); the model, the CPU cores and the
+3. **Optional.** A password for the page and a key for the app (Settings › Access); the model, the CPU cores and the
    log's detail in a `.env` next to the compose file ([Settings](#settings), `.env.example` lists them).
 
 To update later: `docker compose pull && docker compose up -d`. What's been analysed is kept. To watch it work:
@@ -182,11 +182,8 @@ saved before is let be.
 **The mixes are made again when one kind of music can't be told apart (0.67.2, the owner, 30 Nov).** With more mixes asked for than the listening falls into, the biggest group of songs is halved; when one half came out too small to be a mix it joined the other, and the one group asked for its own halves without end: every request for the mixes failed (`RecursionError`), and none were made ahead. A group being halved no longer halves itself, and one that can't be told apart is cut in two down its middle, so the mixes asked for are still made.
 
 **Mix settings on a page of their own (0.63.0).** The settings left the foot of the Mixes page: **Mix settings**, at
-its top, opens their own page. Every setting is still there, in three parts of one line each: *Mixes* (For now, Made
-for you), *Your sound* (On repeat, Rediscover, New for you, Your sound, Deep cuts, Forgotten artists) and *For all mixes* (What's in a mix, Leave out, Made
-around, In Siansa). A mix's line has its switch and says AUTO while it's as it comes, TUNED once something of it is
-changed; a tap opens its choices under it, with **Back to automatic** for that line alone. Nothing about the settings
-themselves or `/api/v1/mixes/settings` changed.
+its top, opens their own page (laid out anew in 0.89, above). Nothing about the settings themselves or
+`/api/v1/mixes/settings` changed.
 
 **A name says a genre only when it's true (0.61.5).** A mix is songs that sound alike, whatever their genre: that's
 the point. But its name said the genre with the most songs in it, even at well under half ("Clear-sky Drum n Bass" with
@@ -238,7 +235,169 @@ music that sound alike were joined to fewer mixes than asked. Now For now and Ma
 say, where you've played songs enough (about 40 a mix): kinds that sound alike stay apart, and the biggest is halved if
 need be.
 
-**The app's plans, by the AI here (0.57).** The Siansa app asks the AI set up on Setup for its own playlists too: the
+**How often new mixes come (0.86).** As before, the mixes of now are new at each part of the day. Under Mixes ›
+Settings › **How often** you can slow that down:
+
+- **New mixes** (a slider): at each part of the day, or at most every 6 hours up to once a week. A set you have
+  stays that long, whatever the part of the day.
+- **Only when you come back to listening**: a new set comes only when you're back after a break (no listen for two
+  hours) and you've listened to something since the set you have was made. So mixes never change in the middle of
+  listening, and none are made while you're away. It reads the times of your listens, which Siansa Beats already
+  keeps for Listening.
+
+Both can be on: at most that often, and only after a break. With either on, nothing is made ahead for the next part
+of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
+starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
+
+**Safer item ids for Emby and Jellyfin (0.98.1).** An id that is "." or ".." is refused before anything is asked of
+the server, so it can't reach another address there.
+
+**A TV set up from the phone is added by the phone (0.98.0).** When a Siansa TV is set up from the phone with one QR
+code and Siansa Beats switched on, the phone adds the TV here itself, with its own key: no page to open and no number
+to check, as the phone got the TV's code sealed by the TV. Only a phone added here can do this, only for a TV and only
+from your home network. The TV still gets a key of its own, encrypted to it, and is listed under Setup › Access as
+added by that phone, where you can remove it. Its key lasts only as long as the phone's: removing the phone removes
+the TVs it added too, so a phone's key never leaves a key behind it. An app's key, a TV's key and the one shared key
+can't add anything.
+
+**Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
+Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the
+network now: the TV or phone puts its **public** key in the code (made for that one code; its private half never
+leaves it), the key Siansa Beats makes is encrypted to it (ECDH P-256, HKDF-SHA256, AES-GCM), and only the device itself,
+with its new key, can say it has it. The page and the device show the same six-digit number, worked out from that
+public key, so a request changed on the way wouldn't match. **Make a key** under Setup › Access now makes a named key
+for one app or phone, listed with the TVs and phones: each says when it was last used and by what, and **Remove** stops
+only that one. The one key every app shared before is listed too, with when it was last used, until you remove it.
+This page's own password still crosses your home network as it's typed unless Siansa Beats is behind HTTPS.
+
+**TVs added from their QR code (0.96.0).** On a Siansa TV, Settings › Siansa Beats shows a QR code. Scan it with your
+phone on the home network: it opens **Add this TV** here (sign in first when the page has a password), and one press
+gives the TV a key of its own, which the TV picks up within a few seconds (Siansa Beats connects to nothing itself; a
+key its device hasn't confirmed having within ten minutes is removed). The TV then uses everything Siansa Beats does
+(it has a switch for each), with nothing typed on the TV. Each is listed under Setup › Access with **Remove**. A device
+is added, and picks up its key, only from the home network (the request and every proxy it came through on a private
+address), and only a browser signed in on the page can add one.
+
+**A log of the apps' requests (0.95.0).** The log has a line for each request an app makes: who, from which app and
+phone, what, the answer, its size and how long it took. Pictures are counted once a minute, and the page's own
+questions show only with Debug details. A slow request no longer makes a warning each: a request that keeps being slow
+does, once. See [Requests in the log](#use-it).
+
+**A quieter start (0.94.1).** Two things done at every start are done once now. Songs whose saved beats were empty
+were "worked out again from their saved beats" each time, and never were: each is analysed once more from its sound
+(in case the beats went missing), and a song that fails then shows as failed. How often the sound agrees with the
+tags' genres is kept, and counted again only when a song's tag or sound genres change; reading the library no longer
+rewrites tag genres that didn't change.
+
+**Concerts taken out (0.94.0).** Listening › Discover › Concerts, its settings and `GET /api/v1/concerts` are gone.
+On the first start, the concerts kept here, the town and the SerpApi key are removed from the database.
+
+**A quieter status (0.93.3).** The Overview's status no longer waits half a second for its numbers each time (0.2 s at
+most), counts the vocals and the songs to hear again behind the answer too, and a slow answer's log line says what the
+rest of the time went to.
+
+**A quicker Overview (0.93.2).** Siansa Beats' status, asked every two seconds while its page is open, counted the
+queue, the fingerprints and the bad blends anew each time: 2 to 4 seconds an answer on a big library. They're now kept
+and worked out again behind the answer, as its other numbers are.
+
+**Each listener's own Last.fm switch (0.92.0).** Under Listening › Settings, a listener connected to Last.fm has a
+"Send to Last.fm" switch. Off, nothing of theirs goes to Last.fm (not their listens, what's playing or a heart), and
+they stay connected. Listens from while it was off are never sent. So a child's listening can stay here, for their own
+mixes, without reaching anyone's Last.fm.
+
+**Mix covers from the listener's own songs (0.91.3).** With more than one music server, mixes are also made ahead
+from each server's library, and they had the same names as the listener's own. So a cover could show another
+library's albums (another user's, a children's library). Each server's mixes are now kept apart, and a mix made again
+later in the day keeps its new songs, so its cover shows them.
+
+**Listening's settings behind a cog (0.91.2).** With Discover, Listening had five tabs, which wrapped onto two lines
+on a phone. Settings is now the cog in the corner of Listening's heading (press it again to go back to where you
+were), and the four tabs fit on one line.
+
+**Discover, steadier (0.91.1).** Listeners are worked out one after another at Deezer's pace, never side by side.
+If Deezer stops answering partway, what was kept stays instead of empty lists, and it isn't tried again for half an
+hour. A whole album named after a song you have as a single now counts as missing, and a sequel ("Greatest Hits II",
+"Vol. 2") is another album.
+
+**Discover, worked out here (0.91).** The Siansa app's Discover page (artists like yours, new releases and missing
+albums) is worked out here instead of on the phone, and shown on **Listening › Discover** too. Once a night, after
+3 am on your clock, for each listener whose app asked for Discover in the last two weeks (or who opened it here):
+
+- **Who it goes on:** your 25 most played artists. The last 30 days count most and all your listening a little, so an
+  artist you've played a lot this month leads to more suggestions, and old favourites still come.
+- **Artists like yours:** the artists Deezer lists as related that the library doesn't have, each scored by how much
+  you play the artists it's like and how near it is to them. **Not for me** in the app hides one for good.
+- **New releases:** what your 12 most played artists put out in the last 90 days that the library lacks, singles too.
+- **Missing albums:** for your 20 most played artists, how many of their albums and EPs the library has, and the
+  ones it lacks. A deluxe edition or a remaster is the album you have; a single of a song you have isn't missing.
+
+Each says which music servers its artists' songs are on, so the app can leave one server's music out (the kids') with
+nothing worked out again. Deezer is asked only for artists' names and its own ids, about 70 questions a night per
+listener; no listens or library leave Siansa Beats. Previews (30 seconds) are asked of Deezer when they're played.
+**Look again now** on Listening › Discover works it out at once.
+
+**Covers kept and ready (0.90).** A mix's cover is drawn once and kept in the data folder (`mix-covers`), so a restart
+draws none again and a cover asked for again is a file read. The covers of the mixes of now are drawn in the
+background as soon as the mixes are made and named, in the sizes the page and the Siansa app ask for, before anyone
+looks; another time of day's are drawn when it's looked at. The AI's names and cover designs are kept too, so a restart
+doesn't have every mix named and designed again. On the Mixes page a cover waits for the AI's name instead of being
+shown, then replaced; it fades in on a plain tile, and a refresh that changes nothing leaves every picture where it
+is. Covers are let go of a day after their mixes. A changed cover on the music server shows in the next mixes.
+
+**Quicker looks at other times, a heading of its own, and cleaning that says what it does (0.89.1).** On Mixes, a
+tap on another time of day marks it at once and no longer waits for the AI's names (six to nine seconds each): the
+mixes show with their own names and take the AI's a few seconds later; a time looked at before shows at once. A cover
+is drawn once and given again without its pictures being fetched and read each time. The Mixes heading no
+longer shows Listening's artist picture: it has two colours of its own, a different pair for each day of the week.
+**Clean database** never says songs go when they don't: for a library kept for part of the analysis (loudness alone,
+say) the leftovers of the other analyses are listed under *Leftovers to clear (no song is removed)*, and the button
+says **Clear leftovers**.
+
+**Mix settings made easy, and a cover style for each group (0.89).** Mixes › **Mix settings** is now five tabs,
+*Mixes*, *Covers*, *Songs*, *Timing* and *Siansa app*, each a few cards whose settings are always in view: a switch, a
+number with − and + a finger wide, a slider. Nothing has to be opened first, each change is saved as it's made, a
+changed card has its own **Reset**, and **Make the mixes again** stays at the foot of the screen. It's made for a small
+phone as much as a desktop. Under **Covers**, *For now*, *Made for you* and *Your sound* each have their cover style,
+picked by tapping a small picture of it: **Automatic** (the AI's choice, or Siansa Beats' own), **A mix of all** (a
+different style for each mix of the group) or one of the nine styles for all of them. *Your sound* starts on **Each its
+own**, where On repeat, Rediscover, New for you, Your sound, Deep cuts and Forgotten artists keep the style chosen for
+each. A cover choice changes the picture only: the songs of the mix stay. The one style for "every other mix" (0.88) is
+For now's and Made for you's now. The small pictures are drawn by Siansa Beats from made-up art
+(`GET /api/mixes/cover-samples`).
+
+**A cover style for each mix (0.88).** Under Mixes › Settings › **Covers** each mix that's always there has its own
+style, and every other mix shares one. Four styles came with it: **Artist collage** (up to ten artists' pictures as
+overlapping discs), **Albums and artists** (albums as tilted cards, artists as discs, on colour and lines), **Black
+and white mosaic** (covers in black and white with one tile of colour) and **Cover burst** (covers flying out from
+the middle over rays and a star). As set to start with: On repeat an artist collage, Rediscover slices, Your sound
+albums and artists, Deep cuts the mosaic, New for you the burst; Forgotten artists and every other mix are "Chosen
+for the mix" (the AI's choice, or Siansa Beats' own). A style made of many pictures asks the music server for more
+of the mix's songs (up to 40) the first time.
+
+**Covers from the mix's own art (0.87).** A mix's cover is now made from its own pictures: up to four different
+covers of its first songs' albums and its first artist's picture, as your music server has them (fetched once and
+kept in the data folder, as for Listening), in colours read from those pictures. Five styles: **duotone** (one picture
+in two inks), **collage** (three covers overlapped on bold colour), **backdrop** (a cover on its own blur),
+**halftone** (a picture as printed dots) and **slices** (the covers cut into strips). Still no image model: Siansa
+Beats draws them with Pillow and numpy, in about a tenth of a second, and the Siansa app only fetches the picture.
+The AI's part changed with it: it's told each mix's name, genres, energy and mood, never sees a picture, and chooses
+the style, whether the artist or a cover leads, and inks of its own if it wants them. Without AI the style is picked
+for the mix here. A mix whose songs have no pictures, or whose server is away, gets the plain shapes cover described
+next; mixes kept before 0.87 get a style too.
+
+**Covers for the mixes (0.85).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
+a few plain shapes (circles, rings, bars, waves, lines, triangles), with the mix's name across the bottom. There's no
+image model: drawing one takes well under a second on any machine, with no GPU and nothing to download. The design
+comes from the AI set up under Settings › AI when there is one (asked once for the mixes it just named, with each
+mix's name, genres, energy and mood: never its artists, your name or your listening), and from the mix's own energy
+and mood otherwise. Only colours, known shapes and numbers in range are taken from the AI's answer; anything else in
+it is ignored. A mix keeps its cover: the design is kept with the mix. **Covers designed by the AI service** under
+Mixes › Settings turns the AI's part off. Each mix in `GET /api/v1/mixes` says its `cover`
+(`api/mixes/cover/<key>?user=&v=`; add `size=96`, `300` or `640`, and `name=0` for the cover without the mix's name on
+it, as the Siansa app asks since 0.86.1: it writes a card's name itself), the page's Mixes shows it, and an OpenSubsonic app
+gets it as the playlist's cover (`getCoverArt`), where it got the first song's before.
+
+**The app's plans, by the AI here (0.57).** The Siansa app asks the AI set up under Settings › AI for its own playlists too: the
 title, sound search, line and sound words to steer by of its vibes, Today's mix, Flow's words and the mood radios
 (`POST /api/v1/plan` with the app's `brief`; `features.plans` in the capabilities says whether it can). The app then
 needs no AI service of its own, and switches its own off. Only what the app writes in the brief is sent: the moment,
@@ -261,17 +420,17 @@ end (`intro_vocal_ms`, `outro_vocal_ms`), the bars from each lock to them (`intr
 counts as sung when the vocal stem is within 18 dB of the song's loud vocals, over -48 dBFS and at least 6 % of the
 music's energy there; breaths are filled and blips dropped; a bar is sung when a quarter of it is. It runs when
 nothing else is analysed, a few seconds a song on a GPU (much longer on a CPU), and lets the model go after 10
-minutes idle. **It's optional and off until switched on** (0.61.4): **Setup › Vocals for DJ blends › Find vocals**,
+minutes idle. **It's optional and off until switched on** (0.61.4): **Settings › Analysis › Vocals for DJ blends › Find vocals**,
 with a warning that it takes much longer than the rest of the analysis and, once there are any, how long a song has
 taken on this machine for its vocals against the rest of its analysis (the medians of the latest 100). It's also a
 step of **Get started** on the Overview, marked optional. Switched off, nothing more is separated (a song being
 separated finishes first, and Only vocals ends); the vocals found stay in use, and DJ blends work without them.
-**Setup › Vocals for DJ blends › Only songs with vocals** (ticked by default) separates only the songs
+**Settings › Analysis › Vocals for DJ blends › Only songs with vocals** (ticked by default) separates only the songs
 the voice model scores 0.3 or more as sung, and keeps the rest as instrumental without reading them; unticked, every
 song is separated (also those kept as instrumental before). Each library has a **Vocals** pill under Libraries to
 leave its songs out (a library of podcasts or DJ sets, say; 0.60.1). The Overview has a **Vocals** card like the
 others, with the model and how many songs are done, and says in **Now** which song's vocals are being found (0.60.2).
-**Only vocals** (under Libraries, and in the Setup box) pauses the rest of the analysis and finds the vocals now; the
+**Only vocals** (in the same box) pauses the rest of the analysis and finds the vocals now; the
 rest carries on by itself once every song's vocals are found, or with **Carry on**. **Start over › Vocals again**
 finds every song's vocals again, the vocals known staying in use until each song is done. A song whose beats have no steady
 bars to mark the vocals on is kept as failed ("No steady bars to mark the vocals on"), so it doesn't hold up the rest
@@ -286,6 +445,34 @@ acoustic and electronic with its songs against the whole library; and MIREX's fi
 in the group it fits best. A line opens its songs, the most sure first, 50 at a time; "Least sure" and "Not sure"
 (shares from 40 to 60 %, on both sides of the line) show the ones most likely wrong, to check by ear. A song's page
 links to the lists it is in.
+
+**Start analysis on the Overview (0.82).** The Overview's button is **Start analysis**, the same one as under
+Libraries ("Check what's new" before): it makes the checks, shows each one, then reads the libraries you switched on
+and analyses what's missing. One bar shows what's being worked on (it moves while checking and reading, and counts
+songs after). Under it is the analysis log, only while something is being analysed (0.88.1). With no library switched on it sends you to Libraries.
+
+**One catch-up job (0.81).** Songs analysed before an update can lack something the update brought: their ends'
+key and sound, their map, how they sound. Each of the three had a job of its own that downloaded the song for itself,
+and two had to be kept off the same song. Now one job reads what's kept of each song, sees what it lacks, and
+downloads it once for all of it; a song that lacks nothing is never downloaded. Nothing is measured differently, and
+nothing in the database changes, so an update needs no migration and an older version still reads it. A loudness
+that's known is no longer replaced by a failure when the server is away while a song's ends are fetched: the song
+keeps what was measured before. Styles and vocals keep their own jobs (they hear songs in groups, on their own
+models).
+
+**Running out of memory (0.80.1).** With every model loaded and two songs in hand, Siansa Beats holds 2.5 to 3 GB,
+so `docker-compose.yml` now gives it 4 GB (`BEATS_MEMORY` changes it; it was 3 GB, which the system sometimes found
+it over, and stopped it). Three more things keep it running where memory is short:
+
+- **One song at a time when memory is tight.** At three quarters of the container's limit, the next song isn't
+  decoded and heard while the model has this one; the log says so once.
+- **Very long files can be left out.** A two-hour mix in one file is decoded and heard whole, which can take more
+  memory than the container has. Every song is analysed unless you set a limit: `BEATS_MAX_MINUTES=60` leaves out
+  songs over 60 minutes, which then show under failed with why. Not set, or `0`: no limit.
+- **No restart loop.** A song Siansa Beats was stopped on goes back in the queue once. Stopped on it a second time,
+  the song is failed with why, and the queue carries on with the next.
+
+The log's first lines say how much the container may hold, and Activity warns when that's under 3 GB.
 
 **Memory (0.34).** The models are loaded by the first song and let go again after 10 minutes without a song to
 analyse (the Activity list says so, with the memory held before and after); the next song loads them again in a few
@@ -344,24 +531,20 @@ Each page has its own address (`#songs`, `#loudness`…), so Back and bookmarks 
 
 | Group | Page | What's on it |
 |---|---|---|
-| Analysis | **Overview** | What's being done now, and a card for each thing analysed (beats, loudness and key, genres, sound, voice and mood, vocals): how far it is and what measures it; **Check what's new** reads the libraries for songs added since (nothing already analysed is touched) |
-| | **Libraries** | A row for each library: a switch to analyse it and what it gets (beats, loudness, sound, genres, vocals); Start analysis (with its checks), Only vocals, a progress bar for each thing measured, tidying up, and **Start over**: one kind of analysis again for every song, or all of it, each asked about first |
-| | **Songs** | Every song (cards on a phone), and a song's page (its beats, loudness, fades, key and genres) when one is open |
+| Analysis | **Overview** | What's being done now, and a card for each thing analysed (beats, loudness and key, genres, sound, voice and mood, vocals): how far it is and what measures it; **Start analysis** checks everything, shows the checks, then reads the libraries for new songs and analyses what's missing (nothing already analysed is done again), with one progress bar and, while it runs, the analysis log under it |
+| | **Libraries** | A row for each library: a switch to analyse it and what it gets (beats, loudness, sound, genres, vocals), and Start analysis (with its checks). Nothing else (0.83) |
+| | **Browse** | Find music without a long list (0.84; "Songs" before, every song in one table): **Artists**, **Albums** or **Songs**, by a search or a letter, 25 at a time with **Show more**. An artist opens its albums, an album its songs, and a song its page (its beats, loudness, fades, key and genres). **Only what needs a look** shows the artists or albums with a failed song |
 | Your listening | **Listening** | This month beside the last, how you listen over all your history (My profile), and any month or year (Time machine), with charts |
-| Used by the Siansa app | **Loudness** | How loud the songs are and how they start and end: for levelling the volume and timing fades |
-| | **Keys** | Each song's musical key: for blends in key |
-| | **Genres** | The genres heard from each song's sound, how often they agree with the tags, the genre descriptions, and every genre by songs |
-| | **Similar music** | How many songs have been heard, and a song to try: the albums and artists like it |
-| Service | **Activity** | What was done, newest first |
-| | **Setup** | The music servers, access (the page's password, the app's key), the models, and how to connect the app |
-| Troubleshooting | **Log** | The service's log, with Debug details |
-| | **Bad blends** | The song changes marked as bad in Siansa Dev: a testing tool |
-| | **Debug report** | The one file to send when asking for help |
+| What Beats found | **Your music** | One page with five tabs (0.83; five pages before). **Loudness**: how loud the songs are and how they start and end. **Keys**: each song's musical key. **Genres**: the genres heard from each song's sound, their descriptions, and every genre by songs. **Voice and mood**. **Similar music**: a song to try, with the albums and artists like it. The Siansa app reads all of it; nothing to set up |
+| Service | **Settings** | Six tabs (0.83; "Setup" before, one long page). **Servers**; **Analysis** (the models, the genre model, tempo changes, vocals and Only vocals); **AI**; **Access** (the page's password, the app's key); **Connect apps**; **Maintenance** (Clean database and Start over, from Libraries) |
+| | **Activity** | What was done, newest first; **Show detail** is the service's log, with Debug details. Tabs: **Bad blends** (the song changes marked as bad in Siansa Dev: a testing tool) and **Debug report** (the one file to send when asking for help) |
+
+The old addresses still open the same thing (`#setup`, `#log`, `#blends`, `#keys`…). The Overview has one feed (the analysis log, only while something is analysed) and, under the tiles, each job in detail with its time left; that list was under Libraries.
 
 ### Several music servers, and several users of one
 
 Siansa Beats reads **Navidrome, Emby and Jellyfin**, as many as you have (0.23.0). Add each under
-**Setup › Music servers**: its kind, a name, its address, a user name and password. **Edit** changes one (its name, or
+**Settings › Servers**: its kind, a name, its address, a user name and password. **Edit** changes one (its name, or
 with its password its address, user or sign-in). It's only kept once it answers and takes the login (**Test** asks
 without adding, and says why when it can't). Then tick its libraries under **Libraries**: they're read in the
 background, and the page shows which library is being read and how far.
@@ -402,7 +585,7 @@ background, and the page shows which library is being read and how far.
 
 Any app that plays from an OpenSubsonic server can use Siansa Beats (0.70). In the app, give **Siansa Beats' address**
 as the server (`http://<the server>:8090`) and sign in with the **user name and password of your music server**.
-Setup › Connect another app shows the address.
+Settings › Connect apps shows the address.
 
 | The app asks for | Answered by |
 |---|---|
@@ -462,7 +645,7 @@ under the pointer. The genres are the analysis's (else the file's genre tag); th
   lists' rows, what's playing and the last listens show the cover or the artist's picture. An animated cover
   shows as a still, its first frame (0.34.1). They're the music
   server's own, asked through a song of that album or artist in the library and kept in the data folder (`art/`);
-  nothing is looked up on the internet. Music that isn't on the server shows a tile in its own colour with the
+  nothing is looked up on the internet (Discover's pictures, 0.91, are Deezer's). Music that isn't on the server shows a tile in its own colour with the
   name's first letters. Navidrome's stand-in picture (its blue disc, its star) is never shown as a picture.
 - **An artist's own page (0.31):** press an artist anywhere on Listening (a row, the favourite, what's playing, the
   last listens, the new artists) for everything about them: plays, hours, their share and rank, songs, albums, days,
@@ -470,7 +653,7 @@ under the pointer. The genres are the analysis's (else the file's genre tag); th
   and the last listens of them. Its address (`#artist=<name>`) can be kept or shared.
 - **Every artist of a song (0.47):** a listen of a song by several artists ("Fred V & Grafix feat. Amy J Pryce")
   counts for each of them, as the music server lists the song's artists (your tags), not for the line they're
-  written in; its album is its first artist's. The artists come with the next library read (**Check what's new**
+  written in; its album is its first artist's. The artists come with the next library read (**Start analysis**
   on Overview does one), and listens kept before are split then too; a listen of music that isn't on the server
   is split when a song here is credited the same way, else left as written. Last.fm is told the first artist.
 - **Kept in memory (0.47):** a listener's listens are read once and the numbers worked out from there, with all
@@ -568,11 +751,24 @@ same recording twice. Whose work the models and methods are is said under [Credi
 4. **Export CSV** gives the table, for a spreadsheet.
 
 **The log.** Everything Siansa Beats does goes to the container's log (`docker compose logs -f siansa-beats`, or the
-app's Logs on TrueNAS) and to the **Log** page: starting up, the libraries read, each song
+app's Logs on TrueNAS) and to **Activity › Show detail** on the page: starting up, the libraries read, each song
 done or failed, errors with their traceback. Tick **Debug details** to add every step of every song with its times and
 sizes, what the model and the grid found, and every request to Navidrome with how long it took; it's kept across
 restarts, so turn it off when the problem is found (a pill at the top says while it's on). `LOG_LEVEL=debug` turns it
 on from the start. Passwords and tokens are never written: Navidrome's login token is taken out of every line.
+
+**Requests in the log (0.95).** Each request an app makes (the Siansa app, the TV, another app through the
+OpenSubsonic side) is one line, in the `requests` part: who it's for, the app and phone when it says (`Siansa/1.4.2
+(Pixel 8)`), what was asked, the answer, its size, how long it took, and the app's request id, which the app's own log
+has too:
+
+    max · Siansa/1.4.2 (Pixel 8) · GET /api/v1/mixes?user=max → 200 · 12 kB · 0.4 s · id 7f3a9c
+
+- **Usual (info):** those lines, the page's changes (Save, Look again), and the pictures sent counted once a minute
+  ("Pictures: 120 sent in the last minute"). A slow request says **slow** on its own line.
+- **Debug details:** every request too: each picture and the page's own questions every few seconds.
+- **Warnings** stay for what needs a look: a request that failed here, and a request that keeps being slow (3 times in
+  5 minutes), said once in one line. Not in the first two minutes after a start, while everything is first worked out.
 
 **When something's wrong or stuck,** **Download debug report** saves one file with the versions (torch, CUDA, the
 GPU), the setup (addresses, never passwords), the status, where each part of the service is right now (a stuck one
@@ -623,24 +819,32 @@ it's in leaves it out. Putting a task back queues the songs for it. The Overview
 songs a library wants it for (0.47.1): a library with only Loudness on is in **Loudness & key**'s "of" and not in
 **Beats**', **Sound**'s or **Genres**', and the numbers follow a change at once.
 **Fingerprints** (0.78.4): a library of long DJ mixes can be left out of the song maps. Since 0.78.5 a library
-switched off gets no new maps either, and Tidy up clears, analysis by analysis (*Left out of Sound*, *Left out of
+switched off gets no new maps either, and Clean database clears, analysis by analysis (*Left out of Sound*, *Left out of
 Genres*, *Left out of Fingerprints*…), what songs still have of an analysis their libraries now leave them out of:
 a library of DJ mixes ticked with Loudness alone keeps its loudness, its songs and their files' tags.
 
-**Tidy the database (0.40).** Under Libraries, **Look for what's gone** asks the server for every ticked library right
-now and shows, by name, songs the server no longer has, songs of libraries left out, songs linked to no server and songs
-that couldn't be analysed (which are found and tried again on the next read). Looking removes nothing. Tick the groups
-and press **Remove**: a copy of the database from before is kept beside it first (`beats-before-clean.db`, replacing
-the previous copy; skipped when the disk hasn't room, and said), then exactly the songs shown go, and SQLite looks the
-database over afterwards. Each look comes with a token good for 15 minutes that the removal must send back, so a
-stale page, or a request that never saw the look, removes nothing. A library the server lists at under half the songs
-it had gets a warning (the server may still be scanning) and isn't ticked by default. Reading the libraries removes a
-few gone songs by itself (up to 25, or a tenth); more than that is left to this, where you see what goes.
+**Clean database (0.40; "Tidy up" until 0.82).** Under Libraries, **Find what to clean** asks the server for every
+ticked library right now and shows, by name, songs the server no longer has, songs of libraries left out, songs linked
+to no server and songs that couldn't be analysed (which are found and tried again on the next read). Looking removes
+nothing. Tick the groups and press **Remove**; then, in this order, and listed on the page when it's done:
+
+1. SQLite checks the database. A damaged one is left alone: nothing is removed.
+2. A copy from before is kept beside it (`beats-before-clean.db`, replacing the previous copy), opened and its songs
+   counted. Without a copy (no room on the disk, say) nothing is removed until you say so again.
+3. No job picks up a new song while songs are removed, and a song a job is in the middle of is left for the next
+   clean, so nothing is written afterwards for a song that's gone.
+4. Exactly the songs shown go, each with everything known about it.
+5. SQLite checks the database again, and rows left of removed songs are cleared.
+
+Each look comes with a token good for 15 minutes that the removal must send back, so a stale page, or a request that
+never saw the look, removes nothing. A library the server lists at under half the songs it had gets a warning (the
+server may still be scanning) and isn't ticked by default. Reading the libraries removes a few gone songs by itself
+(up to 25, or a tenth); more than that is left to this, where you see what goes.
 
 **Progress (0.40.1).** Under Libraries, a bar for each kind of work going on: the beats (with the song and its step),
 genres by sound (and, after a change of model, how many songs are heard again with the new one, with a rough time
 left), loudness and key, the sound, and the libraries being read. Changing the style model answers at once; marking
-the songs to be heard again is shown here and under Setup while it runs.
+the songs to be heard again is shown here and under Settings while it runs.
 
 **Libraries.** Each ticked library shows how many of its songs are done. Ticks take effect with **Start analysis**.
 Untick one and start to leave it out: its songs not yet analysed leave the queue, the ones done stay, and **Remove
@@ -659,7 +863,7 @@ genre pages and genre radios:
   about a second a song on a CPU, and the one in use unless another is chosen. **MAEST** (2023; 0.39) is a larger
   transformer hearing 30 seconds at a time, markedly more accurate on the same styles and surer of what it hears,
   the better choice beyond electronic music; slow on a CPU (about 4 seconds per 30 seconds heard, a few windows a
-  song), quick on a GPU. The page's Setup › Genre model picks one, each with what it's good at and what to watch out
+  song), quick on a GPU. The page's Settings › Analysis › Genre model picks one, each with what it's good at and what to watch out
   for; a new install asks for it in Get started before its first analysis (0.58). Changing it keeps the choice, and
   every song is heard again with the new model: each song's old styles stay in use until it's heard again, then
   they're replaced (the two are never kept side by side), and going back means hearing every song again. Meanwhile
@@ -832,13 +1036,15 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 | `BEATS_DEVICE` | `auto` | `auto` (the GPU when the container has one), `cpu`, `cuda`, `cuda:N`. Needs the `cuda` image for a GPU. |
 | `BEATS_FLOAT16` | `0` | `1`: half precision on a GPU. |
 | `BEATS_THREADS` | `0` (all) | The model's CPU threads. |
+| `BEATS_MAX_MINUTES` | `0` (no limit) | The longest song that's analysed, in minutes: longer ones are left out. |
+| `BEATS_MEMORY` | `4g` | (`docker-compose.yml`) The most memory the container may hold. |
 | `BEATS_CPUS` | `4` | (docker-compose) The cores the container may use. |
 | `BEATS_OPENSUBSONIC` | `on` | `off`: Siansa Beats doesn't answer as an OpenSubsonic server ([Other apps](#other-apps-siansa-beats-as-an-opensubsonic-server)). |
 | `BEATS_SECRET_KEY` | empty | The key the kept secrets are encrypted with, to keep it out of the data folder. Without it, a key file (`secret.key`) is made there. Changing it means entering the servers' passwords again. |
 | `BEATS_RESET_ACCESS` | empty | `yes`: takes the page's password and the app's key away at the start, when the password is forgotten. Take it off again afterwards. Simpler, and without a restart: `docker exec siansa-beats python -m beats.reset` (below). |
 
 The music servers, the page's password and the app's key are **not** settings of the container: they're
-set on the page, under Setup.
+set on the page, under Settings.
 
 ### Secrets
 
@@ -847,7 +1053,8 @@ No secret is kept as plain text, and none belongs in the YAML (0.24.0).
 | Secret | How it's kept |
 |---|---|
 | The page's password | **Hashed** (scrypt, salted). It can't be read back, only checked. |
-| The app's key | **Hashed** (SHA-256 of a random key). It's shown once, when you make it under Setup › Access. |
+| The one key every app shared (before 0.97) | **Hashed** (SHA-256 of a random key). Listed under Setup › Access until you remove it; keys are now made one per app. |
+| A device's key | **Hashed** (SHA-256 of a random key, 0.96). A TV's or phone's is given once to it, encrypted to the public key in its code (0.97), and never shown; a key made on the page for an app is shown once. |
 | Emby's and Jellyfin's password | **Not kept.** It's used once to sign in; the sign-in token the server gives is kept, encrypted. If the server stops taking it (you signed its devices out), Edit the server and enter the password again. |
 | Navidrome's password | **Encrypted.** It can't be hashed: Siansa Beats has to say it to Navidrome each time, and a hash can't be said in its place. |
 | A browser's sign-in | **Hashed** (SHA-256 of a random session token, 0.43). The token itself is only in the browser's cookie, which scripts can't read and other sites aren't sent; it lasts 30 days, and ends at Sign out, a changed password or a reset. |
@@ -874,7 +1081,7 @@ On the server, with the container running:
     docker exec siansa-beats python -m beats.reset
 
 It takes the page's password and the app's key away at once, without a restart, and says what it took. The page is
-then open to your network again: set a new password under Setup and give the Siansa app its new key. Nothing else is
+then open to your network again: set a new password under Settings › Access and give the Siansa app its new key. Nothing else is
 changed (not the songs, not the listens, not the servers' logins). On TrueNAS, the app's Shell does the same with
 `python -m beats.reset`.
 
@@ -906,6 +1113,9 @@ What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/ope
 | `GET /api/v1/sound/concepts` | The concepts a search can be steered by, in their groups. |
 | `GET /api/v1/sound/songs?ids=` | Up to 500 songs' tempo (Beat This!'s, `tempo_source`: `beat_this`), key, moods, genres and energy, without the vectors. `energy_source` says where the energy is from (`beats`, `converted`: the same scale; `audiomuse`: kept from before 0.43, as it was). `arousal` (0.35) is how energetic the song is to a listener, the one to order songs by. |
 | `POST /api/v1/bad-blends` | A song change marked as bad in the app. |
+| `GET /api/v1/discover?user=&tz=` | A listener's Discover (0.91): `seeds`, `artists`, `releases` and `missing`, each with the `servers` its artists are on; `made` and `working`. Worked out once a night; the first ask starts it. |
+| `GET /api/v1/discover/preview?artist=` or `?album=` | Thirty seconds from Deezer (Deezer's ids): `{"title", "url"}`. |
+| `POST /api/v1/discover/hide` | `{"user", "name"}`: an artist that isn't for them, never suggested again. |
 
 With several music servers, every one of these takes `?server=`: the id (or name) of the server the app plays from,
 from the capabilities' `servers` (each with its `kind`, `url` and `user`, to tell which is the app's). Ids asked about
@@ -923,7 +1133,7 @@ and measured here. New songs are measured on the way.
 ## The page's API
 
 `POST /api/analyse-again` with `{"what": "beats" | "loudness" | "sound" | "genres" | "vocals"}` does one kind of
-analysis again for every song (0.45; on the page under Libraries › **Start over** since 0.46; vocals since 0.60.2):
+analysis again for every song (0.45; on the page under **Start over** since 0.46, in Settings › Maintenance since 0.83; vocals since 0.60.2):
 beats are queued; loudness, key, genres, the sound and the vocals are worked out again while what's known stays in
 use (0.46: the sound was forgotten first before). A paused service starts again.
 
@@ -933,7 +1143,8 @@ the analysis pauses and the vocals are found now, until every song's are (409 in
 `{"alone": false}`, `/api/pause` and `/api/resume` end it (409 too while finding vocals is off). Its answer, like `GET /api/vocals`, has `on`, `chosen` (switched on or
 off yet), `alone`, `vocal_seconds` and `analysis_seconds`, and `working` has `for_seconds`.
 
-`GET /api/health`, `/api/status`, `/api/libraries`, `/api/songs`, `/api/songs/<id>` (with every beat),
+`GET /api/health`, `/api/status`, `/api/libraries`, `/api/songs` (with `find`, `show`, `limit`, and for Browse `letter`, `artist`,
+`album`), `/api/browse?kind=artists|albums&letter=&find=&look=1&artist=&limit=&offset=`, `/api/songs/<id>` (with every beat),
 `/api/beats/<id>`, `/api/audio/<id>`, `/api/grids?ids=`, `/api/export.csv`, `/api/export.json`;
 `/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
 `beats/server.py`.

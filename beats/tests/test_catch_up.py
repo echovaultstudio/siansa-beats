@@ -1,0 +1,202 @@
+"""0.81: one catch-up job. What's kept of a song says what it still lacks (its loudness and ends, its map, its sound),
+and the song is downloaded once for all of it. Before, each of the three had a loop that got the song for itself."""
+
+import os
+import shutil
+import tempfile
+import unittest
+
+from beats import fingerprint as fp
+from beats import loudness
+from beats.store import Store
+from beats.worker import Worker
+
+
+def a_map():
+    return {"hop": 1.0, "window": 2.0, "count": 1, "codes": b"\x00", "energy": b"\x00", "percussive": b"\x00"}
+
+
+class WhatASongLacks(unittest.TestCase):
+    def store(self, songs=("both", "ends_only", "map_only", "sound_only", "whole", "queued")):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(os.path.join(folder, "beats.db"))
+        with store._write():
+            for n, song_id in enumerate(songs):
+                store.db.execute("INSERT INTO songs (id, title) VALUES (?, ?)", (song_id, song_id))
+                state = "queued" if song_id == "queued" else "done"
+                store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, ?, ?)", (song_id, state, 100.0 - n))
+        return store
+
+    def heard(self, store, song_id):
+        store.save_sound([{"song_id": song_id, "musicnn": b"\x00" * 8, "clap": None}], source="beats")
+
+    def test_a_song_is_listed_once_with_everything_it_lacks(self):
+        store = self.store()
+        # As versions before left them. both: nothing but its beats. ends_only: measured by the old version, mapped,
+        # heard. map_only: measured and heard. sound_only: measured and mapped. whole: all of it.
+        for song_id in ("ends_only",):
+            store.save_measure(song_id, {"ref_lufs": -9.0}, 1)
+        for song_id in ("map_only", "sound_only", "whole"):
+            store.save_measure(song_id, {"ref_lufs": -9.0}, loudness.VERSION)
+        for song_id in ("ends_only", "sound_only", "whole"):
+            store.save_map(song_id, a_map(), fp.VERSION)
+        for song_id in ("ends_only", "map_only", "whole"):
+            self.heard(store, song_id)
+        lacks = dict(store.missing(loudness.VERSION, maps_version=fp.VERSION, sound=True))
+        self.assertEqual(lacks, {"both": {"loudness", "map", "sound"}, "ends_only": {"loudness"},
+                                 "map_only": {"map"}, "sound_only": {"sound"}})
+        self.assertNotIn("whole", lacks, "nothing missing: never downloaded again")
+        self.assertNotIn("queued", lacks, "its beats come first, and the rest on the way")
+
+    def test_only_what_this_install_can_make_is_asked_for(self):
+        store = self.store(("both",))
+        self.assertEqual(store.missing(loudness.VERSION), [("both", {"loudness"})])  # no fingerprint model, no hearer
+        self.assertEqual(store.missing(loudness.VERSION, maps_version=fp.VERSION), [("both", {"loudness", "map"})])
+        store.save_measure("both", {"ref_lufs": -9.0}, loudness.VERSION)
+        self.assertEqual(store.missing(loudness.VERSION), [], "nothing to start for")
+
+    def test_a_failure_kept_isnt_asked_for_again(self):
+        store = self.store(("both",))
+        store.save_measure("both", {}, loudness.VERSION, "ffmpeg couldn't read it")
+        store.save_map("both", None, fp.VERSION, "ffmpeg couldn't read it")
+        store.sound_failed("both", "ffmpeg couldn't read it")
+        self.assertEqual(store.missing(loudness.VERSION, maps_version=fp.VERSION, sound=True), [])
+
+    def test_a_library_switched_off_gets_no_new_maps(self):
+        store = self.store(("both",))
+        store.save_measure("both", {"ref_lufs": -9.0}, loudness.VERSION)
+        self.assertEqual(store.missing(loudness.VERSION, maps_version=fp.VERSION, ticked=[]), [])
+        self.assertEqual(store.missing(loudness.VERSION, maps_version=fp.VERSION, ticked=None), [("both", {"map"})])
+
+    def test_the_three_take_turns_and_a_song_in_two_lists_is_once(self):
+        songs = [f"s{n:02d}" for n in range(30)]
+        store = self.store(songs)
+        for song_id in songs[:25]:  # the newest 25 are measured: only the last five lack their loudness
+            store.save_measure(song_id, {"ref_lufs": -9.0}, loudness.VERSION)
+        found = store.missing(loudness.VERSION, maps_version=fp.VERSION, limit=10)
+        ids = [song_id for song_id, _ in found]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(len(ids), 10)
+        self.assertIn("s25", ids, "the songs lacking their loudness aren't kept waiting behind the maps")
+        self.assertEqual(dict(found)["s25"], {"loudness", "map"})
+
+    def test_asking_among_a_few_songs_is_the_same_question(self):
+        store = self.store(("both", "whole"))
+        store.save_measure("whole", {"ref_lufs": -9.0}, loudness.VERSION)
+        self.assertEqual(store.without_measure(loudness.VERSION, among=["both", "whole"]), ["both"])
+        self.assertEqual(store.without_measure(loudness.VERSION, among=["whole"]), [])
+        self.assertEqual(store.without_measure(loudness.VERSION, among=[]), [])
+        self.assertEqual(sorted(store.without_maps(fp.VERSION, among=["both", "whole"])), ["both", "whole"])
+        self.assertEqual(store.without_sound(among=["whole"]), ["whole"])
+
+
+class OneDownloadASong(unittest.TestCase):
+    def worker(self, store, download=None):
+        w = object.__new__(Worker)
+        w.store = store
+        w.data_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, w.data_dir, ignore_errors=True)
+        self.downloads, self.made = [], []
+
+        def got(song_id, path):
+            self.downloads.append(song_id)
+            with open(path, "w") as f:
+                f.write(song_id)
+
+        w.download = download or got
+        w.last_work = 0
+        w.hearing = w.measuring = w.printing = None
+        w.fingerprinter = type("P", (), {"available": True})()
+        w.hearer = type("H", (), {"available": True, "loaded": True})()
+        w.decode_ends = None
+        w.decode_rate = 22_050
+        w.decode = lambda path: [0.0]
+        w._hear = lambda song, path: self.made.append(("sound", song["id"], os.path.exists(path)))
+        w._measure = lambda song, path, samples, rate: (self.made.append(("loudness", song["id"], os.path.exists(path))),
+                                                        store.save_measure(song["id"], {"ref_lufs": -9.0}, loudness.VERSION))
+        w._print_from = lambda song_id, path, prints=None: (self.made.append(("map", song_id, os.path.exists(path))),
+                                                           store.save_map(song_id, a_map(), fp.VERSION))
+        return w
+
+    def a_store(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(os.path.join(folder, "beats.db"))
+        with store._write():
+            store.db.execute("INSERT INTO songs (id, title) VALUES ('t1', 't1')")
+            store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES ('t1', 'done', 1.0)")
+        return store
+
+    def test_everything_a_song_lacks_comes_from_one_download(self):
+        store = self.a_store()
+        w = self.worker(store)
+        w._catch_up("t1", {"loudness", "map", "sound"})
+        self.assertEqual(self.downloads, ["t1"])
+        self.assertEqual(self.made, [("sound", "t1", True), ("loudness", "t1", True), ("map", "t1", True)])
+        self.assertEqual(os.listdir(w.data_dir), [], "the download is removed")
+        self.assertEqual((w.hearing, w.measuring), (None, None))
+        self.assertEqual(store.missing(loudness.VERSION, maps_version=fp.VERSION), [])
+
+    def test_only_what_it_lacks_is_made(self):
+        w = self.worker(self.a_store())
+        w._catch_up("t1", {"map"})
+        self.assertEqual(self.made, [("map", "t1", True)])
+
+    def test_a_download_made_ahead_isnt_made_again(self):
+        w = self.worker(self.a_store())
+        path, samples = w._fetch_ahead("t1", for_map=False).result(timeout=5)
+        self.assertIsNone(samples)
+        self.downloads.clear()
+        w._catch_up("t1", {"loudness"}, (path, samples))
+        self.assertEqual(self.downloads, [])
+        self.assertEqual(self.made, [("loudness", "t1", True)])
+        self.assertFalse(os.path.exists(path))
+
+    def test_a_song_that_cant_be_had_is_kept_as_failed_for_what_it_lacked(self):
+        store = self.a_store()
+
+        def away(song_id, path):
+            raise OSError("the server is away")
+
+        w = self.worker(store, away)
+        w._catch_up("t1", {"loudness", "map"})
+        self.assertEqual(self.made, [])
+        self.assertEqual(os.listdir(w.data_dir), [])
+        self.assertEqual(store.measure("t1")["error"], "the server is away")
+        self.assertTrue(store.has_map("t1", fp.VERSION))
+        self.assertEqual(store.missing(loudness.VERSION, maps_version=fp.VERSION), [], "not asked for again and again")
+        self.assertIn("t1", store.without_sound(), "its sound wasn't lacking here, so nothing is said of it")
+
+    def test_a_loudness_thats_known_is_never_replaced_by_a_failure(self):
+        """A song measured by an older version, whose ends are new: the server is away when it's asked for. Its
+        loudness from before stays, and it isn't asked for again."""
+        store = self.a_store()
+        store.save_measure("t1", {"ref_lufs": -9.5, "key": "A", "scale": "minor"}, 1)
+
+        def away(song_id, path):
+            raise OSError("the server is away")
+
+        w = self.worker(store, away)
+        self.assertEqual(store.missing(loudness.VERSION), [("t1", {"loudness"})])
+        w._catch_up("t1", {"loudness"})
+        kept = store.measure("t1")
+        self.assertEqual((kept["ref_lufs"], kept["key"], kept["error"]), (-9.5, "A", None))
+        self.assertEqual(store.missing(loudness.VERSION), [])
+
+    def test_one_part_failing_doesnt_stop_the_others(self):
+        store = self.a_store()
+        w = self.worker(store)
+
+        def unreadable(path):
+            raise ValueError("ffmpeg couldn't read it")
+
+        w.decode = unreadable
+        w._catch_up("t1", {"loudness", "map"})
+        self.assertEqual(store.measure("t1")["error"], "ffmpeg couldn't read it")
+        self.assertEqual(self.made, [("map", "t1", True)])
+        self.assertIsNone(w.measuring)
+
+
+if __name__ == "__main__":
+    unittest.main()

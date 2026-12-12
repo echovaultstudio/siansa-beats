@@ -39,7 +39,7 @@ def main(base, catalog_path):
             break
         except OSError:
             if time.time() > end:
-                raise SystemExit("The service didn't start")
+                raise SystemExit("The service didn't start") from None
             time.sleep(1)
     print(f"Service up: model {health['model']}, loaded {health['model_loaded']}")
 

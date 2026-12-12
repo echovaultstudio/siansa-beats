@@ -824,8 +824,9 @@ class Listens:
             mine = relays.pop(old)
             relays.setdefault(new, mine)
             self.store.set_setting("lastfm_relay", relays)
-        since = (relays.get(new) or {}).get("since")
-        if since:  # the app's listens since sending on was connected (under the other name) go on now
+        mine = relays.get(new) or {}
+        since = mine.get("since")
+        if since and not mine.get("paused"):  # switched off: nothing is queued for Last.fm  # the app's listens since sending on was connected (under the other name) go on now
             with self.store._write():
                 self.store.db.execute("UPDATE listens SET relayed=0 WHERE user=? AND source='siansa' AND relayed IS NULL "
                                       "AND at>=?", (new, since))
@@ -1321,11 +1322,15 @@ class Listens:
         return saved if isinstance(saved, dict) else {}
 
     def relays(self, user):
-        return user in self._relays()
+        """Whether ``user``'s new listens go on to Last.fm: connected, and not switched off."""
+        saved = self._relays().get(user)
+        return bool(saved) and not saved.get("paused")
 
     def _keys(self, user):
         saved = self._relays().get(user)
-        if not saved or self.vault is None:
+        # Switched off (0.92, the owner: "kids should also have a separate toggle in beats to not send to lastfm"):
+        # nothing of theirs goes, not what's playing, a heart or a listen.
+        if not saved or saved.get("paused") or self.vault is None:
             return None
         return {k: self.vault.open(saved.get(k)) for k in ("api_key", "secret", "session")}
 
@@ -1342,6 +1347,7 @@ class Listens:
             kept = self._sent = (stamp, found)
         counts = kept[1].get(user, {})
         return {"connected": bool(saved), "name": (saved or {}).get("name"), "since": (saved or {}).get("since"),
+                "paused": bool((saved or {}).get("paused")),
                 "waiting": counts.get(0, 0), "sent": counts.get(1, 0), "turned_away": counts.get(2, 0) + counts.get(3, 0),
                 "error": (self.relay_state.get(user) or {}).get("error")}
 
@@ -1381,6 +1387,29 @@ class Listens:
                 _log.warning("Last.fm didn't take a heart for %s: %s", user or "the listener", e)
 
         threading.Thread(target=send, name="lastfm-love", daemon=True).start()
+        return True
+
+    def pause_lastfm(self, user, paused):
+        """Switches sending ``user``'s listens on to Last.fm off (``paused``) or on again, keeping the sign-in. Listens
+        while it's off are never sent, not even after it's on again. False when they aren't connected."""
+        user = self.who(user)
+        saved = dict(self._relays())
+        if user not in saved:
+            return False
+        saved[user] = {**saved[user], "paused": bool(paused)}
+        if not paused:
+            saved[user].pop("paused")
+            # Sent on from now (Gitar's finding): a rename, which queues the app's listens since then again, never
+            # reaches back to those from while it was off.
+            saved[user]["since"] = int(self.now())
+        self.store.set_setting("lastfm_relay", saved)
+        if paused:
+            with self.store._write():  # what was waiting stays here
+                self.store.db.execute("UPDATE listens SET relayed=NULL WHERE user=? AND relayed=0", (user,))
+            self._marked += 1
+        self.relay_state.pop(user, None)
+        self.store.event(f"Listens{' of ' + user if user else ''} are {'no longer' if paused else 'again'} sent on to Last.fm"
+                         + (" (switched off, still connected)" if paused else ""))
         return True
 
     def disconnect_lastfm(self, user):

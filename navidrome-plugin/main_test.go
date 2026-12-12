@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
 
 func TestSimilarityIsOneForTheSameSongAndNeverOutOfRange(t *testing.T) {
 	for distance, want := range map[float64]float64{0: 1, 0.25: 0.75, 1: 0, 1.7: 0, -0.2: 1} {
@@ -24,5 +28,21 @@ func TestSongsWithoutAnIdAreLeftOut(t *testing.T) {
 	alike := matches([]song{{ItemID: "a", Distance: 0.1}, {Distance: 0.2}})
 	if len(alike.Matches) != 1 || alike.Matches[0].Similarity != 0.9 {
 		t.Errorf("matches: %+v", alike)
+	}
+}
+
+func TestTheVersionItNamesItselfWithIsTheManifests(t *testing.T) {
+	raw, err := os.ReadFile("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Version != version || userAgent != "SiansaBeatsNavidrome/"+manifest.Version {
+		t.Fatalf("the plugin says %q, its manifest %q", userAgent, manifest.Version)
 	}
 }

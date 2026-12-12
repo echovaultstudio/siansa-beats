@@ -57,8 +57,17 @@ class PageScriptTest(unittest.TestCase):
         views = set(re.search(r'const VIEWS = \[(.*?)\];', page).group(1).replace('"', "").replace(" ", "").split(","))
         self.assertEqual({b for _, b in menu} - sections, set())
         self.assertEqual(sections, views)
-        self.assertEqual([b for _, b in menu], ["overview", "libraries", "songs", "listening", "mixes", "loudness", "keys", "genres",
-                                                "voice", "similar", "activity", "setup", "log", "blends", "report"])
+        # 0.83: eight entries. Your music, Settings and Activity hold the rest as tabs, and every tab opens something.
+        self.assertEqual([b for _, b in menu], ["overview", "libraries", "songs", "listening", "mixes", "loudness", "setup", "activity"])
+        tabs = re.findall(r'\["(\w+)", "[^"]+"\]', page[page.index("const FAMILIES"):page.index("const TAB_OF")])
+        parts = {x.split(":")[0].strip() for x in re.search(r"const SETUP_TABS = \{(.*?)\}", page).group(1).split(",")}
+        self.assertEqual(set(tabs) - sections - parts, set())
+        self.assertEqual({"loudness", "keys", "genres", "voice", "similar", "blends", "report", "activity", "setup"} - set(tabs), set())
+        # Every part of Settings has a card, and every card a part; what was doubled is said once.
+        self.assertEqual(set(re.findall(r'data-part="(\w+)"', page)), {"servers", "analysis", "ai", "access", "connect", "maintenance"})
+        self.assertEqual(page.count("<button data-vocals-alone"), 1)  # under Settings only
+        self.assertNotIn("events-recent", page)
+        self.assertEqual(page.count('id="work"'), 1)
         # 0.52: Voice and mood has its own page, and each of its lines one for its songs.
         self.assertIn("trait", sections)
         # 0.53: Mixes, and one mix's songs.
@@ -70,6 +79,21 @@ class PageScriptTest(unittest.TestCase):
         self.assertNotIn("audiomuse", signin.lower())
 
 
+class ListeningTabsTest(unittest.TestCase):
+    def test_four_tabs_on_one_line_and_settings_behind_the_cog(self):
+        """0.91.2 (the owner, 9 Dec: "fix the nav bar… put a cog symbol in header for settings"): Listening's tabs are
+        four, as its one-line grid has four columns, and its settings open from the cog in the heading."""
+        page = open(PAGE, encoding="utf-8").read()
+        tabs = page[page.index('<div class="tm-tabs"'):page.index('<div class="card tm-empty"')]
+        self.assertEqual(re.findall(r'data-tab="(\w+)"', tabs), ["month", "profile", "machine", "discover"])
+        self.assertNotIn("repeat(5", "".join(re.findall(r"\.tm-tabs \{[^}]*\}", page)))
+        hero = page[page.index('<div class="tm-hero">'):page.index('<div class="tm-tabs"')]
+        self.assertIn('id="tm-cog"', hero)
+        self.assertIn('aria-label="Listening settings"', hero)
+        self.assertIn('<div class="tm-panel" data-tab="settings"', page)  # the settings themselves are still there
+        self.assertIn('tmTab(tm.tab === "settings" ? (tm.before || "month") : "settings")', page)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -78,7 +102,8 @@ class PageDownloadsTest(unittest.TestCase):
     def test_mix_settings_have_a_page_of_their_own_with_a_place_for_every_setting(self):
         """0.63 (the owner, 22 Nov: "mix settings shouldn't be hidden at the bottom of the page"; "their own page and be
         100% organised"): the settings are a page, opened from the top of Mixes, and every setting Siansa Beats has is
-        placed in one of its lines, so none is left under More."""
+        placed on one of its cards, once, so none is left under More. 0.89 (7 Dec: "a lot more user-friendly… even on
+        small mobile screens"): five topics as tabs, each of the three groups of mixes with a card for its covers."""
         from beats import mix_settings
         page = open(PAGE, encoding="utf-8").read()
         self.assertIn('<section data-view="mixsettings">', page)
@@ -86,12 +111,15 @@ class PageDownloadsTest(unittest.TestCase):
         self.assertIn('href="#mixsettings"', mixes)
         self.assertNotIn('id="mx-set-groups"', mixes)
         parts = page[page.index("var MX_PARTS = ["):page.index("var MX_WORDS")]
-        placed = set(re.findall(r'on: "(\w+)"', parts))
+        placed = re.findall(r'on: "(\w+)"', parts)
         for names in re.findall(r"more: \[(.*?)\]", parts):
-            placed |= set(re.findall(r'"(\w+)"', names))
-        self.assertEqual(set(mix_settings.SETTINGS) - placed, set())
-        self.assertEqual(placed - set(mix_settings.SETTINGS), set())
-        self.assertEqual(re.findall(r'^  \["([^"]+)"', parts, re.M), ["Mixes", "Your sound", "For all mixes"])
+            placed += re.findall(r'"(\w+)"', names)
+        self.assertEqual(sorted(placed), sorted(mix_settings.SETTINGS))
+        self.assertEqual(re.findall(r'^  \["([^"]+)"', parts, re.M), ["Mixes", "Covers", "Songs", "Timing", "Siansa app"])
+        covers = parts[parts.index('["Covers"'):parts.index('["Songs"')]
+        self.assertEqual(re.findall(r'more: \["(cover_\w+)"', covers), ["cover_now", "cover_daily", "cover_more"])
+        words = page[page.index("var MX_WORDS"):page.index("var MX_UNITS")]
+        self.assertEqual(set(mix_settings.SETTINGS) - set(re.findall(r"(\w+): \[", words)), {"now", "daily"})  # those two are their card's name
 
     def test_downloads_are_plain_links(self):
         """0.50.2 (the owner, 16 Nov: "it should just stream the download until completion"): every Download button is

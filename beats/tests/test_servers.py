@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from beats.mediabrowser import MediaBrowser  # noqa: E402
 from beats.store import Store  # noqa: E402
 from beats.subsonic import ServerError, Subsonic  # noqa: E402
-from fakes import PASSWORD, SECOND_PASSWORD, TOKEN, USER, FakeMediaServer  # noqa: E402
+from fakes import PASSWORD, SECOND_PASSWORD, USER, FakeMediaServer  # noqa: E402
 from test_service import CATALOG, Base, FakeStyle, Service  # noqa: E402
 
 ONLY_EMBY = {"id": "t128", "title": "Only Here", "artist": "Emby Artist", "album": "Elsewhere", "genre": "Techno",
@@ -98,6 +98,21 @@ class ClientTest(Base):
         # A Navidrome isn't an Emby.
         with self.assertRaises(ServerError):
             MediaBrowser(self.fake.url, USER, PASSWORD).ping()
+
+    def test_an_id_that_climbs_is_never_asked_of_the_server(self):
+        # 0.98.1 (SonarCloud on the 0.98 release): an id from an app's request goes into a path quoted, but "." or ".."
+        # would still reach another address on the server. Ids as servers give them still go.
+        from beats.mediabrowser import safe_path
+        for bad in ("/Items/..?userId=u", "/Users/u/Items/.", "/Items/%2E%2E/Images/Primary", "Items/1",
+                    "/Items/..%2Fx", "/Users/u/Items/a%2F..b", "/Items/%2E%2E%5CX"):
+            with self.assertRaises(ServerError, msg=bad):
+                safe_path(bad)
+        for good in ("/Items/abc123?userId=u", "/Audio/1.2/stream?Static=true", "/Items?x=..%2F", "/"):
+            self.assertEqual(safe_path(good), good)
+        for _media, client in self.both():
+            for climbing in ("..", "../x", "..\\x"):
+                with self.assertRaises(ServerError):
+                    client.song(climbing)
 
     def test_navidrome_says_where_its_files_really_are(self):
         nd = Subsonic(self.fake.url, USER, PASSWORD)

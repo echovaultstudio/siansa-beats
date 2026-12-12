@@ -36,8 +36,22 @@ page (JSON):
     POST /api/signout                 signs it out
     POST /api/access/password         {"password"}: sets the page's password (8 characters or more); only its hash is kept
     DELETE /api/access/password       takes it away
-    POST /api/access/key              makes a new key for the app: {"key"}, said this once (its hash is kept)
-    DELETE /api/access/key            takes it away
+    POST /api/access/key              {"name"}: makes a key for an app, listed with the devices: {"key", "id"}, said this
+                                      once (its hash is kept; 0.97, before it was one key for every app)
+    DELETE /api/access/key            takes away the one key every app shared, from before 0.97
+    GET  /add-tv?code=&pk=&name=&kind=  the page a Siansa TV's QR code or the phone's button opens: Add this TV / phone
+                                      (home network only, 0.96, 0.97)
+    GET  /api/tv/check?pk=            the six digits the device shows for its public key, for the page to show too
+    POST /api/tv/add                  {"code", "pk", "name", "kind"} (signed in, or a phone's own key adding a TV, 0.98):
+                                      makes the device a key of its own, encrypted to its
+                                      public key "pk", for it to take (home network only; signed in here when the page
+                                      has a password)
+    GET  /api/tv/claim?code=          the device takes its sealed key: {"epk", "sealed"}, or {"waiting": true} until it's
+                                      added (open, as it has no key yet; home network only)
+    POST /api/tv/claimed              {"code"}, with the new key as Bearer: the device has it, so it isn't kept waiting
+    GET  /api/devices                 the devices with a key: {"devices": [{"id", "name", "kind", "added", "used", "by"}],
+                                      "shared": {"used", "by"} or null, the one key from before 0.97} (never a key)
+    DELETE /api/devices/<id>          takes one away: its key stops working
 
 What's asked about a server's songs (status, libraries, songs, genres, loudness, the exports) takes ``?server=``, its
 id or name: the default server's without it.
@@ -68,7 +82,8 @@ id or name: the default server's without it.
     POST /api/bad-blends/<n>/analyse  both of its songs analysed again (0.48.0): {"queued": n, "songs": [ids]}
     DELETE /api/bad-blends/<n>        takes one away
     DELETE /api/bad-blends            takes them all away (a fresh start): {"removed": n}
-    GET  /api/log?after=&limit=&level= the latest log lines (numbered; ``after`` for only newer ones), oldest first
+    GET  /api/log?after=&limit=&level= the latest log lines (numbered; ``after`` for only newer ones), oldest first;
+                                      ``analysis=1``: only the analysis' own, of the last ten minutes
     GET  /api/log/download            every kept log line, as a text file
     POST /api/log/level {"level"}     "debug" or "info": how much the log says (kept across restarts)
     GET  /api/debug                   the debug report: versions, setup (no secrets), threads with where each one is,
@@ -81,7 +96,6 @@ import base64
 import contextlib
 import csv
 import hashlib
-import hmac
 import io
 import json
 import os
@@ -102,11 +116,14 @@ import gzip
 from . import __version__, api_v1, grid, loudness, rest
 from .checks import Checks
 from .clean import Cleaner
+from .devices import Devices, check_number, claim_code, home_network, public_key, seal_for
+from .requests import Requests
 from .servers import KINDS, MAIN, Servers, folders_key
 from .store import Store
 from .vault import Vault
 from .subsonic import ServerError, SubsonicError
 from .worker import Worker
+from . import cover as cover_module
 from . import genres as genres_module
 from . import log
 from . import memory as memory_module
@@ -120,10 +137,19 @@ SURE = 0.4
 
 PAGE = os.path.join(os.path.dirname(__file__), "page.html")
 SIGN_IN = os.path.join(os.path.dirname(__file__), "signin.html")  # shown instead of the page until signed in (0.43)
+ADD_TV = os.path.join(os.path.dirname(__file__), "add_tv.html")  # a Siansa TV's QR code opens it (0.96)
 SESSION_COOKIE = "beats_session"
 SESSION_SECONDS = 30 * 24 * 3600  # how long a browser stays signed in
 SIGN_IN_TRIES, SIGN_IN_WITHIN = 5, 60.0  # wrong passwords from one address before it must wait, and for how long
 PASSTHROUGH = ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges")
+
+
+def _length(answer):
+    """An answer's ``Content-Length``, or None when it isn't said (sent in chunks)."""
+    try:
+        return int(answer.headers.get("Content-Length"))
+    except (TypeError, ValueError):
+        return None
 
 
 class Config:
@@ -262,6 +288,7 @@ class App:
         os.makedirs(config.data_dir, exist_ok=True)
         self.store = Store(os.path.join(config.data_dir, "beats.db"))
         self.vault = Vault(config.data_dir, config.secret_key)
+        self.devices = Devices(self.store)  # the TVs added from their QR code, each with a key of its own (0.96)
         self.servers = Servers(self.store, config, self.vault)
         self._take_from_container()
         self.tracker = tracker or analyser.BeatThis(config.model, config.device, config.models_dir, config.threads,
@@ -332,13 +359,21 @@ class App:
         self.mixes = Mixes(self.store, self.sound, self.listens, self.traits, self.arousal, ai=self.ai)
         self.rest = rest.Rest(self)  # the OpenSubsonic side (0.70)
         self._mixes_ahead()
+        # Discover (0.91): worked out once a night for each listener the app or the page asked for.
+        from .discover import Discover
+
+        self.discover = Discover(self.store, self.listens)
+        self.requests = Requests()  # the request log (0.95)
+        self._discover_nightly()
         self.listens.warm(self.default_listener(), self._listening_zone)
-        self.cleaner = Cleaner(self)  # tidying the database (0.40): looked at first, removed as shown
+        self.cleaner = Cleaner(self)  # cleaning the database (0.40): looked at first, removed as shown
         self.style_switch = None  # {"model", "model_name", "phase", "since", "songs", "doubted"} while a switch runs
         # Covers and artists' pictures for the listening page (0.30): the music server's own, kept in the data folder.
         from .art import Art
 
         self.art = Art(self.store, self.servers, config.data_dir)
+        self.mixes.art = self.art  # a mix's cover is made from its own pictures (0.87)
+        self.mixes.cover_dir = os.path.join(config.data_dir, "mix-covers")  # drawn once, kept over a restart (0.90)
 
 
     def vocal_grid(self, song_id):
@@ -364,6 +399,7 @@ class App:
             while True:
                 time.sleep(60)
                 self.mind_memory()
+                self.requests.tick()  # the pictures of the last minute, though no request came since
 
         threading.Thread(target=loop, name="memory-minder", daemon=True).start()
 
@@ -464,16 +500,34 @@ class App:
         for, so when the part of the day changes the app finds the next ones ready (0.54)."""
         def loop():
             time.sleep(30)  # after the start's own work
+            rounds = 0
             while True:
                 try:
                     servers = [self.only(s["id"]) for s in self.server_list()] or [None]
                     made = self.mixes.ahead(default_tz=self._listening_zone, servers=list(dict.fromkeys(servers)))
                     if made:
                         _log.info("Made %d listener's mixes ahead", made)
+                    rounds += 1
+                    if rounds % 360 == 1:  # every six hours: covers of mixes long gone
+                        self.mixes.tidy_covers()
                 except Exception:  # noqa: BLE001 - tried again next minute
                     _log.exception("The mixes weren't made ahead")
                 time.sleep(60)
         threading.Thread(target=loop, name="mixes-ahead", daemon=True).start()
+
+    def _discover_nightly(self):
+        """Every ten minutes: the listeners whose Discover is from before last night get it worked out again (0.91)."""
+        def loop():
+            time.sleep(120)  # after the start's own work
+            while True:
+                try:
+                    started = self.discover.nightly(self._listening_zone)
+                    if started:
+                        _log.info("Working out Discover for %d listener(s)", started)
+                except Exception:  # noqa: BLE001 - tried again in ten minutes
+                    _log.exception("Discover wasn't worked out")
+                time.sleep(600)
+        threading.Thread(target=loop, name="discover-nightly", daemon=True).start()
 
     def mix_settings_of(self, user=None):
         """What goes into ``user``'s mixes (0.56): ``{"user", "settings": {name: value}, "described": [{"name", "kind",
@@ -526,7 +580,7 @@ class App:
                                "loaded": self.words.loaded, "load_seconds": self.words.load_seconds},
                 # Heard here (0.27): whether this image can, where each song's sound came from, what's being heard.
                 "hears": self.hearer.available, "sources": sources,
-                "again": self.store.sound_waiting(),  # 0.46: marked to be heard again, still in use
+                "again": self.kept("sound-again", None, lambda _: self.store.sound_waiting(), 60, lambda: self.store.writes).get(),  # 0.46
                 "hearing": dict(self.worker.hearing) if self.worker.hearing else None}
 
     def voice(self, server=None):
@@ -549,7 +603,7 @@ class App:
         if c.reset_access and store.setting("access"):
             store.set_setting("access", {})
             store.event("The page's password and the app's key were taken away (BEATS_RESET_ACCESS): take that setting "
-                        "off the container again and set new ones under Setup", "warn")
+                        "off the container again and set new ones under Settings › Access", "warn")
         taken = store.setting("container_taken_access") or []
         access = dict(store.setting("access") or {})
         if c.password and "password" not in taken:
@@ -681,12 +735,14 @@ class App:
 
     SONGS_SHOWN, SONGS_MOST = 200, 1000  # songs in one answer for the table, unless asked for more (at most)
 
-    def songs(self, find=None, show="all", limit=None, server=None):
+    def songs(self, find=None, show="all", limit=None, server=None, letter=None, artist=None, album=None):
         """The table's songs: those ``find`` finds, of those to ``show`` (all, "differ" or "failed"), at most
-        ``limit`` (``0``: every one, for the exports), of ``server``'s (every server's without one)."""
+        ``limit`` (``0``: every one, for the exports), of ``server``'s (every server's without one). For Browse
+        (0.84): those whose title starts with ``letter``, of ``artist``, on ``album``."""
         limit = None if limit == 0 else min(int(limit or self.SONGS_SHOWN), self.SONGS_MOST)
         rows = self.store.overview(self.config.model, find, show if show in ("done", "failed") else None,
-                                   None if show == "differ" else limit, server=self.only(server))
+                                   None if show == "differ" else limit, server=self.only(server), letter=letter,
+                                   artist=artist, album=album)
         rows = [self.song_row(r) for r in rows]
         if show == "differ":
             rows = [r for r in rows if any(level == "warn" for level, _ in r["verdict"])]
@@ -871,9 +927,12 @@ class App:
             "failed_songs": summary["failed"],
         }
 
+    STATUS_SETTLE = 0.2  # seconds the status waits for its kept numbers being worked out again
+
     def status(self, server=None):
+        from . import fingerprint
+
         server = server or self.servers.default_id
-        only = self.only(server)
         parts = {}  # where the time went, for the log when the answer is slow
 
         def timed(name, work):
@@ -883,25 +942,35 @@ class App:
             finally:
                 parts[name] = time.monotonic() - started
 
-        counts = timed("queue", lambda: self.store.counts(only))
-
+        # The queue's and the fingerprints' counts are kept too (0.93.2, the owner's log: GET /api/status took 2-4 s, with
+        # "queue 0.2s, fingerprints 0.6s" on every ask): worked out behind the answer, as the others are.
         def kept_parts():
-            return (timed("styles", lambda: self.styles_status(server)),
+            return (timed("queue", lambda: self.kept("queue-counts", server, self.store.counts, 10, lambda: self.store.writes).get()),
+                    timed("fingerprints", lambda: self.kept("map-counts", None, lambda _: self.store.map_counts(
+                        fingerprint.VERSION, ticked=self.worker.ticked()), 10, lambda: self.store.writes).get()),
+                    timed("bad blends", lambda: self.kept("bad-blends", None, lambda _: self.store.bad_blend_count(), 30,
+                                                          lambda: self.store.writes).get()),
+                    timed("styles", lambda: self.styles_status(server)),
                     timed("loudness", lambda: self.kept("measure-counts", server, lambda o: self.store.measure_counts(loudness.VERSION, o), 30,
                                                         lambda: self.store.writes).get()),
                     timed("sound", lambda: self.sound_status(server)),
                     timed("voice", lambda: self.voice(server)),
-                    timed("servers", self.server_list))
+                    timed("servers", self.server_list),
+                    # Inside the hurried read, so it waits no longer than the rest (Gitar, #234).
+                    timed("vocal counts", lambda: self.kept("vocal-counts", None, lambda _: self.vocals.counts(), 30,
+                                                            lambda: self.store.writes).get()))
 
         # The kept numbers that changed are worked out again together, waiting at most Kept.WAIT for them all, not
         # each in turn (the owner, 28 Nov: the Overview took ~3.5 s, half a second for each of seven).
+        # Waited for 0.2 s at most (0.93.3, the owner's log: still 2-3 s, "settle 0.5s" each time): a quiet database
+        # answers in that, so the numbers are fresh; a busy one's are in the next answer, two seconds later.
         with Kept.hurried() as started:
             kept_parts()
             if started:
                 settling = time.monotonic()
-                Kept.settle(started)
+                Kept.settle(started, wait=self.STATUS_SETTLE)
                 parts["settle"] = time.monotonic() - settling
-            styles, measured, sound, voice, servers = kept_parts()
+            counts, map_counts, bad_blends, styles, measured, sound, voice, servers, vocal_counts = kept_parts()
         events = timed("events", self.store.events)
         self.status_parts = parts
         worker = self.worker
@@ -920,7 +989,7 @@ class App:
             "counts": counts,
             "current": current,
             "next": preparing,
-            "bad_blends": self.store.bad_blend_count(),
+            "bad_blends": bad_blends,
             "styles": styles,
             "connections": {"navidrome": bool(shown),
                             "api_key": bool(self.access().get("api_key")), "password": bool(self.access().get("password")),
@@ -931,13 +1000,13 @@ class App:
                          "measuring": dict(worker.measuring) if worker.measuring else None},
             "regridding": dict(worker.regridding) if worker.regridding else None,
             # Each end's neural fingerprint (0.78): the Overview's own bar for it (the owner, 4 Dec).
-            "fingerprints": timed("fingerprints", self.fingerprint_status),
+            "fingerprints": self.fingerprint_status(map_counts),
             "reading": dict(worker.reading) if worker.reading else None,
             "sound": sound,
             # Voice and mood (0.52): how many of the songs with a sound are scored, for the Overview's card.
             "traits": {k: voice[k] for k in ("available", "total", "scored")},
             # Where the vocals are (0.60): the Overview's bar for it.
-            "vocals": timed("vocals", self.vocals.status),
+            "vocals": timed("vocals", lambda: self.vocals.status(counts=vocal_counts)),
             "libraries": {"chosen": self.store.setting(folders_key(server)) or [],
                           "read_at": self.store.setting("library_read_at")},
             # The server these numbers are of, and all of them (for the page's switch).
@@ -991,13 +1060,13 @@ class App:
             out[asked] = entry
         return out
 
-    def fingerprint_status(self):
+    def fingerprint_status(self, counts=None):
         """``{"available", "loaded", "device", "problem", "done", "failed", "waiting", "total", "working",
-        "seconds"}`` of the ends' fingerprints (0.78)."""
+        "seconds"}`` of the ends' fingerprints (0.78). ``counts``: the songs' maps' counts, when they're kept."""
         from . import fingerprint
 
         model, worker = self.fingerprinter, self.worker
-        counts = self.store.map_counts(fingerprint.VERSION, ticked=worker.ticked())
+        counts = counts or self.store.map_counts(fingerprint.VERSION, ticked=worker.ticked())
         return {"available": bool(model is not None and model.available), "loaded": bool(model and model.loaded),
                 "device": getattr(model, "device", None), "problem": getattr(model, "problem", None), **counts,
                 "total": counts["done"] + counts["failed"] + counts["waiting"],
@@ -1055,7 +1124,8 @@ class App:
         self.store.event(f"Checked before analysing in {report['seconds']}s: "
                          + ("all well" if not failed and not warned else
                             ", ".join(([f"failed: {', '.join(failed)}"] if failed else []) + ([f"to look at: {', '.join(warned)}"] if warned else [])))
-                         + ("" if report["ok"] else ". Nothing started"), "error" if failed else "warn" if warned else "info")
+                         + ("" if report["ok"] else ". Nothing started"), "error" if failed else "warn" if warned else "info",
+                         analysis=True)
         return report
 
     def choose_style_model(self, model_id):
@@ -1247,7 +1317,7 @@ class App:
         setup = {"model": c.model,
                  "servers": self.server_list(), "default_server": self.servers.default_id,
                  "device": c.device, "float16": c.float16, "threads": c.threads,
-                 "page_password": "set" if c.password else "not set", "api_key": "set" if c.api_key else "not set",
+                 "api_key": "set" if c.api_key else "not set",
                  "page_password": "set" if self.access().get("password") else "not set",
                  "app_key": "set" if self.access().get("api_key") else "not set",
                  "secrets_left_in_container": c.secrets_left, "data_dir": c.data_dir,
@@ -1303,34 +1373,32 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     # The page asks for these every few seconds: logged only when they fail, so the debug log stays readable.
-    POLLED = ("/api/status", "/api/songs", "/api/libraries", "/api/log", "/api/bad-blends", "/api/health", "/api/art/")
 
     def log_message(self, fmt, *args):  # http.server's own complaints (a malformed request); requests: log_request
         _log.debug("%s: %s", self.client_address[0], log.redact(fmt % args if args else fmt))
 
-    SLOW = 1.0  # seconds: a request slower than this is logged as a warning, with where the time went
 
     def parse_request(self):
         self._started = time.monotonic()
+        # The request log's, for this request only: a kept-open connection reuses the handler (Gitar, #238).
+        self._size, self._kind = None, ""
         return super().parse_request()
 
     def log_request(self, code="-", size="-"):
-        path = self.path.split("?", 1)[0]
-        took = time.monotonic() - getattr(self, "_started", time.monotonic())
-        if took > self.SLOW:
-            worker = self.app.worker if self.app else None
-            busy = (worker.current or {}).get("step") if worker else None
-            parts = getattr(self.app, "status_parts", None) if path == "/api/status" and self.app else None
-            where = " · " + ", ".join(f"{k} {v:.1f}s" for k, v in parts.items() if v >= 0.05) if parts else ""
-            _log.warning("%s %s took %.1fs%s%s", self.command, log.redact(path), took,
-                         f" (busy {busy})" if busy else "", where)
+        """Each request into the request log (0.95, :mod:`beats.requests`): a line at the level it's worth."""
         code = int(getattr(code, "value", code)) if str(getattr(code, "value", code)).isdigit() else 0
-        if code >= 500:
-            _log.warning("%s %s -> %s", self.command, log.redact(self.path), code)
-        elif code >= 400 and path not in ("/favicon.ico",):
-            _log.info("%s %s -> %s", self.command, log.redact(self.path), code)
-        elif self.command != "GET" or not path.startswith(self.POLLED):
-            _log.debug("%s %s -> %s", self.command, log.redact(self.path), code)
+        if self.path.split("?", 1)[0] == "/favicon.ico" or not self.app:
+            return
+        took = time.monotonic() - getattr(self, "_started", time.monotonic())
+        parts = getattr(self.app, "status_parts", None) if self.path.startswith("/api/status") else None
+        try:
+            self.app.requests.seen(self.command, self.path, code, took, getattr(self, "_size", None),
+                                   self.client_address[0] if self.client_address else "",
+                                   self.headers.get("User-Agent", "") if self.headers else "",
+                                   self.headers.get("X-Request-Id", "") if self.headers else "",
+                                   getattr(self, "_kind", ""), parts)
+        except Exception:  # noqa: BLE001 - a log line never breaks an answer
+            _log.debug("A request wasn't logged", exc_info=True)
 
     # ---- plumbing ----
 
@@ -1346,7 +1414,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if header.startswith("Bearer "):
                 given = header[7:].strip()
-                return vault.check_key(given, api_key) or (bool(password) and self.app.password_ok(given, self.client_address[0]))
+                # A device's own key (0.96) works as the app's key does, and its use is written down (0.97).
+                device = self.app.devices.find(given)
+                if device:
+                    self.app.devices.seen(device, self.headers.get("User-Agent", ""))
+                    return True
+                if vault.check_key(given, api_key):
+                    self.app.shared_key_seen = (int(time.time()), str(self.headers.get("User-Agent", ""))[:120])
+                    return True
+                return bool(password) and self.app.password_ok(given, self.client_address[0])
             if header.startswith("Basic ") and password:
                 try:
                     user, _, given = base64.b64decode(header[6:]).decode().partition(":")
@@ -1355,6 +1431,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self.app.password_ok(given, self.client_address[0])
         except PermissionError:
             self._limited = True
+        return False
+
+    def _from_home(self):
+        """Whether this request comes from the home network (0.96): its own address and every address a proxy in
+        front says it came through (``X-Forwarded-For``) private, never the internet."""
+        hops = [self.client_address[0] if self.client_address else ""]
+        hops += [h.strip() for h in (self.headers.get("X-Forwarded-For", "") or "").split(",") if h.strip()]
+        real = self.headers.get("X-Real-IP", "").strip()
+        return all(home_network(h) for h in hops + ([real] if real else []))
+
+    def _signed_in_here(self):
+        """Who may add or remove a device or make a key: a browser signed in on this page, a request saying the page's
+        password itself, or anyone when the page has no password. A device's key or an app's key can't (0.96)."""
+        if not self.app.access().get("password") or self.app.session_ok(self._session()):
+            return True
+        header = self.headers.get("Authorization", "")
+        if header.startswith("Basic "):
+            try:
+                given = base64.b64decode(header[6:]).decode().partition(":")[2]
+                return self.app.password_ok(given, self.client_address[0])
+            except (ValueError, UnicodeDecodeError, PermissionError):
+                return False
         return False
 
     SQUEEZE_FROM = 1024  # bytes: answers this big are sent gzipped to a browser or app that takes it
@@ -1368,12 +1466,14 @@ class Handler(BaseHTTPRequestHandler):
                     and kind.startswith(("application/json", "text/")))
         if squeezed:  # the songs' table is a megabyte of JSON: a tenth of it over a phone's Wi-Fi
             body = gzip.compress(body, 5)
+        self._size, self._kind = len(body), kind  # for the request log
         self.send_response(status)
         # A header's value never carries a line break, whoever it came from (a music server's picture type, say):
         # one would start a header of its own.
         kind = str(kind).replace("\r", " ").replace("\n", " ")
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")  # a browser never takes JSON or a picture for a page
         if "Cache-Control" not in (headers or {}):  # a picture says how long it may be kept; nothing else is
             self.send_header("Cache-Control", "no-store")
         if squeezed:
@@ -1389,6 +1489,7 @@ class Handler(BaseHTTPRequestHandler):
         """An answer sent as it's made, in chunks (HTTP/1.1 chunked), so the first bytes go at once however long the
         whole takes: a proxy in front (nginx's 60 s) never waits for it, and nothing big is held in memory. Not gzipped:
         a phone's download manager saves what it's sent. A failure part-way is logged; the file then ends short."""
+        self._kind = kind  # for the request log: its size isn't known until it's sent
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", kind)
         self.send_header("Cache-Control", "no-store")
@@ -1549,12 +1650,28 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/health":  # always open, for Docker's health check
             return self._json({"status": "ok", "version": __version__, "model": self.app.config.model,
                                "model_loaded": self.app.tracker_loaded()})
+        if self.path.split("?", 1)[0] == "/add-tv" and not self._from_home():
+            return self._send(HTTPStatus.FORBIDDEN, "A TV is added only from your home network.", "text/plain; charset=utf-8")
+        if self.path.split("?", 1)[0] == "/api/tv/claim":  # open: the TV has no key until it takes this one (0.96)
+            return self._claim_tv()
         if not self._guard():
             return
         path = self.path.split("?", 1)[0]
         query = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
         app = self.app
         try:
+            if path == "/add-tv":  # a Siansa TV's QR code (0.96), once signed in
+                with open(ADD_TV, "rb") as f:
+                    return self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8", {"Referrer-Policy": "no-referrer"})
+            if path == "/api/devices":
+                used, by = getattr(app, "shared_key_seen", (None, ""))
+                return self._json({"devices": app.devices.listed(),
+                                   "shared": {"used": used, "by": by} if app.access().get("api_key") else None})
+            if path == "/api/tv/check":  # the six digits the device shows, for the page to show beside them (0.97)
+                raw = public_key((query.get("pk") or [""])[0])
+                if not raw:
+                    return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code")
+                return self._json({"check": check_number(raw)})
             if path in ("/", "/index.html"):
                 with open(PAGE, "rb") as f:
                     return self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8")
@@ -1584,8 +1701,22 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/mixes":  # the page's Mixes (0.53): ?user=&tz=&part=&days=
                 return self._json(app.mixes_for((query.get("user") or [None])[0], (query.get("tz") or [None])[0], None, server,
                                                 part=(query.get("part") or [None])[0], days=(query.get("days") or [None])[0]))
+            if path == "/api/mixes/cover-samples":  # each cover style shown small, for the page to choose from (0.89)
+                return self._json({"samples": {style: "data:image/jpeg;base64," + base64.b64encode(drawn).decode()
+                                               for style, drawn in cover_module.samples().items() if drawn}})
+            m = re.fullmatch(r"/api/mixes/cover/([^/]+)", path)
+            if m:  # a kept mix's cover, drawn here (0.85): ?user=&size=&name=0 (without its name); v= only tells one look from the next
+                size = (query.get("size") or ["300"])[0]
+                drawn = app.mixes.cover((query.get("user") or [None])[0] or app.default_listener(), urllib.parse.unquote(m[1]),
+                                        int(size) if size.isdigit() else 300, named=(query.get("name") or ["1"])[0] != "0")
+                if drawn is None:
+                    return self._send(HTTPStatus.NOT_FOUND, b"", "text/plain", {"Cache-Control": "private, max-age=600"})
+                return self._send(HTTPStatus.OK, drawn, "image/jpeg", {"Cache-Control": "private, max-age=604800"})
             if path == "/api/listens/import":
                 return self._json(dict(app.listens.importing))
+            if path == "/api/discover":  # Listening › Discover (0.91): ?user=&tz=
+                return self._json(app.discover.answer((query.get("user") or [None])[0] or app.default_listener(),
+                                                      (query.get("tz") or [None])[0] or app._listening_zone))
             if path == "/api/listens/profile":  # how a listener listens, all time (0.59): ?user=&tz=
                 return self._json(app.listening_profile((query.get("user") or [None])[0], (query.get("tz") or [None])[0]))
             if path == "/api/listens/artist":  # one artist in a listener's history: its own page
@@ -1647,7 +1778,8 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError:
                         return default
                 least = (query.get("level") or ["debug"])[0]
-                return self._json({"level": log.level(), "lines": log.lines(number("after", 0), min(number("limit", 300), 5000), least)})
+                return self._json({"level": log.level(), "lines": log.lines(number("after", 0), min(number("limit", 300), 5000), least,
+                                                                              analysis=query.get("analysis") == ["1"])})
             if path == "/api/log/download":
                 stamp = time.strftime("%Y%m%d-%H%M")
                 return self._send(HTTPStatus.OK, log.text(), "text/plain; charset=utf-8",
@@ -1681,7 +1813,18 @@ class Handler(BaseHTTPRequestHandler):
                     limit = int((query.get("limit") or ["0"])[0] or 0)
                 except ValueError:
                     return self._error(HTTPStatus.BAD_REQUEST, "limit is a number")
-                return self._json(app.songs(find, show, limit or None, server))
+                one = lambda name: (query.get(name) or [None])[0]  # noqa: E731
+                return self._json(app.songs(find, show, limit or None, server, one("letter"), one("artist"), one("album")))
+            if path == "/api/browse":  # the artists or albums, a page at a time (0.84)
+                one = lambda name: (query.get(name) or [None])[0]  # noqa: E731
+                try:
+                    limit, offset = int(one("limit") or 25), int(one("offset") or 0)
+                except ValueError:
+                    return self._error(HTTPStatus.BAD_REQUEST, "limit and offset are numbers")
+                if one("kind") not in ("artists", "albums"):
+                    return self._error(HTTPStatus.BAD_REQUEST, "kind is artists or albums")
+                return self._json(app.store.browse(one("kind"), one("letter"), find, one("look") == "1", one("artist"),
+                                                   app.only(server), max(1, min(limit, 200)), max(0, offset)))
             if path == "/api/grids":
                 ids = [i for i in dict.fromkeys(p.strip() for p in (query.get("ids") or [""])[0].split(",")) if i]
                 if len(ids) > 2000:
@@ -1730,6 +1873,8 @@ class Handler(BaseHTTPRequestHandler):
             if not token:
                 return self._error(HTTPStatus.UNAUTHORIZED, "That's not the password")
             return self._send(HTTPStatus.OK, {"signed_in": True}, headers=self._cookie(token))
+        if path == "/api/tv/claimed":  # open: the TV saying it has its key (0.96)
+            return self._tv_claimed()
         if path == "/api/signout":
             self.app.end_session(self._session() or "none")
             return self._send(HTTPStatus.OK, {"signed_in": False}, headers=self._cookie(None))
@@ -1761,7 +1906,7 @@ class Handler(BaseHTTPRequestHandler):
                     if body["alone"] and not app.vocals.available:
                         return self._error(HTTPStatus.CONFLICT, "This image has no vocal separation model.")
                     if body["alone"] and not app.vocals.on():
-                        return self._error(HTTPStatus.CONFLICT, "Switch on Find vocals first, under Setup › Vocals for DJ blends.")
+                        return self._error(HTTPStatus.CONFLICT, "Switch on Find vocals first, under Settings › Analysis.")
                     if body["alone"]:
                         app.worker.pause(True)
                         app.store.event("Only vocals: the rest of the analysis waits until every song's vocals are found")
@@ -1784,6 +1929,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(app.set_mix_settings(body.get("user"), body.get("settings")))
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
+            if path == "/api/discover/again":  # {"user"}: Discover worked out again now (0.91)
+                user = app.discover.asked(body.get("user") or app.default_listener())
+                return self._json({"user": user, "started": app.discover.start(user)})
+            if path == "/api/discover/hide":  # {"user", "name"}: an artist that isn't for them (0.91)
+                app.discover.hide(body.get("user") or app.default_listener(), str(body.get("name") or "").strip())
+                return self._json({"ok": True})
             if path == "/api/mixes/again":  # {"user"}: their mixes made again now, picked anew (0.60.4)
                 return self._json(app.mixes_again(body.get("user"), body.get("tz")))
             if path == "/api/mixes/keep":  # {"days"}: how long the mixes given out are kept (0.55)
@@ -1800,6 +1951,9 @@ class Handler(BaseHTTPRequestHandler):
                     if body.get("disconnect"):
                         app.listens.disconnect_lastfm(user)
                         return self._json(app.listens.lastfm_status(user))
+                    if "paused" in body:  # switched off or on again, still connected (0.92)
+                        app.listens.pause_lastfm(user, bool(body.get("paused")))
+                        return self._json(app.listens.lastfm_status(app.listens.who(user)))
                     return self._json(app.listens.connect_lastfm(user, body.get("api_key"), body.get("secret"),
                                                                  body.get("name"), body.get("password")))
                 except ValueError as e:
@@ -1829,11 +1983,15 @@ class Handler(BaseHTTPRequestHandler):
                 # password taken away there's nothing to be signed in to: no session is made.
                 has = bool(app.access().get("password"))
                 return self._send(HTTPStatus.OK, {"password": has}, headers=self._cookie(app.new_session() if has else None))
-            if path == "/api/access/key":  # said this once: only its hash is kept
-                try:
-                    return self._json({"key": app.new_api_key()})
-                except ValueError as e:
-                    return self._error(HTTPStatus.BAD_REQUEST, str(e))
+            if path == "/api/access/key":  # a named key for an app, listed with the devices (0.97); said this once
+                if not app.access().get("password"):
+                    return self._error(HTTPStatus.BAD_REQUEST, "Set the page's password first: a key is for a page that asks for one")
+                if not self._signed_in_here():
+                    return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to make a key")
+                device_id, key = app.devices.add(str(body.get("name") or ""), "app")
+                return self._json({"key": key, "id": device_id})
+            if path == "/api/tv/add":  # a Siansa TV from its QR code (0.96)
+                return self._add_tv(body)
             server = self._server(self._query())
             if server is None:
                 return None
@@ -1861,7 +2019,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.start_analysis(ids, server, body.get("skips")))
             if path == "/api/clean":
                 try:
-                    return self._json(app.cleaner.apply(server, body.get("token"), body.get("groups")))
+                    return self._json(app.cleaner.apply(server, body.get("token"), body.get("groups"), body.get("without_copy") is True))
                 except ValueError as e:
                     return self._error(HTTPStatus.CONFLICT, str(e))
             if path == "/api/libraries/read":
@@ -1870,7 +2028,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.worker.read_libraries())
             if path == "/api/analyse-all":
                 queued = sum(app.store.queue(song_id, force=True) for song_id in app.store.song_ids())
-                app.store.event(f"Analysing every song again: {queued} queued")
+                app.store.event(f"Analysing every song again: {queued} queued", analysis=True)
                 app.worker.wake()
                 return self._json({"queued": queued})
             if path == "/api/analyse-again":  # one kind of analysis again, for every song (0.45): {"what"}
@@ -1884,7 +2042,7 @@ class Handler(BaseHTTPRequestHandler):
                     app.vocals.wake()
                 else:
                     songs = {"loudness": app.store.measure_again, "sound": app.store.sound_again, "genres": app.store.styles_again}[what]()
-                app.store.event(f"{AGAIN[what]} again for every song: {songs} songs")
+                app.store.event(f"{AGAIN[what]} again for every song: {songs} songs", analysis=True)
                 if app.worker.paused:
                     app.worker.pause(False)  # asked for now: a paused service would leave it waiting unseen
                 app.worker.wake()
@@ -1972,6 +2130,64 @@ class Handler(BaseHTTPRequestHandler):
                          body.get("user") or "its user", e)
             return self._error(HTTPStatus.BAD_GATEWAY, str(e))
 
+    def _add_tv(self, body):
+        """Adds a Siansa device from its code (0.96, 0.97): a key of its own, encrypted to the device's public key, kept
+        for it to take (:meth:`_claim_tv`). Only from the home network and only signed in on this page. Siansa Beats
+        connects to nothing: the device comes for it."""
+        if not self._from_home():
+            return self._error(HTTPStatus.FORBIDDEN, "A device is added only from your home network")
+        kind = "phone" if body.get("kind") == "phone" else "tv"
+        signed_in = self._signed_in_here()
+        phone = None if signed_in else self._phone_adding(kind)
+        if not signed_in and phone is None:
+            return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page first")
+        code, raw = claim_code(body.get("code")), public_key(body.get("pk"))
+        if not code or not raw:
+            return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code: open it again from the device")
+        if self.app.devices.waiting(code):  # added already: a second key would never be taken (Gitar's review of #240)
+            return self._error(HTTPStatus.CONFLICT, "It's added already: it picks up its key in a few seconds")
+        device_id, key = self.app.devices.add(str(body.get("name") or ""), kind, added_by=phone)
+        name = next(d["name"] for d in self.app.devices.listed() if d["id"] == device_id)
+        self.app.devices.offer(code, seal_for(raw, {"id": device_id, "key": key, "name": name}), device_id)
+        _log.info("A %s was added from its code (%s)%s; it takes its key next", kind, device_id,
+                  f" by the phone {phone}" if phone else "")
+        return self._json({"added": device_id, "name": name})
+
+    def _phone_adding(self, kind):
+        """The id of the phone whose own key this request carries, when it may add a device (0.98): a phone adding a
+        TV it was set up from. None for anything else: an app's key, a TV's key, the shared key, or a phone adding a
+        phone."""
+        header = self.headers.get("Authorization", "")
+        if kind != "tv" or not header.startswith("Bearer "):
+            return None
+        device = self.app.devices.find(header[7:].strip())
+        return device if device and self.app.devices.kind_of(device) == "phone" else None
+
+    def _claim_tv(self):
+        """The device taking its key (0.96): encrypted to its public key, so no good to anyone else."""
+        if not self._from_home():
+            return self._error(HTTPStatus.FORBIDDEN, "Only from your home network")
+        query = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+        code = claim_code((query.get("code") or [""])[0])
+        if not code:
+            return self._error(HTTPStatus.BAD_REQUEST, "code needed")
+        sealed = self.app.devices.claim(code)
+        return self._json(sealed if sealed else {"waiting": True})
+
+    def _tv_claimed(self):
+        """The device saying it has its key, with that key (0.97): only it can, so it isn't removed after ten minutes."""
+        if not self._from_home():
+            return self._error(HTTPStatus.FORBIDDEN, "Only from your home network")
+        code = claim_code(self._body().get("code"))
+        header = self.headers.get("Authorization", "")
+        given = header[7:].strip() if header.startswith("Bearer ") else ""
+        if not code:
+            return self._error(HTTPStatus.BAD_REQUEST, "code needed")
+        if not self.app.devices.confirm(code, given):
+            return self._error(HTTPStatus.NOT_FOUND, "No key of this device's is waiting: add it again")
+        _log.info("A device took its key")
+        return self._json({"claimed": True})
+
     def do_DELETE(self):
         if not self._guard():
             return
@@ -1982,6 +2198,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/access/key":
             self.app.remove_api_key()
             return self._json({"api_key": False})
+        m = re.fullmatch(r"/api/devices/([0-9a-f]{1,16})", path)
+        if m:  # a TV taken away (0.96): its key stops working
+            if not self._signed_in_here():
+                return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to remove a TV")
+            if not self.app.devices.remove(m[1]):
+                return self._error(HTTPStatus.NOT_FOUND, "No such TV")
+            return self._json({"removed": m[1]})
         m = re.fullmatch(r"/api/servers/([^/]+)", path)
         if m:
             server_id = _id(m[1])
@@ -2042,6 +2265,7 @@ class Handler(BaseHTTPRequestHandler):
         if upstream is None:
             return self._error(*problem)
         with upstream:
+            self._size, self._kind = _length(upstream), upstream.headers.get("Content-Type", "")  # the request log
             self.send_response(upstream.status)
             for name in PASSTHROUGH:
                 if upstream.headers.get(name):
@@ -2106,7 +2330,7 @@ def main():
                     f"{' (half precision on a GPU)' if config.float16 else ''}")
     if not app.servers.all():
         app.store.event("No music server is set up: set NAVIDROME_URL, NAVIDROME_USER and NAVIDROME_PASSWORD, or add "
-                        "one on the page (Setup)", "error")
+                        "one on the page (Settings › Servers)", "error")
     for server in app.servers.all():
         try:
             info = app.servers.client(server["id"]).ping()
@@ -2156,7 +2380,17 @@ def main():
     threading.Thread(target=background, name="start", daemon=True).start()
     server = make_server(app)
     _log.info("Siansa Beats %s on port %s", __version__, config.port)
-    _log.info("Memory at the start: %s", memory_module.said(memory_module.rss_mb()))
+    limit = memory_module.limit_mb()
+    _log.info("Memory at the start: %s%s", memory_module.said(memory_module.rss_mb()),
+              f" (the container may hold {memory_module.said(limit)})" if limit else "")
+    if limit and limit < memory_module.ENOUGH_MB:
+        app.store.event(f"The container may hold {memory_module.said(limit)} of memory: Siansa Beats needs about "
+                        f"{memory_module.said(memory_module.ENOUGH_MB)} with every model loaded, and is stopped by the "
+                        "system when it goes over. Give it more if it keeps restarting.", "warn")
+    for song_id in getattr(app.store, "stopped_on", ()):
+        song = app.store.song(song_id) or {}
+        app.store.event(f"{song.get('artist') or '?'} – {song.get('title') or song_id}: left out, Siansa Beats stopped "
+                        "twice while working on it (most often it takes more memory than the container has)", "error")
     try:
         server.serve_forever()
     finally:

@@ -121,6 +121,11 @@ main > section.on { display: grid; gap: 16px; }
 /* The time's most played artist, faint behind its name. */
 .tm-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--face, none) center 22% / cover no-repeat; opacity: 0.34;
   -webkit-mask-image: linear-gradient(to left, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); mask-image: linear-gradient(to left, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); }
+/* Mixes' heading is its own (0.89.1, the owner: "it should be unique to itself, maybe a colour gradient for different
+   days"): no picture, two colours for the day of the week, a different pair each day. */
+.mx-hero { background: radial-gradient(120% 150% at 0% 0%, color-mix(in srgb, var(--day-a, var(--amber)) 38%, transparent), transparent 62%),
+  radial-gradient(110% 150% at 100% 100%, color-mix(in srgb, var(--day-b, var(--amber)) 30%, transparent), transparent 62%), var(--raised); }
+.mx-hero::before { content: none; }
 .tm-kicker { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber-text); font-weight: 700; }
 .tm-hero h2 { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.05; letter-spacing: -0.03em; margin: 8px 0 4px; }
 .tm-hero .sub { font-size: 0.9375rem; color: var(--muted); }
@@ -220,13 +225,26 @@ main > section.on { display: grid; gap: 16px; }
 .tm-facts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; margin: 0; }
 .tm-facts dt { color: var(--muted); } .tm-facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .tm-empty { text-align: center; padding: 32px 16px; color: var(--muted); }
-.tm-tabs { position: sticky; top: var(--header-h); z-index: 4; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px;
+.tm-tabs { position: sticky; top: var(--header-h); z-index: 4; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px;
   background: color-mix(in srgb, var(--raised) 92%, transparent); backdrop-filter: blur(10px); border: 1px solid var(--line); }
 .tm-tabs button { justify-content: center; text-align: center; min-width: 0; border: 0; padding: 8px 4px; font-weight: 600; color: var(--muted); background: none;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.15s ease, color 0.15s ease; }
 .tm-tabs button:hover { color: var(--text); }
 .tm-tabs button[aria-selected=true] { background: var(--amber); color: var(--on-amber); }
 .tm-panel { display: grid; gap: 16px; min-width: 0; }
+/* Listening › Discover (0.91): a row for each artist or album, its picture from Deezer, a line of why, a link out. */
+.dv-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.dv-top .sub { margin: 0; flex: 1 1 240px; }
+.dv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.dv-list li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; border-radius: 12px; }
+.dv-list li:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.dv-list img, .dv-list .dv-blank { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--line); }
+.dv-list li.round img, .dv-list li.round .dv-blank { border-radius: 50%; }
+.dv-list .t { min-width: 0; display: grid; gap: 3px; }
+.dv-list .t b, .dv-list .t span { overflow: hidden; text-overflow: ellipsis; }
+.dv-list .t b { font-weight: 600; white-space: nowrap; } .dv-list .t span { font-size: 0.8125rem; color: var(--muted); }
+.dv-list .dv-head { display: block; padding: 12px 8px 4px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.dv-list .dv-head:first-child { padding-top: 0; }
 .tm-seg { margin-bottom: 12px; }
 .tm-seg button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); }
 .tm-join { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
@@ -244,7 +262,12 @@ main > section.on { display: grid; gap: 16px; }
   :root { --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; --c4: #eda100; --c5: #e87ba4; --c6: #008300; --c7: #6250d6; --c8: #e34948; }
 }
 .tm-top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
-.tm-top > div:first-child { min-width: 0; }
+.tm-top > div:first-child { min-width: 0; padding-right: 48px; }
+/* The cog in the heading's corner: Listening's settings (0.91.2). A finger wide; filled while they're open. */
+.tm-cog { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--raised) 70%, transparent); color: var(--text); }
+.tm-cog:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.tm-cog[aria-pressed=true] { background: var(--amber); color: var(--on-amber); border-color: transparent; }
 .tm-hero .tm-who { margin-top: 0; }
 .lx-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .lx-stat { position: relative; overflow: hidden; background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 12px; min-width: 0;
@@ -365,6 +388,13 @@ main > section.on { display: grid; gap: 16px; }
 .kicker { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); margin-bottom: 2px; }
 .now-bar { grid-column: 1 / -1; } .now-bar .meter { height: 6px; border-radius: 999px; background: var(--raised-2); overflow: hidden; display: flex; }
 .now-bar .sub { margin-top: 6px; }
+/* The bar while there's no count to show (checking, reading a library): it moves, so it's seen to be working (0.82). */
+.now-bar.busy .done { width: 35% !important; animation: now-slide 1.4s ease-in-out infinite; }
+@keyframes now-slide { from { margin-left: -35%; } to { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .now-bar.busy .done { animation: none; width: 100% !important; opacity: 0.45; } }
+.now-more { grid-column: 1 / -1; min-width: 0; } .now-more .checks { margin: 0; }
+.now-more .card-head .kicker { margin: 0; }
+.log.small { max-height: 8.75em; margin-top: 8px; }
 .now { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: center; }
 .what { font-size: 1rem; font-weight: 600; }
 .step { color: var(--muted); font-size: 0.875rem; }
@@ -442,6 +472,26 @@ input[type=text], input[type=search], input[type=url], input[type=password], sel
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 .tools .grow { flex: 1 1 200px; }
+/* The tabs of a page that holds several (0.83): Your music, Settings, Activity. They scroll sideways on a phone. */
+.family-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.family-tabs a { padding: 12px 12px; min-height: 44px; box-sizing: border-box; white-space: nowrap; text-decoration: none; color: var(--muted); font-weight: 500; border-bottom: 3px solid transparent; }
+.family-tabs a:hover { color: var(--text); }
+.family-tabs a[aria-current=page] { color: var(--text); font-weight: 700; border-bottom-color: var(--amber); }
+.tab-off { display: none !important; }
+/* Browse: the letters, where you are, and the artists or albums found. */
+.letters { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 12px; }
+.letters button { border: 0; background: none; border-radius: 8px; min-width: 34px; min-height: 40px; padding: 0 4px; font-weight: 500; }
+.letters button[aria-pressed=true] { background: var(--text); color: var(--page); font-weight: 700; }
+.letters button:disabled { color: var(--faint); cursor: default; }
+.crumbs { flex: 1 1 200px; min-width: 0; color: var(--muted); font-size: 0.875rem; }
+.crumbs b { color: var(--text); }
+.browse { list-style: none; margin: 0; padding: 0; }
+.browse li { border-top: 1px solid var(--line); }
+.browse li:first-child { border-top: 0; }
+.browse button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%; min-height: 48px; padding: 10px 4px; border: 0; border-radius: 0; background: none; text-align: left; }
+.browse button:hover { background: var(--raised-2); }
+.browse .name { font-weight: 600; } .browse .state { margin-left: auto; font-size: 0.8125rem; }
+.browse .empty { padding: 16px 4px; color: var(--muted); }
 .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 8px 12px; }
 .seg button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); }
@@ -485,33 +535,58 @@ canvas { width: 100%; display: block; border-radius: 12px; background: var(--rai
 .fact .v { font-size: 1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 label.toggle { display: inline-flex; gap: 8px; align-items: center; font-size: 0.875rem; color: var(--muted); }
 .mx-set-open { float: right; margin-left: 12px; }
-.mx-set { max-width: 44rem; }
-.mx-set h4 { margin: 24px 0 2px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text); }
-.mx-set h4 + .sub { font-size: 0.75rem; color: var(--faint); margin-bottom: 8px; }
-.mx-set h4 + .mx-part { margin-top: 8px; }
-.mx-part { background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 0 16px; }
-.mx-line { border-bottom: 1px solid var(--line); }
-.mx-line:last-child { border-bottom: 0; }
-.mx-line-head { display: flex; align-items: center; gap: 12px; min-height: 58px; }
-.mx-line-name { display: block; flex: 1; min-width: 0; padding: 8px 0; border-radius: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
-.mx-line-name b { font-size: 0.9375rem; font-weight: 500; }
-.mx-line-name span.note { display: block; font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
-.mx-tag { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em; border: 1px solid var(--line-strong); color: var(--faint); border-radius: 8px; padding: 1px 6px; margin-left: 8px; vertical-align: 1px; }
-.mx-tag.tuned { border-color: var(--amber); color: var(--amber-text); }
-.mx-line-more { flex: none; width: 32px; height: 32px; border-radius: 50%; background: none; border: 0; color: var(--faint); font-size: 1.125rem; transition: transform 0.15s ease; }
-.mx-line.open .mx-line-more { transform: rotate(90deg); color: var(--amber-text); }
-.mx-line-body { display: none; padding: 0 0 12px; }
-.mx-line.open .mx-line-body { display: block; }
-.mx-line-body .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-size: 0.875rem; color: var(--muted); }
-.mx-line-body .row input[type=number] { width: 5.5em; font: inherit; font-size: 0.875rem; border-radius: 999px; padding: 8px 12px; border: 1px solid var(--line-strong); background: var(--raised-2); color: var(--text); }
-.mx-line-body .row input[type=text] { flex: 1; min-width: 0; max-width: 60%; }
-.mx-line-body .btn { margin-top: 8px; }
+.mx-set { max-width: 44rem; display: grid; gap: 16px; }
+.mx-set > .sub { margin: 0; }
+/* Mix settings (0.89, the owner: "a lot more user-friendly and easy to understand… easy to navigate and set things,
+   even on small mobile screens"): five topics as tabs, each a few cards of plain rows, every control a finger wide. */
+.mx-tabs { position: sticky; top: var(--header-h); z-index: 4; max-width: 44rem; background: var(--page); }
+.mx-card { background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 4px 16px; min-width: 0; }
+.mx-card-head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }
+.mx-card-head > .mx-row-text { flex: 1; }
+.mx-card-head h3 { margin: 0; font-size: 1rem; font-weight: 650; }
+.mx-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 56px; padding: 8px 0;
+  border-top: 1px solid var(--line); font-size: 0.9375rem; }
+.mx-row-text { flex: 1 1 6rem; min-width: 0; }
+.mx-row-text b { font-weight: 500; }
+.mx-set .note { display: block; font-size: 0.8125rem; line-height: 1.35; color: var(--muted); margin-top: 2px; font-weight: 400; }
+.mx-row.wide > input { flex: 1 1 100%; min-width: 0; box-sizing: border-box; }
+.mx-row.wide > input[type=text] { font: inherit; font-size: 0.9375rem; border-radius: 12px; padding: 12px; border: 1px solid var(--line-strong); background: var(--raised-2); color: inherit; }
+.mx-row.wide > input[type=range] { height: 44px; accent-color: var(--amber); }
+.mx-card.off .mx-row { display: none; }
+.mx-reset { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--amber-text); font-size: 0.8125rem; text-decoration: underline; border-radius: 8px; }
+.mx-step { display: inline-flex; align-items: center; flex: none; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--raised-2); }
+.mx-step button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 1.25rem; line-height: 1; justify-content: center; }
+.mx-step button:disabled { opacity: 0.35; cursor: default; }
+.mx-step input { width: 2.6em; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.mx-step input::-webkit-inner-spin-button, .mx-step input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.mx-unit { flex: none; padding-right: 4px; font-size: 0.8125rem; color: var(--faint); }
+.mx-covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; padding: 0 0 12px; margin: 0 -4px; }
+.mx-cover { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 4px 4px 8px; border-radius: 12px; border: 2px solid transparent; background: none;
+  font-size: 0.75rem; line-height: 1.25; text-align: center; color: var(--muted); }
+.mx-cover:hover { border-color: var(--line-strong); }
+.mx-cover-pic { display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--raised-2); color: var(--amber-text); place-items: center; }
+.mx-cover-pic > img { grid-column: 1 / -1; width: 100%; height: 100%; object-fit: cover; display: block; }
+.mx-cover-pic.quad > img { grid-column: auto; }
+.mx-cover-pic > svg { grid-column: 1 / -1; width: 55%; height: 55%; }
+.mx-cover[aria-checked=true] { border-color: var(--amber); color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--amber) 12%, transparent); }
+.mx-own { border-top: 1px solid var(--line); }
+.mx-own summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; list-style: none; cursor: pointer; font-size: 0.9375rem; border-radius: 8px; }
+.mx-own summary::-webkit-details-marker { display: none; }
+.mx-own summary .mx-cover-pic { flex: none; width: 40px; }
+.mx-own summary::after { content: "›"; flex: none; width: 32px; text-align: center; color: var(--faint); font-size: 1.125rem; transition: transform 0.15s ease; }
+.mx-own[open] summary::after { transform: rotate(90deg); color: var(--amber-text); }
+.mx-set-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; max-width: 44rem; margin-top: 16px;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--page) 92%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
+.mx-set-bar .sub { flex: 1 1 0; min-width: 0; margin: 0; font-size: 0.8125rem; line-height: 1.3; }
+.mx-set-bar .btn { flex: none; min-height: 44px; }
+.no-top .to-top { display: none; }
+.mx-tabs .count { margin-left: 4px; color: var(--amber-text); }
 .mx-switch { appearance: none; -webkit-appearance: none; flex: none; width: 44px; height: 26px; border-radius: 13px; background: var(--raised-2); border: 1px solid var(--line-strong); position: relative; margin: 0; transition: background 0.15s; }
 .mx-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--faint); transition: left 0.15s; }
 .mx-switch:checked { background: var(--amber); border-color: var(--amber); }
 .mx-switch:checked::after { left: 20px; background: var(--on-amber); }
-.mx-switch:focus-visible, .mx-line-name:focus-visible, .mx-line-more:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-.mx-set-foot { margin-top: 24px; max-width: 44rem; }
+.mx-switch:focus-visible, .mx-cover:focus-visible, .mx-own summary:focus-visible, .mx-step :focus-visible, .mx-reset:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.mx-set-foot { margin-top: 16px; max-width: 44rem; }
 .banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 12px; padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; }
 .banner[hidden], .btn[hidden] { display: none; }
 [hidden] { display: none !important; }  /* a button's or a card's own display would show it all the same */
@@ -590,6 +665,7 @@ code { font-family: var(--mono); font-size: 0.8125rem; background: var(--raised-
 .tasks .lib button { font-size: 0.75rem; padding: 4px 8px; border-radius: 999px; }
 .tasks .lib button[aria-pressed=false] { opacity: 0.55; text-decoration: line-through; }
 .tasks .lib button[aria-pressed=true] { border-color: var(--amber); }
+#clean-groups h4 { margin: 16px 0 8px; font-size: 0.8125rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .clean-group { padding: 12px 0; border-top: 1px solid var(--line); }
 .clean-group label { display: flex; gap: 12px; align-items: baseline; cursor: pointer; }
 .clean-group label input { accent-color: var(--amber); }
@@ -604,6 +680,7 @@ code { font-family: var(--mono); font-size: 0.8125rem; background: var(--raised-
 .checks li::before { content: "✓"; color: var(--ok); font-weight: 700; line-height: 1.35; }
 .checks li.warn::before { content: "!"; color: var(--warn); }
 .checks li.fail::before { content: "✕"; color: var(--bad); }
+.checks li.wait::before { content: "…"; color: var(--faint); } .checks li.wait b { color: var(--muted); font-weight: 500; }
 .checks li b { font-weight: 600; }
 .checks li .sub { display: inline; margin: 0; }
 .checks li .sub::before { content: " · "; }
@@ -651,6 +728,10 @@ details.how { margin-top: 12px; } details.how summary { font-size: 0.8125rem; co
 /* ---- 0.53: Mixes. Shelves of mixes made from a listener's own listening: Listening's header and strips, the
    artist page's cover tiles (a mix opens its songs), and its list of listens for a mix's songs. ---- */
 .mx-shelf > .sub { margin-top: -4px; }
+.mx-cover-tile { background: linear-gradient(135deg, var(--raised-2), color-mix(in srgb, var(--amber) 10%, var(--raised-2))); }
+.mx-cover-tile img { opacity: 0; transition: opacity 0.25s ease; }
+.mx-cover-tile img.in { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .mx-cover-tile img { transition: none; } }
 .mx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
 a.ar-album { color: inherit; text-decoration: none; }
 a.ar-album:hover > b { color: var(--amber-text); }
@@ -711,7 +792,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       </button>
       <div class="status-panel" id="status-panel" role="dialog" aria-label="Connections and the model" hidden>
         <div id="status-rows" aria-live="polite"></div>
-        <div class="status-foot"><span id="status-version"></span><span class="foot-links"><button class="more" id="sign-out" hidden>Sign out</button><a href="#setup" id="status-setup">Setup ›</a></span></div>
+        <div class="status-foot"><span id="status-version"></span><span class="foot-links"><button class="more" id="sign-out" hidden>Sign out</button><a href="#setup" id="status-setup">Settings ›</a></span></div>
       </div>
     </div>
   </div>
@@ -724,11 +805,13 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       <label for="server">Music server</label>
       <select id="server" title="The pages show this server's songs"></select>
     </div>
+    <!-- Eight entries (0.83, the owner: "organise and clean up", "less confusion"): what the app reads is one page
+         with tabs, Setup is Settings in tabs, and Activity holds the log, the bad blends and the debug report. -->
     <div class="group">
       <div class="group-name">Analysis</div>
       <a href="#overview" data-view="overview">Overview</a>
       <a href="#libraries" data-view="libraries">Libraries</a>
-      <a href="#songs" data-view="songs">Songs</a>
+      <a href="#songs" data-view="songs">Browse</a>
     </div>
     <div class="group">
       <div class="group-name">Your listening</div>
@@ -736,29 +819,18 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       <a href="#mixes" data-view="mixes">Mixes</a>
     </div>
     <div class="group">
-      <div class="group-name">Used by the Siansa app</div>
-      <div class="group-note">What the app reads from here. Nothing to set up.</div>
-      <a href="#loudness" data-view="loudness">Loudness</a>
-      <a href="#keys" data-view="keys">Keys</a>
-      <a href="#genres" data-view="genres">Genres</a>
-      <a href="#voice" data-view="voice">Voice and mood</a>
-      <a href="#similar" data-view="similar">Similar music</a>
+      <div class="group-name">What Beats found</div>
+      <a href="#loudness" data-view="loudness" data-family="music">Your music</a>
     </div>
     <div class="group">
       <div class="group-name">Service</div>
-      <a href="#activity" data-view="activity">Activity</a>
-      <a href="#setup" data-view="setup">Setup</a>
-    </div>
-    <div class="group">
-      <div class="group-name">Troubleshooting</div>
-      <div class="group-note">For when something's wrong.</div>
-      <a href="#log" data-view="log">Log</a>
-      <a href="#blends" data-view="blends">Bad blends<span class="count" id="tab-blends"></span></a>
-      <a href="#report" data-view="report">Debug report</a>
+      <a href="#setup" data-view="setup" data-family="settings">Settings</a>
+      <a href="#activity" data-view="activity" data-family="activity">Activity<span class="count" id="tab-blends"></span></a>
     </div>
   </nav>
 
   <main id="content" tabindex="-1">
+    <nav class="family-tabs" id="family-tabs" aria-label="Parts of this page" hidden></nav>
     <div class="banner" id="offline" role="alert" hidden></div>
     <div class="banner" id="banner" role="alert" hidden><span id="banner-text"></span><button id="banner-close" aria-label="Close">✕</button></div>
     <div class="banner warn" id="device-note" role="status" hidden></div>
@@ -772,9 +844,17 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           <div class="what" id="now-what">Starting…</div>
           <div class="step" id="now-step"></div>
         </div>
-        <div class="controls"><button id="check-new" title="Reads the libraries you analyse for songs added since, and analyses those. Nothing already analysed is touched">Check what's new</button><button id="pause">Pause</button></div>
+        <div class="controls"><button class="primary" id="start-now" title="Checks the server, the libraries, the database, the disk and the models, then reads your libraries for new songs and analyses what's missing. Nothing already analysed is done again">Start analysis</button><button id="pause">Pause</button></div>
         <!-- One bar for what's being worked on (0.60.3, the owner: what is working and what stage it is at), the card's width. -->
         <div class="now-bar" id="now-bar" hidden><div class="meter" aria-hidden="true"><span class="done" id="now-meter"></span></div><div class="sub" id="now-count"></div></div>
+        <!-- Start analysis here too (0.82, the owner): its checks are shown as they're made, then fold into one line;
+             under them the analysis' own log lines, only while something is analysed (0.88.1, the owner, 7 Dec). -->
+        <ul class="checks now-more" id="now-checks" aria-label="What was checked" hidden></ul>
+        <div class="sub now-more" id="now-note" role="status" hidden></div>
+        <div class="now-more" id="now-log-box" hidden>
+          <div class="card-head"><span class="kicker">Analysis log</span><a href="#activity" class="more">All activity ›</a></div>
+          <pre class="log small" id="now-log" tabindex="0" aria-label="The last lines of the analysis log"></pre>
+        </div>
       </div>
       <div class="card" id="start-card" hidden>
         <h3>Get started</h3>
@@ -782,9 +862,11 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <ol class="steps" id="start-steps"></ol>
       </div>
       <div class="kinds" id="tiles"></div>
+      <!-- Each job with its time left: from Libraries (0.83), where it doubled these tiles. -->
       <div class="card">
-        <div class="card-head"><h3>Recent activity</h3><a href="#activity" class="more">All activity ›</a></div>
-        <ul class="events" id="events-recent" data-cap="5"></ul>
+        <h3>In detail</h3>
+        <div class="work" id="work" aria-live="polite"></div>
+        <div class="counts top-gap" id="counts"></div>
       </div>
     </section>
 
@@ -799,41 +881,16 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <div class="reading" id="reading" role="status" hidden><span class="spinner" aria-hidden="true"></span><div><b id="reading-what"></b><div class="sub" id="reading-step"></div></div></div>
         <div class="controls row-gap">
           <button class="primary" id="start" title="Checks the server, the libraries, the database, the disk, the models and the page's safety, then reads the ticked libraries for new songs and analyses them">Start analysis</button>
-          <button data-vocals-alone hidden title="Pauses the rest of the analysis and finds the vocals of the songs still waiting; the rest carries on after">Only vocals</button>
           <span class="sub" id="start-note"></span>
         </div>
         <ul class="checks" id="checks" aria-label="What was checked" hidden></ul>
         <div class="libs" id="left-out" hidden></div>
       </div>
-      <div class="card">
-        <h3>Progress</h3>
-        <div class="work" id="work" aria-live="polite"></div>
-        <div class="counts top-gap" id="counts"></div>
-      </div>
-      <div class="card">
-        <h3>Tidy up</h3>
-        <p class="sub">Find songs your server no longer has, songs of libraries you left out and songs that couldn't be analysed. Nothing is removed until you say so, and a copy of the database is kept first (<code>beats-before-clean.db</code>).</p>
-        <div class="controls row-gap"><button id="clean-look">Look for what's gone</button><span class="sub" id="clean-note"></span></div>
-        <div id="clean-groups" hidden></div>
-        <div class="controls row-gap" id="clean-do" hidden><button class="primary" id="clean-remove">Remove</button></div>
-      </div>
-      <div class="card">
-        <h3>Start over</h3>
-        <p class="sub">Do one kind of analysis again for every song, or all of it, for a new model or after a big change. Nothing is forgotten first: what's known about a song stays in use until it has been done again. For a big library this takes hours to days. New songs never need this: <b>Check what's new</b> on the Overview finds them.</p>
-        <div class="controls row-gap" id="again-buttons">
-          <button class="danger" data-again="beats">Beats again</button>
-          <button class="danger" data-again="loudness">Loudness and key again</button>
-          <button class="danger" data-again="genres">Genres again</button>
-          <button class="danger" data-again="sound">Sound again</button>
-          <button class="danger" data-again="vocals">Vocals again</button>
-          <button class="danger" id="all-again">Analyse every song again</button>
-        </div>
-      </div>
     </section>
 
     <!-- Songs: the table and one song -->
     <section data-view="songs">
-      <div class="page-head"><h2>Songs</h2><p class="sub">Every song and what was found. Tap one to hear it with clicks on its beats.</p></div>
+      <div class="page-head"><h2>Browse</h2><p class="sub">Search, or pick a letter. Tap an artist for its albums, an album for its songs, and a song to hear it with clicks on its beats.</p></div>
       <div class="card" id="detail" hidden aria-label="Song">
         <div class="detail-head">
           <span class="title" id="d-title"></span><span class="sub" id="d-sub"></span>
@@ -868,15 +925,28 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
       </div>
       <div class="card">
         <div class="tools">
-          <input type="search" class="grow" id="search" placeholder="Find a song, artist or genre" aria-label="Find">
-          <div class="seg" role="group" aria-label="Show">
+          <!-- Browse (0.84, the owner: "I don't want a crazy long list"): by artist, album or song, a letter or a search,
+               25 at a time. "Songs" before: every song in one table. -->
+          <input type="search" class="grow" id="search" placeholder="Search artists" aria-label="Search">
+          <div class="seg" role="group" aria-label="Look for">
+            <button data-kind="artists" aria-pressed="true">Artists</button>
+            <button data-kind="albums" aria-pressed="false">Albums</button>
+            <button data-kind="songs" aria-pressed="false">Songs</button>
+          </div>
+        </div>
+        <div class="letters" id="br-letters" role="group" aria-label="First letter"></div>
+        <div class="tools">
+          <nav class="crumbs" id="br-crumbs" aria-label="Where you are"></nav>
+          <label class="toggle" id="br-look-box"><input type="checkbox" id="br-look"> Only what needs a look</label>
+          <div class="seg" role="group" aria-label="Show" id="br-filters" hidden>
             <button data-filter="all" aria-pressed="true">All</button>
             <button data-filter="differ" aria-pressed="false" title="Songs where a reading really disagrees: half and double speed count as the same beat">Worth a listen</button>
             <button data-filter="done" aria-pressed="false" title="Songs analysed">Done</button>
             <button data-filter="failed" aria-pressed="false">Failed</button>
           </div>
         </div>
-        <div class="table">
+        <ul class="browse" id="br-groups" aria-live="polite"></ul>
+        <div class="table" id="br-table" hidden>
           <table>
             <thead><tr>
               <th>Song</th><th>Genre</th><th title="The file's BPM tag">Tag</th>
@@ -886,7 +956,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <tbody id="rows"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody>
           </table>
         </div>
-        <div class="sub" id="shown-note" hidden></div>
+        <div class="tools top-gap"><button id="br-more" hidden>Show more</button><span class="sub" id="shown-note" hidden></span></div>
         <div class="tools top-gap">
           <a class="btn" id="export-csv" href="api/export.csv" download>Export CSV</a>
           <a class="btn" id="export-json" href="api/export.json" download title="Every song's beats and sound levels (a few MB): for tuning the grid and phrases">Download data</a>
@@ -959,7 +1029,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
     <!-- Mixes (0.53): made for a listener from their own listening (beats/mixes.py): by when they listen, what
          they listen to and the light outside. The Siansa app reads the same from /api/v1/mixes. -->
     <section data-view="mixes">
-      <div class="tm-hero">
+      <div class="tm-hero mx-hero" id="mx-hero">
         <div class="tm-kicker">Made for you</div>
         <a class="btn mx-set-open" href="#mixsettings" id="mx-set-open">Mix settings</a>
         <h2 id="mx-title">Mixes</h2>
@@ -989,18 +1059,23 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
 
     <!-- Mix settings (0.63, the owner: "mix settings shouldn't be hidden at the bottom of the page"; "their own page
          and be 100% organised and not bloated and easy to understand"): a page of its own (#mixsettings), every choice
-         the mixes make by themselves, for the listener shown on Mixes. One line each: a tap opens its choices under
-         it. The app's Settings › Connections › Siansa Beats › Mixes changes the same (/api/v1/mixes/settings). -->
+         the mixes make by themselves, for the listener shown on Mixes. 0.89 (the owner, 7 Dec: "a lot more
+         user-friendly and easy to understand… even on small mobile screens"): five topics as tabs
+         (#mixsettings=covers), each a few cards of plain rows that are always in view, saved as they're changed.
+         The app's Settings › Connections › Siansa Beats › Mixes changes the same (/api/v1/mixes/settings). -->
     <section data-view="mixsettings">
       <div class="page-head"><button type="button" id="mx-set-back">‹ Mixes</button><h2>Mix settings</h2>
-        <p class="sub">Siansa Beats makes your mixes by itself, from what you play, the time of day, the season and the light outside. Change only what you want.</p>
+        <p class="sub">Your mixes make themselves. Change only what you want: each change is saved as you make it.</p>
         <p class="sub" id="mx-set-who"></p></div>
+      <nav class="family-tabs mx-tabs" id="mx-set-tabs" aria-label="Mix settings"></nav>
       <div id="mx-set-groups" class="mx-set"></div>
-      <div class="controls mx-set-foot">
+      <div class="mx-set-bar">
+        <span class="sub" id="mx-set-note" role="status"></span>
         <!-- The mixes made again now, picked anew, not only at the next ask (0.60.4, the owner). -->
         <button type="button" class="btn primary" id="mx-again" title="Makes the listener's mixes again now, a new pick from the same songs">Make the mixes again</button>
-        <button type="button" class="btn" id="mx-set-reset" title="Every setting back to how it came">All back to automatic</button>
-        <span class="sub" id="mx-set-note" role="status"></span>
+      </div>
+      <div class="controls mx-set-foot">
+        <button type="button" class="btn" id="mx-set-reset" title="Every setting back to how it came">Everything back to how it came</button>
       </div>
     </section>
 
@@ -1098,6 +1173,11 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <h2 id="tm-label">Listening</h2>
             <p class="sub" id="tm-sub" role="status">Loading…</p>
           </div>
+          <!-- Listening's settings, behind a cog in the heading (0.91.2, the owner, 9 Dec: "put a cog symbol in header for
+               settings"): five tabs wrapped onto two lines on a phone; four fit on one. -->
+          <button type="button" class="tm-cog" id="tm-cog" aria-label="Listening settings" title="Listening settings" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.35a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+          </button>
           <div class="tm-who" id="tm-who" hidden>
             <label for="tm-user" class="sub">Listener</label>
             <select id="tm-user" title="Whose listening is shown"></select>
@@ -1112,9 +1192,24 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <button type="button" role="tab" data-tab="month" aria-selected="true">This month</button>
         <button type="button" role="tab" data-tab="profile" aria-selected="false">My profile</button>
         <button type="button" role="tab" data-tab="machine" aria-selected="false">Time machine</button>
-        <button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+        <button type="button" role="tab" data-tab="discover" aria-selected="false">Discover</button>
       </div>
       <div class="card tm-empty" id="tm-empty" hidden></div>
+
+      <!-- Discover (0.91, the owner, 8 Dec: "the compute for discovery should happen on Beats under your listening"):
+           music this listener doesn't have yet, worked out once a night from what they play, most of all this month. -->
+      <div class="tm-panel" data-tab="discover" hidden>
+        <div class="card dv-top">
+          <p class="sub" id="dv-state" role="status">Loading…</p>
+          <div class="seg" role="group" aria-label="Part of Discover" id="dv-parts">
+            <button type="button" data-dv="artists" aria-pressed="true">Artists like yours</button>
+            <button type="button" data-dv="releases" aria-pressed="false">New releases</button>
+            <button type="button" data-dv="missing" aria-pressed="false">Missing albums</button>
+          </div>
+          <button type="button" id="dv-again">Look again now</button>
+        </div>
+        <div class="card"><ul class="dv-list" id="dv-list"></ul></div>
+      </div>
 
       <!-- This month: its numbers beside last month's, then what, when and how new. -->
       <div class="tm-panel" data-tab="month">
@@ -1209,7 +1304,10 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <div class="controls"><button type="submit" class="primary">Connect</button></div>
             <p class="sub wide">Your own Last.fm API account (last.fm/api/account/create). The key, secret and sign-in are kept encrypted; the password isn't kept. New listens of this listener are then sent on; turn the app's own Last.fm off, so they aren't sent twice.</p>
           </form>
-          <div class="controls" id="tm-lf-off-box" hidden><button type="button" id="tm-lf-off">Disconnect</button></div>
+          <div class="controls" id="tm-lf-off-box" hidden>
+            <label class="toggle"><input type="checkbox" id="tm-lf-send"> Send to Last.fm</label>
+            <button type="button" id="tm-lf-off">Disconnect</button>
+          </div>
         </div>
       </div>
     </section>
@@ -1234,20 +1332,17 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
     </section>
 
     <section data-view="activity">
-      <div class="page-head"><h2>Activity</h2><p class="sub">What Siansa Beats has done, newest first.</p></div>
-      <div class="card"><ul class="events tall" id="events" data-cap="25"></ul></div>
-    </section>
-
-    <!-- Log -->
-    <section data-view="log">
-      <div class="page-head"><h2>Log</h2><p class="sub">Everything the service does, line by line. Turn on <strong>Debug details</strong> to find a problem, and off again when it's found. Passwords and tokens are never written.</p></div>
-      <div class="card">
+      <div class="page-head"><h2>Activity</h2><p class="sub">What Siansa Beats has done, newest first. <strong>Show detail</strong> is the log: everything the service does, line by line. Passwords and tokens are never written.</p></div>
+      <div class="tools"><label class="toggle"><input type="checkbox" id="act-detail"> Show detail</label></div>
+      <div class="card" id="events-card"><ul class="events tall" id="events" data-cap="25"></ul></div>
+      <div class="card" id="log-card" hidden>
         <div class="tools">
           <label class="toggle"><input type="checkbox" id="log-debug"> Debug details</label>
           <div class="seg" role="group" aria-label="Show lines">
             <button data-log="debug" aria-pressed="true">All</button>
             <button data-log="info" aria-pressed="false">Info</button>
             <button data-log="warn" aria-pressed="false" title="Warnings and errors">Problems</button>
+            <button data-log="requests" aria-pressed="false" title="The apps' requests, one line each">Requests</button>
           </div>
           <a class="btn" href="api/log/download" download>Download log</a>
         </div>
@@ -1257,12 +1352,12 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
 
     <!-- Setup -->
     <section data-view="setup">
-      <div class="page-head"><h2>Setup</h2><p class="sub">Your music servers, who may open this page, and how the Siansa app connects.</p></div>
-      <div class="card" id="left-card" hidden>
+      <div class="page-head"><h2>Settings</h2><p class="sub" id="setup-sub">Your music servers.</p></div>
+      <div class="card" data-part="servers" id="left-card" hidden>
         <h3>You can tidy the container's settings</h3>
         <p class="sub">These lines are still in the container's YAML and are no longer read: <strong id="left-names"></strong>. You can delete them.</p>
       </div>
-      <div class="card" id="servers-card" data-fold="open">
+      <div class="card" data-part="servers" id="servers-card" data-fold="open">
         <h3>Music servers</h3>
         <p class="sub">Navidrome, Emby or Jellyfin. Add as many as you have, or more than one user of the same server. A song two servers both have is analysed once.</p>
         <ul class="servers" id="servers"></ul>
@@ -1289,7 +1384,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         </details>
       </div>
       <!-- The AI service that names the mixes (0.54) and plans the app's playlists (0.57): the Siansa app's providers. The key is kept encrypted, never shown. -->
-      <div class="card" id="ai-card" data-fold>
+      <div class="card" data-part="ai" id="ai-card" data-fold="open">
         <h3>AI</h3>
         <p class="sub">Mixes get a name from an AI service, like a streaming service's editors would give them. Only a mix's genres, energy, mood and three of its artists are sent: never your listening. Without it, a mix is named by its sound ("Calm Indie Rock").</p>
         <p class="sub">The Siansa app asks it too: the names and sound searches of its vibes, Today's mix, Flow's words and the mood radios. With it on here, the app needs no AI service of its own.</p>
@@ -1310,7 +1405,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           </div>
         </form>
       </div>
-      <div class="card" id="access-card" data-fold>
+      <div class="card" data-part="access" id="access-card" data-fold="open">
           <h3>Access</h3>
           <dl class="kv" id="setup-connections"></dl>
           <form id="pw-form" autocomplete="off">
@@ -1320,20 +1415,27 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
             <div class="controls">
               <button type="submit" id="pw-set">Set password</button>
               <button type="button" id="pw-remove" hidden>Remove password</button>
-              <button type="button" id="key-new">Make a key for the app</button>
-              <button type="button" id="key-remove" hidden>Remove key</button>
             </div>
             <p class="sub" id="pw-note" role="status"></p>
+            <h4>Devices with access</h4>
+            <p class="sub">Each has a key of its own; remove one and only it stops working. A Siansa TV is added from the code under its Settings › Siansa Beats, and a phone from Settings › Services › Siansa Beats › Add this phone: each opens a page here, and its key reaches it encrypted to a key only it has. For another app, or a phone you'd rather type a key into, make a key here.</p>
+            <ul class="sub" id="devices"><li>None yet.</li></ul>
+            <div class="form">
+              <label class="wide">A key for <input type="text" id="key-name" autocomplete="off" maxlength="60" placeholder="My phone, another app…"></label>
+            </div>
+            <div class="controls">
+              <button type="button" id="key-new">Make a key</button>
+            </div>
             <div id="key-shown" hidden>
-              <p class="sub">The app's key, shown this once (only its hash is kept). Copy it into Siansa now:</p>
+              <p class="sub">Its key, shown this once (only its hash is kept). Copy it into the app now:</p>
               <div class="controls"><code id="key-text"></code><button type="button" id="key-copy">Copy</button></div>
             </div>
             <p class="sub">With a password set, you sign in on a page of its own and stay signed in on this browser. Only a hash of the password and of the key is kept: neither can be read back. Forgotten the password? On the server, run <code>docker exec siansa-beats python -m beats.reset</code>.</p>
           </form>
         </div>
-      <div class="card" data-fold><h3>Models</h3><p class="sub">What analyses your music, and where it runs.</p><dl class="kv" id="setup-model"></dl>
+      <div class="card" data-part="analysis" data-fold="open"><h3>Models</h3><p class="sub">What analyses your music, and where it runs.</p><dl class="kv" id="setup-model"></dl>
         <p class="sub">The models are other people's work, each under its own licence: their authors are credited in the README.</p></div>
-      <div class="card" data-fold id="style-card">
+      <div class="card" data-part="analysis" data-fold="open" id="style-card">
         <h3>Genre model</h3>
         <p class="sub">Which model hears each song's genres. Both name the same 400 styles.</p>
         <p class="sub" id="style-first" hidden><b>Choose one before your first analysis.</b> You can change it later, but every song is then heard again.</p>
@@ -1347,14 +1449,14 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         </ul>
       </div>
       <!-- Follow tempo changes (0.75, beats.casm): off by default. -->
-      <div class="card" data-fold id="follow-card">
+      <div class="card" data-part="analysis" data-fold="open" id="follow-card">
         <h3>Tempo changes</h3>
         <p class="sub">For songs whose tempo moves: a live band that speeds up, a ballad that breathes. Beats then reads the beats as one line that follows the tempo, instead of beat by beat, so fewer beats are missed or added there. Songs at one steady tempo come out the same.</p>
         <label class="toggle"><input type="checkbox" id="follow-on"> Follow tempo changes</label>
-        <p class="sub">It applies to songs analysed from now on. To read your other songs again, use <b style="display:inline">Start over › Beats again</b> under Libraries.</p>
+        <p class="sub">It applies to songs analysed from now on. To read your other songs again, use <b style="display:inline">Start over › Beats again</b> under <a href="#maintenance">Settings › Maintenance</a>.</p>
       </div>
       <!-- Where the vocals are (0.60): so a DJ blend never lets two singers be heard at once. -->
-      <div class="card" data-fold id="vocals-card">
+      <div class="card" data-part="analysis" data-fold="open" id="vocals-card">
         <h3>Vocals for DJ blends</h3>
         <p class="sub">Beats pulls the voice out of the first and last 1½ minutes of each song and marks, bar by bar, where someone sings. Siansa's DJ blends use it so two vocals are never heard at the same time. Without it, DJ blends still work: they just don't know where the singing is.</p>
         <!-- Optional (0.61, the owner, 20 Nov: "with clear warning that it takes much longer"): off until switched on. -->
@@ -1368,7 +1470,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         </div>
         <p class="sub" id="vocals-state" role="status"></p>
       </div>
-      <div class="card" data-fold>
+      <div class="card" data-part="connect" data-fold="open">
         <h3>Connect the Siansa app</h3>
         <ol class="steps">
           <li>In the Siansa app: Settings › Services › <strong>Siansa Beats</strong> › Set up.</li>
@@ -1379,7 +1481,7 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
         <p class="sub">For developers: the app's API is described in <a href="api/v1/openapi.json" target="_blank" rel="noopener">openapi.json</a>; <a href="api/v1/capabilities" target="_blank" rel="noopener">capabilities</a> shows what it answers now.</p>
       </div>
       <!-- Siansa Beats as an OpenSubsonic server (0.70, beats.rest). -->
-      <div class="card" data-fold>
+      <div class="card" data-part="connect" data-fold="open">
         <h3>Connect another app (OpenSubsonic)</h3>
         <p class="sub">Any app that plays from an OpenSubsonic server can sign in to Siansa Beats instead of your music server. It gets your whole library as before, and from Siansa Beats: songs that sound alike, song radios, song paths, and your mixes as playlists. What you play there counts for your mixes.</p>
         <ol class="steps">
@@ -1388,6 +1490,26 @@ section[data-view="trait"] th:last-child, section[data-view="trait"] td.num { te
           <li>User name and password: the ones you sign in to your music server with.</li>
         </ol>
         <p class="sub">Your music server checks the password on every request: Siansa Beats keeps none for this, and this page's password isn't asked for. With several music servers this address is the default one's; for another, add <code>/server/its name</code>. It needs a music server that speaks OpenSubsonic itself (Navidrome and the like): not Emby or Jellyfin.</p>
+      </div>
+      <div class="card" data-part="maintenance">
+        <h3>Clean database</h3>
+        <p class="sub">Find songs your server no longer has, songs of libraries you left out and songs that couldn't be analysed. A library kept for part of the analysis only (say, loudness alone) keeps its songs: only what's left over of the rest can be cleared. Nothing is removed until you say so. The database is checked before and after, and a copy is kept first (<code>beats-before-clean.db</code>).</p>
+        <div class="controls row-gap"><button id="clean-look">Find what to clean</button><span class="sub" id="clean-note" role="status"></span></div>
+        <ul class="checks" id="clean-checks" aria-label="What cleaning checked" hidden></ul>
+        <div id="clean-groups" hidden></div>
+        <div class="controls row-gap" id="clean-do" hidden><button class="primary" id="clean-remove">Remove</button></div>
+      </div>
+      <div class="card" data-part="maintenance">
+        <h3>Start over</h3>
+        <p class="sub">Do one kind of analysis again for every song, or all of it, for a new model or after a big change. Nothing is forgotten first: what's known about a song stays in use until it has been done again. For a big library this takes hours to days. New songs never need this: <b>Start analysis</b> finds them.</p>
+        <div class="controls row-gap" id="again-buttons">
+          <button class="danger" data-again="beats">Beats again</button>
+          <button class="danger" data-again="loudness">Loudness and key again</button>
+          <button class="danger" data-again="genres">Genres again</button>
+          <button class="danger" data-again="sound">Sound again</button>
+          <button class="danger" data-again="vocals">Vocals again</button>
+          <button class="danger" id="all-again">Analyse every song again</button>
+        </div>
       </div>
     </section>
 
@@ -1409,7 +1531,7 @@ const num = (n) => (n ?? 0).toLocaleString();
 const pct = (v) => (v === null || v === undefined) ? "–" : Math.round(v * 100) + "%";
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const BUSY = ["downloading", "decoding", "ready", "analysing"];
-const SHOWN = 200;  // songs in the table at once: the search finds the rest
+const SHOWN = 25;  // artists, albums or songs listed at once (0.84; 200 songs before): Show more brings the next
 let songs = [], filter = "all", selected = null, detail = null, lastCounts = "", status = null;
 let songsAsked = 0, songsTimer = null, libraries = [], picked = null;
 let genreList = [];  // the genres as the Genres page lists them (drawGenreBars)  // picked: the ticks not started yet
@@ -1513,21 +1635,44 @@ async function refreshStatus() {
   drawWork(s);
   const event = (e) => `<li class="${esc(e.level)}"><time>${new Date(e.at * 1000).toLocaleTimeString()}</time>${esc(e.message)}</li>`;
   $("events").innerHTML = s.events.map(event).join("") || `<li>Nothing yet.</li>`;
-  $("events-recent").innerHTML = s.events.slice(0, 8).map(event).join("") || `<li>Nothing yet.</li>`;
   drawStart(s); drawTiles(s); drawSetup(s);
   const key = JSON.stringify(c) + (s.current ? s.current.id + s.current.step : "");
   // A library is a big list: asked again at most every 15 s while songs are being analysed.
   if (key !== lastCounts && Date.now() - songsAsked > 15000) { lastCounts = key; refreshSongs(); refreshLibraries(); }
 }
 
-// ---- the table ----
+// ---- Browse (0.84): artists, albums or songs, by a letter or a search, a page at a time ----
+// br.artist and br.album are where the user tapped down to: an artist's albums, an album's songs.
+const br = {kind: "artists", letter: "", look: false, artist: null, album: null, limit: SHOWN, groups: null};
+const KIND_WORDS = {artists: "artists", albums: "albums", songs: "songs"};
 function songsPath() {
-  const q = new URLSearchParams({limit: SHOWN, show: filter});
+  const q = new URLSearchParams({limit: br.limit, show: filter});
   if ($("search").value.trim()) q.set("find", $("search").value.trim());
+  if (br.letter) q.set("letter", br.letter);
+  if (br.artist != null) q.set("artist", br.artist);
+  if (br.album != null) q.set("album", br.album);
   return "api/songs?" + q;
+}
+function groupsPath() {
+  const q = new URLSearchParams({kind: br.kind, limit: br.limit});
+  if ($("search").value.trim()) q.set("find", $("search").value.trim());
+  if (br.letter) q.set("letter", br.letter);
+  if (br.look) q.set("look", "1");
+  if (br.kind === "albums" && br.artist != null) q.set("artist", br.artist);
+  return "api/browse?" + q;
 }
 async function refreshSongs() {
   songsAsked = Date.now();
+  drawBrowse();
+  if (br.kind !== "songs") {
+    const asked = groupsPath();
+    let found;
+    try { found = await api(asked); } catch (e) { return; }
+    if (asked !== groupsPath() || br.kind === "songs") return;  // changed meanwhile: a newer answer is on its way
+    br.groups = found;
+    drawGroups();
+    return;
+  }
   const asked = songsPath();
   let found;
   try { found = await api(songsPath()); } catch (e) { return; }
@@ -1536,14 +1681,69 @@ async function refreshSongs() {
   drawRows();
   if (selected && detail && detail.state !== songs.find((s) => s.id === selected)?.state) openSong(selected, false);
 }
+// The controls: which kind is looked for, the letters, where the user is, and the filters that fit the kind.
+function drawBrowse() {
+  const songsKind = br.kind === "songs";
+  document.querySelectorAll("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === br.kind));
+  $("search").placeholder = songsKind ? "Search songs, artists, albums or genres" : `Search ${KIND_WORDS[br.kind]}`;
+  $("br-groups").hidden = songsKind; $("br-table").hidden = !songsKind;
+  $("br-look-box").hidden = songsKind; $("br-filters").hidden = !songsKind;
+  const there = br.groups && !songsKind ? new Set(br.groups.letters) : null;
+  $("br-letters").innerHTML = ["", "#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((l) =>
+    `<button data-letter="${l}" aria-pressed="${br.letter === l}"${there && l && !there.has(l) ? " disabled" : ""}${l ? "" : ' title="Every letter"'}>${l || "All"}</button>`).join("");
+  const crumbs = [];
+  if (br.artist != null) crumbs.push(`<button class="more" data-up="artist">Artists</button> › <b>${esc(br.artist || "Unknown artist")}</b>`);
+  if (br.album != null) crumbs.push(`${br.artist != null ? "" : '<button class="more" data-up="album">Albums</button> › '}<b>${esc(br.album || "Unknown album")}</b>`);
+  $("br-crumbs").innerHTML = crumbs.join(" › ");
+}
+function drawGroups() {
+  drawBrowse();
+  const g = br.groups, albums = br.kind === "albums";
+  if (!g) return;
+  const many = (n, one) => `${num(n)} ${one}${n === 1 ? "" : "s"}`;
+  $("br-groups").innerHTML = g.rows.map((r) => {
+    const under = albums ? `${r.artist != null ? esc(r.artist || "Unknown artist") : many(r.others, "artist")} · ${many(r.songs, "song")}` : `${many(r.others, "album")} · ${many(r.songs, "song")}`;
+    const state = r.failed ? `<span class="state failed">${num(r.failed)} failed</span>` : r.done >= r.songs ? `<span class="state done">all analysed</span>` : `<span class="state">${num(r.done)} of ${num(r.songs)} analysed</span>`;
+    return `<li><button data-name="${esc(r.name)}"><span class="name">${esc(r.name || (albums ? "Unknown album" : "Unknown artist"))}</span><span class="sub">${under}</span>${state}</button></li>`;
+  }).join("") || `<li class="empty">${$("search").value.trim() || br.letter || br.look ? "Nothing here. Try another letter or word." : 'No songs yet: choose the libraries to analyse under <a href="#libraries">Libraries</a>.'}</li>`;
+  $("br-more").hidden = g.rows.length >= g.total;
+  $("shown-note").hidden = g.rows.length >= g.total;
+  $("shown-note").textContent = `${num(g.rows.length)} of ${num(g.total)} ${KIND_WORDS[br.kind]}.`;
+}
+function browseTo(change) {
+  Object.assign(br, {limit: SHOWN}, change);
+  refreshSongs(); exportLinks();
+}
+document.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => browseTo({kind: b.dataset.kind, artist: null, album: null, groups: null})));
+$("br-letters").addEventListener("click", (e) => { const b = e.target.closest("button[data-letter]"); if (b && !b.disabled) browseTo({letter: b.dataset.letter}); });
+$("br-look").addEventListener("change", (e) => browseTo({look: e.target.checked}));
+$("br-more").addEventListener("click", () => { br.limit += SHOWN; refreshSongs(); });
+// An artist opens its albums, an album its songs; the trail goes back up.
+$("br-groups").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-name]");
+  if (!b) return;
+  $("search").value = "";
+  if (br.kind === "artists") browseTo({kind: "albums", artist: b.dataset.name, letter: "", look: false, groups: null});
+  else browseTo({kind: "songs", album: b.dataset.name, letter: "", groups: null});
+  $("br-look").checked = false;
+});
+$("br-crumbs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-up]");
+  if (!b) return;
+  if (b.dataset.up === "artist") browseTo({kind: "artists", artist: null, album: null, groups: null});
+  else browseTo({kind: "albums", album: null, groups: null});
+});
 function differs(s) { return (s.verdict || []).some(([level]) => level === "warn"); }
 function drawRows() {
-  const total = status ? status.counts.songs : 0;
-  $("shown-note").hidden = songs.length < SHOWN;
-  $("shown-note").textContent = `Showing the first ${songs.length} of ${total} songs: search to find others.`;
+  drawBrowse();
+  if (br.kind !== "songs") return;
+  const more = songs.length >= br.limit;  // as many as asked for: there may be more
+  $("br-more").hidden = !more || br.limit >= 1000;
+  $("shown-note").hidden = !more;
+  $("shown-note").textContent = `The first ${num(songs.length)} songs.`;
   const shown = songs;  // found and filtered by the service
   if (!shown.length) {
-    $("rows").innerHTML = `<tr><td colspan="9" class="empty">${$("search").value.trim() || filter !== "all" ? "Nothing matches." : 'No songs yet: choose the libraries to analyse under <a href="#libraries">Libraries</a>.'}</td></tr>`;
+    $("rows").innerHTML = `<tr><td colspan="9" class="empty">${$("search").value.trim() || filter !== "all" || br.letter || br.album != null ? "Nothing here. Try another letter or word." : 'No songs yet: choose the libraries to analyse under <a href="#libraries">Libraries</a>.'}</td></tr>`;
     return;
   }
   $("rows").innerHTML = shown.map((s) => {
@@ -1565,6 +1765,7 @@ function drawRows() {
 $("rows").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openSong(tr.dataset.id, true); });
 function songsChanged() {
   clearTimeout(songsTimer);
+  br.limit = SHOWN;
   songsTimer = setTimeout(refreshSongs, 250);
 }
 $("search").addEventListener("input", songsChanged);
@@ -1575,7 +1776,7 @@ document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("cl
 }));
 function exportLinks() {
   const q = new URLSearchParams({show: filter});
-  if ($("search").value.trim()) q.set("find", $("search").value.trim());
+  if (br.kind === "songs" && $("search").value.trim()) q.set("find", $("search").value.trim());
   $("export-csv").href = forServer("api/export.csv?" + q);
   $("export-json").href = forServer("api/export.json?" + q);
   $("export-failed").href = forServer("api/failed/export");
@@ -1635,12 +1836,12 @@ $("libs").addEventListener("click", (e) => {
 });
 // Reading a library runs in the background (0.24.1): the page shows what's being read until it's done, then what came
 // of it, instead of waiting minutes on the button with nothing to show.
-let wasReading = false, readNote = "";
+let wasReading = false, readNote = "", checking = false;
 function drawReading(r) {
   $("reading").hidden = !r;
-  $("start").disabled = !!r;
-  $("start").textContent = r ? "Reading…" : "Start analysis";
-  $("check-new").disabled = !!r; $("check-new").textContent = r ? "Checking…" : "Check what's new";
+  $("start").disabled = !!r || checking;
+  $("start").textContent = r ? "Reading…" : checking ? "Checking…" : "Start analysis";
+  $("start-now").disabled = !!r || checking; $("start-now").textContent = r ? "Reading…" : checking ? "Checking…" : "Start analysis";
   if (r) {
     wasReading = true; readNote = "";
     const secs = Math.max(0, Math.round(Date.now() / 1000 - r.started));
@@ -1659,31 +1860,71 @@ function drawReading(r) {
 }
 // Start analysis (0.40): every check first, shown as a list; when none failed the ticked libraries are read for new
 // songs in the background and those are analysed. A failed check says why nothing started.
-function drawChecks(r) {
-  const list = $("checks");
-  list.hidden = !(r && r.checks && r.checks.length);
-  if (list.hidden) return;
-  list.innerHTML = r.checks.map((c) => `<li class="${esc(c.state)}"><div><b>${esc(c.name)}</b><span class="sub">${esc(c.detail)}</span></div></li>`).join("");
+// On the Overview too (0.82): the same checks beside the button there, each shown waiting while it's made; when all is
+// well they fold into one line after a moment, and stay when something failed or wants a look.
+const CHECK_NAMES = ["Music server", "Libraries", "Database", "Disk", "Models", "Safety"];
+let checksFold = null;
+function checkLines(lines) { return lines.map((c) => `<li class="${esc(c.state)}"><div><b>${esc(c.name)}</b>${c.detail ? `<span class="sub">${esc(c.detail)}</span>` : ""}</div></li>`).join(""); }
+function drawChecks(r, fresh) {
+  const list = $("checks"), has = !!(r && r.checks && r.checks.length);
+  list.hidden = !has;
+  clearTimeout(checksFold);
+  if (!has) { $("now-checks").hidden = $("now-note").hidden = true; return; }
+  list.innerHTML = checkLines(r.checks);
   const when = r.at ? ` (${new Date(r.at * 1000).toLocaleString()})` : "";
   $("start-note").textContent = r.ok === false ? `Not started: a check failed${when}.` : r.note || (r.reading ? "" : r.ok ? `Checked in ${r.seconds} s${when}.` : "");
+  // The Overview: a report from before is only shown while it says nothing started.
+  const look = r.checks.filter((c) => c.state !== "ok").length;
+  $("now-checks").hidden = !(fresh || r.ok === false);
+  $("now-checks").innerHTML = checkLines(r.checks);
+  const said = r.ok === false ? "Not started: a check failed. Put it right, then Start analysis again."
+    : !fresh ? "" : (look ? `Checked in ${r.seconds} s: ${look} to look at.` : `${r.checks.length} checks in ${r.seconds} s: all well.`) + " " + (r.note || (r.reading ? "Reading your libraries for new songs…" : "Nothing new to read."));
+  $("now-note").hidden = !said; $("now-note").textContent = said;
+  if (fresh && r.ok !== false && !look) checksFold = setTimeout(() => { $("now-checks").hidden = true; }, 12000);
+}
+function drawChecking() {
+  clearTimeout(checksFold);
+  const waiting = checkLines(CHECK_NAMES.map((name) => ({name, state: "wait", detail: ""})));
+  for (const id of ["checks", "now-checks"]) { $(id).hidden = false; $(id).innerHTML = waiting; }
+  $("now-note").hidden = true;  // the card's own line says it's checking
+  $("start-note").textContent = "Checking the server, the libraries, the database, the disk and the models…";
 }
 async function showLastChecks() {
   try { drawChecks(await api("api/analysis/checks")); } catch (e) { /* an older Siansa Beats: no report */ }
 }
-$("start").addEventListener("click", async () => {
+async function startAnalysis(fromOverview) {
+  if (checking) return;
+  if (fromOverview && !libraries.length) await refreshLibraries();
   const ids = picked || savedIds();
-  if (!ids.length && !confirm("No library is ticked: stop analysing? Songs already done stay.")) return;
-  $("start").disabled = true; $("start").textContent = "Checking…"; $("start-note").textContent = "Checking the server, the libraries, the database, the disk and the models…";
+  if (!ids.length) {
+    if (fromOverview) {  // nothing to analyse yet: the libraries are chosen first
+      $("now-note").hidden = false; $("now-note").innerHTML = 'No library is switched on yet. <a href="#libraries">Choose your libraries</a>, then Start analysis.';
+      return;
+    }
+    if (!confirm("No library is ticked: stop analysing? Songs already done stay.")) return;
+  }
+  checking = true;
+  drawReading((status || {}).reading); drawChecking();
+  if (status) drawNow(status, (status.counts || {}).songs || 0, (status.counts || {}).queued || 0);
   try {
     const r = await api("api/analysis/start", {method: "POST", body: JSON.stringify({ids, skips: skips || savedSkips()})});
     banner(null);
-    drawChecks(r);
+    checking = false;
+    drawChecks(r, true);
     if (r.ok) { picked = null; skips = null; }
-    else { $("start").disabled = false; $("start").textContent = "Start analysis"; }
-    if (r.ok && !r.reading) { $("start").disabled = false; $("start").textContent = "Start analysis"; $("libs-note").textContent = r.note || ""; }
-  } catch (err) { banner(err.message); $("start").disabled = false; $("start").textContent = "Start analysis"; }
-  finally { await refreshLibraries(); statusLoop(); }
-});
+    if (r.ok && !r.reading) $("libs-note").textContent = r.note || "";
+  } catch (err) {
+    banner(err.message);
+    for (const id of ["checks", "now-checks", "now-note"]) $(id).hidden = true;
+    $("start-note").textContent = "";
+  } finally {
+    checking = false;
+    drawReading((status || {}).reading);
+    await refreshStatus(); statusLoop(); refreshNowLog(); refreshLibraries();
+  }
+}
+$("start").addEventListener("click", () => startAnalysis(false));
+$("start-now").addEventListener("click", () => startAnalysis(true));
 showLastChecks();
 $("left-out").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-remove]");
@@ -1988,50 +2229,70 @@ $("click-volume").addEventListener("input", (e) => { if (clickGain) clickGain.ga
 setInterval(scheduleClicks, 60);
 (function frame() { drawBeatView(); if (detail && !$("player").paused) drawCurve(); requestAnimationFrame(frame); })();
 
-// ---- tidy the database (0.40) ----
+// ---- clean the database (0.40; "Tidy up" until 0.82) ----
 // Looking shows groups with every song named; removing sends the look's token back, so only what was shown goes.
 let cleanOffer = null;
 $("clean-look").addEventListener("click", async () => {
-  $("clean-look").disabled = true; $("clean-note").textContent = "Asking the server for every ticked library…";
+  $("clean-look").disabled = true; $("clean-note").textContent = "Asking the server for every ticked library…"; $("clean-checks").hidden = true;
   $("clean-groups").hidden = $("clean-do").hidden = true;
   try {
     cleanOffer = await api("api/clean/preview");
-    const g = cleanOffer.groups;
-    $("clean-note").textContent = g.length ? (cleanOffer.total ? `${num(cleanOffer.total)} songs could go. Tick what should, then Remove.` : "Nothing to tidy: every song here is on the server, in a ticked library, and analysed.") : "No library is ticked.";
+    const g = cleanOffer.groups, songs = g.filter((x) => !x.clears).reduce((a, x) => a + x.count, 0), clears = g.some((x) => x.clears && x.count);
+    // A library left out of some analyses has only what's left over of them cleared: never said as songs going (0.89.1,
+    // the owner: "always asks me to delete all djmixes even though loudness is activated under that library").
+    $("clean-note").textContent = !g.length ? "No library is ticked." : !cleanOffer.total ? "Nothing to clean: every song here is on the server, in a ticked library, and analysed."
+      : [songs ? `${num(songs)} songs could go.` : "No song has to go.", clears ? "Some songs have leftovers of analyses their library is left out of: those can be cleared, the songs stay." : "", "Tick what should, then go on."].filter(Boolean).join(" ");
     $("clean-groups").hidden = !cleanOffer.total;
-    $("clean-groups").innerHTML = g.filter((x) => x.count).map((x) => `<div class="clean-group">
-      <label><input type="checkbox" data-group="${esc(x.id)}" ${x.warning || x.id === "failed" || x.id === "unlinked" ? "" : "checked"}><b>${esc(x.title)}</b><span class="n">${num(x.count)} songs</span></label>
+    const group = (x) => `<div class="clean-group">
+      <label><input type="checkbox" data-group="${esc(x.id)}" ${x.warning || x.id === "failed" || x.id === "unlinked" ? "" : "checked"}><b>${esc(x.title)}</b><span class="n">${x.clears ? `leftovers of ${num(x.count)} songs · the songs stay` : `${num(x.count)} songs`}</span></label>
       ${x.detail ? `<p class="sub">${esc(x.detail)}</p>` : ""}
       ${x.warning ? `<p class="warn-line">${esc(x.warning)}</p>` : ""}
       <details><summary>${x.count > x.names.length ? `The first ${num(x.names.length)} by name` : "By name"}</summary><ul>${x.names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>
-    </div>`).join("");
+    </div>`;
+    const going = g.filter((x) => x.count && !x.clears), clearing = g.filter((x) => x.count && x.clears);
+    $("clean-groups").innerHTML = (going.length ? `<h4>Songs to remove</h4>` + going.map(group).join("") : "") +
+      (clearing.length ? `<h4>Leftovers to clear (no song is removed)</h4>` + clearing.map(group).join("") : "");
     drawCleanButton();
   } catch (e) { $("clean-note").textContent = e.message; }
   finally { $("clean-look").disabled = false; }
 });
 function cleanChosen() { return [...document.querySelectorAll("#clean-groups input[data-group]:checked")].map((i) => i.dataset.group); }
+// What the ticked groups come to: {songs to remove, whether leftovers are cleared}.
+function cleanSum() {
+  const chosen = new Set(cleanChosen()), groups = (cleanOffer?.groups || []).filter((x) => chosen.has(x.id) && x.count);
+  return {songs: groups.filter((x) => !x.clears).reduce((a, x) => a + x.count, 0), clears: groups.some((x) => x.clears)};
+}
 function drawCleanButton() {
-  const chosen = new Set(cleanChosen());
-  const n = (cleanOffer?.groups || []).filter((x) => chosen.has(x.id)).reduce((a, x) => a + x.count, 0);
+  const {songs, clears} = cleanSum();
   $("clean-do").hidden = !cleanOffer || !cleanOffer.total;
-  $("clean-remove").disabled = !n;
-  $("clean-remove").textContent = n ? `Remove ${num(n)} songs` : "Remove";
+  $("clean-remove").disabled = !songs && !clears;
+  $("clean-remove").textContent = songs ? `Remove ${num(songs)} songs` + (clears ? " and clear leftovers" : "") : clears ? "Clear leftovers" : "Remove";
 }
 $("clean-groups").addEventListener("change", drawCleanButton);
 $("clean-remove").addEventListener("click", async () => {
   const groups = cleanChosen();
-  const n = $("clean-remove").textContent;
-  if (!groups.length || !confirm(`${n} from Siansa Beats, with their beats, loudness, sound, styles and marks? A copy of the database from before is kept beside it. Nothing changes on the server.`)) return;
-  $("clean-remove").disabled = true;
+  const n = $("clean-remove").textContent, {songs, clears} = cleanSum();
+  const asks = (songs ? `Remove ${num(songs)} songs from Siansa Beats, with their beats, loudness, sound, styles and marks?` : "") +
+    (clears ? `${songs ? " And clear" : "Clear"} the leftovers of analyses some songs are left out of? No song is removed for that, and what their library still asks for stays.` : "");
+  if (!groups.length || !confirm(`${asks} A copy of the database from before is kept beside it. Nothing changes on the server.`)) return;
+  $("clean-remove").disabled = true; $("clean-note").textContent = "Checking the database, keeping a copy, then removing…";
   try {
-    const r = await api("api/clean", {method: "POST", body: JSON.stringify({token: cleanOffer.token, groups})});
+    const send = (extra) => api("api/clean", {method: "POST", body: JSON.stringify({token: cleanOffer.token, groups, ...extra})});
+    let r = await send({});
+    // No copy could be kept (0.82): nothing was removed, and it's asked first.
+    if (r.needs === "copy") {
+      if (!confirm(`No copy of the database could be kept (${r.why}). ${n} without one? This can't be undone.`)) { $("clean-note").textContent = "Nothing removed: no copy could be kept."; drawCleanButton(); return; }
+      r = await send({without_copy: true});
+    }
     cleanOffer = null; $("clean-groups").hidden = $("clean-do").hidden = true;
-    $("clean-note").textContent = `${num(r.removed)} songs removed.` + (r.backup ? ` The database from before is ${r.backup} in the data folder.` : " (No copy could be kept: see the activity.)") + ` Checked over afterwards: ${r.integrity.quick_check === "ok" ? "sound" : r.integrity.quick_check}.`;
+    $("clean-note").textContent = [r.removed || !r.cleared ? `${num(r.removed)} songs removed.` : "", r.cleared ? `Leftovers of ${num(r.cleared)} songs cleared; the songs stay.` : ""].filter(Boolean).join(" ");
+    $("clean-checks").hidden = !(r.checks && r.checks.length); $("clean-checks").innerHTML = checkLines(r.checks || []);
     banner(null); refreshLibraries(); statusLoop();
-  } catch (e) { banner(e.message); drawCleanButton(); }
+  } catch (e) { banner(e.message); $("clean-note").textContent = ""; drawCleanButton(); }
 });
 
-// ---- what's being worked on (0.40.1): a bar for each kind of work, under Libraries, so nothing runs unseen ----
+
+// ---- what's being worked on (0.40.1): a bar for each kind of work, on the Overview since 0.83, so nothing runs unseen ----
 // The rate of each job is taken from the last few minutes of its count, for a rough time left.
 const rates = {};
 function timeLeft(key, done, left) {
@@ -2082,18 +2343,12 @@ function drawWork(s) {
   const fp = s.fingerprints;
   if (fp && fp.available) jobs.push(job("fingerprints", "Fingerprints", fp.done || 0, fp.total || 0, fp.working ? who(fp.working) : "", fp.failed || 0));
   if (s.regridding) jobs.push(job("regrid", "Working out beats again", s.regridding.done, s.regridding.total, ""));
-  if (st.switch && $("style-note").textContent.indexOf("…") < 0) $("style-note").innerHTML = st.switch.phase === "marking" ? `Switching to ${esc(st.switch.model_name)}: marking ${num(st.switch.songs)} songs to be heard again (${st.switch.for_seconds} s)…` : `${esc(st.switch.model_name)}: ${num(st.done || 0)} of ${num(st.switch.doubted || 0)} songs heard again so far. <a href="#libraries">Progress is under Libraries.</a>`;
-  $("work").innerHTML = jobs.join("") + (!toGo && !s.current && !st.current && !l.measuring && !so.hearing && !s.reading && !(v && v.working) && !(fp && fp.working) ? `<div class="sub">Nothing is running now. Start analysis looks for new songs; what's new is analysed as it comes. Check what's new on the Overview looks for new songs too.</div>` : "");
+  if (st.switch && $("style-note").textContent.indexOf("…") < 0) $("style-note").innerHTML = st.switch.phase === "marking" ? `Switching to ${esc(st.switch.model_name)}: marking ${num(st.switch.songs)} songs to be heard again (${st.switch.for_seconds} s)…` : `${esc(st.switch.model_name)}: ${num(st.done || 0)} of ${num(st.switch.doubted || 0)} songs heard again so far. <a href="#overview">Progress is on the Overview.</a>`;
+  $("work").innerHTML = jobs.join("") + (!toGo && !s.current && !st.current && !l.measuring && !so.hearing && !s.reading && !(v && v.working) && !(fp && fp.working) ? `<div class="sub">Nothing is running now. Start analysis looks for new songs; what's new is analysed as it comes.</div>` : "");
 }
 
 // ---- controls ----
 $("pause").addEventListener("click", async () => { await api(status?.paused ? "api/resume" : "api/pause", {method: "POST"}); refreshStatus(); });
-$("check-new").addEventListener("click", async () => {
-  const b = $("check-new");
-  b.disabled = true; b.textContent = "Checking…";
-  try { await api("api/libraries/read", {method: "POST", body: JSON.stringify({background: true})}); } catch (err) { banner(err.message); }
-  await refreshStatus(); statusLoop();
-});
 $("all-again").addEventListener("click", async () => {
   if (confirm("Analyse every song again, all of it? For a big library that can take days. What's known now stays in use until each song is done.")) {
     await api("api/analyse-all", {method: "POST"}); refreshStatus();
@@ -2102,6 +2357,9 @@ $("all-again").addEventListener("click", async () => {
 // The status is asked every 2 s while songs are being analysed, every 6 s when nothing is, and not at all while the
 // page is in a tab nobody's looking at (0.23.0: it asked every 2 s whatever happened, with the log and the genres).
 let statusTimer = null;
+// Whether something is analysed now: for 15 s after the last sign of it, so the log doesn't come and go between songs.
+let analysedAt = 0;
+const analysing = () => Date.now() - analysedAt < 15000;
 const working = () => { const c = (status || {}).counts || {}; return !!(status && (status.current || status.next || status.regridding || status.reading || c.queued || BUSY.some((k) => c[k]))); };
 async function statusLoop() {
   clearTimeout(statusTimer);
@@ -2209,7 +2467,7 @@ function statusRows(s) {
   const where = s.model_loaded ? (s.device_name && s.device_name !== "CPU" ? "GPU " + s.device_name : "CPU") + (s.float16 && s.device !== "cpu" ? ", half precision" : "") : (s.device === "cpu" ? "CPU" : "the GPU if there is one");
   const servers = (s.servers || []).map((x) => ["ok", x.name, `${x.url} · ${num(x.songs)} songs${x.default && s.servers.length > 1 ? " · default" : ""}`]);
   return [
-    ...(servers.length ? servers : [["bad", "Music server", "None yet: add one under Setup"]]),
+    ...(servers.length ? servers : [["bad", "Music server", "None yet: add one under Settings"]]),
     [s.model_loaded ? (s.device_note ? "wait" : "ok") : "off", `Beat This! ${s.model}`, s.model_loaded ? `On the ${where}` + (s.model_load_seconds ? `, loaded in ${fmt(s.model_load_seconds)} s` : "") + (s.device_note ? `. ${s.device_note}` : "") : `Not loaded: loads with the first song, on ${where}`],
     [(s.styles || {}).available ? "ok" : "wait", "Style model", (s.styles || {}).available ? "Gives each song its genres from its sound" : "Not in this image: genres are the songs' tags"],
     ["ok", "The Siansa app", cn.api_key ? "Connects with BEATS_API_KEY" : cn.password ? "Connects with this page's password" : "Connects without a key"],
@@ -2319,20 +2577,50 @@ window.addEventListener("scroll", () => { toTop.hidden = window.scrollY < window
 // ---- pages ----
 // One page at a time, chosen in the side menu (tabs on a phone) and kept in the address (#songs, #song=<id>), so Back
 // and a bookmark work.
-const VIEWS = ["overview", "libraries", "songs", "listening", "mixes", "mix", "mixsettings", "artist", "loudness", "keys", "genres", "voice", "trait", "similar", "blends", "activity", "log", "setup", "report"];
+const VIEWS = ["overview", "libraries", "songs", "listening", "mixes", "mix", "mixsettings", "artist", "loudness", "keys", "genres", "voice", "trait", "similar", "blends", "activity", "setup", "report"];
+// 0.83: three pages hold several parts, shown as tabs. A tab is a page of its own (Your music, Activity's others), a
+// part of Settings (its cards are marked data-part), or the log, which is Activity with Show detail on. The old
+// addresses (#setup, #log, #blends…) still open the same thing.
+const SETUP_TABS = {setup: "servers", analysis: "analysis", ai: "ai", access: "access", connect: "connect", maintenance: "maintenance"};
+const SETUP_SUBS = {servers: "Your music servers.", analysis: "What analyses your music, and how.", ai: "The AI service that names your mixes.",
+  access: "Who may open this page, and the key the Siansa app uses.", connect: "How the Siansa app, or another app, connects.",
+  maintenance: "Cleaning the database and doing analysis again. Rarely needed."};
+const FAMILIES = {
+  music: {name: "Your music", tabs: [["loudness", "Loudness"], ["keys", "Keys"], ["genres", "Genres"], ["voice", "Voice and mood"], ["similar", "Similar music"]]},
+  settings: {name: "Settings", tabs: [["setup", "Servers"], ["analysis", "Analysis"], ["ai", "AI"], ["access", "Access"], ["connect", "Connect apps"], ["maintenance", "Maintenance"]]},
+  activity: {name: "Activity", tabs: [["activity", "Activity"], ["blends", "Bad blends"], ["report", "Debug report"]]},
+};
+const TAB_OF = {trait: "voice", log: "activity"};  // marked as that tab
+function familyOf(view) { return Object.keys(FAMILIES).find((f) => FAMILIES[f].tabs.some(([v]) => v === (TAB_OF[view] || view))) || null; }
 let currentView = null;
 function showView(view, keepHash) {
-  if (!VIEWS.includes(view)) view = "overview";
+  if (!VIEWS.includes(view) && !SETUP_TABS[view] && view !== "log") view = "overview";
   currentView = view;
-  document.querySelectorAll("main > section[data-view]").forEach((sec) => sec.classList.toggle("on", sec.dataset.view === view));
+  const section = SETUP_TABS[view] ? "setup" : view === "log" ? "activity" : view;
+  const family = familyOf(view), tab = TAB_OF[view] || view;
+  document.querySelectorAll("main > section[data-view]").forEach((sec) => sec.classList.toggle("on", sec.dataset.view === section));
   document.querySelectorAll(".nav [data-view]").forEach((a) => {
-    if (a.dataset.view === view) { a.setAttribute("aria-current", "page"); $("page-name").textContent = a.firstChild.textContent.trim(); }
+    if (a.dataset.view === view || (family && a.dataset.family === family)) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
+  const tabName = family ? FAMILIES[family].tabs.find(([v]) => v === tab)[1] : "";
+  const named = family ? (tabName === FAMILIES[family].name ? tabName : `${FAMILIES[family].name} · ${tabName}`) : document.querySelector(`.nav [data-view="${view}"]`)?.firstChild.textContent.trim() || "";
+  if (named) $("page-name").textContent = named;
+  $("family-tabs").hidden = !family;
+  if (family) $("family-tabs").innerHTML = FAMILIES[family].tabs.map(([v, label]) => `<a href="#${v}"${v === tab ? ' aria-current="page"' : ""}>${esc(label)}${v === "blends" ? `<span class="count">${esc($("tab-blends").textContent)}</span>` : ""}</a>`).join("");
+  if (section === "setup") {
+    document.querySelectorAll('section[data-view="setup"] [data-part]').forEach((card) => card.classList.toggle("tab-off", card.dataset.part !== SETUP_TABS[view]));
+    $("setup-sub").textContent = SETUP_SUBS[SETUP_TABS[view]];
+  }
+  if (section === "activity") {  // the log is Activity in detail
+    const detail = view === "log";
+    $("act-detail").checked = detail; $("events-card").hidden = detail; $("log-card").hidden = !detail;
+  }
   if (!keepHash && location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
-  document.title = `${document.querySelector(`.nav [data-view="${view}"]`)?.textContent.trim() || "Overview"} · Siansa Beats`;
+  document.title = `${named || "Overview"} · Siansa Beats`;
   if (view === "genres") refreshGenres(true);
   if (view === "log") refreshLog(true);
+  if (view === "overview" && typeof refreshNowLog === "function") refreshNowLog();
   if (view === "loudness" || view === "keys") refreshLoudness();
   if (view === "similar") drawSimilarStatus();
   if (view === "voice") refreshVoice(true);
@@ -2343,12 +2631,13 @@ function showView(view, keepHash) {
   }
   if (view === "listening") refreshListening();
   if (view === "mixes") refreshMixes();
-  if (view === "setup") { refreshAi(); refreshVocals(); refreshFollow(); }
+  if (section === "setup") { refreshAi(); refreshVocals(); refreshFollow(); }
   if (view === "mix") {  // part of Mixes: its menu entry stays marked
     document.querySelector('.nav [data-view="mixes"]')?.setAttribute("aria-current", "page");
     $("page-name").textContent = "Mixes · " + (mx.open || "Mix");
     document.title = `${mx.open || "Mix"} · Siansa Beats`;
   }
+  document.body.classList.toggle("no-top", view === "mixsettings");  // its own bar is at the foot there
   if (view === "mixsettings") {  // part of Mixes: its menu entry stays marked
     document.querySelector('.nav [data-view="mixes"]')?.setAttribute("aria-current", "page");
     $("page-name").textContent = "Mixes · Settings";
@@ -2363,6 +2652,8 @@ function showView(view, keepHash) {
 function route() {
   const a = location.hash.match(/^#artist=(.+)$/);
   if (a) { showView("artist", true); openArtist(decodeURIComponent(a[1])); return; }
+  const t = location.hash.match(/^#mixsettings=(\w+)$/);
+  if (t) { mxTab = t[1]; showView("mixsettings", true); if (mxSettings) drawMixSettings(); return; }
   const x = location.hash.match(/^#mixes=([\w-]+)$/);
   if (x) { openMix(x[1]); return; }
   const v = location.hash.match(/^#voice=(\w+)$/);
@@ -2372,31 +2663,48 @@ function route() {
   showView(location.hash.slice(1) || "overview", true);
 }
 window.addEventListener("hashchange", () => { route(); window.scrollTo({top: 0}); });
+$("act-detail").addEventListener("change", (e) => { location.hash = e.target.checked ? "#log" : "#activity"; });
 
 // ---- mixes (0.53): made for a listener from their own listening ----
 // part and days: another part of the week than now's, to look at (null: now).
-const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0};
+// seen: the answers had in the last minutes by their address, so a time looked at before shows at once (0.89.1).
+const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0, seen: new Map(), again: 0};
 function mixesUrl() {
   const q = new URLSearchParams({tz: TM_ZONE});
   if (mx.user !== null) q.set("user", mx.user);
   if (mx.part) { q.set("part", mx.part); q.set("days", mx.days || "weekdays"); }
   return "api/mixes?" + q;
 }
-async function refreshMixes() {
-  const asked = ++mx.asked;
+async function refreshMixes(quiet) {
+  const asked = ++mx.asked, url = mixesUrl();
+  clearTimeout(mx.again);
+  const had = mx.seen.get(url);
+  if (had && Date.now() - had.at < 300000 && !quiet) { mx.data = had.d; drawMixes(had.d); }  // shown at once, then made sure of
   let d;
-  try { d = await api(mixesUrl()); } catch (e) {
+  try { d = await api(url); } catch (e) {
     if (asked === mx.asked) $("mx-note").textContent = "Siansa Beats isn't answering; try again shortly.";
     return null;
   }
+  if (mx.seen.size > 40) mx.seen.clear();
+  mx.seen.set(url, {at: Date.now(), d});
   if (asked !== mx.asked) return null;
   const listener = mx.data ? mx.data.user : undefined;
   mx.data = d;
+  mx.tries = quiet ? (mx.tries || 0) + 1 : 0;
   drawMixes(d);
+  // The AI is still naming them (a look at another time doesn't wait for it): asked again shortly, a few times.
+  if (d.naming && mx.tries < 4) mx.again = setTimeout(() => refreshMixes(true), 4000);
   if (!mxSettings || listener !== d.user) loadMixSettings();  // the settings of the listener shown
   return d;
 }
+// The heading's two colours for each day of the week, Sunday first.
+const MX_DAY_COLOURS = [["--c8", "--c4"], ["--c1", "--c3"], ["--c3", "--c4"], ["--c7", "--c1"], ["--c2", "--c5"], ["--c5", "--c7"], ["--c4", "--c2"]];
 function drawMixes(d) {
+  // Today's colours; a look at the weekend on a weekday has Saturday's, at weekdays on a weekend Monday's.
+  const today = new Date().getDay(), weekend = today === 0 || today === 6;
+  const day = !mx.part || (d.days === "weekend") === weekend ? today : d.days === "weekend" ? 6 : 1;
+  $("mx-hero").style.setProperty("--day-a", `var(${MX_DAY_COLOURS[day][0]})`);
+  $("mx-hero").style.setProperty("--day-b", `var(${MX_DAY_COLOURS[day][1]})`);
   $("mx-title").textContent = `Your ${d.said}`;
   if (currentView === "mixes") $("page-name").textContent = `Mixes · ${d.said[0].toUpperCase()}${d.said.slice(1)}`;
   const now = d.shelves.find((s) => s.key === "now");
@@ -2413,16 +2721,27 @@ function drawMixes(d) {
   const any = d.shelves.some((s) => s.mixes.length);
   $("mx-none").hidden = any;
   $("mx-none-text").textContent = d.songs ? "Not enough music sounds alike yet to make a mix." : "No song's sound is known yet. Mixes come once Sound has analysed your music.";
-  $("mx-shelves").innerHTML = d.shelves.filter((s) => s.mixes.length).map((s) => `<div class="card mx-shelf"><h3>${esc(s.key !== "now" ? s.title : mx.part ? `For the ${d.said}` : "For now")}</h3>` +
+  // Covers wait for the AI's names (0.90, the owner: "the covers flash and need to reload really often"): a cover
+  // shown before them was drawn, loaded, then replaced by the one with its name and style. A plain tile until then.
+  mx.plain = !!d.naming && (mx.tries || 0) < 3;
+  const shelves = d.shelves.filter((s) => s.mixes.length).map((s) => `<div class="card mx-shelf"><h3>${esc(s.key !== "now" ? s.title : mx.part ? `For the ${d.said}` : "For now")}</h3>` +
     (s.key !== "now" && s.note ? `<p class="sub">${esc(s.note)}</p>` : "") +
     `<div class="mx-tiles">${s.mixes.map(mixTile).join("")}</div></div>`).join("");
+  // Drawn again only when something of it changed: the same answer leaves every picture where it is.
+  if (shelves !== mx.shown) { mx.shown = shelves; $("mx-shelves").innerHTML = shelves; }
 }
 function mixTile(m) {
   const first = m.songs[0] || {};
   const energy = m.energy === null ? "" : `<span class="mx-meter" title="Energy, against your library">Energy<span class="meter"><span class="done" style="width:${Math.round(m.energy * 100)}%"></span></span></span>`;
-  return `<a class="ar-album" href="#mixes=${esc(m.id)}">${art("cover", first.id, m.name, 300, "", first.artist)}<b>${esc(m.name)}</b>` +
+  // Its own cover, drawn by Siansa Beats (0.85). 0.90: on a plain tile it fades onto, not over its first song's cover
+  // (two pictures one after the other was half of the flashing); that one only for a mix without a cover.
+  const pic = m.cover ? `<span class="art mx-cover-tile">${mx.plain ? "" : `<img loading="lazy" decoding="async" alt="" src="${esc(m.cover)}&amp;size=300"${first.id ? ` data-else="${esc(artUrl("cover", first.id, 300))}"` : ""} onload="this.classList.add('in')" onerror="mixCoverElse(this)">`}</span>`
+    : art("cover", first.id, m.name, 300, "", first.artist);
+  return `<a class="ar-album" href="#mixes=${esc(m.id)}">${pic}<b>${esc(m.name)}</b>` +
     `<span class="why">${esc(m.about || m.why || `${m.songs.length} songs`)}</span>${energy}</a>`;
 }
+// A cover that can't be had: the mix's first song's instead, once.
+function mixCoverElse(img) { const other = img.dataset.else; if (other) { delete img.dataset.else; img.src = other; } else img.remove(); }
 async function openMix(id) {
   const d = mx.data || await refreshMixes();
   const m = d && d.shelves.flatMap((s) => s.mixes).find((one) => one.id === id);
@@ -2442,123 +2761,213 @@ $("mx-parts").addEventListener("click", (e) => {
   mx.part = b.dataset.part || null;
   if (mx.part && !mx.days) mx.days = mx.data ? mx.data.days : "weekdays";
   if (!mx.part) mx.days = null;
+  // The time tapped is marked at once: the mixes follow (0.89.1).
+  for (const other of $("mx-parts").querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === b));
+  $("mx-note").textContent = "Loading…";
   refreshMixes();
 });
 $("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; refreshMixes(); } });
 $("mx-user").addEventListener("change", () => { mx.user = $("mx-user").value; refreshMixes(); });
 $("mx-back").addEventListener("click", () => { location.hash = "#mixes"; });
-// Mix settings (0.63): a page of its own, in parts, one line each. A line is a mix (with its switch and whether it's as
-// it comes, AUTO, or changed, TUNED) or a part of what every mix shares; its choices open under it. Drawn from what
-// Siansa Beats says each setting is, so a new one shows by itself (under More) until it's given a place here.
+// Mix settings (0.63): a page of its own. 0.89 (the owner, 7 Dec: "a lot more user-friendly and easy to understand…
+// easy to navigate and set things, even on small mobile screens"): topics as tabs, each a few cards; a card is a mix
+// (with its switch) or a part of what every mix shares, and its settings are plain rows always in view. Drawn from
+// what Siansa Beats says each setting is, so a new one shows by itself (under More) until it's given a place here.
 var MX_PARTS = [
-  ["Mixes", "Made for the moment", [
-    {key: "now", name: "For now", on: "now", more: ["now_count"], note: (v) => `${plural(v.now_count, "mix", "mixes")} · for this part of the day`},
-    {key: "daily", name: "Made for you", on: "daily", more: ["daily_count"], note: (v) => `${plural(v.daily_count, "mix", "mixes")} · the kinds of music you play most`},
+  ["Mixes", "Which mixes are made, and how many.", [
+    {key: "now", name: "For now", say: "Mixes for this part of the day", on: "now", more: ["now_count"]},
+    {key: "daily", name: "Made for you", say: "The kinds of music you play most", on: "daily", more: ["daily_count"]},
+    {key: "yours", name: "Your sound", say: "From your own listening", more: ["repeat", "rediscover", "new", "sound", "deep", "forgotten", "repeat_days", "forgotten_days"]},
   ]],
-  ["Your sound", "From your own listening", [
-    {key: "repeat", name: "On repeat", on: "repeat", more: ["repeat_days"], note: (v) => `Your most played · the last ${v.repeat_days} days`},
-    {key: "rediscover", name: "Rediscover", on: "rediscover", more: ["forgotten_days"], note: (v) => `Old favourites · not played for ${v.forgotten_days} days`},
-    {key: "new", name: "New for you", on: "new", more: [], note: () => "Fresh finds near your taste"},
-    {key: "sound", name: "Your sound", on: "sound", more: [], note: () => "The sound of what you play most"},
-    {key: "deep", name: "Deep cuts", on: "deep", more: [], note: () => "Unplayed songs from albums you love"},
-    {key: "forgotten", name: "Forgotten artists", on: "forgotten", more: ["forgotten_days"], note: (v) => `Artists you played a lot · not for ${v.forgotten_days} days`},
+  ["Covers", "The picture each mix gets. Tap one to choose it.", [
+    {key: "c-now", name: "For now", more: ["cover_now"]},
+    {key: "c-daily", name: "Made for you", more: ["cover_daily"]},
+    {key: "c-more", name: "Your sound", more: ["cover_more", "cover_repeat", "cover_rediscover", "cover_new", "cover_sound", "cover_deep", "cover_forgotten"]},
+    {key: "c-ai", name: "Automatic covers", say: "Who picks when a cover is set to Automatic", more: ["ai_covers"]},
   ]],
-  ["For all mixes", "", [
-    {key: "in", name: "What's in a mix", more: ["size", "familiar", "per_artist"], note: (v) => `${v.size} songs · ${v.familiar}% you know · ${v.per_artist} by one artist`},
-    {key: "out", name: "Leave out", more: ["fresh_days", "leave_genres", "leave_artists"],
-      note: (v) => [v.fresh_days ? `Played in the last ${v.fresh_days} days` : "", v.leave_genres.length ? plural(v.leave_genres.length, "genre", "genres") : "", v.leave_artists.length ? plural(v.leave_artists.length, "artist", "artists") : ""].filter(Boolean).join(" · ") || "Nothing"},
-    {key: "around", name: "Made around", more: ["time_of_day", "weekend_apart", "daylight", "season", "skips", "half_life"],
-      note: (v) => [v.time_of_day ? "Time of day" : "", v.weekend_apart ? "weekends" : "", v.daylight ? "daylight" : "", v.season ? "season" : "", v.skips ? "skips" : ""].filter(Boolean).join(" · ") || "Your listening alone"},
-    {key: "siansa", name: "In Siansa", more: ["together", "together_count", "ai_names"], keep: true,
-      note: (v) => `${v.together ? `One row of ${v.together_count}` : "Each group its own row"} · ${v.ai_names ? "names from AI" : "Siansa Beats' own names"}`},
+  ["Songs", "What goes into every mix.", [
+    {key: "in", name: "What's in a mix", more: ["size", "familiar", "per_artist"]},
+    {key: "out", name: "Leave out", more: ["fresh_days", "leave_genres", "leave_artists"]},
+  ]],
+  ["Timing", "When new mixes come, and what they follow.", [
+    {key: "often", name: "How often", say: "Left alone, new mixes come at each part of the day", more: ["renew_hours", "renew_listening"], keep: true},
+    {key: "around", name: "Made around", say: "What a mix follows besides your listening", more: ["time_of_day", "weekend_apart", "daylight", "season", "skips", "half_life"]},
+  ]],
+  ["Siansa app", "How the mixes show in the Siansa app.", [
+    {key: "siansa", name: "On Home", more: ["together", "together_count", "ai_names"]},
   ]],
 ];
-// A setting's few words under its line (its line says the rest); without one here, Siansa Beats' own words for it.
-var MX_WORDS = {now_count: "How many", daily_count: "How many", repeat_days: "Looks back … days", forgotten_days: "Not played for … days",
-  size: "Songs in a mix", familiar: "Songs you know, in %", per_artist: "By one artist, at most", fresh_days: "Songs played in the last … days",
-  leave_genres: "Genres", leave_artists: "Artists", time_of_day: "The part of the day you listen in", weekend_apart: "Weekends apart from weekdays",
-  daylight: "Calmer when it's dark outside", season: "This time of year counts more", skips: "Songs you skip count for less", half_life: "Listening counts half after … days",
-  together: "All in one row on Home", together_count: "Cards in that row, at most", ai_names: "Names and lines from the AI service"};
+// A setting's few words, and a line under them where they need one; without it here, Siansa Beats' own words for it.
+var MX_WORDS = {now_count: ["How many"], daily_count: ["How many"],
+  repeat: ["On repeat", "Your most played"], rediscover: ["Rediscover", "Old favourites, back again"], new: ["New for you", "Fresh finds near your taste"],
+  sound: ["Your sound", "The sound of what you play most"], deep: ["Deep cuts", "Unplayed songs from albums you love"],
+  forgotten: ["Forgotten artists", "Artists you played a lot, and not lately"],
+  repeat_days: ["On repeat looks back"], forgotten_days: ["Forgotten after", "For Rediscover and Forgotten artists"],
+  size: ["Songs in a mix"], familiar: ["Songs you know", "The rest are new to you"], per_artist: ["By one artist, at most"],
+  fresh_days: ["Songs played lately", "Left out when played in the last days. 0 leaves none out"],
+  leave_genres: ["Genres", "Names, separated by commas"], leave_artists: ["Artists", "Names, separated by commas"],
+  time_of_day: ["Time of day", "For the part of the day you listen in"], weekend_apart: ["Weekends", "Apart from weekdays"],
+  daylight: ["Daylight", "Calmer when it's dark outside"], season: ["Season", "This time of year counts more"], skips: ["Skips", "Songs you skip count for less"],
+  half_life: ["Older listening fades", "A play counts half after this long"],
+  together: ["All in one row", "One row on Home, not a row for each group"], together_count: ["Cards in that row, at most"],
+  ai_names: ["Names from AI", "Off: Siansa Beats' own names"], ai_covers: ["Designed by AI", "Off: Siansa Beats picks the style itself"],
+  cover_repeat: ["On repeat"], cover_rediscover: ["Rediscover"], cover_sound: ["Your sound"], cover_deep: ["Deep cuts"],
+  cover_new: ["New for you"], cover_forgotten: ["Forgotten artists"], cover_now: ["For now"], cover_daily: ["Made for you"], cover_more: ["Your sound"],
+  renew_hours: ["New mixes"], renew_listening: ["Only when you come back", "New mixes wait until you listen again after a break"]};
+// What a number counts, said after it.
+var MX_UNITS = {now_count: "mixes", daily_count: "mixes", repeat_days: "days", forgotten_days: "days", size: "songs", familiar: "%", per_artist: "songs",
+  fresh_days: "days", half_life: "days", together_count: "cards"};
+// A row that shows only while a switch is on.
+var MX_NEEDS = {together_count: "together"};
 var mxSettings = null;  // var: read by refreshMixes, which may run before this line
-var mxOpen = new Set();  // the lines open on the page
+var mxOpen = new Set();  // the mixes whose own covers are open on the page
+var mxTab = "mixes";  // the topic shown (#mixsettings=covers)
+var mxSamples = null;  // each cover style shown small: {style: picture}
 function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
-// Whether any of a line's settings isn't as it comes.
+function mxTabKey(title) { return title.toLowerCase().replace(/\W+/g, ""); }
+// Whether any of a card's settings isn't as it comes.
 function mxTuned(line, d, by) {
   const same = (a, b) => Array.isArray(a) ? a.length === b.length && a.every((x, i) => x === b[i]) : a === b;
-  return line.more.filter((n) => by[n]).some((n) => !same(d.settings[n], by[n].default));
+  return [line.on, ...line.more].filter((n) => by[n]).some((n) => !same(d.settings[n], by[n].default));
 }
 async function loadMixSettings() {
   const user = mx.data ? mx.data.user : "";
   try { mxSettings = await api(`api/mixes/settings?user=${encodeURIComponent(user || "")}`); }
   catch (e) { $("mx-set-note").textContent = e.message; return; }
   drawMixSettings();
+  if (!mxSamples) {  // the small pictures of each style, once; the choices are named without them
+    try { mxSamples = (await api("api/mixes/cover-samples")).samples || {}; drawMixSettings(); } catch (e) { mxSamples = {}; }
+  }
+}
+// A cover's styles, in words (0.88); 0.89: a group's can also be a mix of all, and Your sound's each their own.
+const COVER_WORDS = {auto: "Automatic", mix: "A mix of all", own: "Each its own", duotone: "Duotone", collage: "Collage of covers", backdrop: "Blurred backdrop", halftone: "Halftone", slices: "Slices",
+  artists: "Artist collage", mixed: "Albums and artists", mono: "Black and white mosaic", burst: "Cover burst"};
+const COVER_SAYS = {auto: "Picked to fit each mix", mix: "A different style for each mix", own: "Choose for each mix below"};
+// The small picture of a choice: the style drawn by Siansa Beats, four of them for a mix of all, a sign for the rest.
+function mxCoverPic(choice) {
+  const got = mxSamples || {};
+  if (got[choice]) return `<span class="mx-cover-pic"><img alt="" src="${got[choice]}"></span>`;
+  if (choice === "mix" && got.duotone) return `<span class="mx-cover-pic quad">${["artists", "slices", "burst", "duotone"].map((n) => `<img alt="" src="${got[n] || got.duotone}">`).join("")}</span>`;
+  const sign = choice === "own" ? '<path d="M8 10h10v10H8zM24 13h16v4H24zM8 28h10v10H8zM24 31h16v4H24z" fill="currentColor"/>'
+    : choice === "mix" ? '<path d="M8 8h14v14H8zM26 8h14v14H26zM8 26h14v14H8zM26 26h14v14H26z" fill="currentColor"/>'
+    : choice === "auto" ? '<path d="M24 5l4.5 14.5L43 24l-14.5 4.5L24 43l-4.5-14.5L5 24l14.5-4.5z" fill="currentColor"/>' : "";
+  return `<span class="mx-cover-pic">${sign ? `<svg viewBox="0 0 48 48" aria-hidden="true">${sign}</svg>` : ""}</span>`;
+}
+// How often new mixes come, in words: "at most every 6 hours", "at most once a day", "at most every 3 days".
+function renewWords(hours) {
+  return !hours ? "at each part of the day" : hours < 24 ? `at most every ${hours} hours` : hours === 24 ? "at most once a day" : hours === 168 ? "at most once a week" : hours % 24 ? `at most every ${hours} hours` : `at most every ${hours / 24} days`;
+}
+// How far one tap of − or + takes a number: by one for a short range, by more for a long one.
+function mxStep(x) { const range = x.high - x.low; return range <= 20 ? 1 : range <= 180 ? 5 : 30; }
+// The choices of a cover as pictures to tap, the chosen one marked.
+function mxCovers(x, v) {
+  return `<div class="mx-covers" role="radiogroup" aria-label="${esc((MX_WORDS[x.name] || [x.label])[0])}: cover">` + x.options.map((o) =>
+    `<button type="button" class="mx-cover" role="radio" id="mxs-${x.name}-${o}" aria-checked="${o === v}" data-pick="${x.name}" data-value="${o}"${COVER_SAYS[o] ? ` title="${esc(COVER_SAYS[o])}"` : ""}>` +
+    `${mxCoverPic(o)}<span>${esc(COVER_WORDS[o] || o)}</span></button>`).join("") + `</div>`;
 }
 function mxSettingRow(x, v) {
-  const id = `mxs-${x.name}`, words = esc(MX_WORDS[x.name] || x.label);
-  if (x.kind === "on") return `<label class="row" for="${id}"><span>${words}</span><input type="checkbox" class="mx-switch" id="${id}" data-set="${x.name}" ${v ? "checked" : ""}></label>`;
-  if (x.kind === "number") return `<label class="row" for="${id}"><span>${words}</span><input type="number" id="${id}" data-set="${x.name}" min="${x.low}" max="${x.high}" value="${v}"></label>`;
-  return `<label class="row" for="${id}"><span>${words}</span><input type="text" id="${id}" data-set="${x.name}" value="${esc(v.join(", "))}" placeholder="Names, separated by commas"></label>`;
+  const id = `mxs-${x.name}`, [words, say] = MX_WORDS[x.name] || [x.label];
+  const text = (tag, more = "") => `<${tag} class="mx-row-text"${more}><b>${esc(words)}</b>${say ? `<span class="note">${esc(say)}</span>` : ""}</${tag}>`;
+  // A slider (0.86, the owner: "a slider or scheduler"): 0 is each part of the day, then by 6 hours up to a week.
+  if (x.name === "renew_hours") return `<div class="mx-row wide"><label class="mx-row-text" for="${id}"><b>${esc(words)}</b><span class="note" id="${id}-said">${esc(renewWords(v))}</span></label>` +
+    `<input type="range" id="${id}" data-set="${x.name}" min="${x.low}" max="${x.high}" step="6" value="${v}" aria-describedby="${id}-said"></div>`;
+  if (x.kind === "on") return `<label class="mx-row" for="${id}">${text("span")}<input type="checkbox" class="mx-switch" id="${id}" data-set="${x.name}" ${v ? "checked" : ""}></label>`;
+  // One of a few (0.88: a mix's cover style): pictures to pick from; a mix of Your sound opens its own under its line.
+  if (x.kind === "choice") return `<details class="mx-own" data-own="${x.name}"${mxOpen.has(x.name) ? " open" : ""}><summary id="${id}">${mxCoverPic(v)}<span class="mx-row-text"><b>${esc(words)}</b><span class="note">${esc(COVER_WORDS[v] || v)}</span></span></summary>${mxCovers(x, v)}</details>`;
+  // A number: − and + a finger wide, and the number itself can be typed.
+  if (x.kind === "number") return `<div class="mx-row">${text("label", ` for="${id}"`)}<span class="mx-step"><button type="button" data-step="-1" data-for="${x.name}" aria-label="Less: ${esc(words)}"${v <= x.low ? " disabled" : ""}>−</button>` +
+    `<input type="number" inputmode="numeric" id="${id}" data-set="${x.name}" min="${x.low}" max="${x.high}" value="${v}">${MX_UNITS[x.name] ? `<span class="mx-unit">${esc(MX_UNITS[x.name])}</span>` : ""}<button type="button" data-step="1" data-for="${x.name}" aria-label="More: ${esc(words)}"${v >= x.high ? " disabled" : ""}>+</button></span></div>`;
+  return `<div class="mx-row wide">${text("label", ` for="${id}"`)}<input type="text" id="${id}" data-set="${x.name}" value="${esc(v.join(", "))}" placeholder="None" autocapitalize="words"></div>`;
 }
 function drawMixSettings() {
   const d = mxSettings, by = Object.fromEntries(d.described.map((x) => [x.name, x]));
+  const held = document.activeElement && $("mx-set-groups").contains(document.activeElement) ? document.activeElement.id : "";
   $("mx-set-who").textContent = d.user ? `For ${d.user}. The Siansa app changes the same.` : "The Siansa app changes the same.";
   const placed = new Set(MX_PARTS.flatMap(([, , lines]) => lines.flatMap((l) => [l.on, ...l.more])));
   const rest = d.described.map((x) => x.name).filter((n) => !placed.has(n));
-  const parts = MX_PARTS.concat(rest.length ? [["More", "", [{key: "more", name: "More", more: rest, note: () => plural(rest.length, "setting", "settings")}]]] : []);
-  $("mx-set-groups").innerHTML = parts.map(([title, sub, lines]) => {
-    const drawn = lines.filter((l) => (l.on && by[l.on]) || l.more.some((n) => by[n])).map((l) => {
-      const more = l.more.filter((n) => by[n]), tuned = mxTuned(l, d, by), open = mxOpen.has(l.key);
-      const tag = l.on ? `<span class="mx-tag${tuned ? " tuned" : ""}">${tuned ? "TUNED" : "AUTO"}</span>` : "";
-      const body = more.map((n) => mxSettingRow(by[n], d.settings[n])).join("") + (l.keep ? MX_KEEP : "") +
-        (tuned ? `<button type="button" class="btn" data-auto="${l.key}">Back to automatic</button>` : "");
-      const can = more.length || l.keep;
-      return `<div class="mx-line${open && can ? " open" : ""}" data-line="${l.key}"><div class="mx-line-head">` +
-        `<${can ? `button type="button" data-open="${l.key}" aria-expanded="${open}"` : "div"} class="mx-line-name"><b>${esc(l.name)}</b>${tag}<span class="note">${esc(l.note(d.settings))}</span></${can ? "button" : "div"}>` +
-        (l.on && by[l.on] ? `<input type="checkbox" class="mx-switch" data-set="${l.on}" aria-label="${esc(l.name)}" ${d.settings[l.on] ? "checked" : ""}>` : "") +
-        (can ? `<button type="button" class="mx-line-more" data-open="${l.key}" aria-label="${open ? "Close" : "Open"} ${esc(l.name)}">›</button>` : `<span class="mx-line-more" aria-hidden="true"></span>`) +
-        `</div>${can ? `<div class="mx-line-body">${body}</div>` : ""}</div>`;
-    }).join("");
-    return drawn ? `<h4>${esc(title)}</h4>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}<div class="mx-part">${drawn}</div>` : "";
+  const parts = MX_PARTS.concat(rest.length ? [["More", "", [{key: "more", name: "More", more: rest}]]] : []);
+  const part = parts.find(([title]) => mxTabKey(title) === mxTab) || parts[0];
+  $("mx-set-tabs").innerHTML = parts.map(([title, , lines]) => {
+    const changed = lines.some((l) => mxTuned(l, d, by));
+    return `<a href="#mixsettings=${mxTabKey(title)}"${title === part[0] ? ' aria-current="page"' : ""}>${esc(title)}${changed ? '<span class="count" title="Something here is changed">•</span>' : ""}</a>`;
+  }).join("");
+  $("mx-set-tabs").querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "nearest"});
+  const [, sub, lines] = part;
+  $("mx-set-groups").innerHTML = (sub ? `<p class="sub">${esc(sub)}</p>` : "") + lines.filter((l) => (l.on && by[l.on]) || l.more.some((n) => by[n])).map((l) => {
+    const v = d.settings, tuned = mxTuned(l, d, by), off = l.on && by[l.on] && !v[l.on];
+    let more = l.more.filter((n) => by[n] && (!MX_NEEDS[n] || v[MX_NEEDS[n]]));
+    let body, say = l.say || "";
+    const group = more.find((n) => /^cover_(now|daily|more)$/.test(n));
+    if (group) {  // a group's covers: its choice as pictures, and each mix's own under it where that's the choice
+      say = COVER_SAYS[v[group]] || COVER_WORDS[v[group]] || "";
+      body = mxCovers(by[group], v[group]) + (v[group] === "own" ? more.filter((n) => n !== group).map((n) => mxSettingRow(by[n], v[n])).join("") : "");
+    } else body = more.map((n) => mxSettingRow(by[n], v[n])).join("") + (l.keep ? MX_KEEP : "");
+    return `<div class="mx-card${off ? " off" : ""}" data-line="${l.key}"><div class="mx-card-head"><span class="mx-row-text"><h3>${esc(l.name)}</h3>${say ? `<span class="note">${esc(say)}</span>` : ""}</span>` +
+      (tuned ? `<button type="button" class="mx-reset" data-auto="${l.key}" aria-label="${esc(l.name)}: back to how it came">Reset</button>` : "") +
+      (l.on && by[l.on] ? `<input type="checkbox" class="mx-switch" id="mxs-${l.on}" data-set="${l.on}" aria-label="${esc(l.name)}" ${v[l.on] ? "checked" : ""}>` : "") +
+      `</div>${body}</div>`;
   }).join("");
   const kept = $("mx-keep"), days = mx.data && mx.data.keep_days;
   if (kept && days) {
     if (![...kept.options].some((o) => +o.value === days)) kept.add(new Option(`${days} days`, days));
     kept.value = String(days);
   }
+  if (held) $(held)?.focus({preventScroll: true});  // drawn again after a change: the control in hand stays in hand
 }
 // How long a mix given out stays playable (for everyone: Siansa Beats' own setting, not a listener's).
-var MX_KEEP = `<label class="row" for="mx-keep"><span>Keep a mix playable for</span><select id="mx-keep" title="How long a mix stays playable after it was made, from the app's recent plays">` +
-  [1, 3, 7, 14, 30, 90].map((n) => `<option value="${n}">${n} day${n === 1 ? "" : "s"}</option>`).join("") + `</select></label><p class="sub" id="mx-keep-note" role="status"></p>`;
+var MX_KEEP = `<label class="mx-row" for="mx-keep"><span class="mx-row-text"><b>Keep a mix playable for</b><span class="note" id="mx-keep-note" role="status">After it was made, from the app's recent plays</span></span><select id="mx-keep">` +
+  [1, 3, 7, 14, 30, 90].map((n) => `<option value="${n}">${n} day${n === 1 ? "" : "s"}</option>`).join("") + `</select></label>`;
 $("mx-set-groups").addEventListener("click", (e) => {
-  const opener = e.target.closest("[data-open]"), auto = e.target.closest("[data-auto]");
-  if (opener) {
-    const key = opener.dataset.open;
-    if (mxOpen.has(key)) mxOpen.delete(key); else mxOpen.add(key);
-    drawMixSettings();
-  } else if (auto && mxSettings) {  // that line's settings back to how they came
+  if (!mxSettings) return;
+  const pick = e.target.closest("[data-pick]"), step = e.target.closest("[data-step]"), auto = e.target.closest("[data-auto]");
+  const by = Object.fromEntries(mxSettings.described.map((x) => [x.name, x]));
+  if (pick) {
+    if (mxSettings.settings[pick.dataset.pick] !== pick.dataset.value) saveMixSettings({[pick.dataset.pick]: pick.dataset.value});
+  } else if (step) {  // − or +: to the next step of its range
+    const x = by[step.dataset.for], by_ = mxStep(x), now = mxSettings.settings[x.name];
+    const next = Math.max(x.low, Math.min(x.high, (+step.dataset.step > 0 ? Math.floor(now / by_) + 1 : Math.ceil(now / by_) - 1) * by_));
+    if (next !== now) saveMixSettings({[x.name]: next});
+  } else if (auto) {  // that card's settings back to how they came
     const line = MX_PARTS.flatMap(([, , lines]) => lines).find((l) => l.key === auto.dataset.auto);
-    const by = Object.fromEntries(mxSettings.described.map((x) => [x.name, x]));
-    if (line) saveMixSettings(Object.fromEntries(line.more.filter((n) => by[n]).map((n) => [n, by[n].default])));
+    if (line) saveMixSettings(Object.fromEntries([line.on, ...line.more].filter((n) => by[n]).map((n) => [n, by[n].default])));
   }
 });
+// Which mixes' own covers are open, kept over a redraw (a details' toggle doesn't bubble: caught on its way down).
+$("mx-set-groups").addEventListener("toggle", (e) => {
+  const own = e.target.dataset && e.target.dataset.own;
+  if (own) { if (e.target.open) mxOpen.add(own); else mxOpen.delete(own); }
+}, true);
 $("mx-set-back").addEventListener("click", () => { location.hash = "#mixes"; });
 $("mx-set-groups").addEventListener("change", async (e) => {
   const el = e.target.closest("[data-set]");
   if (!el || !mxSettings) return;
   const n = el.dataset.set, x = mxSettings.described.find((d) => d.name === n);
-  const value = x.kind === "on" ? el.checked : x.kind === "number" ? +el.value : el.value.split(",").map((w) => w.trim()).filter(Boolean);
+  const value = x.kind === "on" ? el.checked : x.kind === "number" ? Math.max(x.low, Math.min(x.high, Math.round(+el.value) || 0)) : x.kind === "choice" ? el.value : el.value.split(",").map((w) => w.trim()).filter(Boolean);
   await saveMixSettings({[n]: value});
 });
+$("mx-set-groups").addEventListener("input", (e) => { if (e.target.id === "mxs-renew_hours") $("mxs-renew_hours-said").textContent = renewWords(+e.target.value); });
+// Everything back: asked twice, as it can't be taken back.
+var mxResetAsked = 0;
 $("mx-set-reset").addEventListener("click", async () => {
   if (!mxSettings) return;
+  if (Date.now() - mxResetAsked > 6000) {
+    mxResetAsked = Date.now();
+    $("mx-set-reset").textContent = "Tap again to put everything back";
+    setTimeout(() => { $("mx-set-reset").textContent = "Everything back to how it came"; }, 6000);
+    return;
+  }
+  mxResetAsked = 0;
+  $("mx-set-reset").textContent = "Everything back to how it came";
   await saveMixSettings(Object.fromEntries(mxSettings.described.map((x) => [x.name, x.default])));
 });
 async function saveMixSettings(changes) {
   $("mx-set-note").textContent = "Saving…";
   try {
     mxSettings = await api("api/mixes/settings", {method: "POST", body: JSON.stringify({user: mxSettings.user, settings: changes})});
+    mx.seen.clear();
     drawMixSettings();
-    $("mx-set-note").textContent = "Saved. Make the mixes again to see them now.";
+    // A cover's style shows at once; what's in a mix shows in the next ones.
+    $("mx-set-note").textContent = Object.keys(changes).every((n) => n.startsWith("cover_")) ? "Saved. Covers changed." : "Saved. Shows in your next mixes.";
     refreshMixes();
   } catch (err) { $("mx-set-note").textContent = err.message; }
 }
@@ -2568,6 +2977,7 @@ $("mx-again").addEventListener("click", async () => {
   $("mx-set-note").textContent = "Making them again…";
   try {
     await api("api/mixes/again", {method: "POST", body: JSON.stringify({user: mxSettings.user})});
+    mx.seen.clear();
     await refreshMixes();
     $("mx-set-note").textContent = "Made again";
   } catch (err) { $("mx-set-note").textContent = err.message; }
@@ -3206,7 +3616,10 @@ function drawCommon(d) {
   const lf = (users.find((u) => u.user === d.user) || {}).lastfm || {};
   $("tm-lastfm").hidden = !!lf.connected;
   $("tm-lf-off-box").hidden = !lf.connected;
-  $("tm-lastfm-state").textContent = lf.connected
+  $("tm-lf-send").checked = !!lf.connected && !lf.paused;
+  $("tm-lastfm-state").textContent = lf.connected && lf.paused
+    ? `${d.user || "This listener"}'s listens aren't sent to Last.fm (${lf.name}): switched off. Still connected; switch it on to send new ones again.`
+    : lf.connected
     ? `${d.user || "This listener"}'s new listens are sent on to ${lf.name} on Last.fm: ${num(lf.sent)} sent` + (lf.waiting ? `, ${num(lf.waiting)} waiting` : "") +
       (lf.turned_away ? `, ${num(lf.turned_away)} not taken (too old, or turned away)` : "") + (lf.error ? `. ${lf.error}` : ".")
     : `Send ${d.user ? d.user + "'s" : "this listener's"} new listens on to a Last.fm account, as they come in. Listens from a file aren't sent.`;
@@ -3230,19 +3643,22 @@ function drawHero() {
     sub = tm.data ? (tm.data.totals.listens ? `${lxPlays(tm.data.totals.listens)} · ${tmHours(tm.data.totals.seconds)} hours` : "Nothing played") +
       (tm.data.period.year ? "" : ` · since ${new Date(all.first * 1000).toLocaleDateString(undefined, {year: "numeric", month: "long"})}`) : "Loading…";
   } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories and Last.fm"; }
+  else if (tab === "discover") { kicker = "Discover"; label = "Music you don't have yet"; sub = "From the artists you play, most of all this month. New each night."; }
   if (shown && shown.top) face = (shown.top.artists.find((a) => a.face) || {}).face;
   $("tm-kicker").textContent = kicker;
   $("tm-label").textContent = label;
   $("tm-sub").textContent = sub;
   if (currentView === "listening") $("page-name").textContent = `Listening · ${label}`;
-  document.querySelector(".tm-hero").style.setProperty("--face", face ? `url("${artUrl("artist", face, 640)}")` : "none");
+  document.querySelector('[data-view="listening"] .tm-hero').style.setProperty("--face", face ? `url("${artUrl("artist", face, 640)}")` : "none");
 }
 function drawShown() {
   const all = (tm.now && tm.now.all) || {}, nothing = tm.now && !all.listens;
   $("tm-empty").hidden = !nothing || tm.tab === "settings";
-  $("tm-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Settings.";
+  $("tm-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under the cog at the top.";
   document.querySelectorAll(".tm-panel").forEach((p) => { p.hidden = p.dataset.tab !== tm.tab || (nothing && tm.tab !== "settings"); });
   document.querySelectorAll(".tm-tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tm.tab)));
+  $("tm-cog").setAttribute("aria-pressed", String(tm.tab === "settings"));
+  $("tm-cog").title = tm.tab === "settings" ? "Close Listening settings" : "Listening settings";
   drawHero();
 }
 
@@ -3258,8 +3674,9 @@ function tmAgo(at) {
 // Travelling: a year (month null) or a month of it, or all time (both null), in the Time machine.
 function tmGo(year, month) { tm.year = year; tm.month = month; tm.picked = true; if (tm.tab !== "machine") tmTab("machine"); else refreshListening(); window.scrollTo({top: 0}); }
 // The part shown, kept in this browser (an old one's name, from before 0.59, opens This month).
-tm.tab = (() => { try { const kept = localStorage.getItem("beats-tm-tab"); return ["month", "profile", "machine", "settings"].includes(kept) ? kept : "month"; } catch (e) { return "month"; } })();
+tm.tab = (() => { try { const kept = localStorage.getItem("beats-tm-tab"); return ["month", "profile", "machine", "discover", "settings"].includes(kept) ? kept : "month"; } catch (e) { return "month"; } })();
 function tmTab(tab) {
+  if (tab === "settings" && tm.tab !== "settings") tm.before = tm.tab;  // where the cog goes back to
   tm.tab = tab;
   try { localStorage.setItem("beats-tm-tab", tab); } catch (e) { /* private window */ }
   document.querySelectorAll(".tm-tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
@@ -3267,6 +3684,8 @@ function tmTab(tab) {
   if (currentView === "listening") refreshListening();
 }
 document.querySelectorAll(".tm-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => { tmTab(b.dataset.tab); window.scrollTo({top: 0}); }));
+// The cog opens Listening's settings, and pressed again goes back to the part it was opened from.
+$("tm-cog").addEventListener("click", () => { tmTab(tm.tab === "settings" ? (tm.before || "month") : "settings"); window.scrollTo({top: 0}); });
 // Settings › Listeners: who has a history here, and joining two that are one person's (the owner, 15 Nov: "max"
 // from a file and "Max" from the app, both theirs).
 function drawPeople(users) {
@@ -3325,6 +3744,12 @@ async function refreshListening() {
       tm.data = got;
       if (k !== tm.dataKey) { tm.dataKey = k; drawMachine(got); }
     }
+    if (tm.tab === "discover") {
+      const got = await api("api/discover?" + base());
+      if (seq !== tm.seq) return;
+      tm.discover = got;
+      drawDiscover();
+    }
     if (has && tm.tab === "profile") {
       const p = await api("api/listens/profile?" + base());
       if (seq !== tm.seq) return;
@@ -3339,6 +3764,39 @@ async function refreshListening() {
   if (currentView === "listening" && !document.hidden) tm.refresh = setTimeout(refreshListening, 15000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && currentView === "listening") refreshListening(); });
+// ---- Listening › Discover (0.91) ----
+tm.dvPart = "artists";
+const DV_KIND = {album: "Album", ep: "EP", single: "Single", compile: "Compilation"};
+function dvRow(pic, round, title, line, link) {
+  const img = pic ? `<img loading="lazy" decoding="async" alt="" src="${esc(pic)}" onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'dv-blank'}))">` : '<span class="dv-blank"></span>';
+  return `<li${round ? ' class="round"' : ""}>${img}<span class="t"><b>${esc(title)}</b><span>${esc(line)}</span></span>` +
+    (link && /^https:\/\//.test(link) ? `<a href="${esc(link)}" target="_blank" rel="noopener">Deezer</a>` : "<span></span>") + "</li>";
+}
+function drawDiscover() {
+  const d = tm.discover;
+  if (!d) return;
+  const when = d.made ? `Worked out ${tmAgo(d.made)}` : "Not worked out yet";
+  const seeds = (d.seeds || []).slice(0, 3).map((s) => s.name);
+  $("dv-state").textContent = d.working ? "Looking now: this takes a minute or two…" :
+    `${when}${seeds.length ? `, most of all from ${seeds.join(", ")}` : ""}. Looked for again each night.`;
+  $("dv-again").disabled = !!d.working;
+  document.querySelectorAll("#dv-parts [data-dv]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dv === tm.dvPart)));
+  let rows = "";
+  if (tm.dvPart === "artists") {
+    rows = (d.artists || []).map((a) => dvRow(a.photo, true, a.name, `Like ${a.because.slice(0, 2).join(" and ")}` + (a.fans ? ` · ${num(a.fans)} fans` : ""), a.link)).join("");
+  } else if (tm.dvPart === "releases") {
+    rows = (d.releases || []).map((r) => dvRow(r.cover, false, r.title, [r.artist, DV_KIND[r.kind] || "Album", r.released].filter(Boolean).join(" · "), r.link)).join("");
+  } else {
+    rows = (d.missing || []).filter((m) => m.albums.length).map((m) => `<li class="dv-head">${esc(m.artist)}: you have ${m.have} of ${m.total} albums</li>` +
+      m.albums.map((a) => dvRow(a.cover, false, a.title, [DV_KIND[a.kind] || "Album", (a.released || "").slice(0, 4)].filter(Boolean).join(" · "), a.link)).join("")).join("");
+  }
+  $("dv-list").innerHTML = rows || `<li class="dv-head">${d.working || !d.made ? "Nothing yet." : "Nothing here today."}</li>`;
+}
+document.querySelectorAll("#dv-parts [data-dv]").forEach((b) => b.addEventListener("click", () => { tm.dvPart = b.dataset.dv; drawDiscover(); }));
+$("dv-again").addEventListener("click", async () => {
+  try { await api("api/discover/again", {method: "POST", body: JSON.stringify({user: tm.user || ""})}); refreshListening(); }
+  catch (e) { $("dv-state").textContent = e.message; }
+});
 $("tm-memory").addEventListener("change", async () => {
   try { await api("api/listens/memory", {method: "POST", body: JSON.stringify({minutes: +$("tm-memory").value})}); refreshListening(); }
   catch (e) { banner(e.message); }
@@ -3375,6 +3833,11 @@ $("tm-lastfm").addEventListener("submit", async (e) => {
     ["tm-lf-key", "tm-lf-secret", "tm-lf-name", "tm-lf-password"].forEach((id) => { $(id).value = ""; });
     refreshListening();
   } catch (err) { $("tm-lastfm-state").textContent = err.message; }
+});
+// Each listener's own switch (0.92): off sends nothing of theirs, still connected.
+$("tm-lf-send").addEventListener("change", async (e) => {
+  try { await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", paused: !e.target.checked})}); refreshListening(); }
+  catch (err) { e.target.checked = !e.target.checked; banner(err.message); }
 });
 $("tm-lf-off").addEventListener("click", async () => {
   if (!confirm("Stop sending listens on to Last.fm?")) return;
@@ -3457,7 +3920,8 @@ let logLines = [], logAfter = 0, logShow = "debug";
 const LOG_RANK = {debug: 0, info: 1, warn: 2, error: 3};
 function drawLog() {
   const box = $("log"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
-  const shown = logLines.filter((l) => LOG_RANK[l.level] >= LOG_RANK[logShow]);
+  // Requests (0.95): the request log's lines alone, at every level.
+  const shown = logLines.filter((l) => logShow === "requests" ? l.where === "requests" : LOG_RANK[l.level] >= LOG_RANK[logShow]);
   box.innerHTML = shown.map((l) => `<span class="${esc(l.level)}">${new Date(l.at * 1000).toLocaleTimeString()} ${esc(l.level.toUpperCase().padEnd(5))} ${esc(l.where)}: ${esc(l.message)}</span>`).join("\n") || "Nothing yet.";
   if (atEnd) box.scrollTop = box.scrollHeight;
 }
@@ -3472,6 +3936,18 @@ async function refreshLog(force) {
   logAfter = logLines[logLines.length - 1].n;
   drawLog();
 }
+// The analysis log on the Overview (0.82; 0.88.1, the owner: "just the analysis log when analysis is actually running"):
+// not there, and not asked for, when nothing is analysed or the analysis has said nothing lately.
+async function refreshNowLog() {
+  if (document.hidden || currentView !== "overview" || !analysing()) return;
+  let answer;
+  try { answer = await api("api/log?limit=6&level=info&analysis=1"); } catch (e) { return; }
+  const box = $("now-log");
+  $("now-log-box").hidden = !analysing() || !(answer.lines || []).length;
+  box.innerHTML = (answer.lines || []).map((l) => `<span class="${esc(l.level)}">${new Date(l.at * 1000).toLocaleTimeString()} ${esc(l.message)}</span>`).join("\n");
+  box.scrollTop = box.scrollHeight;
+}
+setInterval(refreshNowLog, 3000); refreshNowLog();
 $("log-debug").addEventListener("change", async (e) => {
   try { await api("api/log/level", {method: "POST", body: JSON.stringify({level: e.target.checked ? "debug" : "info"}),
     headers: {"Content-Type": "application/json"}}); } catch (err) { banner(err.message); }
@@ -3541,7 +4017,7 @@ function kindsOf(s) {
       now: (tr.total || 0) > (tr.scored || 0) ? "scoring songs now" : "", left: Math.max(0, (tr.total || 0) - (tr.scored || 0)), off: !tr.available},
     // 0.60.2 (the owner, 19 Nov: not on the Overview): of the songs with their beats found, how many have their vocals
     // found (separated, or instrumental by the voice model). It runs when the rest is done, or alone with Only vocals.
-    {id: "vocals", href: "#setup", name: "Vocals", what: "Where someone sings, bar by bar, at each end of a song: so DJ blends never lay two voices over each other.",
+    {id: "vocals", href: "#analysis", name: "Vocals", what: "Where someone sings, bar by bar, at each end of a song: so DJ blends never lay two voices over each other.",
       by: vo.available ? `<b>Hybrid Demucs</b>${where}` : "<b>None</b>: this image has no vocal separation model",
       done: (vo.separated || 0) + (vo.none || 0), total: vo.available ? (vo.separated || 0) + (vo.none || 0) + (vo.waiting || 0) + (vo.failed || 0) : null,
       // Songs a whole round couldn't do (0.61.1): not "to go", the rest being done.
@@ -3579,21 +4055,21 @@ function drawStart(s) {
   const vx = s.vocals || vocals;  // the vocals finder: switched on or off yet (0.61)
   const step = (done, title, text) => `<li data-done="${done}"><div><b>${title}</b><p class="sub">${text}</p></div></li>`;
   $("start-steps").innerHTML = [
-    step(server, "Add your music server", server ? "Done." : 'Under <a href="#setup">Setup › Music servers</a>: its address, user name and password, as you sign in to Siansa. Navidrome, Emby and Jellyfin work.'),
-    step(picked, "Choose the genre model", picked ? "Done." : 'Under <a href="#setup">Setup › Genre model</a>: Discogs-EffNet is quick on any machine; MAEST is more accurate but slow without a GPU. Each says what it\'s good at and what to watch out for.'),
+    step(server, "Add your music server", server ? "Done." : 'Under <a href="#setup">Settings › Servers</a>: its address, user name and password, as you sign in to Siansa. Navidrome, Emby and Jellyfin work.'),
+    step(picked, "Choose the genre model", picked ? "Done." : 'Under <a href="#analysis">Settings › Analysis</a>: Discogs-EffNet is quick on any machine; MAEST is more accurate but slow without a GPU. Each says what it\'s good at and what to watch out for.'),
     // Optional (0.61, the owner, 20 Nov): done once switched on or off; it doesn't keep this card up.
     step(!!(vx && (vx.chosen || !vx.available)), "Find vocals? (optional, slow)", vx && !vx.available ? "Not in this image." :
       vx && vx.chosen ? (vx.on ? "Switched on." : "Left off.") :
-      'Under <a href="#setup">Setup › Vocals for DJ blends</a>: so DJ blends never lay two voices over each other. <b style="display:inline">It takes much longer than the rest of the analysis</b>, most of all without a GPU. Leave it off if you don\'t use DJ blends.'),
+      'Under <a href="#analysis">Settings › Analysis</a>: so DJ blends never lay two voices over each other. <b style="display:inline">It takes much longer than the rest of the analysis</b>, most of all without a GPU. Leave it off if you don\'t use DJ blends.'),
     step(libs && songs, "Choose what to analyse", libs && songs ? "Done." : 'Under <a href="#libraries">Libraries</a>: switch on the libraries you want and press <b style="display:inline">Start analysis</b>. Try one small library first; a song takes a few seconds on a GPU and much longer on a CPU.'),
-    step(false, "Connect the Siansa app", 'In the app: Settings › Connections › Siansa Beats, with the address and key shown under <a href="#setup">Setup › Connect the Siansa app</a>. A password for this page is set there too, under Access.'),
+    step(false, "Connect the Siansa app", 'In the app: Settings › Connections › Siansa Beats, with the address and key shown under <a href="#connect">Settings › Connect apps</a>. A password for this page is set there too, under Access.'),
   ].join("");
 }
 function drawTiles(s) {
   $("tiles").innerHTML = kindsOf(s).map((k) => {
     const w = (n) => k.total ? `${Math.max(0, Math.min(100, 100 * n / k.total))}%` : "0";
     const alone = k.id === "vocals" && (s.vocals || {}).alone;
-    const state = k.off ? "not in this image" : k.switchedOff ? `switched off · <a href="#setup">switch on under Setup</a>` : s.paused && k.left && k.id !== "voice" && !alone ? `paused · ${num(k.left)} to go` : k.now ? `${k.now} · ${num(k.left)} to go` : k.waits ? `waits for the rest · ${num(k.left)} to go` : k.left ? `${num(k.left)} to go` : k.total ? `<span class="ok">✓ all done</span>` : "no songs yet";
+    const state = k.off ? "not in this image" : k.switchedOff ? `switched off · <a href="#analysis">switch on under Settings</a>` : s.paused && k.left && k.id !== "voice" && !alone ? `paused · ${num(k.left)} to go` : k.now ? `${k.now} · ${num(k.left)} to go` : k.waits ? `waits for the rest · ${num(k.left)} to go` : k.left ? `${num(k.left)} to go` : k.total ? `<span class="ok">✓ all done</span>` : "no songs yet";
     return `<div class="kind"><div class="top"><a href="${k.href}">${esc(k.name)}</a><span class="n">${k.total == null ? "–" : `${num(k.done)} <small>of ${num(k.total)}</small>`}</span></div>
       <div class="for">${esc(k.what)}</div>
       <div class="meter" aria-hidden="true"><span class="done" style="width:${w(k.done)}"></span><span class="failed" style="width:${w(k.failed)}"></span><span class="busy" style="width:${w(k.busy)}"></span></div>
@@ -3617,12 +4093,11 @@ function drawSetup(s) {
   const yes = (v, on, off) => `<span class="${v ? "yes" : "no"}">${v ? on : off}</span>`, cn = s.connections || {};
   $("setup-connections").innerHTML = [
     ["Page password", yes(cn.password, "set", "none: anyone on your network can open this page")],
-    ["Key for the app", yes(cn.api_key, "set", cn.password ? "none: the app uses the page password" : "none")],
+    ["One key for every app", yes(cn.api_key, "set (from before 0.97: listed under Devices with access)", "none")],
     ["Kept secrets", `encrypted with a key ${cn.secret_key === "container" ? "from the container (BEATS_SECRET_KEY)" : "in the data folder (secret.key)"}`],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
   $("pw-set").textContent = cn.password ? "Change password" : "Set password";
-  $("pw-remove").hidden = !cn.password; $("key-remove").hidden = !cn.api_key;
-  $("key-new").textContent = cn.api_key ? "Make a new key" : "Make a key for the app";
+  $("pw-remove").hidden = !cn.password;
   $("key-new").disabled = !cn.password; $("key-new").title = cn.password ? "" : "Set the page's password first: without one the page is open and the app needs no key";
   const left = cn.left_in_container || [];
   $("left-card").hidden = !left.length; $("left-names").textContent = left.join(", ");
@@ -3670,6 +4145,8 @@ function nowWork(s, total, queued) {
   const c = s.counts || {}, st = s.styles || {}, l = s.loudness || {}, so = s.sound || {}, tr = s.traits || {}, v = s.vocals || {};
   const who = (x) => x ? `${x.artist || ""} – ${x.title || ""}` : "";
   const beats = {done: c.done || 0, total: (c.songs || 0) - (c.skipped || 0)};
+  const fp = s.fingerprints || {};
+  if (checking) return {kind: "Checking", what: "Checking before analysing", step: ""};
   if (s.current) return {kind: "Beats", what: who(s.current), step: `${s.current.step} for ${fmt(s.current.for_seconds)} s` + (s.next ? ` · next: ${who(s.next)} (${s.next.step})` : ""), ...beats};
   if (s.reading && !queued) return {kind: "Reading the libraries", what: `Reading ${s.reading.server_name}'s libraries`,
     step: `${s.reading.library || "Starting"}: ${s.reading.songs == null ? "asking for its songs…" : `matching its ${num(s.reading.songs)} songs with those already here…`}`};
@@ -3677,6 +4154,7 @@ function nowWork(s, total, queued) {
   if (s.next) return {kind: "Beats", what: who(s.next), step: `${s.next.step} for ${fmt(s.next.for_seconds)} s`, ...beats};
   if (l.measuring) return {kind: "Loudness & key", what: who(l.measuring), step: "measuring", done: l.measured || 0, total: l.total || 0};
   if (so.hearing) return {kind: "Sound", what: who(so.hearing), step: "hearing it", done: so.heard ?? so.sound ?? 0, total: so.wanted ?? so.songs ?? 0};
+  if (fp.working) return {kind: "Fingerprints", what: who(fp.working), step: "fingerprinting it", done: fp.done || 0, total: fp.total || 0};
   if (st.current) return {kind: "Genres", what: who(st.current), step: "hearing its styles", done: st.done || 0, total: st.total || 0};
   if (tr.available && (tr.total || 0) > (tr.scored || 0)) return {kind: "Voice and mood", what: "Scoring songs", step: "from the sound already heard", done: tr.scored || 0, total: tr.total || 0};
   const vDone = (v.separated || 0) + (v.none || 0), vAll = vDone + (v.waiting || 0) + (v.failed || 0);
@@ -3688,12 +4166,15 @@ function nowWork(s, total, queued) {
       v.state === "waits for the rest of the analysis" ? "waits for the rest of the analysis" :
       v.state === "resting" ? `${num(v.stepped_past || 0)} songs can't be done yet; looking again in a minute` :
       v.state === "starting" ? "starting" : "looking for the next song…";
-    return {kind: "Vocals", what, step: step + (v.alone ? " · only vocals: the rest carries on after" : ""), done: vDone, total: vAll};
+    return {kind: "Vocals", what, step: step + (v.alone ? " · only vocals: the rest carries on after" : ""), done: vDone, total: vAll, waits: !v.working};
   }
   return null;
 }
 function drawNow(s, total, queued) {
   const w = nowWork(s, total, queued);
+  if (s.paused) analysedAt = 0;  // first: work can still be listed while paused
+  else if ((w && !w.waits) || queued) analysedAt = Date.now();
+  if (!analysing()) $("now-log-box").hidden = true;
   if (w) {
     $("now-what").textContent = w.what;
     $("now-step").textContent = w.step;
@@ -3703,8 +4184,11 @@ function drawNow(s, total, queued) {
     $("now-what").textContent = total ? (queued ? "Starting the next song…" : "All done") : "No songs yet";
     $("now-step").innerHTML = total ? "" : (libraries.some((l) => l.on) ? "Reading the libraries…" : 'Choose the libraries to analyse under <a href="#libraries">Libraries</a>.');
   }
-  const bar = !!(w && w.total);
-  $("now-bar").hidden = !bar;
+  // With nothing to count (checking, reading a library) the bar moves instead, and says what it's doing.
+  const bar = !!(w && w.total), moving = !!w && !bar && (checking || !!s.reading);
+  $("now-bar").hidden = !bar && !moving;
+  $("now-bar").classList.toggle("busy", moving);
+  if (moving) { $("now-meter").style.width = ""; $("now-count").textContent = w.kind + "…"; }
   if (bar) {
     $("now-meter").style.width = `${Math.max(0, Math.min(100, 100 * w.done / w.total))}%`;
     $("now-count").textContent = `${w.kind}: ${num(w.done)} of ${num(w.total)}`;
@@ -3795,7 +4279,7 @@ async function chooseStyleModel(id) {
   try {
     const r = await api("api/style/model", {method: "POST", body: JSON.stringify({model: id})});
     styleModels = r;
-    $("style-note").innerHTML = r.doubted ? `${esc(name)} from now on: ${num(r.doubted)} songs are marked to be heard again with it, then heard while the queue is empty. <a href="#libraries">Progress is under Libraries.</a>` : `${esc(name)} is in use.`;
+    $("style-note").innerHTML = r.doubted ? `${esc(name)} from now on: ${num(r.doubted)} songs are marked to be heard again with it, then heard while the queue is empty. <a href="#overview">Progress is on the Overview.</a>` : `${esc(name)} is in use.`;
     drawStyleModels(); statusLoop();
   } catch (e) { $("style-note").textContent = e.message; drawStyleModels(); }
 }
@@ -3818,21 +4302,48 @@ $("pw-remove").addEventListener("click", async () => {
   catch (err) { $("pw-note").textContent = err.message; }
 });
 $("key-new").addEventListener("click", async () => {
-  if (status && status.connections.api_key && !confirm("Make a new key? The one the app has now stops working until you give it the new one.")) return;
+  const name = $("key-name").value.trim();
+  if (!name) { $("pw-note").textContent = "Name the key first: what it's for."; return; }
   try {
-    const r = await api("api/access/key", {method: "POST"});
-    $("key-text").textContent = r.key; $("key-shown").hidden = false; $("pw-note").textContent = ""; statusLoop();
+    const r = await api("api/access/key", {method: "POST", body: JSON.stringify({name})});
+    $("key-text").textContent = r.key; $("key-shown").hidden = false; $("key-name").value = ""; $("pw-note").textContent = "";
+    drawDevices();
   } catch (err) { $("pw-note").textContent = err.message; }
 });
 $("key-copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("key-text").textContent); $("key-copy").textContent = "Copied"; }
   catch (e) { const r = document.createRange(); r.selectNodeContents($("key-text")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
 });
-$("key-remove").addEventListener("click", async () => {
-  if (!confirm("Remove the app's key? The app then needs the page's password, or nothing when there's none.")) return;
-  try { await api("api/access/key", {method: "DELETE"}); $("key-shown").hidden = true; $("pw-note").textContent = "Key removed."; statusLoop(); }
+
+// ---- the devices with access (0.96, 0.97) ----
+// Each device with access (0.96, 0.97): its kind, when it was added, when it was last used and by what, and Remove.
+const DEVICE_KIND = {tv: "TV", phone: "Phone", app: "Key"};
+function lastUsed(when, by) {
+  if (!when) return "not used yet";
+  return `last used ${new Date(when * 1000).toLocaleString()}` + (by ? ` by ${by}` : "");
+}
+async function drawDevices() {
+  let r;
+  try { r = await api("api/devices"); } catch (e) { return; }
+  const rows = r.devices.map((d) =>
+    `<li><b>${esc(d.name)}</b> <span class="sub">${esc(DEVICE_KIND[d.kind] || "Device")} · added ${esc(new Date(d.added * 1000).toLocaleDateString())}${d.added_by ? " by " + esc(d.added_by) : ""} · ${esc(lastUsed(d.used, d.by))}</span> <button type="button" data-device="${esc(d.id)}" data-added="${r.devices.filter((t) => t.added_by_id === d.id).length}">Remove</button></li>`);
+  if (r.shared) rows.push(`<li><b>One key for every app</b> <span class="sub">from before 0.97, shared by whatever was given it · ${esc(lastUsed(r.shared.used, r.shared.by))}</span> <button type="button" data-shared="1">Remove</button></li>`);
+  $("devices").innerHTML = rows.length ? rows.join("") : "<li>None yet.</li>";
+}
+$("devices").addEventListener("click", async (e) => {
+  const id = e.target.dataset?.device, shared = e.target.dataset?.shared;
+  if (shared) {
+    if (!confirm("Remove the one key every app shared? Every app given it stops working until it has a key of its own.")) return;
+    try { await api("api/access/key", {method: "DELETE"}); drawDevices(); statusLoop(); } catch (err) { $("pw-note").textContent = err.message; }
+    return;
+  }
+  const added = Number(e.target.dataset?.added || 0);
+  if (!id || !confirm("Remove this one's access? Its key stops working: it needs adding again to reach Siansa Beats." +
+    (added ? ` The ${added === 1 ? "TV" : added + " TVs"} it added lose${added === 1 ? "s" : ""} theirs too.` : ""))) return;
+  try { await api("api/devices/" + encodeURIComponent(id), {method: "DELETE"}); drawDevices(); }
   catch (err) { $("pw-note").textContent = err.message; }
 });
+drawDevices();
 
 // ---- loudness, fades and key ----
 function soundCell(m) {

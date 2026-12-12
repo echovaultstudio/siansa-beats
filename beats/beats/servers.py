@@ -274,7 +274,7 @@ class Servers:
 def clean_url(url):
     """A server's address as typed or pasted, cleaned: what the browser showed (``http://nas:8096/web/index.html#!/home``,
     ``http://nas:4533/app/#/album``) is cut back to the server itself."""
-    url = re.split(r"[#?]", str(url or "").strip(), 1)[0].rstrip("/")
+    url = re.split(r"[#?]", str(url or "").strip(), maxsplit=1)[0].rstrip("/")
     return re.sub(r"(/web(/index\.html)?|/app|/index\.html)$", "", url, flags=re.I).rstrip("/")
 
 

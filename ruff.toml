@@ -1,0 +1,13 @@
+# Ruff (checks.yml): rules that find likely mistakes, not style.
+[lint]
+select = ["E9", "F", "B"]
+ignore = [
+  "B905",  # zip() without strict=
+  "B008",  # os.path.join as a default: the same each time
+]
+
+[lint.per-file-ignores]
+# Functions made in a loop and called in the same turn of it.
+"beats/tests/real_servers.py" = ["B023"]
+"beats/demo/build.py" = ["B023"]
+"beats/beats/mediabrowser.py" = ["B023"]

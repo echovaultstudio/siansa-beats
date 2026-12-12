@@ -52,8 +52,9 @@ it learnt about an artist for a day, so similar artists show a day later for art
 
 ## What it sends
 
-Only to the address you entered: the id of the song (or the name of the artist) asked about. Nothing about who is
-listening. It changes nothing in Navidrome.
+Only to the address you entered: the id of the song (or the name of the artist) asked about, and the plugin's name
+and version (`SiansaBeatsNavidrome/1.1.0`, from 1.1.0), so Siansa Beats' log says which requests are the plugin's.
+Nothing about who is listening. It changes nothing in Navidrome.
 
 ## Build it
 

@@ -194,7 +194,7 @@ RUN for try in 1 2 3 4 5; do \
         && break || { echo "download $try failed, trying again"; rm -f /models/hdemucs_high_trained.pt; sleep 15; }; \
     done \
  && python -c "import torch, hashlib; from torchaudio.models import hdemucs_high; \
-m = hdemucs_high(sources=['drums', 'bass', 'other', 'vocals']); m.load_state_dict(torch.load('/models/hdemucs_high_trained.pt', map_location='cpu')); \
+m = hdemucs_high(sources=['drums', 'bass', 'other', 'vocals']); m.load_state_dict(torch.load('/models/hdemucs_high_trained.pt', map_location='cpu', weights_only=True)); \
 print('vocal separation model loads:', sum(p.numel() for p in m.parameters()), 'parameters, sha256', hashlib.sha256(open('/models/hdemucs_high_trained.pt', 'rb').read()).hexdigest())"
 
 # Everything that doesn't change with Beats' own code comes before it, so an update is the layers from here on only.

@@ -14,7 +14,7 @@ every call. Siansa Beats answers these itself, from the songs' sound:
     findSonicPath               a path of songs from one to another
     getSimilarSongs(2)          a song's radio (an album's or artist's is the server's own)
     getPlaylists, getPlaylist   the server's, and the listener's mixes of now as playlists
-    getCoverArt                 a mix's cover: its first song's
+    getCoverArt                 a mix's cover: drawn here (0.85), else its first song's
     scrobble                    passed on, and kept as a listen here, so the mixes learn from any app
 
 The music server must speak OpenSubsonic itself (Navidrome and the like). The answers made here are in the format
@@ -234,6 +234,11 @@ class Rest:
             return handler._send(HTTPStatus.BAD_GATEWAY, {"error": f"{server['name']} can't be reached"}, headers=OPEN)
         with upstream:
             status = getattr(upstream, "status", None) or upstream.code
+            try:  # for the request log (0.95)
+                handler._size = int(upstream.headers.get("Content-Length"))
+            except (TypeError, ValueError):
+                handler._size = None
+            handler._kind = upstream.headers.get("Content-Type", "")
             handler.send_response(status)
             for name in ANSWERED_WITH:
                 if upstream.headers.get(name):
@@ -398,6 +403,12 @@ class Rest:
             return False
         self._base(server, params)
         mix, at = self._mix(server, params, params["id"])
+        # Its own cover, drawn here (0.85); its first song's, as before, when that can't be made.
+        size = params.get("size") or ""
+        drawn = self.app.mixes.cover(params.get("u") or "", mix["key"], int(size) if size.isdigit() else 640) if mix.get("key") else None
+        if drawn:
+            handler._send(HTTPStatus.OK, drawn, "image/jpeg", {"Cache-Control": "private, max-age=86400"})
+            return True
         _, items = self._playlist(server, mix, at, params.get("u") or "")
         entry = self._ask(server, "getSong", params, id=items[0]).get("song") if items else None
         if not entry or not entry.get("coverArt"):

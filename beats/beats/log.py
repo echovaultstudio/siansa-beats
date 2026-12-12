@@ -23,6 +23,10 @@ logger = logging.getLogger("siansa_beats")
 LEVELS = {"debug": logging.DEBUG, "info": logging.INFO, "warn": logging.WARNING, "warning": logging.WARNING,
           "error": logging.ERROR}
 KEPT = 5000  # lines kept for the page and the download
+# The modules whose lines are the analysis' own, for the Overview's analysis log (0.88.1); a line from elsewhere is one
+# too when it's logged with ``extra={"analysis": True}``.
+ANALYSIS = frozenset(("worker", "analyser", "hear", "fingerprint", "vocals", "style", "drive", "traits"))
+ANALYSIS_SECONDS = 600  # older lines are of a run before
 
 # Query parameters and headers that carry a secret: Subsonic's token, salt and password, API keys, bearer tokens.
 _SECRET_PARAM = re.compile(r"(?i)([?&](?:t|s|p|password|token|api_?key|apikey|jwt|access_token)=)[^&\s\"']*")
@@ -59,7 +63,8 @@ class Ring(logging.Handler):
             with self.lock_:
                 self.count += 1
                 self.lines.append({"n": self.count, "at": record.created, "level": _name(record.levelno),
-                                   "where": record.name.rpartition(".")[2], "message": message})
+                                   "where": record.name.rpartition(".")[2], "message": message,
+                                   "analysis": record.module in ANALYSIS or getattr(record, "analysis", False)})
         except Exception:  # a log line never breaks the service
             self.handleError(record)
 
@@ -103,11 +108,15 @@ def get(name):
     return logger.getChild(name)
 
 
-def lines(after=0, limit=500, least="debug"):
-    """The latest ``limit`` lines numbered above ``after``, at ``least`` that level, oldest first."""
+def lines(after=0, limit=500, least="debug", analysis=False):
+    """The latest ``limit`` lines numbered above ``after``, at ``least`` that level, oldest first. With ``analysis``, only
+    the analysis' own lines of the last ten minutes."""
     floor = LEVELS.get(least, logging.DEBUG)
     with ring.lock_:
         kept = [l for l in ring.lines if l["n"] > after and LEVELS.get(l["level"], logging.ERROR) >= floor]
+    if analysis:
+        since = time.time() - ANALYSIS_SECONDS
+        kept = [l for l in kept if l["analysis"] and l["at"] >= since]
     return kept[-limit:] if limit else kept
 
 

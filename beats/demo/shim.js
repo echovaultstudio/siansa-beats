@@ -118,12 +118,41 @@
     let rows = answers["songs:all"];
     if (show !== "all" && answers["songs:" + show]) { const ids = new Set(answers["songs:" + show]); rows = rows.filter((r) => ids.has(r.id)); }
     if (find) rows = rows.filter((r) => find.split(/\s+/).every((word) => `${r.title} ${r.artist} ${r.album}`.toLowerCase().includes(word)));
+    // Browse (0.84): a title's first letter, an artist, an album.
+    if (q.get("letter")) rows = rows.filter((r) => filed(r.title) === q.get("letter"));
+    for (const part of ["artist", "album"]) if (q.get(part) != null) rows = rows.filter((r) => named(r[part]).toLowerCase() === q.get(part).trim().toLowerCase());
     return limit ? rows.slice(0, limit) : rows;
+  }
+  const named = (x) => (x || "").trim();
+  const filed = (x) => { const first = named(x).slice(0, 1).toUpperCase(); return first >= "A" && first <= "Z" ? first : "#"; };
+  // The artists or albums, as the service groups them (store.browse).
+  function browseList(q) {
+    const albums = q.get("kind") === "albums", key = albums ? "album" : "artist", other = albums ? "artist" : "album";
+    const find = (q.get("find") || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const failed = new Set(answers["songs:failed"] || []), done = new Set(answers["songs:done"] || []);
+    const groups = new Map();
+    for (const r of answers["songs:all"]) {
+      if (albums && q.get("artist") != null && named(r.artist).toLowerCase() !== q.get("artist").trim().toLowerCase()) continue;
+      if (!find.every((word) => (albums ? `${r.album} ${r.artist}` : `${r.artist}`).toLowerCase().includes(word))) continue;
+      const id = named(r[key]).toLowerCase();
+      const g = groups.get(id) || {name: named(r[key]), songs: 0, done: 0, failed: 0, seen: new Map()};
+      g.songs++; g.done += done.has(r.id) ? 1 : 0; g.failed += failed.has(r.id) ? 1 : 0; g.seen.set(named(r[other]).toLowerCase(), named(r[other]));
+      groups.set(id, g);
+    }
+    let rows = [...groups.values()].filter((g) => q.get("look") !== "1" || g.failed)
+      .map((g) => ({name: g.name, songs: g.songs, others: g.seen.size, done: g.done, failed: g.failed, artist: albums && g.seen.size === 1 ? [...g.seen.values()][0] : null}))
+      .sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
+    const letters = [...new Set(rows.map((g) => filed(g.name)))].sort((a, b) => a.localeCompare(b));
+    if (q.get("letter")) rows = rows.filter((g) => filed(g.name) === q.get("letter"));
+    const offset = +(q.get("offset") || 0), limit = +(q.get("limit") || 25);
+    return {rows: rows.slice(offset, offset + limit), total: rows.length, letters};
   }
 
   async function get(path, q) {
     const key = path + (q.toString() ? "?" + sorted(q) : "");
     if (path === "api/songs") return ok(songsList(q));
+    if (path === "api/browse") return ok(browseList(q));
+    if (path === "api/discover") return ok(discoverDemo());
     if (path === "api/mixes" && !q.get("part") && mixesTurn) return ok(answers["mixes:again"][(mixesTurn - 1) % answers["mixes:again"].length]);
     if (path === "api/voice/songs") {
       const whole = answers[`api/voice/songs?limit=1000&line=${q.get("line")}&offset=0&order=${q.get("order")}`];
@@ -132,12 +161,30 @@
       const list = Object.keys(whole).find((k) => Array.isArray(whole[k]));
       return ok({...whole, [list]: whole[list].slice(offset, offset + limit)});
     }
-    if (path === "api/log") return ok(+q.get("after") ? {...answers["api/log?after=0&limit=1000"], lines: []} : answers["api/log?after=0&limit=1000"]);
+    if (path === "api/log") {  // the latest lines, as many as asked for and at least as loud as asked (the Overview's small log)
+      const all = answers["api/log?after=0&limit=1000"], rank = {debug: 0, info: 1, warn: 2, error: 3}, least = rank[q.get("level")] || 0;
+      if (+q.get("after")) return ok({...all, lines: []});
+      const lines = all.lines.filter((l) => (rank[l.level] ?? 3) >= least && (!q.get("analysis") || l.analysis));
+      return ok({...all, lines: +q.get("limit") ? lines.slice(-q.get("limit")) : lines});
+    }
     const song = path.match(/^api\/songs\/([^/]+)$/);
     if (song) { const all = await songPages(), found = all[decodeURIComponent(song[1])]; return found ? ok(found) : no("That song isn't in the demo.", 404); }
     if (key in answers) return answers[key] && answers[key].missing ? { status: 404, body: JSON.parse(answers[key].missing) } : ok(answers[key]);
     if (path in answers) return ok(answers[path]);
     return miss(key);
+  }
+  // Listening › Discover (0.91): the real one asks Deezer each night; the demo's artists and albums are made up.
+  function discoverDemo() {
+    const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    const a = (name, like, fans) => ({name, photo: null, fans, albums: 4, link: null, because: [like], servers: ["main"]});
+    const al = (title, kind, released) => ({title, kind, released, cover: null, link: null});
+    return {
+      user: "", made: Date.now() / 1000 - 5 * 3600, working: false,
+      seeds: [{name: "The Glass Orchards", weight: 1}, {name: "Northwind Choir", weight: 0.6}],
+      artists: [a("Paper Lanterns", "The Glass Orchards", 48210), a("Low Tide Radio", "The Glass Orchards", 12044), a("Copper Hills", "Northwind Choir", 3302)],
+      releases: [{...al("Small Hours", "single", day(3)), artist: "The Glass Orchards"}, {...al("Winter Light", "album", day(40)), artist: "Northwind Choir"}],
+      missing: [{artist: "The Glass Orchards", have: 2, total: 4, albums: [al("First Frost", "album", "2019-02-01"), al("Shoreline", "ep", "2017-06-12")]}],
+    };
   }
   const sorted = (q) => new URLSearchParams([...q.entries()].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))).toString();
   function miss(key) { misses.push(key); console.warn("The demo has no answer for", key); return no("That isn't in the demo.", 404); }
@@ -153,6 +200,7 @@
       return ok(kept);
     }
     if (path === "api/mixes/keep") { answers["api/mixes/settings"].keep_days = body.days; return ok({keep_days: body.days}); }
+    if (path === "api/discover/again") return ok({user: "", started: false});
     if (path === "api/mixes/again") { mixesTurn += 1; return ok({user: answers["api/mixes/settings"].user, times: mixesTurn}); }
     if (path === "api/vocals") {
       for (const where of [answers["api/vocals"], answers["api/status"].vocals]) for (const k of ["on", "only_sung", "alone"]) if (k in body) where[k] = body[k];

@@ -69,6 +69,12 @@ func setting(key string) string {
 }
 
 // ask gets path from Siansa Beats with query, and reads its JSON answer into out.
+// version is the plugin's own, kept equal to manifest.json's (a test checks).
+const version = "1.1.0"
+
+// userAgent is how the plugin names itself to Siansa Beats, whose request log (0.95) shows it on each line.
+const userAgent = "SiansaBeatsNavidrome/" + version
+
 func ask(path string, query url.Values, out any) error {
 	base := strings.TrimRight(setting("url"), "/")
 	if base == "" {
@@ -77,7 +83,7 @@ func ask(path string, query url.Values, out any) error {
 	if server := setting("server"); server != "" {
 		query.Set("server", server)
 	}
-	headers := map[string]string{"Accept": "application/json"}
+	headers := map[string]string{"Accept": "application/json", "User-Agent": userAgent}
 	if key := setting("key"); key != "" {
 		headers["Authorization"] = "Bearer " + key
 	}

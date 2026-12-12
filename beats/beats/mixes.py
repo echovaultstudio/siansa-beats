@@ -58,9 +58,11 @@ import random
 import sqlite3
 import threading
 import time
+import urllib.parse
 
 import numpy as np
 
+from . import cover
 from . import mix_settings
 
 from . import genres as genres_module
@@ -84,6 +86,10 @@ SIZE = 40  # songs in a mix
 FAMILIAR = 0.4  # the share of a mix that's the listener's own songs of that group
 FRESH_DAYS = 45  # the songs around them weren't played for this long
 PER_ARTIST = 2
+# Where each group starts its round of cover styles when the listener chose "a mix of all" for it (0.89).
+MIX_STARTS = {"now": 0, "daily": 4, "more": 6}
+# The covers drawn ahead for the mixes of now (0.90): the page's, and the two the Siansa app asks for (without a name).
+COVERS_AHEAD = ((300, True), (300, False), (640, False))
 REPEAT_DAYS = 30
 FORGOTTEN_DAYS = 180
 # How much the hour and the daylight move a group up or down, by what the mixes are made from: the less Siansa Beats
@@ -113,6 +119,8 @@ LOW, HIGH = 0.42, 0.58  # where low ends and high starts, as a share of the libr
 NAMED_FOR = 0.6  # a name says a genre only when this much of the mix is in it
 AI_WAIT = 12  # seconds the app's ask waits for the AI's names of new mixes before it gets their own
 NAMES_REMEMBERED = 14  # days of the AI's names it's told not to give again
+PIN = "mix_pin:"  # + the listener: {"at"}, the moment their mixes are made for while they choose how often (0.86)
+BREAK_HOURS = 2  # no listen for this long is a break: coming back after one is when new mixes may come
 AHEAD_MINUTES = 10  # the next part of the day's mixes are made this long before it starts
 KEEP_DAYS = 7  # how long a mix given out is kept, unless the page says otherwise (setting "mixes_keep_days")
 KEEP_MOST = 90
@@ -134,6 +142,10 @@ CREATE TABLE IF NOT EXISTS kept_mixes (
     user TEXT, key TEXT, name TEXT, about TEXT, why TEXT, songs TEXT, made REAL, PRIMARY KEY (user, key)
 );
 CREATE INDEX IF NOT EXISTS kept_mixes_by_made ON kept_mixes (made);
+-- The AI's name and cover design for a mix (0.90): kept, so a restart asks for none of them again.
+CREATE TABLE IF NOT EXISTS mix_names (
+    user TEXT, day INTEGER, mix_id TEXT, signature TEXT, name TEXT, design TEXT, PRIMARY KEY (user, day, mix_id, signature)
+);
 """
 KEPT = 64  # answers kept
 SAME = 0.5  # two groups are one when their centres are nearer than this share of their songs' own distance to them
@@ -383,15 +395,25 @@ class Mixes:
         self._lock = threading.Lock()
         self._kept = {}  # what was asked -> its answer, while nothing it's made from changed
         self._names = {}  # (listener, day, mix id, its songs) -> the AI's name for it
+        self._designs = {}  # the same -> the AI's design for its cover (0.85)
         self._weather = {}  # listener -> the last weather word the app said (0.61.3)
         # Made again by hand (0.60.4, the owner: a button to make the mixes again after changing how they're made):
         # listener -> (the day, how many times), so the same day's mixes are picked anew; a new day starts afresh.
         self._again = {}
         self._naming = set()  # what's being named now
+        self._drawing = set()  # (listener, the mixes) whose covers are being drawn ahead
+        self._draw_lock = threading.Lock()  # one cover drawn at a time: twelve at once were each slower
+        self._last_art = None  # (a mix's songs, a style) -> its pictures, for the same mix's next size
+        self.cover_dir = None  # where drawn covers are kept (the data folder's mix-covers; in memory alone without)
+        self._remembered = False  # whether the AI's kept names were read
         self.asked = {}  # listener -> (tz, lat, lon, server, size): how the app last asked, to make theirs ahead
-        self._stored = {}  # (listener, key) -> (name, about) as kept in the database: written again only when changed
+        self._stored = {}  # (listener, key) -> (name, about, cover, songs) as kept in the database: written again only when changed
+        self._drawn = {}  # (a cover's version, size, its art) -> its JPEG, drawn once
+        self.art = None  # beats.art.Art, set by the service: a mix's covers are made from its own pictures (0.87)
         with store._write():
             store.db.executescript(SCHEMA)
+            if "cover" not in {r[1] for r in store.db.execute("PRAGMA table_info(kept_mixes)")}:
+                store.db.execute("ALTER TABLE kept_mixes ADD COLUMN cover TEXT")  # 0.85: the design of a mix's cover
         self._scale = None  # (the store's writes it was read at, energies sorted, valences sorted, {song: (energy, valence)})
 
     def listeners(self):
@@ -406,18 +428,225 @@ class Mixes:
         at another time); ``lat`` and ``lon`` say where the listener is, instead of the time zone's city."""
         user = self.listens.who(user)
         at = int(at if at is not None else self.now())
-        kept, light = self._made(user, tz, at, server, lat, lon, part, days, size, weather)
-        answer = {"user": user, "at": at, "tz": tz, "keep_days": self.keep_days(), **self._named(user, kept)}
+        # The moment they're made for: now, or an earlier one while the listener's mixes aren't due to change (0.86).
+        made_for = self._when(user, at) if part is None and days is None else at
+        # A look at another time than now (the page's) never waits for the AI's names (0.89.1, the owner: "flicking
+        # through mixes times is really slow", six to nine seconds each): the answer says they're on their way.
+        kept, light = self._made(user, tz, made_for, server, lat, lon, part, days, size, weather, wait_names=part not in SUITS)
+        answer = self._answer(user, at, made_for, tz, kept)
+        if part is None and days is None:  # the mixes of now: their covers drawn before they're asked for
+            self.covers_ahead(user, answer)
+        return answer
+
+    def _answer(self, user, at, made_for, tz, kept):
+        """What's said of the mixes ``kept``: named, kept playable, each with where its cover is."""
+        answer = {"user": user, "at": at, "made_for": made_for, "tz": tz, "keep_days": self.keep_days(), **self._named(user, kept)}
         if not self.settings(user)["ai_names"]:  # names from the sound only, as the listener chose
             answer["shelves"] = [dict(sh, mixes=[dict(m, name=m["sound_name"], about=m["sound_about"], named="sound") for m in sh["mixes"]])
                                  for sh in answer["shelves"]]
+        own_covers = not self.settings(user)["ai_covers"]
         for sh in answer["shelves"]:
             for m in sh["mixes"]:
                 m.pop("sound_name", None)
                 m.pop("sound_about", None)
                 m.pop("moment", None)
+                if own_covers and m["covered"] == "ai":
+                    m["design"], m["covered"] = cover.plain(m["key"], m.get("energy"), m.get("mood")), "beats"
         self._keep(user, answer)
+        for sh in answer["shelves"]:
+            for m in sh["mixes"]:  # the design stays here: the answer says where the picture is
+                design = m.pop("design")
+                m["cover"] = "api/mixes/cover/" + urllib.parse.quote(m["key"], safe="") + "?" + urllib.parse.urlencode(
+                    {"user": user or "", "v": cover.version(design, m["name"])})
+        with self._lock:  # the AI is still naming this day's mixes: asked again shortly, they have its names
+            answer["naming"] = any(token[0] == user and token[1] == kept["day"] for token in self._naming)
         return answer
+
+    ART_SONGS = 12  # of a mix, asked for their pictures: its first ones, until enough different ones are found
+    ART_SONGS_MOST = 40  # for a style made of many (ten artists, a mosaic)
+
+    @staticmethod
+    def _cover_style(chosen, shelf, mix_id, place=0):
+        """The style the listener chose for the cover of the mix ``mix_id``, the ``place``-th of the group ``shelf``
+        ("now", "daily" or "more"), as ``{"style"}``; nothing where it's left to the AI or to Siansa Beats. 0.89: a
+        group has one style, or "mix", a different one for each of its mixes in turn; More of you's can each keep
+        their own (0.88)."""
+        style = chosen.get(f"cover_{shelf}", "auto")
+        if style == "own":
+            style = chosen.get(f"cover_{mix_id}", "auto")
+        if style == "mix":  # each group starts its round somewhere else, so two groups side by side don't match
+            styles = cover.cover_art.STYLES
+            style = styles[(place + MIX_STARTS.get(shelf, 0)) % len(styles)]
+        return {"style": style} if style in cover.cover_art.STYLES else {}
+
+    def _art_of(self, song_ids, style=None):
+        """A mix's own pictures, from the music server through :mod:`beats.art` (kept in the data folder once
+        fetched): ``({"covers": [different ones], "artists": [different artists' pictures]}, a few letters that
+        change when they do)``, as many of each as ``style`` is drawn from (:data:`beats.cover_art.NEEDS`; four
+        covers and one artist otherwise). ``(None, "")`` without any, or without Pillow."""
+        if self.art is None or not song_ids:
+            return None, ""
+        want_covers, want_artists = cover.cover_art.NEEDS.get(style, cover.cover_art.NEEDS_ELSE)
+        many = want_covers > 4 or want_artists > 1
+        covers, artists, seen, marks = [], [], set(), []
+        try:
+            for song_id in song_ids[:self.ART_SONGS_MOST if many else self.ART_SONGS]:
+                if len(covers) >= want_covers and len(artists) >= want_artists:
+                    break
+                found = self.art.get("cover", song_id, 640)
+                mark = hashlib.sha256(found[0]).hexdigest() if found else None
+                if mark and mark not in seen:
+                    seen.add(mark)  # seen, wanted or not: a server gives the cover again where it has no artist's picture
+                    if len(covers) < want_covers:
+                        picture = cover.cover_art.load(found[0])
+                        if picture is not None:
+                            covers.append(picture)
+                            marks.append(mark)
+                if len(artists) < want_artists:
+                    photo = self.art.get("artist", song_id, 640)
+                    mark = hashlib.sha256(photo[0]).hexdigest() if photo else None
+                    if mark and mark not in seen:
+                        seen.add(mark)
+                        picture = cover.cover_art.load(photo[0])
+                        if picture is not None:
+                            artists.append(picture)
+                            marks.append("artist:" + mark)
+        except Exception:  # noqa: BLE001 - the server's away: the cover without art, drawn again when it's asked for
+            _log.exception("A mix's pictures couldn't be had for its cover")
+        if not covers and not artists:
+            return None, ""
+        return {"covers": covers, "artists": artists}, hashlib.sha256("|".join(sorted(marks)).encode()).hexdigest()[:10]
+
+    def _when(self, user, at, asked=True):
+        """The moment ``user``'s mixes are made for when they're asked for at ``at``. ``at`` itself unless the listener
+        chose how often new ones come (0.86): then the moment of the set they have, until a new one is due.
+
+        - ``renew_hours``: a set stays at least that many hours.
+        - ``renew_listening``: and a new one comes only when they're back after a break, no listen for
+          :data:`BREAK_HOURS` hours, and they've listened to something since the set they have was made. So a set
+          never changes in the middle of listening, and none is made while they're away.
+
+        ``asked`` false is the making ahead, which never starts a new set: None when there's no set to keep ready."""
+        chosen = self.settings(user)
+        hours, listening = chosen["renew_hours"], chosen["renew_listening"]
+        if not hours and not listening:
+            return at
+        pin = self.store.setting(PIN + (user or ""))
+        held = pin["at"] if isinstance(pin, dict) and isinstance(pin.get("at"), (int, float)) and pin["at"] <= at else None
+        if held is not None:
+            due = at - held >= hours * 3600
+            if due and listening:
+                last = self.store._rows("SELECT MAX(at) AS last FROM listens WHERE user=?", (user,))[0]["last"]
+                due = last is not None and last >= held and at - last >= BREAK_HOURS * 3600
+            if not due or not asked:
+                return int(held)
+        elif not asked:
+            return None
+        self.store.set_setting(PIN + (user or ""), {"at": int(at)})
+        _log.info("New mixes for %s from now (%s)", user or "nobody",
+                  " and ".join(filter(None, [f"at most every {hours} h" if hours else "", "back after a break" if listening else ""])))
+        return at
+
+    def cover(self, user, key, size=300, named=True):
+        """The cover of ``user``'s kept mix ``key`` as JPEG bytes, ``size`` a side (one of :data:`beats.cover.SIZES`);
+        None when no such mix is kept, or without Pillow. Drawn once for each look and size. Without its name on
+        it when not ``named`` (0.86.1): the Siansa app writes a card's name itself, where its row's look says."""
+        found = self.kept(user, key)
+        if not found:
+            return None
+        design = {**cover.plain(key), **(cover.clean(found[0].get("cover")) or {})}  # kept before 0.87: a style for its art, too
+        size = min(cover.SIZES, key=lambda s: abs(s - int(size)))
+        name = found[0]["name"] if named else None
+        # Drawn once for a mix, its look and its size (0.89.1), and kept in the data folder (0.90, the owner: "the
+        # covers flash and need to reload really often… are they not cached?"): a restart draws none again, and a
+        # cover asked for again is a file read. Other pictures on the music server show in the next mixes.
+        token = (user, key, cover.version(design, name), size, tuple(found[0]["songs"][:self.ART_SONGS_MOST]))
+        with self._lock:
+            drawn = self._drawn.get(token)
+        if drawn is not None:
+            return drawn
+        path = self.cover_dir and os.path.join(self.cover_dir, hashlib.sha256(repr(token).encode()).hexdigest()[:32] + ".jpg")
+        with self._draw_lock:
+            with self._lock:
+                drawn = self._drawn.get(token)  # drawn while this ask waited
+            if drawn is None and path and os.path.exists(path):
+                try:
+                    with open(path, "rb") as kept:
+                        drawn = kept.read() or None
+                except OSError:
+                    drawn = None
+            if drawn is None:
+                drawn = cover.draw(design, name, size, art=self._art_once(found[0]["songs"], design.get("style")), seed=key)
+                if drawn and path:
+                    try:
+                        os.makedirs(self.cover_dir, exist_ok=True)
+                        with open(path + ".part", "wb") as out:
+                            out.write(drawn)
+                        os.replace(path + ".part", path)
+                    except OSError:
+                        _log.warning("A mix's cover couldn't be kept in %s", self.cover_dir)
+            with self._lock:
+                if len(self._drawn) > 600:
+                    self._drawn.clear()
+                self._drawn[token] = drawn
+        return drawn
+
+    def _art_once(self, songs, style):
+        """A mix's pictures for its cover, the last mix's kept: its other sizes are drawn from the same."""
+        if not style:
+            return None
+        mark = (tuple(songs[:self.ART_SONGS_MOST]), style)
+        if self._last_art is None or self._last_art[0] != mark:
+            self._last_art = (mark, self._art_of(songs, style)[0])
+        return self._last_art[1]
+
+    def covers_ahead(self, user, answer):
+        """Draws the covers of ``answer``'s mixes in the background (0.90, the owner: "it should be its own job"), in
+        the sizes the page and the Siansa app ask for, so they're there before anyone looks. Not while the AI is still
+        naming them: a cover drawn then would be drawn again."""
+        keys = tuple(m["key"] for shelf in answer["shelves"] for m in shelf["mixes"])
+        token = (user, keys)
+        with self._lock:
+            if answer.get("naming") or not keys or not self.cover_dir or token in self._drawing:
+                return None
+            if len(self._drawing) > 200:
+                self._drawing.clear()
+            self._drawing.add(token)
+
+        def work():
+            started, drawn = time.monotonic(), 0
+            try:
+                for key in keys:
+                    for size, named in COVERS_AHEAD:
+                        before = len(self._drawn)
+                        self.cover(user, key, size, named)
+                        drawn += len(self._drawn) > before
+                if drawn:
+                    _log.info("Covers ready for %d mixes of %s (%d drawn or read in %.1fs)", len(keys), user or "nobody", drawn, time.monotonic() - started)
+            except Exception:  # noqa: BLE001 - drawn when asked for, then
+                _log.exception("The mixes' covers weren't drawn ahead")
+                with self._lock:
+                    self._drawing.discard(token)
+        if self.background:
+            thread = threading.Thread(target=work, name="mix-covers", daemon=True)
+            thread.start()
+            return thread
+        work()
+
+    def tidy_covers(self):
+        """Lets go of covers kept longer than the mixes are."""
+        if not self.cover_dir or not os.path.isdir(self.cover_dir):
+            return 0
+        gone, oldest = 0, time.time() - (self.keep_days() + 1) * 86400
+        for name in os.listdir(self.cover_dir):
+            path = os.path.join(self.cover_dir, name)
+            try:
+                if os.path.getmtime(path) < oldest:
+                    os.remove(path)
+                    gone += 1
+            except OSError:
+                pass
+        return gone
 
     def _made(self, user, tz, at, server, lat, lon, part, days, size, weather=None, wait_names=True):
         """The mixes of that slot, made or kept; and the light they were made for."""
@@ -454,6 +683,10 @@ class Mixes:
                 self._kept[key] = kept
             _log.info("Mixes for %s, %s on %s: %d made from %s in %.1fs", user or "nobody", said(slot_part), slot_days,
                       sum(len(s["mixes"]) for s in kept["shelves"]), kept["basis"], time.monotonic() - started)
+        # Which server's songs they're of (0.91.3, the owner: "Beats is using kids library to make covers for user max"):
+        # mixes made ahead from another server's library had the same keys, so one server's mix was kept and its
+        # cover drawn under another's name.
+        kept = {**kept, "server": server}
         if self.ai is not None and self.ai.ready and chosen["ai_names"]:
             # Waited for a little (0.61.2): the first answer had the mixes' own names, the AI's only the next time
             # the app asked (the owner saw "Hushed Folk" beside the AI's "Kinetic Luster").
@@ -472,6 +705,8 @@ class Mixes:
     def _named(self, user, kept):
         """``kept`` with the AI's names and lines put in where it gave them: each mix has ``named`` ("ai" or "sound")
         and its ``key``."""
+        self._remember()
+        styles = self.settings(user)
         shelves = []
         day = datetime.date.fromordinal(kept["day"]).isoformat()
         # No two mixes the listener sees together share a name (0.60.5, the owner: "the mixes are often named the
@@ -480,10 +715,14 @@ class Mixes:
         seen = {m["name"].casefold() for shelf in kept["shelves"] for m in shelf["mixes"] if not m.get("signature")}
         for shelf in kept["shelves"]:
             mixes = []
-            for m in shelf["mixes"]:
+            for place, m in enumerate(shelf["mixes"]):
+                chosen = self._cover_style(styles, shelf["key"], m["id"], place)
                 given = self._names.get((user, kept["day"], m["id"], m["signature"])) if m.get("signature") else None
+                designed = self._designs.get((user, kept["day"], m["id"], m.get("signature")))
                 # The mixes of now are for one part of the week; the others are the same all day.
                 key = f"{day}-{kept['part']}-{kept['days']}-{m['id']}" if m["id"].startswith("now-") else f"{day}-{m['id']}"
+                if kept.get("server"):  # one server's songs: its own mixes, kept apart from every other server's
+                    key += "@" + kept["server"]
                 name, about, named = (given or {}).get("name") or m["name"], (given or {}).get("about") or m["about"], "ai" if given else "sound"
                 if m.get("signature"):
                     if name.casefold() in seen and given:
@@ -492,10 +731,14 @@ class Mixes:
                     name = _unused(name, seen)
                     seen.add(name.casefold())
                 mixes.append({k: v for k, v in m.items() if k != "signature"} |
-                             {"sound_name": m["name"], "sound_about": m["about"], "key": key, "name": name, "about": about, "named": named})
+                             {"sound_name": m["name"], "sound_about": m["about"], "key": key, "name": name, "about": about, "named": named,
+                              # Its cover (0.85): the AI's design when it gave one, else made here from the mix itself.
+                              # The AI's choices go over the one made here, whose shapes stay for a mix without art (0.87).
+                              "design": {**cover.plain(key, m.get("energy"), m.get("mood")), **(designed or {}), **chosen},
+                              "covered": "ai" if designed and not chosen else "beats"})
             shelves.append(dict(shelf, mixes=mixes))
         shelves = one_row(shelves, self.settings(user))
-        return {k: v for k, v in kept.items() if k != "day"} | {"shelves": shelves}
+        return {k: v for k, v in kept.items() if k not in ("day", "server")} | {"shelves": shelves}
 
     # ---- the listener's choices ----
 
@@ -511,6 +754,7 @@ class Mixes:
             day, times = self._again.get(user, (ordinal, 0))
             times = times + 1 if day == ordinal else 1
             self._again[user] = (ordinal, times)
+        self.store.set_setting(PIN + (user or ""), None)  # made again by hand: a new set from now, whatever the schedule
         _log.info("Mixes for %s made again by hand (%d today)", user or "nobody", times)
         return times
 
@@ -576,10 +820,12 @@ class Mixes:
         rows = []
         for shelf in answer["shelves"]:
             for m in shelf["mixes"]:
-                said = (m["name"], m["about"])
+                design = json.dumps(m.get("design"), separators=(",", ":")) if m.get("design") else None
+                songs = json.dumps([s["id"] for s in m["songs"]])
+                said = (m["name"], m["about"], design, songs)
                 if self._stored.get((user, m["key"])) == said:
                     continue
-                rows.append((user, m["key"], m["name"], m["about"], m["why"], json.dumps([s["id"] for s in m["songs"]]), self.now()))
+                rows.append((user, m["key"], m["name"], m["about"], m["why"], songs, self.now(), design))
                 self._stored[(user, m["key"])] = said
         if not rows:
             return
@@ -588,26 +834,49 @@ class Mixes:
         with self.store._write():
             # A mix kept before keeps the day it was first made: it's let go of that many days after.
             self.store.db.executemany(
-                "INSERT INTO kept_mixes (user, key, name, about, why, songs, made) VALUES (?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT (user, key) DO UPDATE SET name=excluded.name, about=excluded.about", rows)
+                "INSERT INTO kept_mixes (user, key, name, about, why, songs, made, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                # Its songs too (0.91.3): a mix made again later that day has other songs, and its cover is drawn from them.
+                "ON CONFLICT (user, key) DO UPDATE SET name=excluded.name, about=excluded.about, why=excluded.why, "
+                "songs=excluded.songs, cover=excluded.cover", rows)
         self._tidy()
 
     def _tidy(self):
         with self.store._write():
             self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self.now() - self.keep_days() * 86400,))
 
-    def kept(self, user, key=None):
+    def kept(self, user, key=None, server=None):
         """``user``'s kept mixes, the newest first (or the one by ``key``): ``[{"key", "name", "about", "why", "made",
-        "songs": [song ids here]}]``."""
+        "songs": [song ids here]}]``. Without a ``key``, only those made from ``server``'s songs (0.91.3: each server's
+        mixes are kept apart, their keys ending in ``@server``; none without one, as with a single server)."""
         user = self.listens.who(user)
-        sql, args = "SELECT key, name, about, why, songs, made FROM kept_mixes WHERE user=? AND made >= ?", \
+        sql, args = "SELECT key, name, about, why, songs, made, cover FROM kept_mixes WHERE user=? AND made >= ?", \
             [user, self.now() - self.keep_days() * 86400]
         if key is not None:
             sql, args = sql + " AND key=?", args + [key]
-        return [dict(r, songs=json.loads(r["songs"] or "[]"), made=int(r["made"])) for r in self.store._rows(sql + " ORDER BY made DESC, key", args)]
+        return [dict(r, songs=json.loads(r["songs"] or "[]"), made=int(r["made"]), cover=json.loads(r["cover"]) if r["cover"] else None)
+                for r in self.store._rows(sql + " ORDER BY made DESC, key", args)
+                if key is not None or (r["key"].partition("@")[2] or None) == (server or None)]
+
+    def _remember(self):
+        """The AI's names and designs kept in the store, read once (0.90): a restart asks the AI for none again."""
+        if self._remembered:
+            return
+        self._remembered = True
+        try:
+            rows = self.store._rows("SELECT user, day, mix_id, signature, name, design FROM mix_names")
+        except sqlite3.OperationalError:
+            return
+        with self._lock:
+            for r in rows:
+                key = (r["user"], r["day"], r["mix_id"], r["signature"])
+                if r["name"]:
+                    self._names.setdefault(key, json.loads(r["name"]))
+                if r["design"]:
+                    self._designs.setdefault(key, json.loads(r["design"]))
 
     def _name_soon(self, user, day, kept):
         """Has the AI name the mixes of a kind of music that have no name yet, in the background (at once without it)."""
+        self._remember()
         wanted = [m for shelf in kept["shelves"] for m in shelf["mixes"]
                   if m.get("signature") and (user, day, m["id"], m["signature"]) not in self._names]
         token = (user, day, tuple(m["signature"] for m in wanted))
@@ -633,6 +902,26 @@ class Mixes:
                     for m in wanted:
                         if m["id"] in names:
                             self._names[(user, day, m["id"], m["signature"])] = names[m["id"]]
+                # Then their covers (0.85), asked apart so a design that can't be read costs no mix its name.
+                if self.settings(user)["ai_covers"] and hasattr(self.ai, "design_covers"):
+                    named = [dict(d, name=(names.get(d["id"]) or {}).get("name") or m["name"],
+                                  energy=d["energy"], mood=d["mood"]) for d, m in zip(described, wanted)]
+                    designs = self.ai.design_covers([{k: d.get(k) for k in ("id", "name", "genres", "energy", "mood")} for d in named])
+                    with self._lock:
+                        if len(self._designs) > 4000:
+                            self._designs.clear()
+                        for m in wanted:
+                            if m["id"] in designs:
+                                self._designs[(user, day, m["id"], m["signature"])] = designs[m["id"]]
+                    _log.info("The AI designed the covers of %d of %d mixes for %s", len(designs), len(wanted), user or "nobody")
+                with self._lock:
+                    rows = [(user, day, m["id"], m["signature"],
+                             json.dumps(self._names[k]) if k in self._names else None, json.dumps(self._designs[k]) if k in self._designs else None)
+                            for m in wanted for k in [(user, day, m["id"], m["signature"])] if k in self._names or k in self._designs]
+                if rows:
+                    with self.store._write():
+                        self.store.db.executemany("INSERT OR REPLACE INTO mix_names VALUES (?, ?, ?, ?, ?, ?)", rows)
+                        self.store.db.execute("DELETE FROM mix_names WHERE day < ?", (day - NAMES_REMEMBERED - 1,))
                 if names:
                     _log.info("The AI named %d of %d mixes for %s", len(names), len(wanted), user or "nobody")
                 else:  # said, so a page with only the mixes' own names can be told apart from the AI being off
@@ -661,17 +950,23 @@ class Mixes:
         ``minutes`` from now: when the part of the day or the light is about to change, the next ones are ready (and
         named) before the app asks. How many were made fresh."""
         with self._lock:
-            asked = dict(self.asked)
+            asked = list(self.asked.items())
         if not asked:
             first = next(iter(self.listeners()), None)
-            asked = {first: (default_tz, None, None, server, SIZE, None) for server in servers} if first is not None else {}
+            # One for each server (0.86.2: kept by listener, only the last server's were made).
+            asked = [(first, (default_tz, None, None, server, SIZE, None)) for server in servers] if first is not None else []
         made = 0
-        for user, (tz, lat, lon, server, size, *rest) in asked.items():
-            for at in (self.now(), self.now() + minutes * 60):
+        for user, (tz, lat, lon, server, size, *rest) in asked:
+            # A listener who chose how often (0.86) has the set they have kept ready, and no other made for them.
+            held = self._when(self.listens.who(user), int(self.now()), asked=False)
+            for at in ((self.now(), self.now() + minutes * 60) if held == int(self.now()) else (held,) if held is not None else ()):
                 before = len(self._kept)
                 try:
-                    self._made(self.listens.who(user), tz or default_tz, int(at), server, lat, lon, None, None, size, rest[0] if rest else None,
-                               wait_names=False)
+                    who = self.listens.who(user)
+                    kept, _ = self._made(who, tz or default_tz, int(at), server, lat, lon, None, None, size, rest[0] if rest else None,
+                                         wait_names=False)
+                    # Their covers too (0.90), once the AI has named them: this minute, or the next time round.
+                    self.covers_ahead(who, self._answer(who, int(at), int(at), tz or default_tz, kept))
                 except Exception:  # noqa: BLE001 - made again when asked; never stops the loop
                     _log.exception("The mixes for %s weren't made ahead", user or "nobody")
                     continue
@@ -843,13 +1138,14 @@ class Mixes:
     # ---- a mix's songs ----
 
     def _fill(self, centre, own, stale, server, size, rng, taken=(), familiar=FAMILIAR, reach=None, per_artist=PER_ARTIST,
-              out=lambda row: False, lately={}):
+              out=lambda row: False, lately=None):
         """Up to ``size`` songs around ``centre``: ``familiar`` of them from ``own`` (the listener's rows of this
         group, the heaviest first), the rest the nearest songs not in ``stale`` (played or skipped lately), in turns,
         none further off than ``reach`` (a mix is of one kind: a small library gives a shorter mix, not another
         kind's songs); ``[(row, own)]``. The songs in ``lately`` (``{row: when}``, played in the listener's "leave
         out" days) aren't taken from ``own`` either (0.64.1): the mix then has fewer the listener knows and more
         around them, and only a mix that would come out short takes some, the longest unplayed first."""
+        lately = lately or {}
         near = self.sound.near(centre, server, wanted=min(len(self.sound.ids), size * 8 + 50))
         if reach is not None:
             near = [f for f in near if f[1] <= reach]

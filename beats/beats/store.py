@@ -61,12 +61,27 @@ CREATE TABLE IF NOT EXISTS results (
     model_seconds REAL, analysed_at REAL, beats TEXT, downbeats TEXT, PRIMARY KEY (song_id, model)
 );
 DROP TABLE IF EXISTS plugin;  -- the Siansa plugin's readings, compared with up to 0.13: no longer asked for
+DROP TABLE IF EXISTS concerts_kept;  -- concerts (0.93 to 0.93.3): taken out in 0.94.0, with what they kept
+DROP TABLE IF EXISTS concerts_artists;
 CREATE TABLE IF NOT EXISTS events (at REAL, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS marks (
     id INTEGER PRIMARY KEY AUTOINCREMENT, song_id TEXT, seconds REAL, created_at REAL
 );
 CREATE INDEX IF NOT EXISTS marks_song ON marks (song_id);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+DELETE FROM settings WHERE key IN ('concerts', 'concerts_last') OR substr(key, 1, 9) = 'concerts_';  -- and its settings
+-- Each change to a song's tag or sound genres counts one (0.94.1): the sound's agreement with the tags is counted
+-- again only when this moved, not at every start.
+CREATE TRIGGER IF NOT EXISTS genres_changed_insert AFTER INSERT ON genres WHEN NEW.source IN ('sound', 'tag') BEGIN
+    INSERT INTO settings VALUES ('genres_changed', '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS genres_changed_delete AFTER DELETE ON genres WHEN OLD.source IN ('sound', 'tag') BEGIN
+    INSERT INTO settings VALUES ('genres_changed', '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS genres_changed_update AFTER UPDATE ON genres
+    WHEN OLD.source IN ('sound', 'tag') OR NEW.source IN ('sound', 'tag') BEGIN
+    INSERT INTO settings VALUES ('genres_changed', '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1;
+END;
 CREATE TABLE IF NOT EXISTS measures (
     song_id TEXT PRIMARY KEY, ref_lufs REAL, start_ramp TEXT, end_ramp TEXT, duration_ms INTEGER, key TEXT, scale TEXT,
     key_strength REAL, version INTEGER, measured_at REAL, error TEXT, source TEXT
@@ -117,6 +132,11 @@ RESULT_FIELDS = ("bpm", "bpm_fit", "main_share", "grid_bpm", "on_grid", "grid_dr
                  "changes_share", "phrase_first_ms", "phrase_count", "phrase_bars", "phrase_big", "phrase_big_on", "phrase_source", "from_mix", "ends", "bpm_median", "steady", "grid_ms", "grid_share", "intro_bpm", "intro_steady", "outro_bpm",
                  "outro_steady", "beats_per_bar", "bar_share", "first_downbeat_ms", "beat_count", "downbeat_count",
                  "download_seconds", "decode_seconds", "model_seconds")
+# How many times the service may stop while working on one song before the song is failed (0.80.1). One is an update or
+# a restart that happened to catch it; twice is the song.
+STOPS_MOST = 2
+STOPPED_ERROR = ("Siansa Beats stopped twice while working on this song, so it's left out. Most often the song takes "
+                 "more memory than the container has: give it more, or leave the song out.")
 BUSY = ("downloading", "decoding", "ready", "analysing")  # ready: downloaded and decoded, waiting for the model
 TASKS = ("beats", "loudness", "sound", "styles", "vocals", "maps")  # what a library can be left out of (library_skips)
 HAS_BEATS = "('done', 'skipped')"  # a song's beats are settled: found, or left out by its library's choice
@@ -195,7 +215,16 @@ class Store:
                     self.db.execute(f"ALTER TABLE results ADD COLUMN {column} {kind}")
             if self.db.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
                 self.db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-            # Songs that were being worked on when the service stopped go back in the queue.
+            # Songs that were being worked on when the service stopped go back in the queue, once (0.80.1): a song the
+            # service stopped on twice is what stops it (a two-hour mix that takes all the memory), and would again on
+            # every start, so it's failed with why instead of tried for ever.
+            if "stops" not in {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}:
+                self.db.execute("ALTER TABLE jobs ADD COLUMN stops INTEGER")
+            self.db.execute(f"UPDATE jobs SET stops=COALESCE(stops, 0) + 1 WHERE state IN {BUSY}")
+            self.stopped_on = [r["song_id"] for r in self.db.execute(
+                f"SELECT song_id FROM jobs WHERE state IN {BUSY} AND stops >= ?", (STOPS_MOST,))]
+            self.db.execute(f"UPDATE jobs SET state='failed', step=NULL, finished_at=?, error=? WHERE state IN {BUSY} AND stops >= ?",
+                            (time.time(), STOPPED_ERROR, STOPS_MOST))
             self.db.execute(f"UPDATE jobs SET state='queued', step=NULL WHERE state IN {BUSY}")
             self._to_links()
         if path != ":memory:":
@@ -352,12 +381,24 @@ class Store:
             out[r["how"]] = out.get(r["how"], 0) + r["n"]
         return out
 
-    def without_sound(self, limit=20):
-        """Songs analysed for their beats whose sound isn't known (and that didn't fail to be heard), newest first."""
+    @staticmethod
+    def _among(among, song):
+        """SQL and its values: the song is one of ``among`` (ids), or nothing when it's None (0.81)."""
+        if among is None:
+            return "", ()
+        ids = list(among)
+        if not ids:
+            return " AND 0", ()
+        return f" AND {song} IN ({', '.join('?' for _ in ids)})", tuple(ids)
+
+    def without_sound(self, limit=20, among=None):
+        """Songs analysed for their beats whose sound isn't known (and that didn't fail to be heard), newest first.
+        With ``among`` (0.81), only of those songs."""
+        only, values = self._among(among, "j.song_id")
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j LEFT JOIN sound o ON o.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
-            f"(o.song_id IS NULL OR o.again = 1) AND NOT {skipped('sound', 'j.song_id')} "
-            "ORDER BY o.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ?", (limit,))]
+            f"(o.song_id IS NULL OR o.again = 1) AND NOT {skipped('sound', 'j.song_id')}{only} "
+            "ORDER BY o.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ?", (*values, limit))]
 
     def sound_sources(self, server=None):
         """``{"audiomuse": n, "beats": n, "failed": n}``: where each of ``server``'s songs' sound came from."""
@@ -485,9 +526,14 @@ class Store:
             self.db.execute("UPDATE songs SET path=?, tail=? WHERE id=? AND path IS NULL",
                             (song["path"], match.tail(song["path"]), song_id))
         if home is None or home[0] == server and how is None:
-            self.db.execute("DELETE FROM genres WHERE song_id=? AND source=?", (song_id, source))
-            for label in song.get("genres") or []:
-                self.db.execute("INSERT OR REPLACE INTO genres VALUES (?,?,?,?)", (song_id, source, label, 1.0))
+            # Written only when they differ (0.94.1): each read of the library used to rewrite every song's, so the
+            # count of changes below (``genres_changed``) moved with nothing changed.
+            labels = list(dict.fromkeys(song.get("genres") or []))
+            had = {r[0] for r in self.db.execute("SELECT label FROM genres WHERE song_id=? AND source=?", (song_id, source))}
+            if had != set(labels):
+                self.db.execute("DELETE FROM genres WHERE song_id=? AND source=?", (song_id, source))
+                for label in labels:
+                    self.db.execute("INSERT OR REPLACE INTO genres VALUES (?,?,?,?)", (song_id, source, label, 1.0))
         if queued is not None and self.db.execute(
                 "INSERT OR IGNORE INTO jobs (song_id, state, queued_at) VALUES (?, 'queued', ?)",
                 (song_id, time.time())).rowcount:
@@ -783,11 +829,29 @@ class Store:
                                     (None if left["server"] == MAIN else left["server"], left["folder"], song_id))
             return len(ids)
 
+    def quick_check(self):
+        """SQLite's ``quick_check``: ``"ok"``, or what it found."""
+        answer = [str(r["quick_check"]) for r in self._rows("PRAGMA quick_check")]
+        return "ok" if answer == ["ok"] else "; ".join(answer)
+
+    def song_count(self):
+        return self._rows("SELECT COUNT(*) AS n FROM songs")[0]["n"]
+
+    def items_of(self, server, song_ids):
+        """``server``'s ids for ``song_ids``."""
+        song_ids = list(song_ids)
+        found = set()
+        for start in range(0, len(song_ids), 400):
+            chunk = song_ids[start:start + 400]
+            found.update(r["item_id"] for r in self._rows(
+                f"SELECT item_id FROM links WHERE server=? AND song_id IN ({', '.join('?' for _ in chunk)})",
+                (server, *chunk)))
+        return found
+
     def integrity(self):
         """The database looked over before an analysis (0.40): SQLite's ``quick_check`` (``"ok"`` or what it found),
         the rows of songs that no longer exist taken away (``{"orphans": {table: removed}}``) and the file's size."""
-        answer = [str(r["quick_check"]) for r in self._rows("PRAGMA quick_check")]
-        quick = "ok" if answer == ["ok"] else "; ".join(answer)
+        quick = self.quick_check()
         orphans = {}
         with self._write():
             for table, key in self.GONE_WITH_A_SONG:
@@ -1001,6 +1065,12 @@ class Store:
             "SELECT song_id, model FROM results WHERE (analysis_version IS NULL OR analysis_version < ?) "
             "AND beats IS NOT NULL", (version,))]
 
+    def stale_without_beats(self, version):
+        """Those of :meth:`stale_results` whose saved beats are empty: nothing to work out again from (0.94.1)."""
+        return [(r["song_id"], r["model"]) for r in self._rows(
+            "SELECT song_id, model FROM results WHERE (analysis_version IS NULL OR analysis_version < ?) "
+            "AND beats IS NOT NULL AND TRIM(beats) IN ('', '[]')", (version,))]
+
     def without_levels(self):
         """Songs analysed before their sound was measured (0.5.0), to be analysed again for their phrases."""
         return [r["song_id"] for r in self._rows("SELECT song_id FROM results WHERE levels IS NULL")]
@@ -1034,6 +1104,18 @@ class Store:
         return out
 
     # ---- loudness, fades and key ----
+
+    def measure_failed(self, song_id, version, error):
+        """Keeps why ``song_id`` couldn't be measured by ``version``, so it isn't tried again and again. A loudness
+        that's known is never replaced by a failure (0.81, as a known sound isn't since 0.46): a song measured before
+        that couldn't be had for its ends keeps its loudness, fades and key, and isn't asked for again."""
+        with self._write():
+            kept = self.db.execute("UPDATE measures SET version = ? WHERE song_id = ? AND error IS NULL AND ref_lufs IS NOT NULL",
+                                   (version, song_id)).rowcount
+        if kept:
+            self.measure_changes += 1
+            return
+        self.save_measure(song_id, {}, version, error)
 
     def save_measure(self, song_id, values, version, error=None, source="beats"):
         """``values``: :func:`beats.loudness.profile` with :func:`beats.key.find`'s fields (either may be missing);
@@ -1126,7 +1208,7 @@ class Store:
             self.measure_changes += 1
         return n
 
-    def without_measure(self, version, limit=20, maps_version=None):
+    def without_measure(self, version, limit=20, maps_version=None, among=None):
         """Songs analysed for their beats but not yet measured by this ``version`` (failed ones aren't asked for again,
         unless measured by an older version). With ``maps_version`` (0.78.3), a song measured before and still due its
         map by that version is left out: the maps' loop measures it again from the same download, so the two loops never
@@ -1136,10 +1218,41 @@ class Store:
             leave = (" AND NOT (m.song_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM song_maps p WHERE p.song_id = j.song_id "
                      "AND (p.version >= ? OR p.error IS NOT NULL)))")
             args.append(maps_version)
+        only, values = self._among(among, "j.song_id")
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j LEFT JOIN measures m ON m.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
-            f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')}{leave} "
-            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (*args, limit))]
+            f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')}{leave}{only} "
+            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (*args, *values, limit))]
+
+    def missing(self, loudness_version, maps_version=None, ticked=None, sound=False, limit=20):
+        """What the next songs still lack, read from what's kept of each (0.81): ``[(song_id, {"loudness", "map",
+        "sound"})]``, newest first, a song once with everything it lacks, so it's downloaded once for all of it.
+
+        Each thing is asked for by the same question as before (:meth:`without_measure`, :meth:`without_maps`,
+        :meth:`without_sound`), so what counts as missing hasn't changed: a song's library left out of a task, a
+        failure kept, an older version. ``maps_version`` None: no maps wanted (the model isn't there); ``sound``
+        False: the same for the sound."""
+        lists = [self.without_measure(loudness_version, limit),
+                 self.without_maps(maps_version, limit, ticked) if maps_version is not None else [],
+                 self.without_sound(limit) if sound else []]
+        ids = []
+        for row in range(limit):  # one of each in turn, so none of the three waits for another to be done
+            for found in lists:
+                if row < len(found) and found[row] not in ids:
+                    ids.append(found[row])
+        ids = ids[:limit]
+        if not ids:
+            return []
+        lacks = {song_id: set() for song_id in ids}
+        for song_id in self.without_measure(loudness_version, len(ids), among=ids):
+            lacks[song_id].add("loudness")
+        if maps_version is not None:
+            for song_id in self.without_maps(maps_version, len(ids), ticked, among=ids):
+                lacks[song_id].add("map")
+        if sound:
+            for song_id in self.without_sound(len(ids), among=ids):
+                lacks[song_id].add("sound")
+        return [(song_id, lacks[song_id]) for song_id in ids if lacks[song_id]]
 
     # What each analysis keeps of a song, for clearing it from songs left out of it (0.78.5): the table, and the rows of
     # it that are that analysis's. The beats' marks and the listening are the listener's, never cleared.
@@ -1157,7 +1270,7 @@ class Store:
 
     def data_left_out(self, task):
         """Songs that still have ``task``'s results though every library of theirs now leaves them out of it (0.78.5):
-        what Tidy up offers to clear, task by task."""
+        what Clean database offers to clear, task by task."""
         assert task in self.TASK_DATA, task
         have = self._tables()
         found = set()
@@ -1167,9 +1280,9 @@ class Store:
                     f"SELECT DISTINCT t.song_id FROM {table} t WHERE {skipped(task, 't.song_id')}{rows.replace('source', 't.source')}"))
         return sorted(found)
 
-    def remove_data(self, task, song_ids):
+    def remove_data(self, task, song_ids, into=None):
         """Forgets ``task``'s results of ``song_ids``, nothing else of them; their beats, cleared, are left out from then
-        on. How many songs had some."""
+        on. How many songs had some (added to the set ``into``, when given)."""
         assert task in self.TASK_DATA, task
         ids = list(dict.fromkeys(song_ids))
         have = self._tables()
@@ -1186,6 +1299,8 @@ class Store:
                     self.db.execute(f"DELETE FROM {table} WHERE song_id IN ({marks}){rows}", chunk)
                 if task == "beats":
                     self.db.execute(f"UPDATE jobs SET state='skipped' WHERE state='done' AND song_id IN ({marks})", chunk)
+        if into is not None:
+            into.update(touched)
         if task in ("styles", "sound"):
             self.genre_changes += 1
         if task == "sound":
@@ -1217,16 +1332,17 @@ class Store:
         return (f" AND EXISTS (SELECT 1 FROM links lk WHERE lk.song_id={song} AND ({pairs}))",
                 tuple(v for pair in ticked for v in (pair[0], str(pair[1]))))
 
-    def without_maps(self, version, limit=20, ticked=None):
+    def without_maps(self, version, limit=20, ticked=None, among=None):
         """Songs analysed for their beats without a map by this ``version`` (0.78); failed ones aren't asked for
         again. With ``ticked`` (``[(server, folder)]``, 0.78.5), only songs in a library that's ticked: a library
         switched off gets no new maps."""
         only, values = self._ticked(ticked, "j.song_id")
+        these, ids = self._among(among, "j.song_id")
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j JOIN songs s ON s.id = j.song_id LEFT JOIN song_maps p ON p.song_id = j.song_id "
             f"WHERE j.state IN {HAS_BEATS} "
-            f"AND (p.song_id IS NULL OR (p.version < ? AND p.error IS NULL)) AND NOT {skipped('maps', 'j.song_id')}{only} "
-            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, *values, limit))]
+            f"AND (p.song_id IS NULL OR (p.version < ? AND p.error IS NULL)) AND NOT {skipped('maps', 'j.song_id')}{only}{these} "
+            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, *values, *ids, limit))]
 
     def save_map(self, song_id, song_map, version, error=None):
         """A song's map (:func:`beats.fingerprint.song_map`), or why it has none."""
@@ -1282,10 +1398,71 @@ class Store:
                            f"WHERE COALESCE(j.state, '') != 'failed' AND NOT {skipped('loudness', 's.id')}{of}", value)[0]["n"]
         return {**{k: row[k] or 0 for k in ("measured", "whole", "failed", "waiting")}, "total": total}
 
-    def overview(self, model, find=None, state=None, limit=None, song_id=None, server=None):
+    # Browse (0.84, the owner, 7 Dec: "I don't want a crazy long list… search from a-z or manual search for artist
+    # songs or albums"): a name as it's grouped and matched, and the letter it's filed under.
+    NAMED = "COALESCE(NULLIF(TRIM({}), ''), '')"
+
+    @staticmethod
+    def _letter(named, letter, where, args):
+        """Adds "``named`` starts with ``letter``" to ``where``; ``#`` is everything that isn't A to Z."""
+        letter = (letter or "").strip().upper()[:1]
+        if not letter:
+            return
+        first = f"UPPER(SUBSTR({named}, 1, 1))"
+        if "A" <= letter <= "Z":
+            where.append(f"{first} = ?")
+            args.append(letter)
+        else:
+            where.append(f"NOT ({first} BETWEEN 'A' AND 'Z')")
+
+    def browse(self, kind, letter=None, find=None, look=False, artist=None, server=None, limit=25, offset=0):
+        """The artists or albums (``kind``) for Browse, by name: ``{"rows": [{"name", "songs", "others", "artist",
+        "done", "failed"}], "total", "letters"}``. ``others`` is how many albums an artist has, or how many artists
+        an album; ``artist`` an album's artist when it has one. Only those starting with ``letter``, with ``find``
+        in the name (an album: or in its artist's), with a failed song (``look``), of ``artist`` (albums), of
+        ``server``. ``letters`` are the first letters there are, whatever the letter asked for."""
+        albums = kind == "albums"
+        named = self.NAMED.format("s.album" if albums else "s.artist")
+        other = self.NAMED.format("s.artist" if albums else "s.album")
+        where, args = [], []
+        if server is not None:
+            where.append("s.id IN (SELECT song_id FROM links WHERE server=?)")
+            args.append(server)
+        if albums and artist is not None:
+            where.append(f"{other} = ? COLLATE NOCASE")
+            args.append(artist.strip())
+        for word in (find or "").split():
+            like = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where.append("(" + " OR ".join(f"{c} LIKE ? ESCAPE '\\'" for c in (("s.album", "s.artist") if albums else ("s.artist",))) + ")")
+            args += [like] * (2 if albums else 1)
+        base = (f"SELECT {named} AS name, COUNT(*) AS songs, COUNT(DISTINCT {other} COLLATE NOCASE) AS others, "
+                f"MIN({other}) AS other, SUM(CASE WHEN j.state='done' THEN 1 ELSE 0 END) AS done, "
+                "SUM(CASE WHEN j.state='failed' THEN 1 ELSE 0 END) AS failed "
+                "FROM songs s LEFT JOIN jobs j ON j.song_id=s.id{} GROUP BY name COLLATE NOCASE"
+                + (" HAVING failed > 0" if look else ""))
+        letters = sorted({(r["name"][:1].upper() if "A" <= r["name"][:1].upper() <= "Z" else "#")
+                          for r in self._rows(base.format(" WHERE " + " AND ".join(where) if where else ""), args)})
+        lettered, largs = list(where), list(args)
+        self._letter(named, letter, lettered, largs)
+        sql = base.format(" WHERE " + " AND ".join(lettered) if lettered else "")
+        total = self._rows(f"SELECT COUNT(*) AS n FROM ({sql})", largs)[0]["n"]
+        rows = self._rows(sql + " ORDER BY name COLLATE NOCASE LIMIT ? OFFSET ?", (*largs, int(limit), int(offset)))
+        for row in rows:
+            only = row.pop("other")
+            row["artist"] = only if albums and row["others"] == 1 else None
+        return {"rows": rows, "total": total, "letters": letters}
+
+    def overview(self, model, find=None, state=None, limit=None, song_id=None, server=None, letter=None, artist=None,
+                 album=None):
         """The songs with their job and result (no beats), for the table: those whose name, artist,
-        album or genre has ``find`` in it, only those in ``state`` ("done", "failed"), at most ``limit`` of them, or just ``song_id``."""
+        album or genre has ``find`` in it, only those in ``state`` ("done", "failed"), at most ``limit`` of them, or just ``song_id``.
+        For Browse (0.84): only those whose title starts with ``letter``, of ``artist``, on ``album``."""
         where, args = [], [model]
+        self._letter(self.NAMED.format("s.title"), letter, where, args)
+        for column, value in (("s.artist", artist), ("s.album", album)):
+            if value is not None:
+                where.append(f"{self.NAMED.format(column)} = ? COLLATE NOCASE")
+                args.append(value.strip())
         if server is not None:
             where.append("s.id IN (SELECT song_id FROM links WHERE server=?)")
             args.append(server)
@@ -1355,8 +1532,9 @@ class Store:
 
     # ---- events ----
 
-    def event(self, message, level="info"):
-        _activity.log(_LOG_LEVEL.get(level, 20), message)
+    def event(self, message, level="info", analysis=False):
+        # stacklevel: the line is its caller's, which says whether it's the analysis' (log.ANALYSIS).
+        _activity.log(_LOG_LEVEL.get(level, 20), message, stacklevel=2, extra={"analysis": analysis})
         with self._write():
             self.db.execute("INSERT INTO events VALUES (?,?,?)", (time.time(), level, message))
             self.db.execute("DELETE FROM events WHERE rowid NOT IN (SELECT rowid FROM events ORDER BY at DESC LIMIT ?)",

@@ -19,7 +19,9 @@ services:
       - beats-data:/data
     # A song at a time; the model uses the CPU's cores while it reads one. Lower to keep the server responsive.
     cpus: ${BEATS_CPUS:-4}
-    mem_limit: 3g
+    # With every model loaded and two songs at once it holds 2.5 to 3 GB (0.80.1: 3g was too tight, and the system
+    # stopped it now and then). Close to this limit it works on one song at a time instead.
+    mem_limit: ${BEATS_MEMORY:-4g}
 
 volumes:
   beats-data:

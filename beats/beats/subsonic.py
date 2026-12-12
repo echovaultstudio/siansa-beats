@@ -80,7 +80,7 @@ class Subsonic:
 
     def _get(self, method, **extra):
         if not self.configured:
-            raise SubsonicError("Navidrome isn't set up: add it under Setup › Music servers")
+            raise SubsonicError("Navidrome isn't set up: add it under Settings › Servers")
         started = time.monotonic()
         shown = {k: v for k, v in extra.items() if v is not None}
         try:
