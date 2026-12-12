@@ -1,0 +1,56 @@
+// ---- the log ----
+let logLines = [], logAfter = 0, logShow = "debug";
+const LOG_RANK = {debug: 0, info: 1, warn: 2, error: 3};
+function drawLog() {
+  const box = $("log"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  // Requests (0.95): the request log's lines alone, at every level.
+  const shown = logLines.filter((l) => logShow === "requests" ? l.where === "requests" : LOG_RANK[l.level] >= LOG_RANK[logShow]);
+  box.innerHTML = shown.map((l) => `<span class="${esc(l.level)}">${new Date(l.at * 1000).toLocaleTimeString()} ${esc(l.level.toUpperCase().padEnd(5))} ${esc(l.where)}: ${esc(l.message)}</span>`).join("\n") || "Nothing yet.";
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+async function refreshLog(force) {
+  if (!force && (document.hidden || currentView !== "log")) return;  // the lines since are asked for when it's opened
+  let answer;
+  try { answer = await api(`api/log?after=${logAfter}&limit=1000`); } catch (e) { return; }
+  $("log-debug").checked = answer.level === "debug";
+  if (!answer.lines.length) { if (!logAfter) drawLog(); return; }
+  if (answer.lines[0].n < logAfter) logLines = [];  // the service restarted: its lines start again
+  logLines = logLines.concat(answer.lines).slice(-1500);
+  logAfter = logLines[logLines.length - 1].n;
+  drawLog();
+}
+// The analysis log on the Overview (0.82; 0.88.1, the owner: "just the analysis log when analysis is actually running"):
+// not there, and not asked for, when nothing is analysed or the analysis has said nothing lately.
+async function refreshNowLog() {
+  if (document.hidden || currentView !== "overview" || !analysing()) return;
+  let answer;
+  try { answer = await api("api/log?limit=6&level=info&analysis=1"); } catch (e) { return; }
+  const box = $("now-log");
+  $("now-log-box").hidden = !analysing() || !(answer.lines || []).length;
+  box.innerHTML = (answer.lines || []).map((l) => `<span class="${esc(l.level)}">${new Date(l.at * 1000).toLocaleTimeString()} ${esc(l.message)}</span>`).join("\n");
+  box.scrollTop = box.scrollHeight;
+}
+setInterval(refreshNowLog, 3000); refreshNowLog();
+$("log-debug").addEventListener("change", async (e) => {
+  try { await api("api/log/level", {method: "POST", body: JSON.stringify({level: e.target.checked ? "debug" : "info"}),
+    headers: {"Content-Type": "application/json"}}); } catch (err) { banner(err.message); }
+  refreshStatus(); refreshLog(true);
+});
+document.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => {
+  logShow = b.dataset.log;
+  document.querySelectorAll("[data-log]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  drawLog();
+}));
+setInterval(refreshLog, 3000);
+
+
+// Where a listener's listens are from (the owner, 14 Nov: two listeners called max): the music servers whose login
+// has that very name, else what brought the listens in (a file, Last.fm, the app).
+const SOURCE_NAMES = {siansa: "the app", opensubsonic: "another app", lastfm: "Last.fm", listenbrainz: "ListenBrainz", koito: "Koito", maloja: "Maloja"};
+function listenerFrom(u) {
+  const servers = ((status && status.servers) || []).filter((s) => s.user && s.user === u.user).map((s) => s.name || s.kind);
+  if (servers.length) return ` (${[...new Set(servers)].join(", ")})`;
+  const sources = Object.keys(u.sources || {}).map((k) => SOURCE_NAMES[k] || k);
+  return sources.length ? ` (from ${[...new Set(sources)].join(", ")})` : "";
+}
+

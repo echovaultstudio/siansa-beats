@@ -3,11 +3,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
 
-PAGE = os.path.join(os.path.dirname(__file__), "..", "beats", "page.html")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from beats import web  # noqa: E402
 
 
 def _scripts(page):
@@ -37,7 +39,7 @@ def _scripts(page):
 class PageScriptTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_page_script_parses(self):
-        script = "\n".join(_scripts(open(PAGE, encoding="utf-8").read()))
+        script = "\n".join(_scripts(web.whole("page")))
         self.assertTrue(script.strip())
         with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
             f.write(script)
@@ -50,7 +52,7 @@ class PageScriptTest(unittest.TestCase):
     def test_the_menu_and_the_pages_match_and_nothing_old_is_said(self):
         """0.43 (the owner, 13 Nov: pages still spoke of things since removed): every menu entry has its page and the
         script knows it; and the page says nothing of AudioMuse-AI or a plugin, which Siansa Beats no longer has."""
-        page = open(PAGE, encoding="utf-8").read()
+        page = web.whole("page")
         menu = re.findall(r'<a href="#(\w+)" data-view="(\w+)"', page)
         self.assertEqual([a for a, _ in menu], [b for _, b in menu])
         sections = set(re.findall(r'<section data-view="(\w+)"', page))
@@ -74,7 +76,7 @@ class PageScriptTest(unittest.TestCase):
         self.assertIn("mix", sections)
         for gone in ("audiomuse", "plugin"):
             self.assertNotIn(gone, page.lower(), gone)
-        signin = open(os.path.join(os.path.dirname(PAGE), "signin.html"), encoding="utf-8").read()
+        signin = web.whole("signin")
         self.assertIn("beats.reset", signin)  # the way back in is said where it's needed
         self.assertNotIn("audiomuse", signin.lower())
 
@@ -83,7 +85,7 @@ class ListeningTabsTest(unittest.TestCase):
     def test_four_tabs_on_one_line_and_settings_behind_the_cog(self):
         """0.91.2 (the owner, 9 Dec: "fix the nav bar… put a cog symbol in header for settings"): Listening's tabs are
         four, as its one-line grid has four columns, and its settings open from the cog in the heading."""
-        page = open(PAGE, encoding="utf-8").read()
+        page = web.whole("page")
         tabs = page[page.index('<div class="tm-tabs"'):page.index('<div class="card tm-empty"')]
         self.assertEqual(re.findall(r'data-tab="(\w+)"', tabs), ["month", "profile", "machine", "discover"])
         self.assertNotIn("repeat(5", "".join(re.findall(r"\.tm-tabs \{[^}]*\}", page)))
@@ -94,9 +96,6 @@ class ListeningTabsTest(unittest.TestCase):
         self.assertIn('tmTab(tm.tab === "settings" ? (tm.before || "month") : "settings")', page)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class PageDownloadsTest(unittest.TestCase):
     def test_mix_settings_have_a_page_of_their_own_with_a_place_for_every_setting(self):
@@ -105,7 +104,7 @@ class PageDownloadsTest(unittest.TestCase):
         placed on one of its cards, once, so none is left under More. 0.89 (7 Dec: "a lot more user-friendly… even on
         small mobile screens"): five topics as tabs, each of the three groups of mixes with a card for its covers."""
         from beats import mix_settings
-        page = open(PAGE, encoding="utf-8").read()
+        page = web.whole("page")
         self.assertIn('<section data-view="mixsettings">', page)
         mixes = page[page.index('<section data-view="mixes">'):page.index('<section data-view="mixsettings">')]
         self.assertIn('href="#mixsettings"', mixes)
@@ -124,8 +123,12 @@ class PageDownloadsTest(unittest.TestCase):
     def test_downloads_are_plain_links(self):
         """0.50.2 (the owner, 16 Nov: "it should just stream the download until completion"): every Download button is
         a plain link the browser downloads as it comes, as Beats streams it; the page doesn't fetch it whole first."""
-        page = open(PAGE, encoding="utf-8").read()
+        page = web.whole("page")
         links = re.findall(r'<a [^>]*href="([^"]+)"[^>]*\bdownload\b', page)
         self.assertGreaterEqual(len(links), 5)
         self.assertNotIn('closest("a[download]")', page)
         self.assertNotIn("createObjectURL", page)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,8 +16,9 @@ import library  # noqa: E402
 
 class TheDemo(unittest.TestCase):
     def setUp(self):
-        with open(os.path.join(HERE, "..", "beats", "page.html"), encoding="utf-8") as f:
-            self.page = f.read()
+        from beats import web
+
+        self.page = web.whole("page")
 
     def test_every_address_the_page_names_is_one_the_demo_knows(self):
         known = set().union(*build.ADDRESSES.values())

@@ -394,8 +394,9 @@ def write(out, answers, details, at, name="beats-demo"):
 
     from beats import __version__
 
-    with open(os.path.join(HERE, "..", "beats", "page.html"), encoding="utf-8") as f:
-        page = f.read()
+    from beats import web
+
+    page = web.whole("page")  # the page as one file: its styles and script are kept apart (0.99)
     with open(os.path.join(HERE, "shim.js"), encoding="utf-8") as f:
         shim = f.read()
     # The page's pictures come from the music server: in the demo they're drawn (shim.js).

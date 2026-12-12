@@ -411,7 +411,9 @@ class CleanTest(Service):
         self.assertEqual(r["cleared"], 1)
         again = self.call("/api/clean/preview")
         self.assertEqual([g["id"] for g in again["groups"] if g["id"].startswith("data:") and g["count"]], [])
-        page = open(os.path.join(os.path.dirname(__file__), "..", "beats", "page.html"), encoding="utf-8").read()
+        from beats import web
+
+        page = web.whole("page")
         script = page[page.index("// ---- clean the database"):page.index('$("clean-groups").addEventListener("change", drawCleanButton);')]
         self.assertIn('"Clear leftovers"', script)
         self.assertIn("the songs stay", script)

@@ -1,0 +1,34 @@
+/* ---- 0.43 (the owner, 13 Nov): one scale for type (12 to 26 px) and for space (4, 8, 12, 16, 24, 32), the menu's
+   groups said in a line, and the same gap between a card's text and what follows it. ---- */
+.nav .group-note { font-size: 0.75rem; color: var(--faint); padding: 0 12px 8px; line-height: 1.35; }
+.nav .group-name { font-size: 0.75rem; padding: 0 12px 4px; }
+.card > h3 + .sub, .card > .card-head + .sub { margin-top: -4px; }
+.card > .sub + .controls, .card > .sub + button, .card > .sub + .btn, .card > .sub + a.btn, .card > .sub + .hbars,
+.card > .sub + .choices, .card > .sub + dl, .card > .sub + ul, .card > .sub + ol, .card > .sub + details, .card > .sub + form { margin-top: 12px; }
+.card > .sub + *:not(.sub):not([hidden]) { margin-top: 12px; }
+.card dl + .sub, .card form .controls + .sub, .card form .sub + .sub, .card form .controls + div { margin-top: 12px; }
+.card > .controls.row-gap { margin: 12px 0 0; }
+.card > .controls.row-gap + * { margin-top: 12px; }
+button, .btn, summary, select, label.toggle, .choice, input[type=checkbox], input[type=radio], input[type=range] { cursor: pointer; }
+button:disabled, .choice[aria-disabled="true"] { cursor: not-allowed; }
+button.danger, .btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
+button.danger:hover, .btn.danger:hover { border-color: var(--bad); }
+a.btn.primary { background: var(--amber); color: var(--on-amber); border-color: var(--amber); font-weight: 600; }
+details.how { margin-top: 12px; } details.how summary { font-size: 0.8125rem; color: var(--muted); } details.how .sub { margin-top: 8px; max-width: 72ch; }
+.sub { max-width: 80ch; }
+@media (max-width: 700px) {
+  /* The songs as cards on a phone: the nine-column table ran to 973 px on a 390 px screen. */
+  section[data-view="songs"] .table { overflow: visible; }
+  section[data-view="songs"] table, section[data-view="songs"] tbody { display: block; width: 100%; min-width: 0; }
+  section[data-view="songs"] thead { display: none; }
+  section[data-view="songs"] tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  section[data-view="songs"] tbody td { display: block; padding: 0; border: 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  section[data-view="songs"] tbody td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  section[data-view="songs"] tbody td:nth-child(9) { grid-column: 2; grid-row: 1; text-align: right; }
+  section[data-view="songs"] tbody td:nth-child(4) { grid-column: 1 / -1; color: var(--muted); }
+  section[data-view="songs"] tbody td:nth-child(2), section[data-view="songs"] tbody td:nth-child(3), section[data-view="songs"] tbody td:nth-child(5),
+  section[data-view="songs"] tbody td:nth-child(6) { display: none; }
+  section[data-view="songs"] tbody td:nth-child(7), section[data-view="songs"] tbody td:nth-child(8) { grid-column: 1 / -1; color: var(--muted); font-size: 0.8125rem; }
+  section[data-view="songs"] tbody td:empty { display: none; }
+  section[data-view="songs"] tbody td.empty { grid-column: 1 / -1; }
+}
