@@ -249,6 +249,12 @@ Both can be on: at most that often, and only after a break. With either on, noth
 of the day, so the AI is asked for names and covers only when a new set comes. **Make again** on the Mixes page
 starts a new set at once. Each answer says the moment its mixes are made for (`made_for`).
 
+**A TV set up from the phone is added by the phone (0.98.0).** When a Siansa TV is set up from the phone with one QR
+code and Siansa Beats switched on, the phone adds the TV here itself, with its own key: no page to open and no number
+to check, as the phone got the TV's code sealed by the TV. Only a phone added here can do this, only for a TV and only
+from your home network. The TV still gets a key of its own, encrypted to it, and is listed under Setup › Access as
+added by that phone, where you can remove it. An app's key, a TV's key and the one shared key can't add anything.
+
 **Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
 Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the
 network now: the TV or phone puts its **public** key in the code (made for that one code; its private half never

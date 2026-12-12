@@ -13,6 +13,11 @@ the device's private key, and only the device itself can confirm. The device and
 check number, worked out from the public key, so a request changed on the way doesn't match. A key its device hasn't
 confirmed within ten minutes is removed again.
 
+A phone already added may add a TV itself, with its own key (0.98; the owner, 12 Dec 2026: Siansa Beats should connect
+"automatically" when the TV is set up from the phone): the phone scanned the TV's code and got the TV's claim code and
+public key sealed by the TV, so it vouches for that TV. Only a phone's key can, only for a TV, only from the home
+network; the TV is listed as added by that phone. An app's key, a TV's key and the shared key can't add anything.
+
 A key made on the page for an app (Setup › Access) is a device too, named when it's made. Each device is listed with
 when it was last used and by what, and removed on its own. Only a hash of each key is kept. Adding and claiming are
 taken only from the home network, and adding only from a browser signed in here (or from any, when the page has no
@@ -140,16 +145,27 @@ class Devices:
         return list(self.store.setting("devices") or [])
 
     def listed(self):
-        """For the page: each device's id, name, kind, when it was added, last used and by what; never its key's hash."""
+        """For the page: each device's id, name, kind, when it was added (and by which phone, 0.98), last used and by
+        what; never its key's hash."""
         return [{"id": d["id"], "name": d["name"], "kind": d.get("kind", "tv"), "added": d.get("added"),
-                 "used": d.get("used"), "by": d.get("by", "")} for d in self._all()]
+                 "used": d.get("used"), "by": d.get("by", ""), "added_by": d.get("added_by", "")} for d in self._all()]
 
-    def add(self, name, kind="tv"):
-        """A new device: ``(its id, its key)``; the key is said this once, only its hash is kept."""
+    def kind_of(self, device_id):
+        """A device's kind ("tv", "phone" or "app"), or None when there's no such device."""
+        return next((d.get("kind", "tv") for d in self._all() if d["id"] == device_id), None)
+
+    def name_of(self, device_id):
+        return next((d["name"] for d in self._all() if d["id"] == device_id), "")
+
+    def add(self, name, kind="tv", added_by=""):
+        """A new device: ``(its id, its key)``; the key is said this once, only its hash is kept. ``added_by`` names
+        the phone that added it (0.98), when one did."""
         kind = clean_kind(kind)
         key, hashed = Vault.new_key()
         device = {"id": secrets.token_hex(4), "name": clean_name(name, kind), "kind": kind, "key": hashed,
                   "added": int(self.now())}
+        if added_by:
+            device["added_by"] = clean_name(added_by, "phone")
         with self._lock:
             self.store.set_setting("devices", self._all() + [device])
         self.store.event(f"{device['name']} was given a key of its own")

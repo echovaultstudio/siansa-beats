@@ -1051,6 +1051,34 @@ class ServiceTest(Service):
             self.call("/api/v1/profiles?ids=t140", password="", headers=bearer)
         self.assertEqual(caught.exception.code, 401)
 
+    def test_a_phone_adds_the_tv_it_set_up(self):
+        # 0.98: the owner, 12 Dec 2026: Siansa Beats connects "automatically" when the TV is set up from the phone.
+        from beats.devices import open_sealed
+
+        self.start(password="s3cret", api_key="k3y")
+        phone_id, phone_key = self.app.devices.add("Siansa (Pixel 8)", "phone")
+        tv_id, tv_key = self.app.devices.add("Siansa TV (old)", "tv")
+        app_id, app_key = self.app.devices.add("Another app", "app")
+        code, private, pk = self._tv_code()
+        bearer = {"Authorization": f"Bearer {phone_key}"}
+        added = self.call("/api/tv/add", "POST", {"code": code, "name": "Siansa TV (SHIELD)", "pk": pk}, password="", headers=bearer)
+        given = open_sealed(private, self.call(f"/api/tv/claim?code={code}", password=""))
+        self.assertEqual(given["id"], added["added"])
+        listed = next(d for d in self.call("/api/devices", password="", headers=bearer)["devices"] if d["id"] == added["added"])
+        self.assertEqual((listed["kind"], listed["added_by"]), ("tv", "Siansa (Pixel 8)"))
+        # Only a phone, only for a TV, only from the home network.
+        for key, kind, extra in ((phone_key, "phone", {}), (tv_key, "tv", {}), (app_key, "tv", {}), ("k3y", "tv", {}),
+                                 ("not-a-key", "tv", {}), (phone_key, "tv", {"X-Forwarded-For": "8.8.8.8"})):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call("/api/tv/add", "POST", {"code": self._tv_code()[0], "pk": pk, "kind": kind}, password="",
+                          headers={"Authorization": f"Bearer {key}", **extra})
+            self.assertIn(caught.exception.code, (401, 403), (kind, extra))
+        # Removing the phone leaves the TV it added as it is; removing the TV stops its key.
+        self.assertTrue(self.app.devices.remove(phone_id))
+        self.assertEqual(self.app.devices.kind_of(added["added"]), "tv")
+        self.assertIsNone(self.app.devices.kind_of(phone_id))
+        self.assertEqual({tv_id, app_id, added["added"]}, {d["id"] for d in self.app.devices.listed()})
+
     def test_a_phone_is_added_the_same_way(self):
         self.start()
         code, private, pk = self._tv_code()

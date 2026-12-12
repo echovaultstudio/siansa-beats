@@ -4326,7 +4326,7 @@ async function drawDevices() {
   let r;
   try { r = await api("api/devices"); } catch (e) { return; }
   const rows = r.devices.map((d) =>
-    `<li><b>${esc(d.name)}</b> <span class="sub">${esc(DEVICE_KIND[d.kind] || "Device")} · added ${esc(new Date(d.added * 1000).toLocaleDateString())} · ${esc(lastUsed(d.used, d.by))}</span> <button type="button" data-device="${esc(d.id)}">Remove</button></li>`);
+    `<li><b>${esc(d.name)}</b> <span class="sub">${esc(DEVICE_KIND[d.kind] || "Device")} · added ${esc(new Date(d.added * 1000).toLocaleDateString())}${d.added_by ? " by " + esc(d.added_by) : ""} · ${esc(lastUsed(d.used, d.by))}</span> <button type="button" data-device="${esc(d.id)}">Remove</button></li>`);
   if (r.shared) rows.push(`<li><b>One key for every app</b> <span class="sub">from before 0.97, shared by whatever was given it · ${esc(lastUsed(r.shared.used, r.shared.by))}</span> <button type="button" data-shared="1">Remove</button></li>`);
   $("devices").innerHTML = rows.length ? rows.join("") : "<li>None yet.</li>";
 }
