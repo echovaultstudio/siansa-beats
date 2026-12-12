@@ -34,8 +34,14 @@ def safe_path(path):
     one that is "." or ".." (from an app's request, say) would still climb to another address on the server, so a
     path with such a part is refused before anything is sent."""
     where = str(path).split("?", 1)[0]
-    if not where.startswith("/") or any(urllib.parse.unquote(part) in (".", "..") for part in where.split("/")[1:]):
+    if not where.startswith("/"):
         raise ServerError("That item's id can't be asked of the server")
+    for part in where.split("/")[1:]:
+        # Nor a part that hides a separator ("..%2Fx"): a server that reads %2F as / before it routes would climb
+        # all the same (Gitar's review of #244).
+        plain = urllib.parse.unquote(part)
+        if plain in (".", "..") or "/" in plain or "\\" in plain:
+            raise ServerError("That item's id can't be asked of the server")
     return path
 
 class MediaBrowser:
