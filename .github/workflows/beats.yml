@@ -79,6 +79,8 @@ jobs:
           cd beats && python3 -P tests/test_listens.py
       - name: The page's script parses
         run: cd beats && python3 -P tests/test_page_script.py
+      - name: The page's files, kept by the browser, and its rules for the browser (0.99)
+        run: cd beats && python3 -P tests/test_web.py
 
   servers:
     # Siansa Beats against real Navidrome, Emby and Jellyfin servers with the same music (0.23.0): the Siansa app's test

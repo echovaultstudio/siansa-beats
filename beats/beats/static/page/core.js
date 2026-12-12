@@ -31,6 +31,19 @@ async function api(path, options = {}) {
 // An error stays until it's closed (or the same action works next time); the page's refresh never clears it.
 function banner(text) { $("banner").hidden = !text; $("banner-text").textContent = text || ""; }
 $("banner-close").addEventListener("click", () => banner(null));
+// Pictures: what to do when one arrives or can't be had is said on the picture itself (data-in, data-miss) and done
+// here, by one listener for the whole page. So no script is written into the page's markup, and the browser is told to
+// run none there (0.99, beats/web.py). A picture's load and error don't bubble: they're caught on the way down.
+document.addEventListener("load", (e) => {
+  if (e.target instanceof HTMLImageElement && "in" in e.target.dataset) e.target.classList.add("in");
+}, true);
+document.addEventListener("error", (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement)) return;
+  if (img.dataset.miss === "remove") img.remove();
+  else if (img.dataset.miss === "blank") img.replaceWith(Object.assign(document.createElement("span"), {className: "dv-blank"}));
+  else if (img.dataset.miss === "else") mixCoverElse(img);  // a mix's cover: its first song's instead (mixes.js)
+}, true);
 function offline(text) { $("offline").hidden = !text; $("offline").textContent = text || ""; }
 
 // ---- status ----

@@ -3,7 +3,7 @@ same echo arcs as the Siansa app's icon (its docs/brand/icon_gen.py: radius, wid
 
 The letters are the square icon's before it (0.47.1), read from the SVG given:
     python3 brand/icon_gen.py <old icon.svg> brand/siansa-beats-icon.svg [scale of the words, 0.70]
-Then the 512 px PNG with see-through corners, and the page's tab icon (page.html, signin.html), from the new SVG.
+Then the 512 px PNG with see-through corners, and the pages' tab icon (a copy at beats/static/icon.svg), from the new SVG.
 """
 import math, re, sys
 old = open(sys.argv[1]).read()
