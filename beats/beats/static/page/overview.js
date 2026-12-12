@@ -112,6 +112,6 @@ $("again-buttons").addEventListener("click", async (e) => {
   b.disabled = true;
   try { await api("api/analyse-again", {method: "POST", body: JSON.stringify({what: b.dataset.again})}); } catch (err) { banner(err.message); }
   b.disabled = false;
-  refreshStatus();
+  void refreshStatus();
 });
 

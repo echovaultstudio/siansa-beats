@@ -103,7 +103,7 @@ $("t-order").addEventListener("click", (e) => {
   trait.order = b.dataset.order;
   $("t-order").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
   trait.rows = []; $("t-more").hidden = true;
-  openTrait(trait.line, true);
+  void openTrait(trait.line, true);
 });
 $("t-more").addEventListener("click", () => openTrait(trait.line, true));
 $("t-back").addEventListener("click", () => { location.hash = "#voice"; });

@@ -54,10 +54,10 @@ function drawWork(s) {
 }
 
 // ---- controls ----
-$("pause").addEventListener("click", async () => { await api(status?.paused ? "api/resume" : "api/pause", {method: "POST"}); refreshStatus(); });
+$("pause").addEventListener("click", async () => { await api(status?.paused ? "api/resume" : "api/pause", {method: "POST"}); void refreshStatus(); });
 $("all-again").addEventListener("click", async () => {
   if (confirm("Analyse every song again, all of it? For a big library that can take days. What's known now stays in use until each song is done.")) {
-    await api("api/analyse-all", {method: "POST"}); refreshStatus();
+    await api("api/analyse-all", {method: "POST"}); void refreshStatus();
   }
 });
 // The status is asked every 2 s while songs are being analysed, every 6 s when nothing is, and not at all while the
@@ -72,7 +72,7 @@ async function statusLoop() {
   if (!document.hidden) await refreshStatus();
   statusTimer = setTimeout(statusLoop, working() ? 2000 : 6000);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { statusLoop(); if (currentView === "log") refreshLog(); } });
-refreshLibraries();
-statusLoop();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { void statusLoop(); if (currentView === "log") void refreshLog(); } });
+void refreshLibraries();
+void statusLoop();
 

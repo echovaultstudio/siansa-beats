@@ -68,14 +68,14 @@ function closeSong() { $("detail").hidden = true; selected = null; detail = null
 $("d-close").addEventListener("click", () => { if (history.state && history.state.song) history.back(); else closeSong(); });
 window.addEventListener("popstate", (e) => {
   const id = e.state && e.state.song;
-  if (id) openSong(id, true, true); else { if (detail) closeSong(); route(); }
+  if (id) void openSong(id, true, true); else { if (detail) closeSong(); route(); }
 });
 
-$("d-again").addEventListener("click", async () => { if (detail) { await api(`api/songs/${encodeURIComponent(detail.id)}/analyse`, {method: "POST"}); refreshStatus(); } });
+$("d-again").addEventListener("click", async () => { if (detail) { await api(`api/songs/${encodeURIComponent(detail.id)}/analyse`, {method: "POST"}); void refreshStatus(); } });
 $("d-remove").addEventListener("click", async () => {
   if (!detail) return;
   await api("api/songs/" + encodeURIComponent(detail.id), {method: "DELETE"});
-  closeSong(); if (history.state && history.state.song) history.replaceState(null, "", "#songs"); refreshStatus();
+  closeSong(); if (history.state && history.state.song) history.replaceState(null, "", "#songs"); void refreshStatus();
 });
 
 // ---- drawing ----
@@ -244,7 +244,7 @@ async function addMark() {
 }
 $("mark").addEventListener("click", addMark);
 document.addEventListener("keydown", (e) => {
-  if ((e.key === "m" || e.key === "M") && !$("detail").hidden && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); addMark(); }
+  if ((e.key === "m" || e.key === "M") && !$("detail").hidden && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); void addMark(); }
 });
 $("d-marks").addEventListener("click", async (e) => {
   const jump = e.target.closest("[data-jump]"), unmark = e.target.closest("[data-unmark]");

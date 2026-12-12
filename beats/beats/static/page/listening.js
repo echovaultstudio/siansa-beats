@@ -553,7 +553,7 @@ function drawCommon(d) {
     $("tm-join-text").textContent = `${num(blank.listens)} listens have no listener's name (a file brought in without one). The app sends yours as ${to}.`;
     $("tm-join-go").textContent = `Make them ${to}'s`;
     $("tm-join-go").onclick = async () => {
-      try { await api("api/listens/rename", {method: "POST", body: JSON.stringify({from: "", to})}); tm.user = to; tm.year = tm.month = null; tm.picked = false; refreshListening(); }
+      try { await api("api/listens/rename", {method: "POST", body: JSON.stringify({from: "", to})}); tm.user = to; tm.year = tm.month = null; tm.picked = false; void refreshListening(); }
       catch (e) { banner(e.message); }
     };
   }
@@ -630,7 +630,7 @@ function tmAgo(at) {
   return new Date(at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: s > 300 * 86400 ? "numeric" : undefined});
 }
 // Travelling: a year (month null) or a month of it, or all time (both null), in the Time machine.
-function tmGo(year, month) { tm.year = year; tm.month = month; tm.picked = true; if (tm.tab !== "machine") tmTab("machine"); else refreshListening(); window.scrollTo({top: 0}); }
+function tmGo(year, month) { tm.year = year; tm.month = month; tm.picked = true; if (tm.tab !== "machine") tmTab("machine"); else void refreshListening(); window.scrollTo({top: 0}); }
 // The part shown, kept in this browser (an old one's name, from before 0.59, opens This month).
 tm.tab = (() => { try { const kept = localStorage.getItem("beats-tm-tab"); return ["month", "profile", "machine", "discover", "settings"].includes(kept) ? kept : "month"; } catch (e) { return "month"; } })();
 function tmTab(tab) {
@@ -639,7 +639,7 @@ function tmTab(tab) {
   try { localStorage.setItem("beats-tm-tab", tab); } catch (e) { /* private window */ }
   document.querySelectorAll(".tm-tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
   drawShown();
-  if (currentView === "listening") refreshListening();
+  if (currentView === "listening") void refreshListening();
 }
 document.querySelectorAll(".tm-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => { tmTab(b.dataset.tab); window.scrollTo({top: 0}); }));
 // The cog opens Listening's settings, and pressed again goes back to the part it was opened from.
@@ -660,7 +660,7 @@ function drawPeople(users) {
     const from = users[+b.dataset.join], to = users[+$("tm-people").querySelector(`select[data-from="${b.dataset.join}"]`).value];
     if (!to || !confirm(`Make ${name(from)}'s ${num(from.listens)} listens ${name(to)}'s? A listen both have is kept once. This can't be undone.`)) return;
     b.disabled = true;
-    try { await api("api/listens/rename", {method: "POST", body: JSON.stringify({from: from.user, to: to.user})}); tm.user = to.user; tm.year = tm.month = null; refreshListening(); }
+    try { await api("api/listens/rename", {method: "POST", body: JSON.stringify({from: from.user, to: to.user})}); tm.user = to.user; tm.year = tm.month = null; void refreshListening(); }
     catch (e) { banner(e.message); b.disabled = false; }
   }));
 }
@@ -674,7 +674,7 @@ function drawImport(state) {
       (state.skipped ? `, ${num(state.skipped)} without a date, artist or title left out` : "") + "." : "";
   clearTimeout(tm.timer);
   if (state.running) tm.timer = setTimeout(async () => {
-    try { const now = await api("api/listens/import"); if (now.running) drawImport(now); else refreshListening(); } catch (e) { drawImport({...state, running: false, error: e.message}); }
+    try { const now = await api("api/listens/import"); if (now.running) drawImport(now); else void refreshListening(); } catch (e) { drawImport({...state, running: false, error: e.message}); }
   }, 1000);
 }
 async function refreshListening() {
@@ -721,7 +721,7 @@ async function refreshListening() {
   // 11 Nov: the page still showed the song from when it was opened). The numbers are kept ready, so this is cheap.
   if (currentView === "listening" && !document.hidden) tm.refresh = setTimeout(refreshListening, 15000);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && currentView === "listening") refreshListening(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && currentView === "listening") void refreshListening(); });
 // ---- Listening › Discover (0.91) ----
 tm.dvPart = "artists";
 const DV_KIND = {album: "Album", ep: "EP", single: "Single", compile: "Compilation"};
@@ -752,14 +752,14 @@ function drawDiscover() {
 }
 document.querySelectorAll("#dv-parts [data-dv]").forEach((b) => b.addEventListener("click", () => { tm.dvPart = b.dataset.dv; drawDiscover(); }));
 $("dv-again").addEventListener("click", async () => {
-  try { await api("api/discover/again", {method: "POST", body: JSON.stringify({user: tm.user || ""})}); refreshListening(); }
+  try { await api("api/discover/again", {method: "POST", body: JSON.stringify({user: tm.user || ""})}); void refreshListening(); }
   catch (e) { $("dv-state").textContent = e.message; }
 });
 $("tm-memory").addEventListener("change", async () => {
-  try { await api("api/listens/memory", {method: "POST", body: JSON.stringify({minutes: +$("tm-memory").value})}); refreshListening(); }
+  try { await api("api/listens/memory", {method: "POST", body: JSON.stringify({minutes: +$("tm-memory").value})}); void refreshListening(); }
   catch (e) { banner(e.message); }
 });
-$("tm-user").addEventListener("change", () => { tm.user = $("tm-user").value; tm.year = tm.month = null; tm.picked = false; $("tm-import-user").value = tm.user; refreshListening(); });
+$("tm-user").addEventListener("change", () => { tm.user = $("tm-user").value; tm.year = tm.month = null; tm.picked = false; $("tm-import-user").value = tm.user; void refreshListening(); });
 $("tm-import").addEventListener("submit", async (e) => {
   e.preventDefault();
   const file = $("tm-file").files[0];
@@ -779,7 +779,7 @@ $("tm-remove").addEventListener("click", async () => {
   const names = {all: "all of them", siansa: "those from the Siansa app", opensubsonic: "those from other apps (OpenSubsonic)", koito: "those from Koito's export", lastfm: "those from Last.fm's export", listenbrainz: "those from ListenBrainz's export"};
   const source = (prompt(`Remove which listens of ${tm.user || "this listener"}? Type one of: all, siansa, opensubsonic, koito, lastfm, listenbrainz`) || "").trim().toLowerCase();
   if (!names[source] || !confirm(`Remove ${names[source]} for ${tm.user || "this listener"}? This can't be undone.`)) return;
-  try { await api("api/listens/remove", {method: "POST", body: JSON.stringify({user: tm.user || "", source})}); tm.year = tm.month = null; tm.picked = false; refreshListening(); }
+  try { await api("api/listens/remove", {method: "POST", body: JSON.stringify({user: tm.user || "", source})}); tm.year = tm.month = null; tm.picked = false; void refreshListening(); }
   catch (e) { banner(e.message); }
 });
 $("tm-lastfm").addEventListener("submit", async (e) => {
@@ -789,17 +789,17 @@ $("tm-lastfm").addEventListener("submit", async (e) => {
     await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", api_key: $("tm-lf-key").value.trim(),
       secret: $("tm-lf-secret").value.trim(), name: $("tm-lf-name").value.trim(), password: $("tm-lf-password").value})});
     ["tm-lf-key", "tm-lf-secret", "tm-lf-name", "tm-lf-password"].forEach((id) => { $(id).value = ""; });
-    refreshListening();
+    void refreshListening();
   } catch (err) { $("tm-lastfm-state").textContent = err.message; }
 });
 // Each listener's own switch (0.92): off sends nothing of theirs, still connected.
 $("tm-lf-send").addEventListener("change", async (e) => {
-  try { await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", paused: !e.target.checked})}); refreshListening(); }
+  try { await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", paused: !e.target.checked})}); void refreshListening(); }
   catch (err) { e.target.checked = !e.target.checked; banner(err.message); }
 });
 $("tm-lf-off").addEventListener("click", async () => {
   if (!confirm("Stop sending listens on to Last.fm?")) return;
-  try { await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", disconnect: true})}); refreshListening(); }
+  try { await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", disconnect: true})}); void refreshListening(); }
   catch (e) { banner(e.message); }
 });
 

@@ -70,23 +70,23 @@ async function refreshBad() {
 $("bad-clear").addEventListener("click", async () => {
   if (badCount <= 0 || !confirm(`Take all ${badCount} bad blends away? Download them first if you still want them.`)) return;
   await api("api/bad-blends", {method: "DELETE"});
-  badCount = -1; refreshStatus();
+  badCount = -1; void refreshStatus();
 });
 $("bad").addEventListener("click", async (e) => {
   const open = e.target.closest("[data-open]");
-  if (open) { e.preventDefault(); openSong(open.dataset.open); return; }
+  if (open) { e.preventDefault(); void openSong(open.dataset.open); return; }
   const again = e.target.closest("[data-again]");
   if (again) {
     try {
       const r = await api(`api/bad-blends/${again.dataset.again}/analyse`, {method: "POST"});
       again.textContent = r.songs.length ? "In the queue" : "Not here";
       again.disabled = true;
-      refreshStatus();
+      void refreshStatus();
     } catch (err) { banner(err.message); }
     return;
   }
   const un = e.target.closest("[data-unbad]");
-  if (un) { await api(`api/bad-blends/${un.dataset.unbad}`, {method: "DELETE"}); badCount = -1; refreshStatus(); }
+  if (un) { await api(`api/bad-blends/${un.dataset.unbad}`, {method: "DELETE"}); badCount = -1; void refreshStatus(); }
 });
 
 async function refreshStatus() {
@@ -101,7 +101,7 @@ async function refreshStatus() {
   const s = status, c = s.counts, total = c.songs || 0;
   drawServers(s);
   drawReading(s.reading);
-  if (s.bad_blends !== badCount) { badCount = s.bad_blends; refreshBad(); }
+  if (s.bad_blends !== badCount) { badCount = s.bad_blends; void refreshBad(); }
   const done = c.done || 0, failed = c.failed || 0, queued = c.queued || 0, skipped = c.skipped || 0;
   const busy = BUSY.reduce((n, k) => n + (c[k] || 0), 0);
   drawStatus(s);
@@ -126,6 +126,6 @@ async function refreshStatus() {
   drawStart(s); drawTiles(s); drawSetup(s);
   const key = JSON.stringify(c) + (s.current ? s.current.id + s.current.step : "");
   // A library is a big list: asked again at most every 15 s while songs are being analysed.
-  if (key !== lastCounts && Date.now() - songsAsked > 15000) { lastCounts = key; refreshSongs(); refreshLibraries(); }
+  if (key !== lastCounts && Date.now() - songsAsked > 15000) { lastCounts = key; void refreshSongs(); void refreshLibraries(); }
 }
 

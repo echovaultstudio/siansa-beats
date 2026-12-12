@@ -65,6 +65,6 @@ function drawGenres(answer, old) {
   genreList = list.map((g) => ({name: name(g), label: g.label, songs: g.songs}));
   drawGenreBars();
 }
-refreshGenres(true);
+void refreshGenres(true);
 setInterval(refreshGenres, 10000);
 

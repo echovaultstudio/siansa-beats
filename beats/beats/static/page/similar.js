@@ -30,8 +30,8 @@ $("s-picks").addEventListener("click", async (e) => {
       $(el).innerHTML = r.similar.map((x) => `<li>${text(x)} <span class="sub">${fmt(x.score, 2)}</span></li>`).join("") || '<li class="sub">None found.</li>';
     } catch (err) { $(el).innerHTML = `<li class="sub">${esc(err.message)}</li>`; }
   };
-  list("albums", "s-albums", (x) => `${esc(x.album)} <span class="sub">${esc(x.artist)}</span>`);
-  list("artists", "s-artists", (x) => esc(x.artist));
+  void list("albums", "s-albums", (x) => `${esc(x.album)} <span class="sub">${esc(x.artist)}</span>`);
+  void list("artists", "s-artists", (x) => esc(x.artist));
 });
 
 route();

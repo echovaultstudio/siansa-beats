@@ -116,20 +116,20 @@ function showView(view, keepHash) {
   }
   if (!keepHash && location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
   document.title = `${named || "Overview"} · Siansa Beats`;
-  if (view === "genres") refreshGenres(true);
-  if (view === "log") refreshLog(true);
-  if (view === "overview" && typeof refreshNowLog === "function") refreshNowLog();
-  if (view === "loudness" || view === "keys") refreshLoudness();
+  if (view === "genres") void refreshGenres(true);
+  if (view === "log") void refreshLog(true);
+  if (view === "overview" && typeof refreshNowLog === "function") void refreshNowLog();
+  if (view === "loudness" || view === "keys") void refreshLoudness();
   if (view === "similar") drawSimilarStatus();
-  if (view === "voice") refreshVoice(true);
+  if (view === "voice") void refreshVoice(true);
   if (view === "trait") {  // part of Voice and mood: its menu entry stays marked
     document.querySelector('.nav [data-view="voice"]')?.setAttribute("aria-current", "page");
     $("page-name").textContent = "Voice and mood · " + (LINE_NAMES[trait.line] || "Songs");
     document.title = `${LINE_NAMES[trait.line] || "Voice and mood"} · Siansa Beats`;
   }
-  if (view === "listening") refreshListening();
-  if (view === "mixes") refreshMixes();
-  if (section === "setup") { refreshAi(); refreshVocals(); refreshFollow(); }
+  if (view === "listening") void refreshListening();
+  if (view === "mixes") void refreshMixes();
+  if (section === "setup") { void refreshAi(); void refreshVocals(); void refreshFollow(); }
   if (view === "mix") {  // part of Mixes: its menu entry stays marked
     document.querySelector('.nav [data-view="mixes"]')?.setAttribute("aria-current", "page");
     $("page-name").textContent = "Mixes · " + (mx.open || "Mix");
@@ -140,7 +140,7 @@ function showView(view, keepHash) {
     document.querySelector('.nav [data-view="mixes"]')?.setAttribute("aria-current", "page");
     $("page-name").textContent = "Mixes · Settings";
     document.title = "Mix settings · Siansa Beats";
-    if (!mx.data) refreshMixes(); else if (!mxSettings) loadMixSettings();
+    if (!mx.data) void refreshMixes(); else if (!mxSettings) void loadMixSettings();
   }
   if (view === "artist") {  // part of Listening: its menu entry stays marked
     document.querySelector('.nav [data-view="listening"]')?.setAttribute("aria-current", "page");
@@ -149,15 +149,15 @@ function showView(view, keepHash) {
 }
 function route() {
   const a = location.hash.match(/^#artist=(.+)$/);
-  if (a) { showView("artist", true); openArtist(decodeURIComponent(a[1])); return; }
+  if (a) { showView("artist", true); void openArtist(decodeURIComponent(a[1])); return; }
   const t = location.hash.match(/^#mixsettings=(\w+)$/);
   if (t) { mxTab = t[1]; showView("mixsettings", true); if (mxSettings) drawMixSettings(); return; }
   const x = location.hash.match(/^#mixes=([\w-]+)$/);
-  if (x) { openMix(x[1]); return; }
+  if (x) { void openMix(x[1]); return; }
   const v = location.hash.match(/^#voice=(\w+)$/);
-  if (v && LINE_NAMES[v[1]]) { trait.line = v[1]; showView("trait", true); openTrait(v[1]); return; }
+  if (v && LINE_NAMES[v[1]]) { trait.line = v[1]; showView("trait", true); void openTrait(v[1]); return; }
   const m = location.hash.match(/^#song=(.+)$/);
-  if (m) { showView("songs", true); if (selected !== decodeURIComponent(m[1])) { history.replaceState({song: decodeURIComponent(m[1])}, "", location.hash); openSong(decodeURIComponent(m[1]), true, true); } return; }
+  if (m) { showView("songs", true); if (selected !== decodeURIComponent(m[1])) { history.replaceState({song: decodeURIComponent(m[1])}, "", location.hash); void openSong(decodeURIComponent(m[1]), true, true); } return; }
   showView(location.hash.slice(1) || "overview", true);
 }
 window.addEventListener("hashchange", () => { route(); window.scrollTo({top: 0}); });

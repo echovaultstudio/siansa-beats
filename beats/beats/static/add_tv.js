@@ -4,7 +4,8 @@
 const query = new URLSearchParams(location.search);
 const phone = query.get("kind") === "phone";
 const device = phone ? "phone" : "TV";
-const code = query.get("code") || "", pk = query.get("pk") || "", name = query.get("name") || (phone ? "Siansa" : "Siansa TV");
+// The public key is only ever letters, digits and base64's few signs: anything else isn't a key and is never sent on.
+const code = query.get("code") || "", pk = /^[A-Za-z0-9_+\/=-]{40,200}$/.test(query.get("pk") || "") ? query.get("pk") : "", name = query.get("name") || (phone ? "Siansa" : "Siansa TV");
 const note = document.getElementById("note"), go = document.getElementById("go");
 document.getElementById("name").textContent = name;
 document.getElementById("where").textContent = phone ? "Siansa on your phone" : "the TV";

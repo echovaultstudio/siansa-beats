@@ -13,11 +13,24 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from beats import web  # noqa: E402
 from test_service import Service  # noqa: E402
+
+
+def _tags(html):
+    """Every tag of a page with its attributes' names, read as a browser reads them (so <SCRIPT> is found too)."""
+    found = []
+
+    class Reader(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            found.append((tag, {name for name, _ in attrs}))
+
+    Reader().feed(html)
+    return found
 
 
 class FilesTest(unittest.TestCase):
@@ -43,8 +56,10 @@ class FilesTest(unittest.TestCase):
         for name, parts in web.PAGES.items():
             with open(os.path.join(web.HERE, name + ".html"), encoding="utf-8") as f:
                 html = f.read()
-            self.assertEqual(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html), [], name)
-            self.assertNotIn("<style", html, name)
+            tags = _tags(html)
+            self.assertEqual([attrs for tag, attrs in tags if tag == "script" and "src" not in attrs], [], name)
+            self.assertNotIn("style", [tag for tag, _ in tags], name)
+            self.assertEqual([a for _, attrs in tags for a in attrs if a.startswith("on")], [], name)
             texts = {name + ".html": html}
             for part in parts["js"]:
                 with open(os.path.join(web.STATIC, part), encoding="utf-8") as f:

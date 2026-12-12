@@ -26,14 +26,16 @@ $("libs").addEventListener("click", (e) => {
   if (set.size) skips[b.dataset.lib] = [...set]; else delete skips[b.dataset.lib];
   drawLibraries();
 });
-const skipsChanged = () => skips && JSON.stringify(skips, Object.keys(skips).sort()) !== JSON.stringify(savedSkips(), Object.keys(savedSkips()).sort());
+// Names and ids in one fixed order, as text, whatever the browser's language: only to see whether two sets are the same.
+const asText = (a, b) => { const x = String(a), y = String(b); return x < y ? -1 : x > y ? 1 : 0; };
+const skipsChanged = () => skips && JSON.stringify(skips, Object.keys(skips).sort(asText)) !== JSON.stringify(savedSkips(), Object.keys(savedSkips()).sort(asText));
 function drawLibraries() {
   const ticked = new Set(picked || savedIds()), current = skips || savedSkips();
   $("libs").innerHTML = libraries.map((l) => {
     const on = ticked.has(l.id);
     return `<div class="lib-row" data-on="${on}"><button type="button" class="name" data-lib="${esc(l.id)}" role="switch" aria-checked="${on}" title="${on ? "On: tap to leave this library out" : "Off: tap to analyse this library"}"><span class="switch" aria-hidden="true"></span><b>${esc(l.name)}</b><span class="n">${l.songs ? `${num(l.done)} of ${num(l.songs)} songs` : on ? "not read yet" : "off"}</span></button>${on ? taskChips(l, current) : ""}</div>`;
   }).join("") || `<span class="sub">${esc(serverName())} has no music libraries.</span>`;
-  const changed = (picked && [...ticked].sort().join() !== savedIds().sort().join()) || skipsChanged();
+  const changed = (picked && [...ticked].sort(asText).join() !== savedIds().sort(asText).join()) || skipsChanged();
   $("libs-note").textContent = changed ? "Not started yet: press Start analysis" : readNote;
   const left = libraries.filter((l) => !l.on && l.songs);
   $("left-out").hidden = !left.length;
@@ -68,7 +70,7 @@ function drawReading(r) {
     const last = ((status || {}).events || []).find((e) => /^Library .+: \d+ songs/.test(e.message));
     readNote = last ? `Done. ${last.message}.` : "Done.";
     $("libs-note").textContent = readNote;
-    refreshLibraries(); lastCounts = ""; songsAsked = 0;
+    void refreshLibraries(); lastCounts = ""; songsAsked = 0;
   }
 }
 // Start analysis (0.40): every check first, shown as a list; when none failed the ticked libraries are read for new
@@ -133,18 +135,18 @@ async function startAnalysis(fromOverview) {
   } finally {
     checking = false;
     drawReading((status || {}).reading);
-    await refreshStatus(); statusLoop(); refreshNowLog(); refreshLibraries();
+    await refreshStatus(); void statusLoop(); void refreshNowLog(); void refreshLibraries();
   }
 }
 $("start").addEventListener("click", () => startAnalysis(false));
 $("start-now").addEventListener("click", () => startAnalysis(true));
-showLastChecks();
+void showLastChecks();
 $("left-out").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-remove]");
   if (!b || !confirm(`Remove the ${b.dataset.songs} songs of ${b.dataset.name} from Siansa Beats, with their beats and marks (a song another server has too stays)? Nothing changes on the server.`)) return;
   b.disabled = true;
   try { await api(`api/libraries/${encodeURIComponent(b.dataset.remove)}/songs`, {method: "DELETE"}); banner(null); }
   catch (err) { banner(err.message); }
-  finally { await refreshLibraries(); lastCounts = ""; songsAsked = 0; refreshStatus(); }
+  finally { await refreshLibraries(); lastCounts = ""; songsAsked = 0; void refreshStatus(); }
 });
 

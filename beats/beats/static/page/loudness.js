@@ -48,5 +48,5 @@ async function refreshLoudness() {
   $("l-keys").innerHTML = keys.map(([k, n]) => `<div class="hbar"><span class="name">${esc(k)}</span><span class="track"><span style="width:${100 * n / most}%"></span></span><span class="n">${num(n)}</span></div>`).join("") || '<p class="sub">No keys yet.</p>';
   $("l-failed").innerHTML = (r.failed_songs || []).map((f) => `<li><a href="#song=${encodeURIComponent(f.id)}">${esc(f.artist || "")} – ${esc(f.title || f.id)}</a><br><span class="sub">${esc(f.error)}</span></li>`).join("") || '<li class="sub">None.</li>';
 }
-setInterval(() => { if ((currentView === "loudness" || currentView === "keys") && !document.hidden) refreshLoudness(); }, 10000);
+setInterval(() => { if ((currentView === "loudness" || currentView === "keys") && !document.hidden) void refreshLoudness(); }, 10000);
 

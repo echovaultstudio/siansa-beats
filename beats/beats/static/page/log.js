@@ -30,11 +30,11 @@ async function refreshNowLog() {
   box.innerHTML = (answer.lines || []).map((l) => `<span class="${esc(l.level)}">${new Date(l.at * 1000).toLocaleTimeString()} ${esc(l.message)}</span>`).join("\n");
   box.scrollTop = box.scrollHeight;
 }
-setInterval(refreshNowLog, 3000); refreshNowLog();
+setInterval(refreshNowLog, 3000); void refreshNowLog();
 $("log-debug").addEventListener("change", async (e) => {
   try { await api("api/log/level", {method: "POST", body: JSON.stringify({level: e.target.checked ? "debug" : "info"}),
     headers: {"Content-Type": "application/json"}}); } catch (err) { banner(err.message); }
-  refreshStatus(); refreshLog(true);
+  void refreshStatus(); void refreshLog(true);
 });
 document.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => {
   logShow = b.dataset.log;

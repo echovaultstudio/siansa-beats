@@ -28,8 +28,8 @@ function chooseServer(id) {
   songs = []; libraries = []; picked = null; readNote = ""; lastCounts = ""; songsAsked = 0; genresShownAt = 0; voiceAt = 0; serversDrawn = "";
   $("genre-top").innerHTML = ""; $("libs").innerHTML = '<span class="sub">Asking the server…</span>';
   drawRows(); exportLinks();
-  statusLoop(); refreshLibraries(); refreshSongs(); refreshGenres(true);
-  if (currentView === "loudness" || currentView === "keys") refreshLoudness();
+  void statusLoop(); void refreshLibraries(); void refreshSongs(); void refreshGenres(true);
+  if (currentView === "loudness" || currentView === "keys") void refreshLoudness();
 }
 $("server").addEventListener("change", (e) => { chooseServer(e.target.value); menu(false); });
 $("servers").addEventListener("click", async (e) => {
@@ -46,7 +46,7 @@ $("servers").addEventListener("click", async (e) => {
     }
     banner(null);
   } catch (err) { banner(err.message); }
-  serversDrawn = ""; statusLoop();
+  serversDrawn = ""; void statusLoop();
 });
 const serverFields = () => ({kind: $("sf-kind").value, name: $("sf-name").value.trim(), url: $("sf-url").value.trim(), user: $("sf-user").value.trim(), password: $("sf-password").value});
 // The same form changes a server: its name, or with its password its address, user or sign-in.
@@ -76,7 +76,7 @@ $("server-form").addEventListener("submit", async (e) => {
   try {
     if (editing) {
       await api(`api/servers/${encodeURIComponent(editing)}`, {method: "POST", body: JSON.stringify(serverFields())});
-      editServer(null); $("server-add").open = false; banner(null); serversDrawn = ""; statusLoop();
+      editServer(null); $("server-add").open = false; banner(null); serversDrawn = ""; void statusLoop();
       return;
     }
     const added = await api("api/servers", {method: "POST", body: JSON.stringify(serverFields())});

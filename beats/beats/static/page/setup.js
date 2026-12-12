@@ -118,8 +118,8 @@ document.querySelectorAll("[data-vocals-alone]").forEach((b) => b.addEventListen
   b.disabled = true;
   try { drawVocalsAlone(await api("api/vocals", {method: "POST", body: JSON.stringify({alone: on})})); } catch (e) { banner(e.message); }
   b.disabled = false;
-  refreshStatus();
-  refreshVocals();
+  void refreshStatus();
+  void refreshVocals();
 }));
 $("vocals-on").addEventListener("change", async () => {
   const on = $("vocals-on").checked;
@@ -127,7 +127,7 @@ $("vocals-on").addEventListener("change", async () => {
   try { await api("api/vocals", {method: "POST", body: JSON.stringify({on})}); }
   catch (e) { banner(e.message); }
   await refreshVocals();
-  refreshStatus();
+  void refreshStatus();
   if (status) drawStart(status);
 });
 // Follow tempo changes (0.75): one switch.
@@ -138,10 +138,10 @@ async function refreshFollow() {
 $("follow-on").addEventListener("change", async () => {
   try { await api("api/beats/follow", {method: "POST", body: JSON.stringify({on: $("follow-on").checked})}); }
   catch (e) { banner(e.message); }
-  refreshFollow();
+  void refreshFollow();
 });
 $("vocals-only").addEventListener("change", async () => {
-  try { await api("api/vocals", {method: "POST", body: JSON.stringify({only_sung: $("vocals-only").checked})}); refreshVocals(); }
+  try { await api("api/vocals", {method: "POST", body: JSON.stringify({only_sung: $("vocals-only").checked})}); void refreshVocals(); }
   catch (e) { banner(e.message); }
 });
 async function drawStyleModels() {
@@ -184,16 +184,16 @@ async function chooseStyleModel(id) {
   const model = (styleModels?.models || []).find((m) => m.id === id) || {name: id, cost: ""};
   const name = model.name;
   const ask = styleSwitchWarning(model);
-  if (ask && !confirm(ask)) { drawStyleModels(); return; }
+  if (ask && !confirm(ask)) { void drawStyleModels(); return; }
   $("style-note").textContent = "Switching…";
   try {
     const r = await api("api/style/model", {method: "POST", body: JSON.stringify({model: id})});
     styleModels = r;
     $("style-note").innerHTML = r.doubted ? `${esc(name)} from now on: ${num(r.doubted)} songs are marked to be heard again with it, then heard while the queue is empty. <a href="#overview">Progress is on the Overview.</a>` : `${esc(name)} is in use.`;
-    drawStyleModels(); statusLoop();
-  } catch (e) { $("style-note").textContent = e.message; drawStyleModels(); }
+    void drawStyleModels(); void statusLoop();
+  } catch (e) { $("style-note").textContent = e.message; void drawStyleModels(); }
 }
-drawStyleModels();
+void drawStyleModels();
 
 // ---- access, set here (0.24.0) ----
 $("pw-form").addEventListener("submit", async (e) => {
@@ -203,12 +203,12 @@ $("pw-form").addEventListener("submit", async (e) => {
   try {
     await api("api/access/password", {method: "POST", body: JSON.stringify({password})});
     $("pw-new").value = ""; $("pw-note").textContent = "Set. Your browser asks for it now (user name siansa).";
-    statusLoop();
+    void statusLoop();
   } catch (err) { $("pw-note").textContent = err.message; }
 });
 $("pw-remove").addEventListener("click", async () => {
   if (!confirm("Remove the page's password? Anyone on your network can then open this page and use its API. The app's key goes with it.")) return;
-  try { await api("api/access/password", {method: "DELETE"}); $("key-shown").hidden = true; $("pw-note").textContent = "Removed."; statusLoop(); }
+  try { await api("api/access/password", {method: "DELETE"}); $("key-shown").hidden = true; $("pw-note").textContent = "Removed."; void statusLoop(); }
   catch (err) { $("pw-note").textContent = err.message; }
 });
 $("key-new").addEventListener("click", async () => {
@@ -217,7 +217,7 @@ $("key-new").addEventListener("click", async () => {
   try {
     const r = await api("api/access/key", {method: "POST", body: JSON.stringify({name})});
     $("key-text").textContent = r.key; $("key-shown").hidden = false; $("key-name").value = ""; $("pw-note").textContent = "";
-    drawDevices();
+    void drawDevices();
   } catch (err) { $("pw-note").textContent = err.message; }
 });
 $("key-copy").addEventListener("click", async () => {
@@ -244,14 +244,14 @@ $("devices").addEventListener("click", async (e) => {
   const id = e.target.dataset?.device, shared = e.target.dataset?.shared;
   if (shared) {
     if (!confirm("Remove the one key every app shared? Every app given it stops working until it has a key of its own.")) return;
-    try { await api("api/access/key", {method: "DELETE"}); drawDevices(); statusLoop(); } catch (err) { $("pw-note").textContent = err.message; }
+    try { await api("api/access/key", {method: "DELETE"}); void drawDevices(); void statusLoop(); } catch (err) { $("pw-note").textContent = err.message; }
     return;
   }
   const added = Number(e.target.dataset?.added || 0);
   if (!id || !confirm("Remove this one's access? Its key stops working: it needs adding again to reach Siansa Beats." +
     (added ? ` The ${added === 1 ? "TV" : added + " TVs"} it added lose${added === 1 ? "s" : ""} theirs too.` : ""))) return;
-  try { await api("api/devices/" + encodeURIComponent(id), {method: "DELETE"}); drawDevices(); }
+  try { await api("api/devices/" + encodeURIComponent(id), {method: "DELETE"}); void drawDevices(); }
   catch (err) { $("pw-note").textContent = err.message; }
 });
-drawDevices();
+void drawDevices();
 

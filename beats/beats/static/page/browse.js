@@ -36,7 +36,7 @@ async function refreshSongs() {
   if (asked !== songsPath()) return;  // the search changed meanwhile: a newer answer is on its way
   songs = found;
   drawRows();
-  if (selected && detail && detail.state !== songs.find((s) => s.id === selected)?.state) openSong(selected, false);
+  if (selected && detail && detail.state !== songs.find((s) => s.id === selected)?.state) void openSong(selected, false);
 }
 // The controls: which kind is looked for, the letters, where the user is, and the filters that fit the kind.
 function drawBrowse() {
@@ -69,12 +69,12 @@ function drawGroups() {
 }
 function browseTo(change) {
   Object.assign(br, {limit: SHOWN}, change);
-  refreshSongs(); exportLinks();
+  void refreshSongs(); exportLinks();
 }
 document.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => browseTo({kind: b.dataset.kind, artist: null, album: null, groups: null})));
 $("br-letters").addEventListener("click", (e) => { const b = e.target.closest("button[data-letter]"); if (b && !b.disabled) browseTo({letter: b.dataset.letter}); });
 $("br-look").addEventListener("change", (e) => browseTo({look: e.target.checked}));
-$("br-more").addEventListener("click", () => { br.limit += SHOWN; refreshSongs(); });
+$("br-more").addEventListener("click", () => { br.limit += SHOWN; void refreshSongs(); });
 // An artist opens its albums, an album its songs; the trail goes back up.
 $("br-groups").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-name]");
@@ -119,7 +119,7 @@ function drawRows() {
     </tr>`;
   }).join("");
 }
-$("rows").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openSong(tr.dataset.id, true); });
+$("rows").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) void openSong(tr.dataset.id, true); });
 function songsChanged() {
   clearTimeout(songsTimer);
   br.limit = SHOWN;

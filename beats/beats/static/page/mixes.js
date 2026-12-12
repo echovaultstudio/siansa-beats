@@ -27,7 +27,7 @@ async function refreshMixes(quiet) {
   drawMixes(d);
   // The AI is still naming them (a look at another time doesn't wait for it): asked again shortly, a few times.
   if (d.naming && mx.tries < 4) mx.again = setTimeout(() => refreshMixes(true), 4000);
-  if (!mxSettings || listener !== d.user) loadMixSettings();  // the settings of the listener shown
+  if (!mxSettings || listener !== d.user) void loadMixSettings();  // the settings of the listener shown
   return d;
 }
 // The heading's two colours for each day of the week, Sunday first.
@@ -97,10 +97,10 @@ $("mx-parts").addEventListener("click", (e) => {
   // The time tapped is marked at once: the mixes follow (0.89.1).
   for (const other of $("mx-parts").querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === b));
   $("mx-note").textContent = "Loading…";
-  refreshMixes();
+  void refreshMixes();
 });
-$("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; refreshMixes(); } });
-$("mx-user").addEventListener("change", () => { mx.user = $("mx-user").value; refreshMixes(); });
+$("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; void refreshMixes(); } });
+$("mx-user").addEventListener("change", () => { mx.user = $("mx-user").value; void refreshMixes(); });
 $("mx-back").addEventListener("click", () => { location.hash = "#mixes"; });
 // Mix settings (0.63): a page of its own. 0.89 (the owner, 7 Dec: "a lot more user-friendly and easy to understand…
 // easy to navigate and set things, even on small mobile screens"): topics as tabs, each a few cards; a card is a mix
@@ -255,14 +255,14 @@ $("mx-set-groups").addEventListener("click", (e) => {
   const pick = e.target.closest("[data-pick]"), step = e.target.closest("[data-step]"), auto = e.target.closest("[data-auto]");
   const by = Object.fromEntries(mxSettings.described.map((x) => [x.name, x]));
   if (pick) {
-    if (mxSettings.settings[pick.dataset.pick] !== pick.dataset.value) saveMixSettings({[pick.dataset.pick]: pick.dataset.value});
+    if (mxSettings.settings[pick.dataset.pick] !== pick.dataset.value) void saveMixSettings({[pick.dataset.pick]: pick.dataset.value});
   } else if (step) {  // − or +: to the next step of its range
     const x = by[step.dataset.for], by_ = mxStep(x), now = mxSettings.settings[x.name];
     const next = Math.max(x.low, Math.min(x.high, (+step.dataset.step > 0 ? Math.floor(now / by_) + 1 : Math.ceil(now / by_) - 1) * by_));
-    if (next !== now) saveMixSettings({[x.name]: next});
+    if (next !== now) void saveMixSettings({[x.name]: next});
   } else if (auto) {  // that card's settings back to how they came
     const line = MX_PARTS.flatMap(([, , lines]) => lines).find((l) => l.key === auto.dataset.auto);
-    if (line) saveMixSettings(Object.fromEntries([line.on, ...line.more].filter((n) => by[n]).map((n) => [n, by[n].default])));
+    if (line) void saveMixSettings(Object.fromEntries([line.on, ...line.more].filter((n) => by[n]).map((n) => [n, by[n].default])));
   }
 });
 // Which mixes' own covers are open, kept over a redraw (a details' toggle doesn't bubble: caught on its way down).
@@ -301,7 +301,7 @@ async function saveMixSettings(changes) {
     drawMixSettings();
     // A cover's style shows at once; what's in a mix shows in the next ones.
     $("mx-set-note").textContent = Object.keys(changes).every((n) => n.startsWith("cover_")) ? "Saved. Covers changed." : "Saved. Shows in your next mixes.";
-    refreshMixes();
+    void refreshMixes();
   } catch (err) { $("mx-set-note").textContent = err.message; }
 }
 $("mx-again").addEventListener("click", async () => {

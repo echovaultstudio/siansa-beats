@@ -56,7 +56,7 @@ $("clean-remove").addEventListener("click", async () => {
     cleanOffer = null; $("clean-groups").hidden = $("clean-do").hidden = true;
     $("clean-note").textContent = [r.removed || !r.cleared ? `${num(r.removed)} songs removed.` : "", r.cleared ? `Leftovers of ${num(r.cleared)} songs cleared; the songs stay.` : ""].filter(Boolean).join(" ");
     $("clean-checks").hidden = !(r.checks && r.checks.length); $("clean-checks").innerHTML = checkLines(r.checks || []);
-    banner(null); refreshLibraries(); statusLoop();
+    banner(null); void refreshLibraries(); void statusLoop();
   } catch (e) { banner(e.message); $("clean-note").textContent = ""; drawCleanButton(); }
 });
 
