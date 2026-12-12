@@ -22,7 +22,7 @@ function art(kind, song, name, size, cls, by) {
   for (const c of String(name || "") + String(by || "")) h = (h * 31 + c.codePointAt(0)) % 360;
   const letters = String(name || "?").replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join("").toUpperCase() || "♪";
   return `<span class="art ${cls || ""}" style="--h:${h}" aria-hidden="true"><span>${esc(letters)}</span>` +
-    (song ? `<img loading="lazy" decoding="async" alt="" src="${esc(artUrl(kind, song, size))}" onerror="this.remove()">` : "") + "</span>";
+    (song ? `<img loading="lazy" decoding="async" alt="" src="${esc(artUrl(kind, song, size))}" data-miss="remove">` : "") + "</span>";
 }
 const TM_KINDS = {
   artists: {one: "Top artist", title: (r) => r.artist, under: () => "", pic: (r, size, cls) => art("artist", r.face, r.artist, size, cls), round: true},
@@ -606,7 +606,8 @@ function drawHero() {
   $("tm-label").textContent = label;
   $("tm-sub").textContent = sub;
   if (currentView === "listening") $("page-name").textContent = `Listening · ${label}`;
-  document.querySelector('[data-view="listening"] .tm-hero').style.setProperty("--face", face ? `url("${artUrl("artist", face, 640)}")` : "none");
+  // The picture's whole address: one written short would be looked for beside the styles file that uses --face (0.99).
+  document.querySelector('[data-view="listening"] .tm-hero').style.setProperty("--face", face ? `url("${new URL(artUrl("artist", face, 640), document.baseURI).href}")` : "none");
 }
 function drawShown() {
   const all = (tm.now && tm.now.all) || {}, nothing = tm.now && !all.listens;
@@ -725,7 +726,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && cu
 tm.dvPart = "artists";
 const DV_KIND = {album: "Album", ep: "EP", single: "Single", compile: "Compilation"};
 function dvRow(pic, round, title, line, link) {
-  const img = pic ? `<img loading="lazy" decoding="async" alt="" src="${esc(pic)}" onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'dv-blank'}))">` : '<span class="dv-blank"></span>';
+  const img = pic ? `<img loading="lazy" decoding="async" alt="" src="${esc(pic)}" data-miss="blank">` : '<span class="dv-blank"></span>';
   return `<li${round ? ' class="round"' : ""}>${img}<span class="t"><b>${esc(title)}</b><span>${esc(line)}</span></span>` +
     (link && /^https:\/\//.test(link) ? `<a href="${esc(link)}" target="_blank" rel="noopener">Deezer</a>` : "<span></span>") + "</li>";
 }

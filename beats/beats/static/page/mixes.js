@@ -68,7 +68,7 @@ function mixTile(m) {
   const energy = m.energy === null ? "" : `<span class="mx-meter" title="Energy, against your library">Energy<span class="meter"><span class="done" style="width:${Math.round(m.energy * 100)}%"></span></span></span>`;
   // Its own cover, drawn by Siansa Beats (0.85). 0.90: on a plain tile it fades onto, not over its first song's cover
   // (two pictures one after the other was half of the flashing); that one only for a mix without a cover.
-  const pic = m.cover ? `<span class="art mx-cover-tile">${mx.plain ? "" : `<img loading="lazy" decoding="async" alt="" src="${esc(m.cover)}&amp;size=300"${first.id ? ` data-else="${esc(artUrl("cover", first.id, 300))}"` : ""} onload="this.classList.add('in')" onerror="mixCoverElse(this)">`}</span>`
+  const pic = m.cover ? `<span class="art mx-cover-tile">${mx.plain ? "" : `<img loading="lazy" decoding="async" alt="" src="${esc(m.cover)}&amp;size=300"${first.id ? ` data-else="${esc(artUrl("cover", first.id, 300))}"` : ""} data-in data-miss="else">`}</span>`
     : art("cover", first.id, m.name, 300, "", first.artist);
   return `<a class="ar-album" href="#mixes=${esc(m.id)}">${pic}<b>${esc(m.name)}</b>` +
     `<span class="why">${esc(m.about || m.why || `${m.songs.length} songs`)}</span>${energy}</a>`;
