@@ -13,6 +13,13 @@ the device's private key, and only the device itself can confirm. The device and
 check number, worked out from the public key, so a request changed on the way doesn't match. A key its device hasn't
 confirmed within ten minutes is removed again.
 
+A phone already added may add a TV itself, with its own key (0.98; the owner, 12 Dec 2026: Siansa Beats should connect
+"automatically" when the TV is set up from the phone): the phone scanned the TV's code and got the TV's claim code and
+public key sealed by the TV, so it vouches for that TV. Only a phone's key can, only for a TV, only from the home
+network; the TV is listed as added by that phone, and its key lasts only as long as the phone's: removing the phone
+removes the TVs it added (Gitar's review of #242: a phone's key mustn't make keys that outlive it). An app's key, a
+TV's key and the shared key can't add anything.
+
 A key made on the page for an app (Setup › Access) is a device too, named when it's made. Each device is listed with
 when it was last used and by what, and removed on its own. Only a hash of each key is kept. Adding and claiming are
 taken only from the home network, and adding only from a browser signed in here (or from any, when the page has no
@@ -140,34 +147,52 @@ class Devices:
         return list(self.store.setting("devices") or [])
 
     def listed(self):
-        """For the page: each device's id, name, kind, when it was added, last used and by what; never its key's hash."""
+        """For the page: each device's id, name, kind, when it was added (and by which phone, 0.98), last used and by
+        what; never its key's hash."""
         return [{"id": d["id"], "name": d["name"], "kind": d.get("kind", "tv"), "added": d.get("added"),
-                 "used": d.get("used"), "by": d.get("by", "")} for d in self._all()]
+                 "used": d.get("used"), "by": d.get("by", ""), "added_by": d.get("added_by", ""),
+                 "added_by_id": d.get("added_by_id", "")} for d in self._all()]
 
-    def add(self, name, kind="tv"):
-        """A new device: ``(its id, its key)``; the key is said this once, only its hash is kept."""
+    def kind_of(self, device_id):
+        """A device's kind ("tv", "phone" or "app"), or None when there's no such device."""
+        return next((d.get("kind", "tv") for d in self._all() if d["id"] == device_id), None)
+
+    def name_of(self, device_id):
+        return next((d["name"] for d in self._all() if d["id"] == device_id), "")
+
+    def add(self, name, kind="tv", added_by=None):
+        """A new device: ``(its id, its key)``; the key is said this once, only its hash is kept. ``added_by`` is the id
+        of the phone that added it (0.98), when one did: it's then removed with that phone."""
         kind = clean_kind(kind)
         key, hashed = Vault.new_key()
         device = {"id": secrets.token_hex(4), "name": clean_name(name, kind), "kind": kind, "key": hashed,
                   "added": int(self.now())}
+        by = self.name_of(added_by) if added_by else ""
+        if added_by:
+            device["added_by"], device["added_by_id"] = by, added_by
         with self._lock:
             self.store.set_setting("devices", self._all() + [device])
-        self.store.event(f"{device['name']} was given a key of its own")
+        self.store.event(f"{device['name']} was given a key of its own" + (f", added by {by}" if by else ""))
         return device["id"], key
 
     def remove(self, device_id):
-        # A key still waiting for this device goes too: it would open nothing (Gitar's review of #240).
+        """Removes a device, and the TVs a phone added with it (0.98): their keys last only as long as the phone's."""
         with self._lock:
-            for code in [c for c, (_, waiting_id, _) in self._waiting.items() if waiting_id == device_id]:
-                del self._waiting[code]
             devices = self._all()
-            kept = [d for d in devices if d["id"] != device_id]
-            gone = len(kept) != len(devices)
+            going = {device_id} | {d["id"] for d in devices if d.get("added_by_id") == device_id}
+            # A key still waiting for these devices goes too: it would open nothing (Gitar's review of #240).
+            for code in [c for c, (_, waiting_id, _) in self._waiting.items() if waiting_id in going]:
+                del self._waiting[code]
+            kept = [d for d in devices if d["id"] not in going]
+            gone = device_id in {d["id"] for d in devices}
             if gone:
                 self.store.set_setting("devices", kept)
-                self._seen.pop(device_id, None)
+                for each in going:
+                    self._seen.pop(each, None)
         if gone:
-            self.store.event(f"A device's key was removed ({device_id}): it no longer works")
+            others = len(going) - 1
+            self.store.event(f"A device's key was removed ({device_id}): it no longer works"
+                             + (f", nor do the {others} TV{'s' if others != 1 else ''} it added" if others else ""))
         return gone
 
     def find(self, given):

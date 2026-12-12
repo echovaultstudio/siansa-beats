@@ -42,7 +42,8 @@ page (JSON):
     GET  /add-tv?code=&pk=&name=&kind=  the page a Siansa TV's QR code or the phone's button opens: Add this TV / phone
                                       (home network only, 0.96, 0.97)
     GET  /api/tv/check?pk=            the six digits the device shows for its public key, for the page to show too
-    POST /api/tv/add                  {"code", "pk", "name", "kind"}: makes the device a key of its own, encrypted to its
+    POST /api/tv/add                  {"code", "pk", "name", "kind"} (signed in, or a phone's own key adding a TV, 0.98):
+                                      makes the device a key of its own, encrypted to its
                                       public key "pk", for it to take (home network only; signed in here when the page
                                       has a password)
     GET  /api/tv/claim?code=          the device takes its sealed key: {"epk", "sealed"}, or {"waiting": true} until it's
@@ -2135,19 +2136,32 @@ class Handler(BaseHTTPRequestHandler):
         connects to nothing: the device comes for it."""
         if not self._from_home():
             return self._error(HTTPStatus.FORBIDDEN, "A device is added only from your home network")
-        if not self._signed_in_here():
+        kind = "phone" if body.get("kind") == "phone" else "tv"
+        signed_in = self._signed_in_here()
+        phone = None if signed_in else self._phone_adding(kind)
+        if not signed_in and phone is None:
             return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page first")
         code, raw = claim_code(body.get("code")), public_key(body.get("pk"))
         if not code or not raw:
             return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code: open it again from the device")
         if self.app.devices.waiting(code):  # added already: a second key would never be taken (Gitar's review of #240)
             return self._error(HTTPStatus.CONFLICT, "It's added already: it picks up its key in a few seconds")
-        kind = "phone" if body.get("kind") == "phone" else "tv"
-        device_id, key = self.app.devices.add(str(body.get("name") or ""), kind)
+        device_id, key = self.app.devices.add(str(body.get("name") or ""), kind, added_by=phone)
         name = next(d["name"] for d in self.app.devices.listed() if d["id"] == device_id)
         self.app.devices.offer(code, seal_for(raw, {"id": device_id, "key": key, "name": name}), device_id)
-        _log.info("A %s was added from its code (%s); it takes its key next", kind, device_id)
+        _log.info("A %s was added from its code (%s)%s; it takes its key next", kind, device_id,
+                  f" by the phone {phone}" if phone else "")
         return self._json({"added": device_id, "name": name})
+
+    def _phone_adding(self, kind):
+        """The id of the phone whose own key this request carries, when it may add a device (0.98): a phone adding a
+        TV it was set up from. None for anything else: an app's key, a TV's key, the shared key, or a phone adding a
+        phone."""
+        header = self.headers.get("Authorization", "")
+        if kind != "tv" or not header.startswith("Bearer "):
+            return None
+        device = self.app.devices.find(header[7:].strip())
+        return device if device and self.app.devices.kind_of(device) == "phone" else None
 
     def _claim_tv(self):
         """The device taking its key (0.96): encrypted to its public key, so no good to anyone else."""
