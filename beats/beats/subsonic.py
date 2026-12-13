@@ -26,6 +26,10 @@ _log = log.get("navidrome")
 CLIENT = "siansa-beats"
 API = "1.16.1"
 KEYS = "apiKeyAuthentication"  # OpenSubsonic's name for signing in with an API key
+# A Subsonic "failed" answer to the open list of extensions that says the server doesn't have that list: it wants a
+# login for it (10: a parameter is missing; 40, 41, 50: who are you) or doesn't know it (70: not found). That is how a
+# server older than OpenSubsonic answers, and a server that offers keys never does: it answers the list to anyone.
+NO_SUCH_LIST = (10, 40, 41, 50, 70)
 
 
 class ServerError(Exception):
@@ -80,7 +84,8 @@ class Subsonic:
             return params
         # MD5 because the Subsonic API asks for exactly this token (subsonic.org/pages/api.jsp, "Authentication") and
         # gives no better way without keys. Only used for a server that doesn't offer them (beats.servers). The line
-        # is left where and as it was: the code scanner knows a finding by its line's text and place.
+        # is as it is on dev, with no NOSONAR at its end, on purpose: CodeQL knows its finding here by the line's text
+        # and place, and takes a line that changed for a new finding (it did, on #247).
         salt = secrets.token_hex(6)
         token = hashlib.md5((self.password + salt).encode()).hexdigest()
         params = {"u": self.user, "t": token, "s": salt, "v": API, "c": CLIENT, "f": "json"}
@@ -114,23 +119,27 @@ class Subsonic:
         return answer
 
     def offers_keys(self):
-        """Whether the server signs in with API keys: True, False, or None when it couldn't be asked (it didn't
-        answer, or answered that something is wrong with it), which is not a no. Its list of extensions is open, so
-        this is asked before any login; a server that answers and doesn't know the question (an older Navidrome,
-        another Subsonic server) doesn't offer them."""
+        """Whether the server signs in with API keys: True, False, or None when it couldn't be asked, which is not a
+        no. Its list of extensions is open, so this is asked before any login.
+
+        False is only for a server that plainly said it has no such list (HTTP 404, or a Subsonic answer that asks for
+        a login or doesn't know the page: an older Navidrome, another Subsonic server) or gave the list without keys
+        in it. Anything else is None: no answer, a 5xx, a proxy's 403 or 429 or its sign-in page, an error of the
+        server's own (Gitar's review of #247: none of those is the server saying it has no keys)."""
         address = f"{self.url}/rest/getOpenSubsonicExtensions?{urllib.parse.urlencode({'v': API, 'c': CLIENT, 'f': 'json'})}"
         try:
             with urllib.request.urlopen(address, timeout=min(self.timeout, 8.0)) as response:
                 answer = json.load(response)
         except urllib.error.HTTPError as e:
-            return False if 400 <= e.code < 500 else None  # it's there and has no such page; or it's in trouble
-        except ValueError:
-            return False  # it answered with something that isn't a Subsonic answer
-        except (urllib.error.URLError, OSError):
-            return None
+            return False if e.code == 404 else None  # no such page: an older server. Anything else: not asked
+        except (urllib.error.URLError, OSError, ValueError):
+            return None  # no answer, or one that isn't JSON (a proxy's page, say)
         answer = answer.get("subsonic-response") if isinstance(answer, dict) else None
-        if not isinstance(answer, dict) or answer.get("status") != "ok":
-            return False
+        if not isinstance(answer, dict):
+            return None
+        if answer.get("status") != "ok":
+            error = answer.get("error")
+            return False if isinstance(error, dict) and error.get("code") in NO_SUCH_LIST else None
         return any(isinstance(e, dict) and e.get("name") == KEYS for e in answer.get("openSubsonicExtensions") or [])
 
     def whose_key(self):

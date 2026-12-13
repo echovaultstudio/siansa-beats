@@ -154,14 +154,14 @@ class Servers:
         """Whether the Navidrome at ``url`` signs in with API keys: True, False, or None when it couldn't be asked.
 
         Only an answer the server gave is believed, for an hour. With ``wait`` (a sign-in, where the answer decides
-        whether a password is taken) a server that couldn't be asked before is asked now, and None is given back
-        rather than a guess: a server that didn't answer once must not be taken for one without keys (Gitar's review
-        of #247). Without ``wait`` (the page's list, drawn every few seconds) the last answer is given at once, and
-        the asking is done on the side, a minute apart at most."""
+        whether a password is taken) the server is asked now unless it said yes within the hour: an old no isn't
+        enough to say a password to it (it may have been updated since), and one that can't be asked gives None
+        rather than a guess (Gitar's review of #247). Without ``wait`` (the page's list, drawn every few seconds) the
+        last answer is given at once, and the asking is done on the side, a minute apart at most."""
         with self._lock:
             known = self._offers.setdefault(url, {"at": None, "said": None, "asking": False})
             age = None if known["at"] is None else time.monotonic() - known["at"]
-            if age is not None and known["said"] is not None and age < ASK_AGAIN:
+            if age is not None and age < ASK_AGAIN and (known["said"] is True or (known["said"] is False and not wait)):
                 return known["said"]
             if not wait:
                 if not known["asking"] and (age is None or known["said"] is not None or age >= ASK_SOON):

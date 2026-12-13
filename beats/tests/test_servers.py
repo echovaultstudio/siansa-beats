@@ -525,10 +525,14 @@ class KeysTest(Service):
         self.assertIs(Subsonic(other.url, "", "").offers_keys(), True)
         # One that couldn't be asked hasn't said no: it isn't there, or it's in trouble (Gitar's review of #247).
         self.assertIsNone(Subsonic("http://127.0.0.1:1", "", "", timeout=2).offers_keys())
-        other.extensions_status = 503
-        self.assertIsNone(Subsonic(other.url, "", "").offers_keys())
-        other.extensions_status = 404  # an older server: it's there, and has no such page
-        self.assertIs(Subsonic(other.url, "", "").offers_keys(), False)
+        for said in (503, 500, 403, 429, 401, "page", ("failed", 0), ("failed", 44)):  # in trouble, or a proxy's answer
+            other.extensions_status = said
+            self.assertIsNone(Subsonic(other.url, "", "").offers_keys(), said)
+        # A no is only a server saying it has no such list: no such page, or a Subsonic answer that wants a login
+        # for it or doesn't know it, as a server older than OpenSubsonic gives.
+        for said in (404, ("failed", 10), ("failed", 40), ("failed", 70)):
+            other.extensions_status = said
+            self.assertIs(Subsonic(other.url, "", "").offers_keys(), False, said)
         other.extensions_status = None
         client = Subsonic(other.url, "", "", api_key=self.KEY)
         self.assertTrue(client.configured)
@@ -593,8 +597,18 @@ class KeysTest(Service):
             self.assertIn("didn't answer whether it signs in with API keys", why)
         self.assertFalse([q for path, q in other.requests if "t" in q and q.get("u") == USER])  # no password token went
         self.assertEqual(self.call("/api/servers/offers", "POST", place), {"api_key": False})  # the form: not known
+        for said in (403, "page", ("failed", 0)):
+            other.extensions_status = said
+            self.assertEqual(self.refused("/api/servers", third)[0], 502, said)
         other.extensions_status = None
         self.assertEqual(self.refused("/api/servers", third), (400, KEY_ONLY))  # asked again at once, and now it says
+        # A no it gave is believed for the page's list, but not for a sign-in: it's asked again, as it may have been
+        # updated since (here: it had no keys a moment ago).
+        keys, other.keys = other.keys, {}
+        self.app.servers._offers.clear()
+        self.assertEqual(self.call("/api/servers/offers", "POST", place), {"api_key": False})
+        other.keys = keys
+        self.assertEqual(self.refused("/api/servers", third), (400, KEY_ONLY))
         # Its name alone changes without the key; its address doesn't.
         self.assertEqual(self.call("/api/servers/navidrome", "POST", {"name": "Attic"})["name"], "Attic")
         self.assertIn("API key is needed", self.refused("/api/servers/navidrome", {"url": "http://elsewhere"})[1])
