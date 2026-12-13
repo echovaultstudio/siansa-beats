@@ -412,6 +412,7 @@ class Mixes:
         # every other time's mixes made before it looks again
         self.looked = {}
         self._looks_made = {}  # (listener, how it was asked) -> what every other time's set was last made for, whole
+        self._kept_dropped = 0  # how many times the kept sets were all dropped (too many of them)
         self._stored = {}  # (listener, key) -> (name, about, cover, songs) as kept in the database: written again only when changed
         self._drawn = {}  # (a cover's version, size, its art) -> its JPEG, drawn once
         self.art = None  # beats.art.Art, set by the service: a mix's covers are made from its own pictures (0.87)
@@ -691,6 +692,7 @@ class Mixes:
                 if len(self._kept) > KEPT:
                     self._kept.clear()
                     self._looks_made.clear()  # the sets made ahead went with them: made again at the next round
+                    self._kept_dropped += 1
                 self._kept[key] = kept
             _log.info("Mixes for %s, %s on %s: %d made from %s in %.1fs", user or "nobody", said(slot_part), slot_days,
                       sum(len(s["mixes"]) for s in kept["shelves"]), kept["basis"], time.monotonic() - started)
@@ -1023,7 +1025,7 @@ class Mixes:
             with self._lock:
                 if self._looks_made.get(asked) == mark:
                     continue
-            whole = True
+            whole, dropped = True, self._kept_dropped
             order = [(part, days) for days in sorted(DAYS, key=lambda d: d != days_of(weekday)) for part in parts[turn:] + parts[:turn]]
             for part, days in order:
                 before = len(self._kept)
@@ -1043,7 +1045,9 @@ class Mixes:
             with self._lock:
                 if len(self._looks_made) > 50:
                     self._looks_made.clear()
-                if whole:
+                # Not when the kept sets were dropped while this round ran (Gitar's review of #249): the ones made
+                # before that are gone, and the next round makes them again.
+                if whole and self._kept_dropped == dropped:
                     self._looks_made[asked] = mark
                 else:
                     self._looks_made.pop(asked, None)

@@ -616,6 +616,19 @@ class TheMixes(Library):
         self.mixes.set_settings("max", {"size": M.mix_settings.SETTINGS["size"][0]})
         self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)  # the first sets are still kept
         self.mixes._made = made
+        # The kept sets dropped while a round ran (too many of them): that round isn't taken for whole, and the next
+        # one makes what went (Gitar's review of #249).
+        self.mixes.set_settings("max", {"size": 35})
+        kept, M.KEPT = M.KEPT, len(self.mixes._kept) + 4
+        try:
+            self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), every - 1)  # one "made" emptied them
+            self.assertEqual(self.mixes._looks_made, {})
+        finally:
+            M.KEPT = kept
+        self.assertGreater(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)
+        self.mixes.set_settings("max", {"size": M.mix_settings.SETTINGS["size"][0]})
+        self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max")
         # The page's looks, as it asks them (no place, its own size): none is made on the spot.
         del asked[:]
         for part, _, _, _ in M.PARTS:
