@@ -146,5 +146,29 @@ class DebugSwitchTest(unittest.TestCase):
         self.assertIn("Settings › Maintenance", page[page.index("function drawLogLevel"):page.index("function drawLogLevel") + 700])
 
 
+class DevicesListTest(unittest.TestCase):
+    """0.101.3 (the owner, 13 Dec 2026, with a picture of Settings › Access on a phone, each device three lines of
+    grey text with its Remove in the middle: "tidy up this. So it's all on one line and an i symbol or similar for
+    more info"): a device is its name and Remove; the rest opens under the name."""
+
+    def test_a_device_is_one_line_with_its_details_folded_under_the_name(self):
+        page = web.whole("page")
+        self.assertIn('<ul class="servers" id="devices">', page)  # the list the music servers have
+        draw = page[page.index("async function drawDevices"):page.index('$("devices").addEventListener')]
+        row = draw[draw.index("r.devices.map"):draw.index("if (r.shared)")]
+        summary = row[row.index("<summary>"):row.index("</summary>")]
+        self.assertIn("esc(d.name)", summary)
+        for detail in ("d.added", "d.added_by", "lastUsed(", "DEVICE_KIND"):
+            self.assertNotIn(detail, summary, detail)  # not on the line...
+            self.assertIn(detail, row[row.index("</summary>"):row.index("</details>")], detail)  # ...but under it
+        self.assertIn('data-device="${esc(d.id)}"', row[row.index("</details>"):])  # Remove beside it, not inside
+        self.assertIn("data-added=", row)
+        # How a device is added is folded away too, word for word what it said.
+        told = page[page.index("<h4>Devices with access</h4>"):page.index('id="devices"')]
+        self.assertIn('<details class="how"><summary>How a device gets access</summary>', told)
+        self.assertIn("its key reaches it encrypted to a key only it has", told)
+        self.assertIn("Each has a key of its own; remove one and only it stops working.</p>", told)
+
+
 if __name__ == "__main__":
     unittest.main()

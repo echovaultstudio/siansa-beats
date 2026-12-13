@@ -303,6 +303,11 @@ the counts the Overview already keeps. Which libraries are ticked and what each 
 each ask, and after a change to the vocals' settings the counts are worked out then and there, as before. On a big
 library the counts themselves can be a few seconds behind a change.
 
+**Devices with access: one line each (0.101.3).** Under **Settings › Access** every device was a block of grey
+text (what it is, when it was added and by which, when it was last used and by which app) with its Remove in the
+middle of it. Each is now its name and **Remove** on one line; tap the name and the rest opens under it. The
+paragraph on how a TV, a phone or another app gets its key is folded under **How a device gets access**.
+
 **The artist list, Genres and the style models open without the wait on a big library (0.101.2).** On 47,000 songs
 the artist list took 2.2 s at each opening (every song was read three times: for the letters, the total and the
 page), Genres 1.5 s and the style models 1.0 s. The artist and album lists are now read once and kept until
