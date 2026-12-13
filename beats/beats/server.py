@@ -1002,8 +1002,7 @@ class App:
                     timed("voice", lambda: self.voice(server)),
                     timed("servers", self.server_list),
                     # Inside the hurried read, so it waits no longer than the rest (Gitar, #234).
-                    timed("vocal counts", lambda: self.kept("vocal-counts", None, lambda _: self.vocals.counts(), 30,
-                                                            lambda: self.store.writes).get()))
+                    timed("vocal counts", self.vocal_counts))
 
         # The kept numbers that changed are worked out again together, waiting at most Kept.WAIT for them all, not
         # each in turn (the owner, 28 Nov: the Overview took ~3.5 s, half a second for each of seven).
@@ -1261,6 +1260,21 @@ class App:
         # Why there's none, for the app's log: Wikipedia has nothing on it, or couldn't be asked (tried again soon).
         status = "found" if found else "pending" if pending else "failed" if kept.get("failed") else "missing"
         return {"name": name, "about": found, "pending": pending, "status": status}
+
+    def vocal_counts(self):
+        """The vocals' counts (:meth:`beats.vocals.Vocals.counts`), kept: for the Overview, and for the settings'
+        vocals box (0.101.3, the owner's log, 13 Dec 2026: GET /api/vocals 0.3 to 0.4 s, four times as the page
+        opened; it counted afresh at each ask)."""
+        return self.kept("vocal-counts", None, lambda _: self.vocals.counts(), 30, lambda: self.store.writes).get()
+
+    def libraries(self, server=None):
+        """A server's libraries for the page (:meth:`beats.worker.Worker.libraries`), their song counts kept (0.101.3,
+        the owner's log, 13 Dec 2026: GET /api/libraries 0.5 s at each ask, twice as the page opens). Which are
+        chosen and what each is left out of is read at each ask, as before."""
+        server = server or self.servers.default_id
+        counts = self.kept("folder-counts", server, lambda _: self.store.folder_counts(server), 300,
+                           lambda: self.store.writes).get()
+        return self.worker.libraries(server, counts)
 
     def browse(self, kind, letter=None, find=None, look=False, artist=None, server=None, limit=25, offset=0):
         """The artists or albums for Browse (:meth:`beats.store.Store.browse`). With nothing searched for and no
@@ -1839,7 +1853,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/beats/follow":  # Follow tempo changes (0.75, beats.casm): {"on"}
                 return self._json({"on": app.follows_tempo()})
             if path == "/api/vocals":  # where the vocals are, for DJ blends (0.60): the finder's numbers and its setting
-                return self._json(app.vocals.status(fresh=True))
+                return self._json(app.vocals.status(counts=app.vocal_counts()))
             if path == "/api/voice":  # the Voice and mood page (0.52)
                 return self._json(app.voice(server))
             if path == "/api/voice/songs":  # the songs of one of its lines: ?line=&order=&limit=&offset=
@@ -1872,7 +1886,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(HTTPStatus.OK, json.dumps(app.debug_report(), indent=1, default=str), "application/json",
                                   {"Content-Disposition": f'attachment; filename="siansa-beats-debug-{stamp}.json"'})
             if path == "/api/libraries":
-                return self._json(app.worker.libraries(server))
+                return self._json(app.libraries(server))
             if path == "/api/clean/preview":  # what could go (0.40): nothing is removed by looking
                 try:
                     return self._json(app.cleaner.preview(server))
@@ -2441,6 +2455,7 @@ def main():
             app.browse("albums")
             app.style_models()
             cover_module.samples()
+            app.libraries()
             _log.info("The page's numbers are ready (%.1fs)", time.monotonic() - started)
         except Exception:
             _log.exception("Getting the page's numbers ready went wrong")

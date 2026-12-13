@@ -209,10 +209,13 @@ class Worker:
             self.store.set_setting("folders", folders)
         return [str(f) for f in folders or []]
 
-    def libraries(self, server=None):
-        """A server's libraries, each with whether it's chosen and how many of its songs are here and analysed."""
+    def libraries(self, server=None, counts=None):
+        """A server's libraries, each with whether it's chosen and how many of its songs are here and analysed.
+        ``counts`` (0.101.3) is :meth:`beats.store.Store.folder_counts`'s answer when the caller has it kept: it
+        reads every song of the server, half a second on 47,000 of them."""
         server = server or self.servers.default_id
-        chosen, counts = set(self.chosen(server)), self.store.folder_counts(server)
+        chosen = set(self.chosen(server))
+        counts = self.store.folder_counts(server) if counts is None else counts
         skips = self.store.skips(server)
         return [{**f, "on": f["id"] in chosen, **counts.get(f["id"], {"songs": 0, "done": 0}), "skip": skips.get(f["id"], [])}
                 for f in self.servers.client(server).libraries()]

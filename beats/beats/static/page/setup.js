@@ -229,16 +229,24 @@ $("key-copy").addEventListener("click", async () => {
 // Each device with access (0.96, 0.97): its kind, when it was added, when it was last used and by what, and Remove.
 const DEVICE_KIND = {tv: "TV", phone: "Phone", app: "Key"};
 function lastUsed(when, by) {
-  if (!when) return "not used yet";
-  return `last used ${new Date(when * 1000).toLocaleString()}` + (by ? ` by ${by}` : "");
+  if (!when) return "Not used yet";
+  return `Last used ${new Date(when * 1000).toLocaleString()}` + (by ? ` by ${by}` : "");
 }
 async function drawDevices() {
   let r;
   try { r = await api("api/devices"); } catch (e) { return; }
+  // One line each (0.101.3, the owner, 13 Dec 2026: "all on one line and an i symbol or similar for more info"): the
+  // name and Remove. What it is, when it was added and last used opens under the name, as the page's other details do.
   const rows = r.devices.map((d) =>
-    `<li><b>${esc(d.name)}</b> <span class="sub">${esc(DEVICE_KIND[d.kind] || "Device")} · added ${esc(new Date(d.added * 1000).toLocaleDateString())}${d.added_by ? " by " + esc(d.added_by) : ""} · ${esc(lastUsed(d.used, d.by))}</span> <button type="button" data-device="${esc(d.id)}" data-added="${r.devices.filter((t) => t.added_by_id === d.id).length}">Remove</button></li>`);
-  if (r.shared) rows.push(`<li><b>One key for every app</b> <span class="sub">from before 0.97, shared by whatever was given it · ${esc(lastUsed(r.shared.used, r.shared.by))}</span> <button type="button" data-shared="1">Remove</button></li>`);
-  $("devices").innerHTML = rows.length ? rows.join("") : "<li>None yet.</li>";
+    `<li><div class="who"><details><summary><b>${esc(d.name)}</b></summary>
+      <div class="sub">${esc(DEVICE_KIND[d.kind] || "Device")} · added ${esc(new Date(d.added * 1000).toLocaleDateString())}${d.added_by ? " by " + esc(d.added_by) : ""}</div>
+      <div class="sub">${esc(lastUsed(d.used, d.by))}</div></details></div>
+    <div class="acts"><button type="button" data-device="${esc(d.id)}" data-added="${r.devices.filter((t) => t.added_by_id === d.id).length}">Remove</button></div></li>`);
+  if (r.shared) rows.push(`<li><div class="who"><details><summary><b>One key for every app</b></summary>
+      <div class="sub">From before 0.97, shared by whatever was given it</div>
+      <div class="sub">${esc(lastUsed(r.shared.used, r.shared.by))}</div></details></div>
+    <div class="acts"><button type="button" data-shared="1">Remove</button></div></li>`);
+  $("devices").innerHTML = rows.length ? rows.join("") : '<li class="sub">None yet.</li>';
 }
 $("devices").addEventListener("click", async (e) => {
   const id = e.target.dataset?.device, shared = e.target.dataset?.shared;
