@@ -140,8 +140,9 @@ def start(folder, port=0):
         json.dump(songs, f)
     fake = FakeServer(music).start()
     # Art for every album and artist (demo/pictures.py), as a music server has it: the mixes' covers are drawn from it.
-    covers = {(s["artist"], s["album"]): (pictures.cover(s["artist"], s["album"]), "image/jpeg") for s in songs}
-    faces = {s["artist"]: (pictures.artist(s["artist"]), "image/jpeg") for s in songs}
+    # Drawn once for each album and each artist, not once for each of their songs.
+    covers = {key: (pictures.cover(*key), "image/jpeg") for key in sorted({(s["artist"], s["album"]) for s in songs})}
+    faces = {name: (pictures.artist(name), "image/jpeg") for name in sorted({s["artist"] for s in songs})}
     fake.real_pictures = {"mf-" + s["id"]: covers[s["artist"], s["album"]] for s in songs}
     fake.real_pictures.update({"ar-artist-of-" + s["id"]: faces[s["artist"]] for s in songs})
     fake.demo_pictures = {**{f"album|{a}|{b}": v[0] for (a, b), v in covers.items()}, **{f"artist|{a}": v[0] for a, v in faces.items()}}
