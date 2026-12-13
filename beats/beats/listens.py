@@ -263,8 +263,9 @@ class LastFm:
     def call(self, params, secret):
         """One signed request; the answer as JSON. Never logs the parameters (a password or a session is in them)."""
         # MD5 because Last.fm's API asks for exactly this signature and takes no other (last.fm/api/authspec, "Sign your
-        # calls"). It goes over https; nothing of ours is kept hashed this way. The line itself is left as it was: the
-        # code scanner knows a finding by its line's text, and takes a changed line for a new one.
+        # calls"). It goes over https; nothing of ours is kept hashed this way. The line is as it is on dev, with no
+        # NOSONAR at its end, on purpose: CodeQL knows its finding here by the line's text, and takes a line that
+        # changed for a new finding (it did, on #246). SonarCloud's finding on it is marked there, not here.
         signature = hashlib.md5(("".join(k + str(params[k]) for k in sorted(params)) + secret).encode()).hexdigest()
         body = urllib.parse.urlencode({**params, "api_sig": signature, "format": "json"}).encode()
         request = urllib.request.Request(self.URL, data=body, headers={"User-Agent": "SiansaBeats"})
