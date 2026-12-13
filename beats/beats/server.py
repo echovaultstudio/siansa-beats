@@ -197,6 +197,15 @@ class Kept:
     time, so the answer is fresh; a busy one doesn't hold the page up, and the last answer is handed out meanwhile."""
 
     WAIT = 0.5
+    # A changed answer that took SLOW seconds or more to work out isn't worked out again sooner than SPARE times
+    # what it took, SPARED seconds at most (0.101.1, the owner's log, 13 Dec 2026: GET /api/status 1.2 s at every
+    # ask). On a big library a count over all songs takes a second or so, and anything written anywhere set all of
+    # them off again at each ask, two seconds apart: the database's readers were never free. A quicker one is
+    # worked out at every change, as before.
+    SLOW, SPARE, SPARED = 0.1, 10.0, 5.0
+    # No more than this many are worked out at once: the store has four readers, and the rest stay free for the
+    # quick reads every request makes.
+    _room = threading.BoundedSemaphore(2)
 
     # While set for a thread (:meth:`hurried`), its asks don't wait at all: the Overview's status asks seven kept
     # answers one after the other, and waiting up to WAIT on each kept the page ~3.5 s (the owner, 28 Nov).
@@ -217,13 +226,20 @@ class Kept:
     @classmethod
     def settle(cls, started, wait=None):
         """Waits for the answers in ``started`` together, at most ``wait`` (:data:`WAIT`) in all, not each."""
-        end = time.monotonic() + (cls.WAIT if wait is None else wait)
+        wait = cls.WAIT if wait is None else wait
+        end = time.monotonic() + wait
         for kept in started:
-            kept._done.wait(max(0.0, end - time.monotonic()))
+            # Not for one that took longer than the wait the last time, or has been at it for longer already
+            # (0.101.1): it won't be there, and the wait was spent at every ask for nothing. Its new answer is in a
+            # later one.
+            if kept.took <= wait and not (kept._refreshing and time.monotonic() - kept._began > wait):
+                kept._done.wait(max(0.0, end - time.monotonic()))
 
-    def __init__(self, work, seconds, changes=lambda: 0):
-        self.work, self.seconds, self.changes = work, seconds, changes
+    def __init__(self, work, seconds, changes=lambda: 0, name=""):
+        self.work, self.seconds, self.changes, self.name = work, seconds, changes, name
         self.value, self.at, self.seen = None, 0.0, None
+        self.took = 0.0  # how long it took to work out, the last time
+        self._began = 0.0  # when working it out again was asked for
         self._lock = threading.Lock()
         self._done = threading.Event()
         self._refreshing = False
@@ -232,10 +248,13 @@ class Kept:
         if self.value is None:
             with self._lock:
                 if self.value is None:
-                    seen = self.changes()
+                    seen, started = self.changes(), time.monotonic()
                     self.value, self.at, self.seen = self.work(), time.monotonic(), seen
+                    self.took = self.at - started
             return self.value
-        if self.changes() != self.seen or time.monotonic() - self.at > self.seconds:
+        age = time.monotonic() - self.at
+        spared = min(self.SPARED, self.SPARE * self.took) if self.took >= self.SLOW else 0.0
+        if age > self.seconds or (self.changes() != self.seen and age >= spared):
             if getattr(Kept._hurry, "on", False):
                 self.refresh(wait=0.0)
                 Kept._hurry.started.append(self)
@@ -252,14 +271,19 @@ class Kept:
         """Works it out again in a thread (one at a time), waiting at most ``wait`` seconds for it."""
         with self._lock:
             if not self._refreshing:
-                self._refreshing = True
+                self._refreshing, self._began = True, time.monotonic()
                 self._done.clear()
 
                 def run():
                     try:
-                        seen = self.changes()
-                        value = self.work()
-                        self.value, self.at, self.seen = value, time.monotonic(), seen
+                        with Kept._room:
+                            seen, started = self.changes(), time.monotonic()
+                            value = self.work()
+                            self.value, self.at, self.seen = value, time.monotonic(), seen
+                            self.took = self.at - started
+                        if self.took >= self.SLOW and self.name:  # for the log at debug: which numbers are the slow ones
+                            _log.debug("Worked out %s again in %.1fs (asked for %.1fs before)", self.name, self.took,
+                                       started - self._began)
                     except Exception:
                         _log.exception("Working out a kept answer went wrong; the last one stays")
                     finally:
@@ -345,6 +369,7 @@ class App:
         # each song heard (the page asks every 2 s).
         # One of each for every server looked at (its songs alone); with one server, for all the songs.
         self._kept, self._kept_lock = {}, threading.Lock()
+        self._sign_in_tries, self._tries_lock = {}, threading.Lock()  # address -> when it said a wrong password
         from . import about as about_module
 
         self.about = about_module.Keeper(self.store, self.about_names)
@@ -667,8 +692,10 @@ class App:
         Authorization). Too many wrong ones from one address in a minute and that address must wait
         (``PermissionError``), whichever way it tries."""
         now = time.time()
-        with self._kept_lock:
-            tries = self.__dict__.setdefault("_sign_in_tries", {})
+        # A lock of its own (0.101.1): the check takes some 40 ms by design, and under the lock every kept answer is
+        # found by, each wrong password held all of them up (the owner's log: one every six seconds from a plugin).
+        with self._tries_lock:
+            tries = self._sign_in_tries
             recent = [t for t in tries.get(address, []) if now - t < SIGN_IN_WITHIN]
             if len(recent) >= SIGN_IN_TRIES:
                 raise PermissionError("Too many tries: wait a minute")
@@ -728,7 +755,7 @@ class App:
         key = (name, self.only(server))
         with self._kept_lock:
             if key not in self._kept:
-                self._kept[key] = Kept(lambda: work(key[1]), seconds, changes)
+                self._kept[key] = Kept(lambda: work(key[1]), seconds, changes, name=name)
             return self._kept[key]
 
     def server_list(self):
@@ -952,7 +979,9 @@ class App:
             try:
                 return work()
             finally:
-                parts[name] = time.monotonic() - started
+                # Added up: they're asked twice below, and the first round's time was nowhere (0.101.1: the log said
+                # "the rest 1.0 s" for it).
+                parts[name] = parts.get(name, 0.0) + time.monotonic() - started
 
         # The queue's and the fingerprints' counts are kept too (0.93.2, the owner's log: GET /api/status took 2-4 s, with
         # "queue 0.2s, fingerprints 0.6s" on every ask): worked out behind the answer, as the others are.

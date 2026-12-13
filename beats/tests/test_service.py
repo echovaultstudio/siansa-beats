@@ -334,6 +334,44 @@ class StoreTest(unittest.TestCase):
         self.opened.remove(db)
         self.assertTrue(self.store().setting("library"))
 
+    def test_a_setting_is_answered_from_memory_until_something_is_written(self):
+        """0.101.1, the owner's log, 13 Dec 2026: GET /api/status took 1.2 s at every ask, "the rest 1.0 s". Every
+        request reads a handful of settings, and each read waited for a database reader behind the slow counts."""
+        import sqlite3
+
+        db = self.store()
+        db.set_setting("servers", [{"id": "main"}])
+        read = []
+        rows = db._rows
+        db._rows = lambda sql, args=(): read.append(sql) or rows(sql, args)
+        for _ in range(5):
+            self.assertEqual(db.setting("servers"), [{"id": "main"}])
+            self.assertIsNone(db.setting("nothing"))  # one that isn't there is remembered too
+            self.assertEqual(db.setting("nothing", 7), 7)
+        self.assertEqual(len(read), 2)  # each read from the database once
+        db.setting("servers").append("mine")  # each ask has its own: what's kept can't be changed by its reader
+        self.assertEqual(db.setting("servers"), [{"id": "main"}])
+        # A change here is read at the next ask.
+        db.set_setting("servers", [])
+        self.assertEqual(db.setting("servers"), [])
+        # Inside a change, this thread reads its own.
+        with db._write():
+            db.db.execute("INSERT OR REPLACE INTO settings VALUES ('servers', '[1]')")
+            self.assertEqual(db.setting("servers"), [1])
+        self.assertEqual(db.setting("servers"), [1])
+        # One written from outside (the password tool, python -m beats.reset) too, at once.
+        db.set_setting("access", {"password": "x"})
+        self.assertEqual(db.setting("access"), {"password": "x"})
+        outside = sqlite3.connect(self.path, timeout=30)
+        with outside:
+            outside.execute("INSERT OR REPLACE INTO settings VALUES ('access', '{}')")
+        outside.close()
+        self.assertEqual(db.setting("access"), {})
+        # And one a trigger wrote: the count of genre changes moves with the genres.
+        before = db.setting("genres_changed", 0)
+        db.add_song(self.song("g"), folder="1")
+        self.assertNotEqual(db.setting("genres_changed", 0), before)
+
     def test_work_cut_off_by_a_restart_goes_back_in_the_queue(self):
         db = self.store()
         db.add_song(self.song())
@@ -1517,6 +1555,55 @@ class ServiceTest(Service):
         _, page = self.call("/", raw=True)
         self.assertIn(b"<title>Siansa Beats</title>", page)
 
+    def test_the_status_is_quick_while_the_counts_are_slow(self):
+        """0.101.1, the owner's log, 13 Dec 2026 (47,562 songs, a 2.5 GB database): GET /api/status 1.2 s at every ask,
+        "settle 0.2 s, the rest 1.0 s". The counts over all songs held the database's readers, and the status's own
+        small reads waited their turn behind them."""
+        import threading
+
+        self.start(password="s3cret")
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        store, app = self.app.store, self.app
+        rows = store._rows
+
+        def slow_rows(sql, args=()):  # a count worked out behind the answer holds its reader for half a second
+            if threading.current_thread().name != "beats-kept":
+                return rows(sql, args)
+            reader = store._readers.get()
+            try:
+                time.sleep(0.5)
+                return [dict(r) for r in reader.execute(sql, args).fetchall()]
+            finally:
+                store._readers.put(reader)
+
+        app.STATUS_SETTLE = 0.2  # as it runs (the tests wait longer)
+        self.addCleanup(lambda: setattr(type(app), "STATUS_SETTLE", type(app).STATUS_SETTLE))
+        self.call("/api/status")
+        store._rows = slow_rows
+        took = []
+        for n in range(6):
+            store.set_setting("something", n)  # anything written: every count is due again
+            started = time.monotonic()
+            self.assertIn("counts", self.call("/api/status"))
+            took.append(time.monotonic() - started)
+            time.sleep(0.3)
+        # The first asks may wait the 0.2 s for counts not yet known to be slow; after that there's no wait at all.
+        self.assertLess(max(took), 0.6, took)
+        self.assertLess(max(took[3:]), 0.15, took)
+        # A wrong password (the owner's log: one every six seconds from a plugin) is checked outside the lock every
+        # kept answer is found by.
+        check, held = app.vault.check_password, []
+
+        def checked(given, kept):
+            held.append(not app._kept_lock.acquire(blocking=False) or app._kept_lock.release())
+            return check(given, kept)
+
+        app.vault.check_password = checked
+        with self.assertRaises(urllib.error.HTTPError):
+            self.call("/api/status", password="wrong")
+        self.assertEqual(held, [None])  # the lock was free
+
     def test_a_browser_signs_in_on_a_page_of_its_own(self):
         """0.43 (the owner, 13 Nov): with a password set, opening the page gives the sign-in page; the right password
         gives a session in a cookie scripts can't read; signing out, a changed password and the reset from Docker end
@@ -1803,6 +1890,87 @@ class KeptTest(unittest.TestCase):
         self.assertEqual([v[1] for v in values[:3]], [1, 1, 1])  # the quick ones fresh
         self.assertEqual(values[3:], [0, 0, 0, 0])  # the busy ones the last answer
         gate.set()
+
+    def test_a_slow_answer_isnt_worked_out_again_at_every_change(self):
+        """0.101.1, the owner's log, 13 Dec 2026: on 47,562 songs the counts take a second or so, anything written
+        set all of them off again at each ask of the status, and the database's readers were never free."""
+        from beats.server import Kept
+
+        state = {"changes": 0, "calls": 0, "takes": 0.0}
+
+        def work():
+            state["calls"] += 1
+            time.sleep(state["takes"])
+            return state["calls"]
+
+        # A quick one: worked out again at every change, as before.
+        kept = Kept(work, seconds=300, changes=lambda: state["changes"])
+        for n in range(1, 4):
+            self.assertEqual(kept.get(), n)
+            state["changes"] += 1
+        # A slow one: its last answer for a while after a change, however often it's asked for.
+        state.update(calls=0, takes=Kept.SLOW + 0.05)
+        kept = Kept(work, seconds=300, changes=lambda: state["changes"])
+        self.assertEqual(kept.get(), 1)
+        self.assertGreaterEqual(kept.took, Kept.SLOW)
+        started = time.monotonic()
+        for _ in range(20):
+            state["changes"] += 1
+            self.assertEqual(kept.get(), 1)
+        self.assertLess(time.monotonic() - started, 0.1)  # handed out at once
+        self.assertEqual(state["calls"], 1)
+        # Once it's old enough it's worked out again, behind the answer.
+        kept.at -= Kept.SPARED
+        kept.get()
+        end = time.monotonic() + 5
+        while kept.value != 2 and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertEqual(kept.value, 2)
+        # The status doesn't wait for one that took longer than its wait the last time.
+        state["changes"] += 1
+        kept.at -= Kept.SPARED
+        started = time.monotonic()
+        with Kept.hurried() as refreshing:
+            kept.get()
+            self.assertEqual(refreshing, [kept])
+            Kept.settle(refreshing, wait=0.1)
+        self.assertLess(time.monotonic() - started, 0.08)
+        kept._done.wait(5)
+
+    def test_no_more_than_two_are_worked_out_at_once(self):
+        """The store has four readers: two stay free for the quick reads every request makes (0.101.1)."""
+        import threading
+
+        from beats.server import Kept
+
+        gate, lock, state = threading.Event(), threading.Lock(), {"changes": 0, "now": 0, "most": 0, "first": True}
+
+        def work():
+            if state["first"]:
+                return 0
+            with lock:
+                state["now"] += 1
+                state["most"] = max(state["most"], state["now"])
+            gate.wait(5)
+            with lock:
+                state["now"] -= 1
+            return 1
+
+        many = [Kept(work, seconds=300, changes=lambda: state["changes"]) for _ in range(6)]
+        for k in many:
+            k.get()
+        state["first"] = False
+        state["changes"] += 1
+        with Kept.hurried():
+            for k in many:
+                k.get()
+        time.sleep(0.2)
+        self.assertEqual(state["most"], 2)
+        gate.set()
+        for k in many:
+            k._done.wait(5)
+        self.assertEqual([k.value for k in many], [1] * 6)
+        self.assertEqual(state["most"], 2)
 
     def test_a_busy_database_doesnt_hold_the_answer_up(self):
         import threading
