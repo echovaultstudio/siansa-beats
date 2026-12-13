@@ -41,6 +41,33 @@ class TheDemo(unittest.TestCase):
         self.assertEqual(len({s["title"] for s in songs}), len(songs))
         self.assertEqual({s["kind"] for s in songs}, set(library.KINDS))
 
+    def test_discover_goes_on_the_librarys_artists_and_suggests_only_others(self):
+        mine = {artist for artist, _, _ in library.ARTISTS}
+        d = library.DISCOVER
+        self.assertLessEqual({name for name, _ in d["seeds"]}, mine)
+        self.assertFalse({name for name, *_ in d["artists"]} & mine, "Discover suggests an artist the library has")
+        for _, like, _, _ in d["artists"]:
+            self.assertLessEqual(set(like), mine)
+        have = {(artist, album) for artist, _, albums in library.ARTISTS for album, _ in albums}
+        for artist, _, _, rows in d["missing"]:
+            self.assertIn(artist, mine)
+            self.assertFalse({(artist, title) for title, _, _ in rows} & have, "a missing album the library has")
+        self.assertLessEqual({artist for artist, *_ in d["releases"]}, mine)
+
+    def test_a_picture_is_the_same_each_time_and_a_real_jpeg(self):
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            self.skipTest("Pillow isn't installed")
+        import pictures
+
+        for drawn in (pictures.cover("Halden Vale", "Low Sun"), pictures.artist("Halden Vale")):
+            self.assertEqual(drawn[:3], b"\xff\xd8\xff")
+        first, again = pictures.cover("Halden Vale", "Low Sun"), pictures.cover("Halden Vale", "Low Sun")
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, pictures.cover("Halden Vale", "Glass Rivers"))
+        self.assertTrue(pictures.small(pictures.artist("Halden Vale"), 120).startswith("data:image/jpeg;base64,"))
+
     def test_an_answers_key_leaves_out_what_the_page_adds_of_its_own(self):
         self.assertEqual(build.key_of("/api/listens?tz=Europe%2FLondon&year=2026&user=demo&month=3&server=main"),
                          "api/listens?month=3&year=2026")

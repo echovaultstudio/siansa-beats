@@ -31,6 +31,40 @@ ARTISTS = [
     ("Cobalt Parade", "pop", [("Confetti", 2022), ("Bright Side", 2024)]),
 ]
 
+# Listening › Discover: artists the library doesn't have, like the ones played most, and what those have out that it
+# lacks. As made up as the rest. A release's last entry is how many days ago it came out, or the day itself.
+DISCOVER = {
+    "seeds": [("Marlow Quartet", 1.0), ("Kite & Harbour", 0.8), ("Halden Vale", 0.7), ("The Pale Coast", 0.6), ("Wren Calloway", 0.5), ("Sol Amari", 0.45)],
+    # (artist, like which of yours, fans, albums)
+    "artists": [
+        ("Greyfield Five", ["Marlow Quartet", "Ines Varga Trio"], 48_210, 6),
+        ("Estuary Sound", ["Kite & Harbour", "Lumen Park"], 31_870, 4),
+        ("Low Lanterns", ["Halden Vale", "Mira Okonjo"], 27_440, 3),
+        ("Saffron Pier", ["The Pale Coast"], 22_105, 5),
+        ("Okana Reed", ["Sol Amari", "Marlow Quartet"], 18_930, 4),
+        ("Tin Lighthouse", ["Wren Calloway", "Saltwater Choir"], 12_044, 3),
+        ("The Quiet Arcade", ["Kite & Harbour"], 9_612, 2),
+        ("Nia Solberg", ["Halden Vale"], 7_388, 4),
+        ("Copper Atlas", ["The Pale Coast", "Juniper Hale"], 5_120, 3),
+        ("Pale Wires", ["Wren Calloway"], 3_302, 2),
+    ],
+    # (artist, title, kind, days ago)
+    "releases": [
+        ("Kite & Harbour", "Harbour Lights", "single", 3),
+        ("Marlow Quartet", "Second Set", "album", 12),
+        ("Sol Amari", "Slow Honey", "ep", 26),
+        ("Halden Vale", "Understory", "album", 40),
+        ("The Pale Coast", "Last Ferry", "single", 71),
+    ],
+    # (artist, how many of theirs the library has, of how many, [(title, kind, the day it came out)])
+    "missing": [
+        ("Marlow Quartet", 2, 5, [("Second Set", "album", 12), ("Standards for Late Trains", "album", "2018-10-05"), ("Blue Arcade Sessions", "ep", "2017-03-17")]),
+        ("Kite & Harbour", 1, 3, [("Harbour Lights", "single", 3), ("Low Water", "album", "2019-05-24")]),
+        ("The Pale Coast", 3, 5, [("Last Ferry", "single", 71), ("Sea Fret", "ep", "2018-09-14")]),
+        ("Halden Vale", 2, 4, [("Understory", "album", 40), ("First Light", "ep", "2019-11-01")]),
+    ],
+}
+
 # kind: (the genre tag, what the style model hears (Discogs labels, the first the strongest), BPM range, energy,
 # mood (valence), how often it's sung, where it sits in the sound's space).
 KINDS = {

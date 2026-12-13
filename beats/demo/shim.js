@@ -21,6 +21,9 @@
   const drawn = new Map();
   function picture(seed, round) {
     if (drawn.has(seed)) return drawn.get(seed);
+    // An album or artist of the demo's library has a picture drawn when the demo was built (demo/pictures.py), the
+    // one the mixes' covers are made from; anything else gets one drawn here.
+    if (answers.pictures && answers.pictures[seed]) return (drawn.set(seed, answers.pictures[seed]), answers.pictures[seed]);
     let h = hash(seed);
     const next = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0; return (h >>> 8) / 16777216; };
     const hue = Math.floor(next() * 360), turn = 30 + Math.floor(next() * 90);
@@ -153,7 +156,8 @@
     if (path === "api/songs") return ok(songsList(q));
     if (path === "api/browse") return ok(browseList(q));
     if (path === "api/discover") return ok(discoverDemo());
-    if (path === "api/mixes" && !q.get("part") && mixesTurn) return ok(answers["mixes:again"][(mixesTurn - 1) % answers["mixes:again"].length]);
+    if (path === "api/mixes" && !q.get("part") && mixesTurn) return ok(covered(answers["mixes:again"][(mixesTurn - 1) % answers["mixes:again"].length]));
+    if (path === "api/mixes" && key in answers) return ok(covered(answers[key]));
     if (path === "api/voice/songs") {
       const whole = answers[`api/voice/songs?limit=1000&line=${q.get("line")}&offset=0&order=${q.get("order")}`];
       if (!whole) return miss(key);
@@ -173,18 +177,26 @@
     if (path in answers) return ok(answers[path]);
     return miss(key);
   }
-  // Listening › Discover (0.91): the real one asks Deezer each night; the demo's artists and albums are made up.
+  // A mix's cover is kept once (answers.covers) and named in the mix ("demo-cover:3"): the picture itself goes in
+  // here. The page adds "&size=" to a cover's address, so it ends in "#": what follows is no part of the picture.
+  function covered(value) {
+    if (Array.isArray(value)) return value.map(covered);
+    if (!value || typeof value !== "object") return value;
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      const kept = k === "cover" && typeof v === "string" && v.startsWith("demo-cover:") ? answers.covers[+v.slice(11)] : null;
+      out[k] = kept ? kept + "#" : covered(v);
+    }
+    return out;
+  }
+  // Listening › Discover (0.91): the real one asks Deezer each night; the demo's artists and albums are made up
+  // (demo/library.py), their days counted back from now.
   function discoverDemo() {
     const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
-    const a = (name, like, fans) => ({name, photo: null, fans, albums: 4, link: null, because: [like], servers: ["main"]});
-    const al = (title, kind, released) => ({title, kind, released, cover: null, link: null});
-    return {
-      user: "", made: Date.now() / 1000 - 5 * 3600, working: false,
-      seeds: [{name: "The Glass Orchards", weight: 1}, {name: "Northwind Choir", weight: 0.6}],
-      artists: [a("Paper Lanterns", "The Glass Orchards", 48210), a("Low Tide Radio", "The Glass Orchards", 12044), a("Copper Hills", "Northwind Choir", 3302)],
-      releases: [{...al("Small Hours", "single", day(3)), artist: "The Glass Orchards"}, {...al("Winter Light", "album", day(40)), artist: "Northwind Choir"}],
-      missing: [{artist: "The Glass Orchards", have: 2, total: 4, albums: [al("First Frost", "album", "2019-02-01"), al("Shoreline", "ep", "2017-06-12")]}],
-    };
+    const dated = ({days_ago: ago, ...a}) => (ago == null ? a : {...a, released: day(ago)});
+    const {made_hours_ago: hours, ...d} = answers["api/discover"];
+    return {...d, made: Date.now() / 1000 - hours * 3600, releases: d.releases.map(dated),
+      missing: d.missing.map((m) => ({...m, albums: m.albums.map(dated)}))};
   }
   const sorted = (q) => new URLSearchParams([...q.entries()].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))).toString();
   function miss(key) { misses.push(key); console.warn("The demo has no answer for", key); return no("That isn't in the demo.", 404); }
