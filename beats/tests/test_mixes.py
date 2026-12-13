@@ -602,7 +602,20 @@ class TheMixes(Library):
         # Today's kind of day first, from this time of day on.
         self.assertEqual(asked[:3], [("morning", "weekdays"), ("afternoon", "weekdays"), ("evening", "weekdays")])
         self.assertEqual(len(set(asked)), every)
-        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)  # all there: nothing made again
+        # All there: nothing made again, and no set is even asked for (Gitar's review of #249: each ask read the
+        # settings and counted the listens before finding its set kept, every minute for every time of day).
+        asks = []
+        made = self.mixes._made
+        self.mixes._made = lambda *a, **k: asks.append(a) or made(*a, **k)
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)
+        self.assertEqual(asks, [])
+        # Until something they're made from changes: a setting, here.
+        self.mixes.set_settings("max", {"size": 30})
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), every)
+        self.assertEqual(len(asks), every)
+        self.mixes.set_settings("max", {"size": M.mix_settings.SETTINGS["size"][0]})
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)  # the first sets are still kept
+        self.mixes._made = made
         # The page's looks, as it asks them (no place, its own size): none is made on the spot.
         del asked[:]
         for part, _, _, _ in M.PARTS:

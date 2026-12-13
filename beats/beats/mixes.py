@@ -411,6 +411,7 @@ class Mixes:
         # listener -> (tz, lat, lon, server, size): how the page last looked at another time of day (0.101), to have
         # every other time's mixes made before it looks again
         self.looked = {}
+        self._looks_made = {}  # (listener, how it was asked) -> what every other time's set was last made for, whole
         self._stored = {}  # (listener, key) -> (name, about, cover, songs) as kept in the database: written again only when changed
         self._drawn = {}  # (a cover's version, size, its art) -> its JPEG, drawn once
         self.art = None  # beats.art.Art, set by the service: a mix's covers are made from its own pictures (0.87)
@@ -689,6 +690,7 @@ class Mixes:
             with self._lock:
                 if len(self._kept) > KEPT:
                     self._kept.clear()
+                    self._looks_made.clear()  # the sets made ahead went with them: made again at the next round
                 self._kept[key] = kept
             _log.info("Mixes for %s, %s on %s: %d made from %s in %.1fs", user or "nobody", said(slot_part), slot_days,
                       sum(len(s["mixes"]) for s in kept["shelves"]), kept["basis"], time.monotonic() - started)
@@ -991,7 +993,12 @@ class Mixes:
 
         One after the other, each waiting for the AI's names of its own (so the AI is asked one thing at a time), then
         its covers at the page's size. A set that's still there costs nothing; a new day, new listening or a changed
-        setting makes the sets anew here, not when someone looks."""
+        setting makes the sets anew here, not when someone looks.
+
+        A round with nothing to do costs next to nothing (Gitar's review of #249: each set's own check reads the
+        settings and counts the listens before it finds the set kept, twelve times a minute): what the sets were last
+        made for, whole, is kept per listener, and while that stands (the day, the part of it, the light, the
+        listening, the settings) no set is asked for at all."""
         with self._lock:
             looked = list(self.looked.items())
         if not looked:
@@ -1005,19 +1012,41 @@ class Mixes:
             # Today's kind of day first, from this time of day on: the ones most likely looked at next.
             parts = [key for key, *_ in PARTS]
             turn = parts.index(part_of(hour))
+            chosen = self.settings(who)
+            spot = (float(lat), float(lon)) if lat is not None and lon is not None else place(tz or default_tz)
+            sun = daylight(spot[0], spot[1], at, tz or default_tz) if spot else None
+            asked = (who, tz or default_tz, lat, lon, server, size)
+            mark = (self.listens._local(tz or default_tz)(at)[5], part_of(hour), sun and sun["light"], self._grown(who),
+                    tuple(sorted((k, tuple(v) if isinstance(v, list) else v) for k, v in chosen.items())),
+                    self._times_again(who, self.listens._local(tz or default_tz)(at)[5]),
+                    bool(self.ai is not None and self.ai.ready), bool(self.cover_dir))
+            with self._lock:
+                if self._looks_made.get(asked) == mark:
+                    continue
+            whole = True
             order = [(part, days) for days in sorted(DAYS, key=lambda d: d != days_of(weekday)) for part in parts[turn:] + parts[:turn]]
             for part, days in order:
                 before = len(self._kept)
                 try:
                     kept, _ = self._made(who, tz or default_tz, at, server, lat, lon, part, days, size, None, wait_names=True)
-                    self.covers_ahead(who, self._answer(who, at, at, tz or default_tz, kept), sizes=COVERS_LOOKED)
+                    answer = self._answer(who, at, at, tz or default_tz, kept)
+                    self.covers_ahead(who, answer, sizes=COVERS_LOOKED)
+                    whole = whole and not answer.get("naming")  # still being named: its covers are for the next round
                 except Exception:  # noqa: BLE001 - made when it's looked at, then; never stops the loop
                     _log.exception("The %s mixes on %s for %s weren't made ahead", part, days, user or "nobody")
+                    whole = False
                     continue
                 if len(self._kept) > before:
                     made += 1
                     if rest:
                         time.sleep(rest)  # a breath between sets: the page's own questions come first
+            with self._lock:
+                if len(self._looks_made) > 50:
+                    self._looks_made.clear()
+                if whole:
+                    self._looks_made[asked] = mark
+                else:
+                    self._looks_made.pop(asked, None)
         return made
 
     # ---- what the listener played ----
