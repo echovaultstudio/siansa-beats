@@ -113,10 +113,10 @@ def main(servers, library_path):
                 check(keyed.whose_key() == USER, f"an API key signs in, and says whose it is: {keyed.whose_key()}")
                 again = [s for f in keyed.libraries() for s in keyed.all_songs(f["id"])]
                 check(len(again) == len(songs), f"{len(again)} songs listed with the key")
-                by_password = {s["id"]: s["path"] for s in songs}
-                same = [s for s in again if match.tail(s["path"]) == match.tail(by_password.get(s["id"]))]
+                before = {s["id"]: s["path"] for s in songs}
+                same = [s for s in again if match.tail(s["path"]) == match.tail(before.get(s["id"]))]
                 check(len(same) == len(again), f"the key's paths find the same files ({len(same)} of {len(again)}), such as "
-                      f"{again[0]['path'] if again else None} for {by_password.get(again[0]['id']) if again else None}")
+                      f"{again[0]['path'] if again else None} for {before.get(again[0]['id']) if again else None}")
                 target = os.path.join(tmp, "keyed")
                 check(keyed.download(again[0]["id"], target) == os.path.getsize(target) > 0, "a song's file comes with the key")
                 try:

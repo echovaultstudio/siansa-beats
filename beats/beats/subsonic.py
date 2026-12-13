@@ -76,13 +76,14 @@ class Subsonic:
     def _params(self, **extra):
         if self.api_key:  # alone: a server refuses a key that comes with a user name or a token (its error 43)
             params = {"apiKey": self.api_key, "v": API, "c": CLIENT, "f": "json"}
-        else:
-            # MD5 because the Subsonic API asks for exactly this token (subsonic.org/pages/api.jsp, "Authentication")
-            # and gives no better way without keys. Only used for a server that doesn't offer them (beats.servers).
-            # The line is left as it was: the code scanner knows a finding by its line's text.
-            salt = secrets.token_hex(6)
-            token = hashlib.md5((self.password + salt).encode()).hexdigest()
-            params = {"u": self.user, "t": token, "s": salt, "v": API, "c": CLIENT, "f": "json"}
+            params.update({k: v for k, v in extra.items() if v is not None})
+            return params
+        # MD5 because the Subsonic API asks for exactly this token (subsonic.org/pages/api.jsp, "Authentication") and
+        # gives no better way without keys. Only used for a server that doesn't offer them (beats.servers). The line
+        # is left where and as it was: the code scanner knows a finding by its line's text and place.
+        salt = secrets.token_hex(6)
+        token = hashlib.md5((self.password + salt).encode()).hexdigest()
+        params = {"u": self.user, "t": token, "s": salt, "v": API, "c": CLIENT, "f": "json"}
         params.update({k: v for k, v in extra.items() if v is not None})
         return params
 
