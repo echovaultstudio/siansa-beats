@@ -41,7 +41,9 @@ page (JSON):
     DELETE /api/access/key            takes away the one key every app shared, from before 0.97
     GET  /add-tv?code=&pk=&name=&kind=  the page a Siansa TV's QR code or the phone's button opens: Add this TV / phone
                                       (home network only, 0.96, 0.97)
-    GET  /api/tv/check?pk=            the six digits the device shows for its public key, for the page to show too
+    POST /api/tv/check                {"pk"}: the six digits the device shows for its public key, for the page to show
+                                      too (0.99: the key goes in the request's body, as it does to /api/tv/add, so
+                                      nothing from the page's address is put into an address; GET ?pk= still answers)
     POST /api/tv/add                  {"code", "pk", "name", "kind"} (signed in, or a phone's own key adding a TV, 0.98):
                                       makes the device a key of its own, encrypted to its
                                       public key "pk", for it to take (home network only; signed in here when the page
@@ -1487,6 +1489,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def _tv_check(self, pk):
+        """The six digits a device shows for its public key (0.97), or 400 when ``pk`` isn't one."""
+        raw = public_key(pk if isinstance(pk, str) else "")
+        if not raw:
+            return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code")
+        return self._json({"check": check_number(raw)})
+
     def _page(self, name, headers=None):
         """One of the pages, with what a browser may do with it (web.HEADERS). Always sent fresh: it names its styles
         and script by what's in them, so those are the part a browser keeps."""
@@ -1683,11 +1692,8 @@ class Handler(BaseHTTPRequestHandler):
                 used, by = getattr(app, "shared_key_seen", (None, ""))
                 return self._json({"devices": app.devices.listed(),
                                    "shared": {"used": used, "by": by} if app.access().get("api_key") else None})
-            if path == "/api/tv/check":  # the six digits the device shows, for the page to show beside them (0.97)
-                raw = public_key((query.get("pk") or [""])[0])
-                if not raw:
-                    return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code")
-                return self._json({"check": check_number(raw)})
+            if path == "/api/tv/check":  # as the POST below; kept for anything that still asks this way
+                return self._tv_check((query.get("pk") or [""])[0])
             if path in ("/", "/index.html"):
                 return self._page("page")
             if path == "/api/servers":
@@ -2007,6 +2013,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"key": key, "id": device_id})
             if path == "/api/tv/add":  # a Siansa TV from its QR code (0.96)
                 return self._add_tv(body)
+            if path == "/api/tv/check":  # the six digits the device shows, for the page to show beside them (0.97)
+                return self._tv_check(body.get("pk"))
             server = self._server(self._query())
             if server is None:
                 return None

@@ -17,7 +17,8 @@ if (!code || !pk) {
                            : "This isn't a Siansa TV's code. Open Settings › Siansa Beats on the TV and scan the code it shows.";
 } else {
   // The six digits the device shows too: a request changed on the way wouldn't match.
-  fetch("api/tv/check?pk=" + encodeURIComponent(pk)).then((r) => r.ok ? r.json() : null).then((r) => {
+  // Sent in the request's body, as it is to api/tv/add: nothing from this page's address goes into an address (0.99).
+  fetch("api/tv/check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({pk})}).then((r) => r.ok ? r.json() : null).then((r) => {
     if (!r) return;
     document.getElementById("check").textContent = r.check;
     document.getElementById("check-line").hidden = false;
