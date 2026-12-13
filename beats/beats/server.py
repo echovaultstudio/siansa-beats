@@ -2130,7 +2130,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/servers/offers":  # whether the address signs in with API keys: the form asks, to show the right boxes
                 kind, url = app.servers._place(body.get("kind"), fields["url"])
-                return self._json({"api_key": kind == "navidrome" and app.servers.offers(url, wait=True)})
+                return self._json({"api_key": kind == "navidrome" and bool(app.servers.offers(url, wait=True))})
             if path == "/api/servers/test":
                 return self._json(app.servers.test(str(body.get("kind") or "").lower(), str(fields["url"] or "").strip().rstrip("/"),
                                                    str(fields["user"] or "").strip(), fields["password"] or "",

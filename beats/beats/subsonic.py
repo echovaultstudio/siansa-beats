@@ -79,8 +79,9 @@ class Subsonic:
         else:
             # MD5 because the Subsonic API asks for exactly this token (subsonic.org/pages/api.jsp, "Authentication")
             # and gives no better way without keys. Only used for a server that doesn't offer them (beats.servers).
+            # The line is left as it was: the code scanner knows a finding by its line's text.
             salt = secrets.token_hex(6)
-            token = hashlib.md5((self.password + salt).encode()).hexdigest()  # NOSONAR
+            token = hashlib.md5((self.password + salt).encode()).hexdigest()
             params = {"u": self.user, "t": token, "s": salt, "v": API, "c": CLIENT, "f": "json"}
         params.update({k: v for k, v in extra.items() if v is not None})
         return params
@@ -112,16 +113,24 @@ class Subsonic:
         return answer
 
     def offers_keys(self):
-        """Whether the server signs in with API keys. Its list of extensions is open, so this is asked before any
-        login; a server that doesn't know the question, or doesn't answer, doesn't offer them."""
+        """Whether the server signs in with API keys: True, False, or None when it couldn't be asked (it didn't
+        answer, or answered that something is wrong with it), which is not a no. Its list of extensions is open, so
+        this is asked before any login; a server that answers and doesn't know the question (an older Navidrome,
+        another Subsonic server) doesn't offer them."""
         address = f"{self.url}/rest/getOpenSubsonicExtensions?{urllib.parse.urlencode({'v': API, 'c': CLIENT, 'f': 'json'})}"
         try:
             with urllib.request.urlopen(address, timeout=min(self.timeout, 8.0)) as response:
-                answer = (json.load(response) or {}).get("subsonic-response") or {}
-        except (urllib.error.URLError, OSError, ValueError, AttributeError):
+                answer = json.load(response)
+        except urllib.error.HTTPError as e:
+            return False if 400 <= e.code < 500 else None  # it's there and has no such page; or it's in trouble
+        except ValueError:
+            return False  # it answered with something that isn't a Subsonic answer
+        except (urllib.error.URLError, OSError):
+            return None
+        answer = answer.get("subsonic-response") if isinstance(answer, dict) else None
+        if not isinstance(answer, dict) or answer.get("status") != "ok":
             return False
-        listed = answer.get("openSubsonicExtensions") or []
-        return any(isinstance(e, dict) and e.get("name") == KEYS for e in listed if answer.get("status") == "ok")
+        return any(isinstance(e, dict) and e.get("name") == KEYS for e in answer.get("openSubsonicExtensions") or [])
 
     def whose_key(self):
         """The user name an API key belongs to, as the server says it (``tokenInfo``)."""

@@ -91,7 +91,7 @@ $("sf-test").addEventListener("click", async () => {
   try {
     const r = await api("api/servers/test", {method: "POST", body: JSON.stringify(serverFields())});
     $("sf-note").textContent = `${r.type || "It"} ${r.version || ""} answers at ${r.url} and takes the ${r.user ? `key, as ${r.user}` : "login"}: ${r.libraries.length ? r.libraries.map((l) => l.name).join(", ") : "no music libraries"}.`;
-  } catch (err) { $("sf-note").textContent = err.message; if (/API key/.test(err.message)) keyMode(true); }
+  } catch (err) { $("sf-note").textContent = err.message; if (/^This server signs in with an API key/.test(err.message)) keyMode(true); }
 });
 $("server-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -106,7 +106,7 @@ $("server-form").addEventListener("submit", async (e) => {
     $("server-form").reset(); keyMode(false); $("sf-note").textContent = ""; $("server-add").open = false; banner(null);
     // Next: which of its libraries to analyse.
     chooseServer(added.id); location.hash = "#libraries";
-  } catch (err) { $("sf-note").textContent = err.message; if (/API key/.test(err.message)) keyMode(true); }
+  } catch (err) { $("sf-note").textContent = err.message; if (/^This server signs in with an API key/.test(err.message)) keyMode(true); }
   finally { $("sf-add").disabled = false; }
 });
 

@@ -61,6 +61,7 @@ class FakeServer:
         self.played = {}  # song id -> plays, for Navidrome's own API's play counts
         # API keys (0.100), as Navidrome has them from 0.65: {key: its user}. With any, the server says it offers them.
         self.keys = {}
+        self.extensions_status = None  # an HTTP status to answer the list of extensions with, in place of the list
         # Pictures (0.30): the cover ids ("mf-<song>") and artist ids ("ar-artist-of-<song>") that have one; any other
         # is answered with the stand-in, as Navidrome does: an ordinary picture marked "don't keep", with no version.
         self.pictures = set()
@@ -121,6 +122,8 @@ class FakeServer:
                 # What an OpenSubsonic app asks of the server itself (0.70: passed on by Siansa Beats' own /rest). Open,
                 # as it is on Navidrome: it's how an app learns the ways to sign in before it does.
                 if method == "getOpenSubsonicExtensions":
+                    if fake.extensions_status:
+                        return self.reply(fake.extensions_status, {"error": "not now"})
                     return self.subsonic({"openSubsonicExtensions": [{"name": "formPost", "versions": [1]}] + (
                         [{"name": "apiKeyAuthentication", "versions": [1]}] if fake.keys else [])})
                 if "apiKey" in q:  # a key comes alone, and is one the server made

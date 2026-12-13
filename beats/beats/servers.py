@@ -38,6 +38,7 @@ KEY_ONLY = ("This server signs in with an API key, which is safer than a passwor
             "menu › Players & API keys, make a key for Siansa Beats, switch on Report Real Path for it, and paste "
             "the key here.")
 ASK_AGAIN = 3600.0  # how long what a server said about API keys is believed (seconds)
+ASK_SOON = 60.0  # and how soon it's asked again when it couldn't be asked
 
 
 def make_client(kind, url, user, password, login=None, empty_password=False, api_key=""):
@@ -150,15 +151,20 @@ class Servers:
                 "offers_keys": bool(by_password and self.offers(server["url"]))}
 
     def offers(self, url, wait=False):
-        """Whether the Navidrome at ``url`` signs in with API keys. Asked of the server at most once an hour; without
-        ``wait`` (the page's list, drawn every few seconds) the last answer is given at once, False until there is
-        one, and the asking is done on the side."""
+        """Whether the Navidrome at ``url`` signs in with API keys: True, False, or None when it couldn't be asked.
+
+        Only an answer the server gave is believed, for an hour. With ``wait`` (a sign-in, where the answer decides
+        whether a password is taken) a server that couldn't be asked before is asked now, and None is given back
+        rather than a guess: a server that didn't answer once must not be taken for one without keys (Gitar's review
+        of #247). Without ``wait`` (the page's list, drawn every few seconds) the last answer is given at once, and
+        the asking is done on the side, a minute apart at most."""
         with self._lock:
-            known = self._offers.setdefault(url, {"at": None, "said": False, "asking": False})
-            if known["at"] is not None and time.monotonic() - known["at"] < ASK_AGAIN:
+            known = self._offers.setdefault(url, {"at": None, "said": None, "asking": False})
+            age = None if known["at"] is None else time.monotonic() - known["at"]
+            if age is not None and known["said"] is not None and age < ASK_AGAIN:
                 return known["said"]
             if not wait:
-                if not known["asking"]:
+                if not known["asking"] and (age is None or known["said"] is not None or age >= ASK_SOON):
                     known["asking"] = True
                     threading.Thread(target=self._ask_offers, args=(url,), name="beats-server-keys", daemon=True).start()
                 return known["said"]
@@ -250,8 +256,12 @@ class Servers:
                 raise ServerError("The server took the key but didn't say whose it is")
             info = {**info, "libraries": client.libraries(), "url": client.url, "user": user}
             return info, {"secret": self.vault.seal(api_key), "auth": "key", "user": user, "url": client.url}
-        if kind == "navidrome" and self.offers(url, wait=True):
-            raise ValueError(KEY_ONLY)
+        if kind == "navidrome":
+            offers = self.offers(url, wait=True)
+            if offers is None:  # not a no: its password isn't said to it until it has answered
+                raise ServerError("The server didn't answer whether it signs in with API keys: try again when it's up")
+            if offers:
+                raise ValueError(KEY_ONLY)
         client = make_client(kind, url, user, password, empty_password=not password)
         if device and hasattr(client, "device"):
             client.device = device  # a check: as another device, so the kept sign-in goes on working

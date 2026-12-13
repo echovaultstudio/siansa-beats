@@ -521,9 +521,15 @@ class KeysTest(Service):
 
     def test_the_client_signs_in_with_a_key_alone(self):
         other = self.other()
-        self.assertFalse(Subsonic(self.fake_url(), "", "").offers_keys())  # a server without keys says so
-        self.assertTrue(Subsonic(other.url, "", "").offers_keys())
-        self.assertFalse(Subsonic("http://127.0.0.1:1", "", "", timeout=2).offers_keys())  # nor one that isn't there
+        self.assertIs(Subsonic(self.fake_url(), "", "").offers_keys(), False)  # a server without keys says so
+        self.assertIs(Subsonic(other.url, "", "").offers_keys(), True)
+        # One that couldn't be asked hasn't said no: it isn't there, or it's in trouble (Gitar's review of #247).
+        self.assertIsNone(Subsonic("http://127.0.0.1:1", "", "", timeout=2).offers_keys())
+        other.extensions_status = 503
+        self.assertIsNone(Subsonic(other.url, "", "").offers_keys())
+        other.extensions_status = 404  # an older server: it's there, and has no such page
+        self.assertIs(Subsonic(other.url, "", "").offers_keys(), False)
+        other.extensions_status = None
         client = Subsonic(other.url, "", "", api_key=self.KEY)
         self.assertTrue(client.configured)
         self.assertEqual(client.whose_key(), "second")
@@ -576,6 +582,19 @@ class KeysTest(Service):
         self.assertNotIn(self.KEY, kept)
         saved = next(s for s in self.app.servers._saved() if s["id"] == "navidrome")
         self.assertEqual((saved["auth"], saved["user"], self.app.vault.open(saved["secret"])), ("key", "second", self.KEY))
+        # A server that offers keys and can't say so just now isn't taken for one without them: its password isn't
+        # said to it, tested or added, and what it failed to say isn't kept as a no (Gitar's review of #247).
+        other.extensions_status = 503
+        self.app.servers._offers.clear()
+        third = {**place, "user": USER, "password": PASSWORD}
+        for path in ("/api/servers/test", "/api/servers"):
+            code, why = self.refused(path, third)
+            self.assertEqual(code, 502)
+            self.assertIn("didn't answer whether it signs in with API keys", why)
+        self.assertFalse([q for path, q in other.requests if "t" in q and q.get("u") == USER])  # no password token went
+        self.assertEqual(self.call("/api/servers/offers", "POST", place), {"api_key": False})  # the form: not known
+        other.extensions_status = None
+        self.assertEqual(self.refused("/api/servers", third), (400, KEY_ONLY))  # asked again at once, and now it says
         # Its name alone changes without the key; its address doesn't.
         self.assertEqual(self.call("/api/servers/navidrome", "POST", {"name": "Attic"})["name"], "Attic")
         self.assertIn("API key is needed", self.refused("/api/servers/navidrome", {"url": "http://elsewhere"})[1])
