@@ -1664,6 +1664,40 @@ class ServiceTest(Service):
             time.sleep(0.05)
         self.assertIn("Xenon Seven", names())  # a later look has it
 
+    def test_the_library_list_and_the_vocals_box_dont_count_at_every_ask(self):
+        """0.101.3, the owner's log, 13 Dec 2026 (47,562 songs): GET /api/libraries 0.5 s at each ask, twice as the
+        page opens; GET /api/vocals 0.3 to 0.4 s, four times in three seconds. Each counted over every song anew."""
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        from beats.vocals import VERSION as vocals_version
+
+        store, app = self.app.store, self.app
+        was = self.call("/api/libraries")
+        self.assertEqual(was, app.worker.libraries())  # the same answer as counting now
+        vocals = self.call("/api/vocals")
+        self.assertEqual({k: vocals[k] for k in ("separated", "none", "failed", "waiting")}, store.vocal_counts(vocals_version))
+        counted = []
+        folders, sung = store.folder_counts, store.vocal_counts
+        store.folder_counts = lambda *a, **k: counted.append("libraries") or folders(*a, **k)
+        store.vocal_counts = lambda *a, **k: counted.append("vocals") or sung(*a, **k)
+        for _ in range(4):
+            self.assertEqual(self.call("/api/libraries"), was)
+            self.assertEqual(self.call("/api/vocals")["waiting"], vocals["waiting"])
+        self.assertEqual(counted, [])
+        # Which libraries are chosen, and what each is left out of, is read at each ask: a change shows at once.
+        self.call("/api/libraries", "POST", {"ids": ["1"], "skips": {"1": ["vocals"]}})
+        now = self.call("/api/libraries")
+        self.assertEqual([f["skip"] for f in now if f["id"] == "1"], [["vocals"]])
+        # And the counts follow the songs: written to, they're counted again.
+        self.assertIn("libraries", counted)
+        self.assertEqual(now, app.worker.libraries())
+        self.assertEqual(self.call("/api/vocals")["waiting"], store.vocal_counts(vocals_version)["waiting"])
+        # After a change to the vocals' settings the answer is counted then and there, as before.
+        counted.clear()
+        self.call("/api/vocals", "POST", {"only_sung": False})
+        self.assertIn("vocals", counted)
+
     def test_a_browser_signs_in_on_a_page_of_its_own(self):
         """0.43 (the owner, 13 Nov): with a password set, opening the page gives the sign-in page; the right password
         gives a session in a cookie scripts can't read; signing out, a changed password and the reset from Docker end

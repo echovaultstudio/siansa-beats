@@ -295,6 +295,14 @@ Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't ch
 it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
 costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
 
+**The library list and the vocals box no longer count every song at each ask (0.101.3).** On 47,000 songs the
+library list (GET /api/libraries) took half a second each time and the page asks for it twice as it opens; the
+settings' vocals box (GET /api/vocals) took 0.3 to 0.4 s and was asked four times in three seconds. Both counted
+over every song anew. The libraries' song counts are now kept until something is written, and the vocals box uses
+the counts the Overview already keeps. Which libraries are ticked and what each is left out of is still read at
+each ask, and after a change to the vocals' settings the counts are worked out then and there, as before. On a big
+library the counts themselves can be a few seconds behind a change.
+
 **The artist list, Genres and the style models open without the wait on a big library (0.101.2).** On 47,000 songs
 the artist list took 2.2 s at each opening (every song was read three times: for the letters, the total and the
 page), Genres 1.5 s and the style models 1.0 s. The artist and album lists are now read once and kept until
