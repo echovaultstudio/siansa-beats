@@ -45,7 +45,10 @@ $("log-debug").addEventListener("change", async (e) => {
     const set = await api("api/log/level", {method: "POST", body: JSON.stringify({level: e.target.checked ? "debug" : "info"}),
       headers: {"Content-Type": "application/json"}});
     drawLogLevel(set.level || (e.target.checked ? "debug" : "info"));
-  } catch (err) { banner(err.message); }
+  } catch (err) {
+    e.target.checked = !e.target.checked;  // not changed: the box says what's so (Gitar's review of #248)
+    banner(err.message);
+  }
   void refreshStatus(); void refreshLog(true);
 });
 document.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => {
