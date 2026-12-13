@@ -54,6 +54,24 @@ class BrowseTest(unittest.TestCase):
         # The letters there are stay the same whichever is asked for, so the others can still be picked.
         self.assertEqual(self.store.browse("artists", "c")["letters"], ["#", "A", "C"])
 
+    def test_a_page_of_the_whole_list_is_the_same_as_reading_it(self):
+        """0.101.2, the owner's log, 13 Dec 2026: the artist list took 2.2 s at each opening on 47,562 songs (every
+        song read three times). The whole list is now read once and kept; a page of it must be what was given."""
+        with self.store._write():  # names whose first letter SQLite and Python turn to capitals differently
+            for n, artist in enumerate(("ırmak", "ſtrange", "étoile", "zed", "Zed Two", "_under", "ßeta")):
+                self.store.db.execute("INSERT INTO songs (id, title, artist, album) VALUES (?, ?, ?, ?)", (f"x{n}", "T", artist, f"Album {n % 3}"))
+                self.store.db.execute("INSERT INTO jobs (song_id, state) VALUES (?, ?)", (f"x{n}", "failed" if n % 2 else "done"))
+        for kind in ("artists", "albums"):
+            whole = self.store.browse_all(kind)
+            before = [dict(g) for g in whole]
+            for letter in (None, "", "a", "C", "z", "s", "i", "#", "1", "é", " c "):
+                for look in (False, True):
+                    for limit, offset in ((25, 0), (2, 0), (2, 2), (3, 4), (200, 0), (5, 50)):
+                        self.assertEqual(self.store.browse_page(whole, kind, letter, look, limit, offset),
+                                         self.store.browse(kind, letter, None, look, None, None, limit, offset),
+                                         (kind, letter, look, limit, offset))
+            self.assertEqual(whole, before)  # the kept list isn't changed by taking a page from it
+
     def test_albums_and_an_artists_albums(self):
         found = {r["name"]: r for r in self.store.browse("albums")["rows"]}
         self.assertEqual(found["City of Glass"]["artist"], "Cobalt Parade")

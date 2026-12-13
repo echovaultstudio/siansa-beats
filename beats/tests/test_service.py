@@ -1604,6 +1604,35 @@ class ServiceTest(Service):
             self.call("/api/status", password="wrong")
         self.assertEqual(held, [None])  # the lock was free
 
+    def test_the_artist_list_is_kept_ready_and_follows_the_songs(self):
+        """0.101.2, the owner's log, 13 Dec 2026: GET /api/browse?kind=artists took 2.2 s at each opening."""
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        store = self.app.store
+        for kind in ("artists", "albums"):
+            for ask in ("", "&letter=E", "&letter=%23", "&look=1", "&limit=1&offset=1"):
+                query = dict(urllib.parse.parse_qsl(ask.lstrip("&")))
+                want = store.browse(kind, query.get("letter"), None, query.get("look") == "1", None, None,
+                                    int(query.get("limit", 25)), int(query.get("offset", 0)))
+                self.assertEqual(self.call(f"/api/browse?kind={kind}{ask}"), want, (kind, ask))
+        # Asked again, the songs aren't read again.
+        read = []
+        whole = store.browse_all
+        store.browse_all = lambda kind, server=None: read.append(kind) or whole(kind, server)
+        first = self.call("/api/browse?kind=artists")
+        self.assertEqual(self.call("/api/browse?kind=artists&letter=E")["letters"], first["letters"])
+        self.assertEqual(read, [])
+        # A search, or one artist's albums, is read from the database as before.
+        self.assertEqual(self.call("/api/browse?kind=artists&find=ecs"), store.browse("artists", find="ecs"))
+        self.assertEqual(self.call("/api/browse?kind=albums&artist=Ecsape"), store.browse("albums", artist="Ecsape"))
+        self.assertEqual(read, [])
+        # A change to the songs shows at the next look.
+        with store._write():
+            store.db.execute("UPDATE songs SET artist='Zeta Nine' WHERE id='t140'")
+        self.assertIn("Zeta Nine", [r["name"] for r in self.call("/api/browse?kind=artists")["rows"]])
+        self.assertEqual(read, ["artists"])
+
     def test_a_browser_signs_in_on_a_page_of_its_own(self):
         """0.43 (the owner, 13 Nov): with a password set, opening the page gives the sign-in page; the right password
         gives a session in a cookie scripts can't read; signing out, a changed password and the reset from Docker end
@@ -1936,6 +1965,50 @@ class KeptTest(unittest.TestCase):
             Kept.settle(refreshing, wait=0.1)
         self.assertLess(time.monotonic() - started, 0.08)
         kept._done.wait(5)
+
+    def test_an_answer_that_cant_be_there_in_time_isnt_waited_for(self):
+        """0.101.2, the owner's log, 13 Dec 2026: Genres took 1.5 s to open: half a second's wait each for answers
+        that take 0.8 s and 3.5 s to work out, whose data hadn't changed (they had only got old)."""
+        from beats.server import Kept
+
+        state = {"changes": 0, "calls": 0, "takes": 0.0}
+
+        def work():
+            state["calls"] += 1
+            time.sleep(state["takes"])
+            return state["calls"]
+
+        def settled(kept, value):
+            end = time.monotonic() + 5
+            while kept.value != value and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertEqual(kept.value, value)
+
+        # Only old, nothing changed: the last answer at once, a new one behind it.
+        state["takes"] = 0.3
+        kept = Kept(work, seconds=0.05, changes=lambda: state["changes"])
+        self.assertEqual(kept.get(), 1)
+        time.sleep(0.1)
+        started = time.monotonic()
+        self.assertEqual(kept.get(), 1)
+        self.assertLess(time.monotonic() - started, 0.2)  # it took 0.3 s to wait for it
+        settled(kept, 2)
+        # Changed, and it takes longer than the wait: the same.
+        state.update(calls=0, takes=Kept.WAIT + 0.2)
+        kept = Kept(work, seconds=300, changes=lambda: state["changes"])
+        kept.get()
+        state["changes"] += 1
+        kept.at -= Kept.SPARED
+        started = time.monotonic()
+        self.assertEqual(kept.get(), 1)
+        self.assertLess(time.monotonic() - started, 0.3)  # the wait was Kept.WAIT, half a second
+        settled(kept, 2)
+        # Changed, and quick: waited for, so the answer is the new one (as before).
+        state.update(calls=0, takes=0.02)
+        kept = Kept(work, seconds=300, changes=lambda: state["changes"])
+        kept.get()
+        state["changes"] += 1
+        self.assertEqual(kept.get(), 2)
 
     def test_no_more_than_two_are_worked_out_at_once(self):
         """The store has four readers: two stay free for the quick reads every request makes (0.101.1)."""

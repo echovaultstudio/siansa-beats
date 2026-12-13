@@ -1482,6 +1482,44 @@ class Store:
             row["artist"] = only if albums and row["others"] == 1 else None
         return {"rows": rows, "total": total, "letters": letters}
 
+    def browse_all(self, kind, server=None):
+        """Every artist or album (``kind``) of ``server``, by name, as :meth:`browse` counts them: the whole list in
+        one read, for :meth:`browse_page` to take a page from (0.101.2, the owner's log, 13 Dec 2026: the artist
+        list took 2.2 s at each opening; :meth:`browse` reads every song three times, for the letters, the total and
+        the page)."""
+        albums = kind == "albums"
+        named = self.NAMED.format("s.album" if albums else "s.artist")
+        other = self.NAMED.format("s.artist" if albums else "s.album")
+        where, args = ("", ()) if server is None else (" WHERE s.id IN (SELECT song_id FROM links WHERE server=?)", (server,))
+        return self._rows(
+            f"SELECT {named} AS name, COUNT(*) AS songs, COUNT(DISTINCT {other} COLLATE NOCASE) AS others, "
+            f"MIN({other}) AS other, SUM(CASE WHEN j.state='done' THEN 1 ELSE 0 END) AS done, "
+            "SUM(CASE WHEN j.state='failed' THEN 1 ELSE 0 END) AS failed "
+            f"FROM songs s LEFT JOIN jobs j ON j.song_id=s.id{where} GROUP BY name COLLATE NOCASE "
+            "ORDER BY name COLLATE NOCASE", args)
+
+    @staticmethod
+    def browse_page(groups, kind, letter=None, look=False, limit=25, offset=0):
+        """:meth:`browse`'s answer from :meth:`browse_all`'s list: those starting with ``letter``, with a failed song
+        (``look``), a page of them. The same as :meth:`browse` gives when nothing is searched for and no artist is
+        asked; ``groups`` is left as it is."""
+        if look:
+            groups = [g for g in groups if g["failed"] > 0]
+        letters = sorted({(g["name"][:1].upper() if "A" <= g["name"][:1].upper() <= "Z" else "#") for g in groups})
+        letter = (letter or "").strip().upper()[:1]
+        if letter:
+            def first(name):  # as SQLite's UPPER: the letters a to z only
+                start = name[:1]
+                return start.upper() if start.isascii() else start
+
+            groups = [g for g in groups if (first(g["name"]) == letter if "A" <= letter <= "Z" else not "A" <= first(g["name"]) <= "Z")]
+        rows = []
+        for group in groups[int(offset):int(offset) + int(limit)]:
+            row = {k: v for k, v in group.items() if k != "other"}
+            row["artist"] = group["other"] if kind == "albums" and group["others"] == 1 else None
+            rows.append(row)
+        return {"rows": rows, "total": len(groups), "letters": letters}
+
     def overview(self, model, find=None, state=None, limit=None, song_id=None, server=None, letter=None, artist=None,
                  album=None):
         """The songs with their job and result (no beats), for the table: those whose name, artist,
