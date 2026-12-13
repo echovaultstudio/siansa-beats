@@ -46,7 +46,8 @@ install, and nothing you change there is kept.
   and whether it's dark outside. Each mix gets a cover Siansa Beats draws from the mix's own album covers and artist
   pictures, in nine styles you can choose between. They show on Siansa's Home, on the phone and on the TV.
 - **Discover.** Once a night it works out artists like the ones you play most, their new releases and the albums of
-  theirs you don't have. Only artists' names are looked up, at Deezer; your listening and your library stay home.
+  theirs you don't have. Deezer is asked about artists by name, and after that only by its own ids; your listening and
+  your library stay home.
 - **A key for each phone and TV.** Add a phone with one button in the app, and a TV when you set it up from the
   phone. Each gets a key of its own, which you can take away again on the page.
 - **Other apps.** Any OpenSubsonic app can sign in to Siansa Beats instead of the music server and get the same
