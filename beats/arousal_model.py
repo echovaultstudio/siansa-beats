@@ -3,6 +3,7 @@ stage). Its metadata says its input and output; the usual names are the fallback
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,11 +23,13 @@ def fetch(address, to):
 
 
 def main(out):
-    # In a folder of its own that only this run can read or write, not under a name anyone could have made first; and
-    # the place to write to as a whole path, so it can't be read as one of the converter's options.
-    out = os.path.abspath(out)
+    # In a folder of its own that only this run can read or write, not under a name anyone could have made first. The
+    # converter writes there too, so nothing typed on the command line is ever one of its arguments; the model is
+    # then moved to where it was asked for (a tool run while the image is built: it writes where it's told).
     with tempfile.TemporaryDirectory() as folder:
-        convert(os.path.join(folder, "model.pb"), os.path.join(folder, "model.json"), out)
+        made = os.path.join(folder, "model.onnx")
+        convert(os.path.join(folder, "model.pb"), os.path.join(folder, "model.json"), made)
+        shutil.move(made, os.path.abspath(out))  # NOSONAR
 
 
 def convert(graph, facts, out):
