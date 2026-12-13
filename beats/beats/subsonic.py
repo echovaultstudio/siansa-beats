@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import log
+from . import frames, log
 
 _log = log.get("navidrome")
 
@@ -338,7 +338,10 @@ class Subsonic:
         return found
 
     def _picture(self, cover, size):
-        """Navidrome's picture ``cover`` (an id of getCoverArt); None for none or its stand-in."""
+        """Navidrome's picture ``cover`` (an id of getCoverArt): ``(bytes, content type)``; None for none or its
+        stand-in. An animated one comes as its first frame alone, with a third value, True (0.101): Navidrome gives an
+        animated WebP or PNG as it is whatever size is asked, a hundred megabytes and more, and only the frame at its
+        start is ever shown, so the download stops there (:mod:`beats.frames`)."""
         try:
             asked = {"id": cover, "size": size} if size else {"id": cover}
             with urllib.request.urlopen(self.address("getCoverArt", **asked), timeout=self.timeout) as response:
@@ -350,7 +353,14 @@ class Subsonic:
                                "its stand-in" if stand_in else "not a picture", kind or "no type",
                                response.headers.get("Cache-Control") or "none", response.headers.get("ETag") or "none")
                     return None
-                return response.read(), kind
+                reader = frames.Reader(response.read)
+                still = frames.first(reader)
+                if still:
+                    said = response.headers.get("Content-Length")
+                    _log.debug("getCoverArt %s: animated%s; its first frame alone was fetched (%.1f MB read)", cover,
+                               f", {int(said) / 1e6:.1f} MB" if said and said.isdigit() else "", len(reader.data) / 1e6)
+                    return still[0], still[1], True
+                return reader.rest(frames.MOST_PICTURE), kind
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 _log.debug("getCoverArt %s: none (HTTP 404)", cover)

@@ -295,6 +295,16 @@ Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't ch
 it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
 costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
 
+**The Mixes page's other times of day are ready before you look, and a huge animated cover no longer holds a picture up
+(0.101.0).** Tapping another time of day on **Mixes** (Morning, Evening, weekdays or weekend) made its mixes on the
+spot, one to four seconds, with the AI's names and covers up to twenty seconds behind. Every time of day is now made
+in the background, with its names and its covers, soon after a start and whenever the day, your listening or a
+setting changes: a tap shows them at once. With AI names on, that asks the AI for each time of day once a day (about
+ten small requests each for names and covers), where before it was only asked for the times you looked at. And an
+animated cover (one here is 139 MB) is no longer downloaded whole to show its first frame: Navidrome gives an
+animated WebP or PNG as it is whatever size is asked, so Siansa Beats now stops the download once the first frame is
+in (about a megabyte of that one).
+
 **Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
 Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the
 network now: the TV or phone puts its **public** key in the code (made for that one code; its private half never

@@ -511,6 +511,12 @@ class App:
                 try:
                     servers = [self.only(s["id"]) for s in self.server_list()] or [None]
                     made = self.mixes.ahead(default_tz=self._listening_zone, servers=list(dict.fromkeys(servers)))
+                    # The other times of day too (0.101), for the page's look at them: the default server's, as the
+                    # page asks before anyone chose another.
+                    looks = self.mixes.looks_ahead(default_tz=self._listening_zone, servers=[self.only(self.servers.default_id)],
+                                                   listener=self.default_listener())
+                    if looks:
+                        _log.info("Made the mixes of %d other times of day ahead", looks)
                     if made:
                         _log.info("Made %d listener's mixes ahead", made)
                     rounds += 1

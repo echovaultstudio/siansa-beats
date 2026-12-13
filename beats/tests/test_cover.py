@@ -162,9 +162,6 @@ class TheMixesCovers(test_mixes.Library):
         self.assertNotEqual(after["cover"], before)  # another look: another address, so it isn't shown from a cache
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TheCoversAddress(test_checks.Service):
     """GET /api/mixes/cover/<key>: the picture of a kept mix, and a plain no for one that isn't kept."""
@@ -530,3 +527,7 @@ class AStyleForEachMix(test_mixes.Library):
         found, _ = self.mixes._art_of(songs, "duotone")
         self.assertEqual((len(found["covers"]), len(found["artists"])), (4, 1))
         self.assertEqual(len(self.mixes._art_of(songs, "mono")[0]["covers"]), 7)
+
+
+if __name__ == "__main__":
+    unittest.main()

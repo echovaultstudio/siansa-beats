@@ -444,9 +444,6 @@ class CleanTest(Service):
         self.assertIn("may still be scanning", gone["warning"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class CleanKeepsTheDatabaseWholeTest(Service):
     """0.82 (the owner, 6 Dec: "make sure it keeps data integrity with the right checks"): checked before, a copy that
@@ -524,3 +521,7 @@ class CleanKeepsTheDatabaseWholeTest(Service):
         worker._catch_up("t140", {"loudness", "map", "sound"})
         self.assertEqual(asked, [])
         self.assertEqual(store.integrity()["orphans"], {})
+
+
+if __name__ == "__main__":
+    unittest.main()

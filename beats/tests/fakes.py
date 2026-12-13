@@ -67,6 +67,7 @@ class FakeServer:
         # Pictures (0.30): the cover ids ("mf-<song>") and artist ids ("ar-artist-of-<song>") that have one; any other
         # is answered with the stand-in, as Navidrome does: an ordinary picture marked "don't keep", with no version.
         self.pictures = set()
+        self.sent = {}  # a real picture's id -> how many of its bytes went out before the app had enough
         # Artist photos Navidrome's agents find, only once the artist is asked about (getArtistInfo2): until then the
         # artist's picture is the stand-in. {artist id: the photo's own address, or None to give it as a picture}.
         self.artist_photos, self.looked_up = {}, set()
@@ -196,7 +197,21 @@ class FakeServer:
                         data, kind = fake.real_pictures[q["id"]]
                         if q.get("size") and q["id"] in getattr(fake, "cant_resize", ()):
                             return self.reply(500, b"can't resize", "text/plain")
-                        return self.reply(200, data, kind, {"ETag": '"v1"', "Cache-Control": "public, max-age=315360000"})
+                        # Sent a piece at a time, and how much went out is kept (fake.sent): an app that has what it
+                        # needs may hang up, as Siansa Beats does once an animated picture's first frame is in.
+                        self.send_response(200)
+                        for k, v in {"Content-Type": kind, "Content-Length": str(len(data)), "ETag": '"v1"',
+                                     "Cache-Control": "public, max-age=315360000"}.items():
+                            self.send_header(k, v)
+                        self.end_headers()
+                        fake.sent[q["id"]] = 0
+                        try:
+                            for at in range(0, len(data), 1 << 16):
+                                self.wfile.write(data[at:at + (1 << 16)])
+                                fake.sent[q["id"]] = at + (1 << 16)
+                        except OSError:
+                            self.close_connection = True
+                        return None
                     if q.get("id") in fake.pictures:
                         return self.reply(200, PICTURE + q["id"].encode(), "image/png",
                                           {"ETag": '"v1"', "Cache-Control": "public, max-age=315360000"})

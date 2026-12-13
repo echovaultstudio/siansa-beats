@@ -1731,9 +1731,6 @@ class ServiceTest(Service):
         self.assertEqual(e.exception.code, 404)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class KeptTest(unittest.TestCase):
     """Answers kept ready: fresh when the data changed and the database is quiet, the last one at once when it's busy."""
@@ -1832,3 +1829,7 @@ class KeptTest(unittest.TestCase):
         while kept.value != 2 and time.monotonic() < end:
             time.sleep(0.01)
         self.assertEqual(kept.value, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
