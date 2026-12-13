@@ -295,6 +295,16 @@ Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't ch
 it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
 costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
 
+**The page's status no longer waits behind the counts on a big library (0.101.1).** On a library of 47,000 songs
+the Overview's numbers (GET /api/status, asked every few seconds) took 1.2 s each time, and other pages waited with
+it. The counts over all songs take a second or so there; anything written anywhere set all of them off again at
+each ask, they held the database's readers, and every small read (the settings each request looks at) waited its
+turn behind them. Now the settings are answered from memory until something is written, a count that is slow to
+work out is worked out again at most every few seconds, no more than two of them at once, and the status doesn't
+wait for one known to be slow: it hands out the last numbers and the new ones are in a later answer. On a quick
+database nothing changes. A wrong password no longer holds the kept numbers up while it's checked. At debug the log
+names each number that took 0.1 s or more to work out.
+
 **The Mixes page's other times of day are ready before you look, and a huge animated cover no longer holds a picture up
 (0.101.0).** Tapping another time of day on **Mixes** (Morning, Evening, weekdays or weekend) made its mixes on the
 spot, one to four seconds, with the AI's names and covers up to twenty seconds behind. Every time of day is now made
