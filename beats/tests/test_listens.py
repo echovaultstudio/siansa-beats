@@ -613,14 +613,64 @@ class Pictures(Service):
             self.assertEqual(big.size, (640, 640))
         self.assertEqual(len([p for p, q in self.fake.requests if p.endswith("getCoverArt")]), before)
 
+    def test_of_a_huge_animated_cover_only_the_first_frame_is_fetched(self):
+        """0.101, the owner's log, 13 Dec 2026: covers of 37, 120 and 139 MB, "its first frame is shown", and pictures
+        that took 5 to 8 seconds. Navidrome gives an animated WebP or PNG whole whatever size is asked; the frame
+        shown stands at its start, so the download stops there."""
+        import io
+        import struct
+
+        from PIL import Image
+
+        from beats import frames
+
+        self.started()
+        made = {}
+        for kind, how in (("WEBP", {"quality": 90}), ("PNG", {})):
+            moving = io.BytesIO()
+            shots = [Image.new("RGB", (800, 800), colour) for colour in ("red", "blue", "green")]
+            shots[0].save(moving, kind, save_all=True, append_images=shots[1:], duration=100, **how)
+            made[kind] = moving.getvalue()
+        # 24 MB of animation after the first frame: the last frame's chunk again and again, as a long clip has them.
+        webp = made["WEBP"]
+        last = webp.rindex(b"ANMF")
+        huge = webp + webp[last:] * (24 * 1024 * 1024 // len(webp[last:]))
+        huge = huge[:4] + struct.pack("<I", len(huge) - 8) + huge[8:]
+        self.assertGreater(len(huge), 20 * 1024 * 1024)
+        self.fake.real_pictures = {"mf-t140": (huge, "image/webp"), "mf-t122": (made["PNG"], "image/png")}
+        for song in ("t140", "t122"):
+            data, kind, _ = self.picture(f"/api/art/cover/{song}?size=300")
+            self.assertEqual(kind, "image/jpeg")
+            with Image.open(io.BytesIO(data)) as still:
+                self.assertEqual(still.size, (300, 300))
+                red, green, blue = still.convert("RGB").getpixel((150, 150))
+                self.assertTrue(red > 200 and green < 60 and blue < 60, (song, red, green, blue))  # the first frame
+            # The other sizes come from the same frame: the server isn't asked again.
+            before = len([p for p, q in self.fake.requests if p.endswith("getCoverArt")])
+            self.assertEqual(Image.open(io.BytesIO(self.picture(f"/api/art/cover/{song}?size=640")[0])).size, (640, 640))
+            self.assertEqual(len([p for p, q in self.fake.requests if p.endswith("getCoverArt")]), before)
+        # Of the 24 MB, what went out is the first frame and what was on its way when Siansa Beats hung up.
+        self.assertLess(self.fake.sent["mf-t140"], 4 * 1024 * 1024)
+        # The reader by itself: a first frame is a still picture of its own, and nothing else is touched.
+        for name, data in made.items():
+            reader = frames.Reader(io.BytesIO(data).read)
+            still, kind = frames.first(reader)
+            self.assertLess(len(reader.data), len(data), name)
+            with Image.open(io.BytesIO(still)) as one:
+                self.assertEqual((one.size, getattr(one, "is_animated", False)), ((800, 800), False), name)
+        for plain in (fakes.PICTURE + b"mf-t140", b"\xff\xd8\xff\xe0 a JPEG", b"", b"RIFF", huge[:25], made["PNG"][:40]):
+            reader = frames.Reader(io.BytesIO(plain).read)
+            self.assertIsNone(frames.first(reader))
+            self.assertEqual(reader.rest(1 << 20), plain)  # read whole as before, nothing lost
+        one = io.BytesIO()
+        Image.new("RGB", (64, 64), "red").save(one, "WEBP")
+        self.assertIsNone(frames.first(frames.Reader(io.BytesIO(one.getvalue()).read)))  # a still WebP: not touched
+
     def test_an_ordinary_picture_stays_as_the_server_gave_it(self):
         from beats import art
 
         self.assertIsNone(art.stills(fakes.PICTURE + b"not really a picture"))
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class NamesInAnyCapitals(unittest.TestCase):
@@ -891,3 +941,7 @@ class InMemory(Fresh):
         self.assertTrue(self.listens.set_memory(0))  # not kept: gone at once
         self.assertEqual(self.listens.memory()["listens"], 0)
         self.assertEqual(L.Listens(self.store, now=lambda: self.now).memory_minutes, 0)  # the choice is kept
+
+
+if __name__ == "__main__":
+    unittest.main()
