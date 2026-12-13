@@ -11,8 +11,8 @@ function drawServers(s) {
   $("server-switch").hidden = list.length < 2;
   $("server").innerHTML = list.map((x) => `<option value="${esc(x.id)}"${x.id === s.server ? " selected" : ""}>${esc(x.name)}${x.default ? " (default)" : ""}</option>`).join("");
   $("servers").innerHTML = list.map((x) => `<li>
-    <div class="who"><b>${esc(x.name)}</b>${x.default ? '<span class="tag">default</span>' : ""}${x.signed_in ? "" : '<span class="tag" title="Its saved sign-in can no longer be read or used">enter its password again</span>'}
-      <div class="sub">${esc(KIND[x.kind] || x.kind)} · ${esc(x.url)} · user ${esc(x.user)}</div>
+    <div class="who"><b>${esc(x.name)}</b>${x.default ? '<span class="tag">default</span>' : ""}${x.signed_in ? "" : `<span class="tag" title="Its saved sign-in can no longer be read or used">enter its ${x.auth === "key" ? "API key" : "password"} again</span>`}${x.offers_keys ? '<span class="tag" title="This server now signs in with API keys, which are safer than a password: press Edit to change to one">can change to an API key</span>' : ""}
+      <div class="sub">${esc(KIND[x.kind] || x.kind)} · ${esc(x.url)} · user ${esc(x.user)}${x.auth === "key" ? " · API key" : ""}</div>
       <div class="sub">${num(x.songs)} songs here · ${x.libraries.length ? `${x.libraries.length} ${x.libraries.length === 1 ? "library" : "libraries"} chosen` : "no library chosen yet"}</div></div>
     <div class="acts">
       <button data-libraries="${esc(x.id)}">Libraries</button>
@@ -48,13 +48,36 @@ $("servers").addEventListener("click", async (e) => {
   } catch (err) { banner(err.message); }
   serversDrawn = ""; void statusLoop();
 });
-const serverFields = () => ({kind: $("sf-kind").value, name: $("sf-name").value.trim(), url: $("sf-url").value.trim(), user: $("sf-user").value.trim(), password: $("sf-password").value});
+// A server that signs in with API keys (Navidrome 0.65 and newer) is given a key and nothing else: the user name and
+// password boxes make way for the key's. Siansa Beats asks the server which it is, once its address is typed.
+let byKey = false;
+function keyMode(on) {
+  byKey = !!on;
+  $("sf-key-row").hidden = $("sf-key-hint").hidden = !byKey;
+  $("sf-user-row").hidden = $("sf-password-row").hidden = byKey;
+  $("sf-user").required = !byKey; $("sf-key").required = byKey && !editing;
+}
+let offersAsked = 0;
+async function askOffers() {
+  const kind = $("sf-kind").value, url = $("sf-url").value.trim(), asked = ++offersAsked;
+  if (kind !== "navidrome" || !/^https?:\/\/\S+/.test(url)) { keyMode(false); return; }
+  try {
+    const r = await api("api/servers/offers", {method: "POST", body: JSON.stringify({kind, url})});
+    if (asked === offersAsked) keyMode(r.api_key);
+  } catch (err) { /* not reachable yet: said when it's tested or added */ }
+}
+$("sf-url").addEventListener("change", () => void askOffers());
+$("sf-kind").addEventListener("change", () => void askOffers());
+const serverFields = () => ({kind: $("sf-kind").value, name: $("sf-name").value.trim(), url: $("sf-url").value.trim(),
+  ...(byKey ? {api_key: $("sf-key").value.trim()} : {user: $("sf-user").value.trim(), password: $("sf-password").value})});
 // The same form changes a server: its name, or with its password its address, user or sign-in.
 let editing = null;
 function editServer(id) {
   const x = ((status || {}).servers || []).find((v) => v.id === id);
   editing = x ? id : null;
   $("server-form").reset();
+  keyMode(!!x && (x.auth === "key" || x.offers_keys));
+  $("sf-key").placeholder = x ? "Only to change the address, or to sign in again" : "nds_…";
   $("sf-title").textContent = x ? `Edit ${x.name}` : "Add a server or a user";
   $("sf-add").textContent = x ? "Save" : "Add";
   $("sf-kind").disabled = !!x; $("sf-test").hidden = !!x; $("sf-cancel").hidden = !x;
@@ -67,8 +90,8 @@ $("sf-test").addEventListener("click", async () => {
   $("sf-note").textContent = "Asking…";
   try {
     const r = await api("api/servers/test", {method: "POST", body: JSON.stringify(serverFields())});
-    $("sf-note").textContent = `${r.type || "It"} ${r.version || ""} answers at ${r.url} and takes the login: ${r.libraries.length ? r.libraries.map((l) => l.name).join(", ") : "no music libraries"}.`;
-  } catch (err) { $("sf-note").textContent = err.message; }
+    $("sf-note").textContent = `${r.type || "It"} ${r.version || ""} answers at ${r.url} and takes the ${r.user ? `key, as ${r.user}` : "login"}: ${r.libraries.length ? r.libraries.map((l) => l.name).join(", ") : "no music libraries"}.`;
+  } catch (err) { $("sf-note").textContent = err.message; if (/API key/.test(err.message)) keyMode(true); }
 });
 $("server-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -80,10 +103,10 @@ $("server-form").addEventListener("submit", async (e) => {
       return;
     }
     const added = await api("api/servers", {method: "POST", body: JSON.stringify(serverFields())});
-    $("server-form").reset(); $("sf-note").textContent = ""; $("server-add").open = false; banner(null);
+    $("server-form").reset(); keyMode(false); $("sf-note").textContent = ""; $("server-add").open = false; banner(null);
     // Next: which of its libraries to analyse.
     chooseServer(added.id); location.hash = "#libraries";
-  } catch (err) { $("sf-note").textContent = err.message; }
+  } catch (err) { $("sf-note").textContent = err.message; if (/API key/.test(err.message)) keyMode(true); }
   finally { $("sf-add").disabled = false; }
 });
 

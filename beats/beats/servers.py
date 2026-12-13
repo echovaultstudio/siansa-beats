@@ -6,6 +6,11 @@ All are added on the page (Setup › Music servers) and kept in the data folder.
 Jellyfin's aren't kept at all, only the encrypted sign-in token the server gave. None is ever sent back, logged or put
 in a report.
 
+A Navidrome that offers API keys (0.65 and newer; any OpenSubsonic server that says ``apiKeyAuthentication``) is
+signed in to with a key and with nothing else (0.100, the owner, 13 Dec 2026: "api forced if server offers it"): a
+password typed for it is refused with where to make the key. The key is kept encrypted, as the password was. A
+server added by password before, and still on it, goes on working, and says on the page that it could change.
+
 Until 0.24 the first server was the container's settings (``NAVIDROME_URL``, ``NAVIDROME_USER``,
 ``NAVIDROME_PASSWORD``). They're taken over once, as the server ``main`` (:meth:`Servers.take_from_container`), and
 not read again: they can go from the YAML.
@@ -20,6 +25,7 @@ keeps its own id for it (:meth:`beats.store.Store.link_songs`).
 import json
 import re
 import threading
+import time
 import urllib.parse
 
 from .mediabrowser import MediaBrowser
@@ -28,13 +34,17 @@ from .subsonic import ServerError, Subsonic
 MAIN = "main"
 KINDS = {"navidrome": "Navidrome", "emby": "Emby", "jellyfin": "Jellyfin"}
 MOST = 12  # servers and users: more is a mistake
+KEY_ONLY = ("This server signs in with an API key, which is safer than a password. In Navidrome, open your user's "
+            "menu › Players & API keys, make a key for Siansa Beats, switch on Report Real Path for it, and paste "
+            "the key here.")
+ASK_AGAIN = 3600.0  # how long what a server said about API keys is believed (seconds)
 
 
-def make_client(kind, url, user, password, login=None, empty_password=False):
+def make_client(kind, url, user, password, login=None, empty_password=False, api_key=""):
     """A server's client. ``login``: Emby's or Jellyfin's kept sign-in, ``(user id, token)``, in place of a password;
-    ``empty_password``: its user has none."""
+    ``empty_password``: its user has none; ``api_key``: Navidrome's, in place of its password."""
     if kind == "navidrome":
-        return Subsonic(url, user, password)
+        return Subsonic(url, user, password, api_key=api_key)
     if kind in ("emby", "jellyfin"):
         return MediaBrowser(url, user, password, jellyfin=kind == "jellyfin",
                             empty_password=empty_password).signed_in(*(login or (None, None)))
@@ -54,6 +64,7 @@ class Servers:
     def __init__(self, store, config, vault):
         self.store, self.config, self.vault = store, config, vault
         self._clients = {}
+        self._offers = {}  # an address -> (when asked, whether it offers API keys)
         self._lock = threading.RLock()
         self.take_from_container()
 
@@ -83,8 +94,9 @@ class Servers:
         return taken
 
     def all(self):
-        """Every server: ``[{"id", "kind", "name", "url", "user", "password", "login"}]``, the password and the
-        sign-in (Emby's and Jellyfin's ``(user id, token)``) as they're needed, never to be shown."""
+        """Every server: ``[{"id", "kind", "name", "url", "user", "password", "api_key", "login"}]``, the password or
+        the API key (Navidrome's, one or the other) and the sign-in (Emby's and Jellyfin's ``(user id, token)``) as
+        they're needed, never to be shown."""
         out = []
         for s in self._saved():
             login = None
@@ -94,9 +106,10 @@ class Servers:
                     login = (kept.get("user_id"), kept.get("token")) if kept.get("token") else None
                 except ValueError:
                     login = None
+            secret, by_key = self.vault.open(s.get("secret")), s.get("auth") == "key"
             out.append({"id": s["id"], "kind": s["kind"], "name": s["name"], "url": s["url"], "user": s["user"],
-                        "password": self.vault.open(s.get("secret")), "login": login,
-                        "empty_password": bool(s.get("empty_password"))})
+                        "password": "" if by_key else secret, "api_key": secret if by_key else "", "by_key": by_key,
+                        "login": login, "empty_password": bool(s.get("empty_password"))})
         return out
 
     def get(self, server_id):
@@ -125,11 +138,37 @@ class Servers:
         return len(self.all()) > 1
 
     def public(self, server):
-        """A server as the page and the app see it: never its password."""
+        """A server as the page and the app see it: never its password or its key."""
+        by_password = server["kind"] == "navidrome" and not server.get("by_key")
         return {"id": server["id"], "kind": server["kind"], "name": server["name"], "url": server["url"],
                 "user": server["user"], "default": server["id"] == self.default_id,
                 # Whether it can still sign in: False when its secret was encrypted with a key that's gone.
-                "signed_in": bool(server.get("password") or server.get("login"))}
+                "signed_in": bool(server.get("password") or server.get("login") or server.get("api_key")),
+                # How (0.100): "key" (an API key), "password", or "sign-in" (the token Emby or Jellyfin gave).
+                "auth": "key" if server.get("by_key") else "password" if by_password else "sign-in",
+                # A Navidrome still on its password that would take a key: the page says it could change.
+                "offers_keys": bool(by_password and self.offers(server["url"]))}
+
+    def offers(self, url, wait=False):
+        """Whether the Navidrome at ``url`` signs in with API keys. Asked of the server at most once an hour; without
+        ``wait`` (the page's list, drawn every few seconds) the last answer is given at once, False until there is
+        one, and the asking is done on the side."""
+        with self._lock:
+            known = self._offers.setdefault(url, {"at": None, "said": False, "asking": False})
+            if known["at"] is not None and time.monotonic() - known["at"] < ASK_AGAIN:
+                return known["said"]
+            if not wait:
+                if not known["asking"]:
+                    known["asking"] = True
+                    threading.Thread(target=self._ask_offers, args=(url,), name="beats-server-keys", daemon=True).start()
+                return known["said"]
+        return self._ask_offers(url)
+
+    def _ask_offers(self, url):
+        said = Subsonic(url, "", "", timeout=8.0).offers_keys()
+        with self._lock:
+            self._offers[url] = {"at": time.monotonic(), "said": said, "asking": False}
+        return said
 
     def client(self, server_id=None):
         """The server's client (kept: it holds its login). A stand-in that says so for one that isn't there."""
@@ -139,7 +178,7 @@ class Servers:
             if server is None:
                 return Subsonic("", "", "")
             key = (server["kind"], server["url"], server["user"], server["password"], server["login"],
-                   server["empty_password"])
+                   server["empty_password"], server["api_key"])
             kept = self._clients.get(server_id)
             if kept is None or kept[0] != key:
                 kept = (key, make_client(*key))
@@ -156,13 +195,19 @@ class Servers:
 
     # ---- changing them (from the page) ----
 
-    def _check(self, kind, name, url, user, password, but=None):
+    @staticmethod
+    def _place(kind, url):
+        """The kind and the address, checked and cleaned."""
         kind = str(kind or "").strip().lower()
         if kind not in KINDS:
             raise ValueError(f"kind is one of: {', '.join(KINDS)}")
-        url, user = clean_url(url), str(user or "").strip()
+        url = clean_url(url)
         if not re.match(r"^https?://[^\s/]+", url):
             raise ValueError("The address starts with http:// or https://")
+        return kind, url
+
+    def _check(self, kind, name, url, user, password, but=None):
+        (kind, url), user = self._place(kind, url), str(user or "").strip()
         if not user:
             raise ValueError("A user name is needed")
         if not password and kind == "navidrome":
@@ -178,24 +223,35 @@ class Servers:
                 raise ValueError(f"There's already a server named {s['name']}")
         return kind, name, url, user
 
-    def test(self, kind, url, user, password):
+    def test(self, kind, url, user, password, api_key=""):
         """Asks the server and logs in: ``{"version", "type", "libraries", "url"}`` (``url``: the address that answered,
-        which may have ``/emby`` added). :class:`ServerError` says why not."""
-        kind = str(kind or "").strip().lower()
-        if kind not in KINDS:
-            raise ValueError(f"kind is one of: {', '.join(KINDS)}")
-        url = clean_url(url)
-        if not re.match(r"^https?://[^\s/]+", url):
-            raise ValueError("The address starts with http:// or https://")
-        if not str(user or "").strip():
-            raise ValueError("A user name is needed")
-        if not password and kind == "navidrome":
-            raise ValueError("Its password is needed")
-        return self._signed_in(kind, url, str(user or "").strip(), password or "", device="siansa-beats-test")[0]
+        which may have ``/emby`` added), with ``"user"`` for an API key (whose it is). :class:`ServerError` says why
+        not."""
+        kind, url = self._place(kind, url)
+        api_key = str(api_key or "").strip() if kind == "navidrome" else ""
+        if not api_key:
+            if not str(user or "").strip():
+                raise ValueError("A user name is needed")
+            if not password and kind == "navidrome":
+                raise ValueError("Its password is needed")
+        return self._signed_in(kind, url, str(user or "").strip(), password or "", device="siansa-beats-test",
+                               api_key=api_key)[0]
 
-    def _signed_in(self, kind, url, user, password, device=None):
+    def _signed_in(self, kind, url, user, password, device=None, api_key=""):
         """Signs in to check a server: ``(what it is and has, what to keep for it)``. What's kept is never the password
-        as it was typed: Navidrome's encrypted, or the encrypted token Emby or Jellyfin gave for it."""
+        or the key as it was typed: Navidrome's encrypted, or the encrypted token Emby or Jellyfin gave for it.
+
+        A Navidrome that offers API keys is signed in to with one and nothing else (0.100): a password for it is
+        refused (:data:`KEY_ONLY`), and the user is whoever the key belongs to."""
+        if kind == "navidrome" and api_key:
+            client = make_client(kind, url, "", "", api_key=api_key)
+            info, user = client.ping(), client.whose_key()
+            if not user:
+                raise ServerError("The server took the key but didn't say whose it is")
+            info = {**info, "libraries": client.libraries(), "url": client.url, "user": user}
+            return info, {"secret": self.vault.seal(api_key), "auth": "key", "user": user, "url": client.url}
+        if kind == "navidrome" and self.offers(url, wait=True):
+            raise ValueError(KEY_ONLY)
         client = make_client(kind, url, user, password, empty_password=not password)
         if device and hasattr(client, "device"):
             client.device = device  # a check: as another device, so the kept sign-in goes on working
@@ -211,14 +267,21 @@ class Servers:
         return info, {"login": self.vault.seal(json.dumps(got[-1])), "url": client.url,
                       **({"empty_password": True} if not password else {})}
 
-    def add(self, kind, name, url, user, password):
-        """Adds a server (or another user of one) once it answers and takes the login: its public form."""
+    def add(self, kind, name, url, user, password, api_key=""):
+        """Adds a server (or another user of one) once it answers and takes the login: its public form. With an
+        ``api_key`` (Navidrome's) no user or password is needed: the key says whose it is."""
         with self._lock:
-            kind, name, url, user = self._check(kind, name, url, user, password)
+            kind, url = self._place(kind, url)
+            api_key = str(api_key or "").strip() if kind == "navidrome" else ""
             saved = self._saved()
             if len(saved) >= MOST:
                 raise ValueError(f"At most {MOST} servers")
-            _, keep = self._signed_in(kind, url, user, password)
+            if api_key:  # signed in first: only then is its user known, to see it isn't here already
+                _, keep = self._signed_in(kind, url, "", "", api_key=api_key)
+                kind, name, url, user = self._check(kind, name, url, keep.pop("user"), "its key")
+            else:
+                kind, name, url, user = self._check(kind, name, url, user, password)
+                _, keep = self._signed_in(kind, url, user, password)
             url = keep.pop("url")
             taken = {s["id"] for s in saved}
             server_id = next(i for i in (kind if n == 1 else f"{kind}-{n}" for n in range(1, MOST * 2)) if i not in taken)
@@ -226,27 +289,34 @@ class Servers:
                                                         "user": user, **keep}])
             return self.public(self.get(server_id))
 
-    def update(self, server_id, name=None, url=None, user=None, password=None):
+    def update(self, server_id, name=None, url=None, user=None, password=None, api_key=""):
         """Changes a server: its name alone, or its address or login too. A new address or user needs the password
-        again (only Navidrome's is kept, and it isn't said to another address unasked); the password alone signs in
-        again, for a server that stopped taking the kept sign-in."""
+        (or Navidrome's API key) again: what's kept isn't said to another address unasked. The password or the key
+        alone signs in again, for a server that stopped taking the kept sign-in, and a key is how a Navidrome still on
+        its password changes to one."""
         with self._lock:
             server = self.get(server_id)
             if server is None:
                 raise KeyError(server_id)
             url = str(url or "").strip().rstrip("/") or server["url"]
-            user = str(user or "").strip() or server["user"]
+            api_key = str(api_key or "").strip() if server["kind"] == "navidrome" else ""
+            user = server["user"] if api_key else str(user or "").strip() or server["user"]
             moved = url != server["url"] or user != server["user"]
-            if moved and not password:
-                raise ValueError("Its password is needed to change its address or user")
+            if moved and not password and not api_key:
+                raise ValueError("Its API key is needed to change its address" if server.get("by_key")
+                                 else "Its password is needed to change its address or user")
+            keep = {}
+            if api_key:  # the key says whose it is: that user, at that address, mustn't be here already
+                _, keep = self._signed_in(server["kind"], self._place(server["kind"], url)[1], "", "", api_key=api_key)
+                user = keep.pop("user")
             kind, name, url, user = self._check(server["kind"], name or server["name"], url, user,
                                                 password or "kept", but=server_id)
-            keep = {}
-            if password:
+            if password and not api_key:
                 _, keep = self._signed_in(kind, url, user, password)
+            if keep:
                 url = keep.pop("url")
             self.store.set_setting("servers", [
-                {**{k: v for k, v in s.items() if k not in (("secret", "login") if keep else ())},
+                {**{k: v for k, v in s.items() if k not in (("secret", "login", "auth", "empty_password") if keep else ())},
                  "name": name, "url": url, "user": user, **keep} if s["id"] == server_id else s
                 for s in self._saved()])
             self._clients.pop(server_id, None)

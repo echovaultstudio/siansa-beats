@@ -1,10 +1,14 @@
 """Navidrome (or any OpenSubsonic server), read only: its libraries, their songs and their audio.
 
-Logs in with a salted token (``t``/``s``), never sending the password itself. Nothing on the server is changed.
+Logs in with an API key where the server offers them (0.100: OpenSubsonic's ``apiKeyAuthentication``, as Navidrome
+does from 0.65): a key made for Siansa Beats alone, that can be taken back on the server without touching the
+password. Otherwise with a salted token (``t``/``s``), never sending the password itself: the one way the Subsonic
+API gives for it. Nothing on the server is changed.
 
 Each song comes with its file's path, to find the same file on another server (:mod:`beats.match`): Navidrome's own
 API says where the file really is (Subsonic's ``path`` is made up from the tags unless the player is set to report
-real paths), so it's asked first, with the same user and password; Subsonic's path is the fallback.
+real paths), so it's asked first, with the same user and password; Subsonic's path is the fallback, and the only one
+with an API key, which Navidrome's own API doesn't take: switch on "Report Real Path" for that key's player.
 """
 
 import hashlib
@@ -21,6 +25,7 @@ _log = log.get("navidrome")
 
 CLIENT = "siansa-beats"
 API = "1.16.1"
+KEYS = "apiKeyAuthentication"  # OpenSubsonic's name for signing in with an API key
 
 
 class ServerError(Exception):
@@ -56,21 +61,27 @@ def save(response, out, song_id="?", label="the server"):
 class Subsonic:
     kind, label = "navidrome", "Navidrome"
 
-    def __init__(self, url, user, password, timeout=30.0):
+    def __init__(self, url, user, password, timeout=30.0, api_key=""):
         self.url = (url or "").rstrip("/")
         self.user = user or ""
         self.password = password or ""
+        self.api_key = api_key or ""  # in place of the password, where the server offers keys
         self.timeout = timeout
         self._native_token = None
 
     @property
     def configured(self):
-        return bool(self.url and self.user and self.password)
+        return bool(self.url and (self.api_key or (self.user and self.password)))
 
     def _params(self, **extra):
-        salt = secrets.token_hex(6)
-        token = hashlib.md5((self.password + salt).encode()).hexdigest()
-        params = {"u": self.user, "t": token, "s": salt, "v": API, "c": CLIENT, "f": "json"}
+        if self.api_key:  # alone: a server refuses a key that comes with a user name or a token (its error 43)
+            params = {"apiKey": self.api_key, "v": API, "c": CLIENT, "f": "json"}
+        else:
+            # MD5 because the Subsonic API asks for exactly this token (subsonic.org/pages/api.jsp, "Authentication")
+            # and gives no better way without keys. Only used for a server that doesn't offer them (beats.servers).
+            salt = secrets.token_hex(6)
+            token = hashlib.md5((self.password + salt).encode()).hexdigest()  # NOSONAR
+            params = {"u": self.user, "t": token, "s": salt, "v": API, "c": CLIENT, "f": "json"}
         params.update({k: v for k, v in extra.items() if v is not None})
         return params
 
@@ -99,6 +110,22 @@ class Subsonic:
             raise SubsonicError(f"{method}: {error.get('message') or 'the server said no'}")
         _log.debug("%s %s: ok in %.2fs", method, shown, time.monotonic() - started)
         return answer
+
+    def offers_keys(self):
+        """Whether the server signs in with API keys. Its list of extensions is open, so this is asked before any
+        login; a server that doesn't know the question, or doesn't answer, doesn't offer them."""
+        address = f"{self.url}/rest/getOpenSubsonicExtensions?{urllib.parse.urlencode({'v': API, 'c': CLIENT, 'f': 'json'})}"
+        try:
+            with urllib.request.urlopen(address, timeout=min(self.timeout, 8.0)) as response:
+                answer = (json.load(response) or {}).get("subsonic-response") or {}
+        except (urllib.error.URLError, OSError, ValueError, AttributeError):
+            return False
+        listed = answer.get("openSubsonicExtensions") or []
+        return any(isinstance(e, dict) and e.get("name") == KEYS for e in listed if answer.get("status") == "ok")
+
+    def whose_key(self):
+        """The user name an API key belongs to, as the server says it (``tokenInfo``)."""
+        return str((self._get("tokenInfo").get("tokenInfo") or {}).get("username") or "")
 
     def ping(self):
         answer = self._get("ping")
@@ -188,6 +215,8 @@ class Subsonic:
 
     def _native(self, path, token=None, body=None):
         """One call of Navidrome's own API (the one its web page uses), as JSON."""
+        if not self.password:  # signed in with an API key, which that API doesn't take: Subsonic's answers are used
+            raise ServerError("Navidrome's own API takes a password, not an API key")
         request = urllib.request.Request(self.url + path, data=json.dumps(body).encode() if body is not None else None,
                                          headers={"Content-Type": "application/json"})
         if token:

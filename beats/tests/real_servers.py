@@ -14,6 +14,7 @@ Exits 1 on a failure.
 
 import json
 import os
+import secrets
 import sys
 import tempfile
 import threading
@@ -99,6 +100,34 @@ def main(servers, library_path):
             some = client.all_songs(libraries[0]["id"], paths=lambda ids: set(ids[:1]))
             check(sum(1 for s in some if s["path"]) == 1 and next(s for s in some if s["path"])["path"] == real[next(s for s in some if s["path"])["id"]],
                   "and a song without one gets its real path")
+        if kind == "navidrome" and client.offers_keys():
+            # 0.100: signed in with an API key, made as Navidrome's own page makes one (a player with a key), with
+            # Report Real Path on for it, as Siansa Beats asks of whoever makes the key.
+            key = "nds_" + secrets.token_hex(11)
+            try:
+                token = client._native("/auth/login", body={"username": USER, "password": PASSWORD})["token"]
+                client._native("/api/player", token, body={"name": "Siansa Beats check", "client": "siansa-beats",
+                                                           "userAgent": "siansa-beats", "apiKey": key,
+                                                           "reportRealPath": True, "scrobbleEnabled": False})
+                keyed = make_client(kind, url, "", "", api_key=key)
+                check(keyed.whose_key() == USER, f"an API key signs in, and says whose it is: {keyed.whose_key()}")
+                again = [s for f in keyed.libraries() for s in keyed.all_songs(f["id"])]
+                check(len(again) == len(songs), f"{len(again)} songs listed with the key")
+                by_password = {s["id"]: s["path"] for s in songs}
+                same = [s for s in again if match.tail(s["path"]) == match.tail(by_password.get(s["id"]))]
+                check(len(same) == len(again), f"the key's paths find the same files ({len(same)} of {len(again)}), such as "
+                      f"{again[0]['path'] if again else None} for {by_password.get(again[0]['id']) if again else None}")
+                target = os.path.join(tmp, "keyed")
+                check(keyed.download(again[0]["id"], target) == os.path.getsize(target) > 0, "a song's file comes with the key")
+                try:
+                    make_client(kind, url, "", "", api_key="nds_" + "0" * 22).ping()
+                    check(False, "a key the server didn't make is refused")
+                except Exception as e:  # noqa: BLE001
+                    check("key" in str(e).lower(), f"a key the server didn't make is refused: {e}")
+            except Exception as e:  # noqa: BLE001
+                check(False, f"signing in with an API key: {e}")
+        elif kind == "navidrome":
+            print("  (this Navidrome doesn't offer API keys: its password is the only way in)")
         try:
             wrong = make_client(kind, url, USER, "not the password")
             wrong.libraries()
