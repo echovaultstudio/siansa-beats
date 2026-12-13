@@ -297,8 +297,10 @@ costs; the log (Activity › Show detail) says whether it's on and where to chan
 
 **The artist list, Genres and the style models open without the wait on a big library (0.101.2).** On 47,000 songs
 the artist list took 2.2 s at each opening (every song was read three times: for the letters, the total and the
-page), Genres 1.5 s and the style models 1.0 s. The artist and album lists are now read once and kept until the
-songs change; a letter or a next page is taken from the kept list. A search, or one artist's albums, is read as
+page), Genres 1.5 s and the style models 1.0 s. The artist and album lists are now read once and kept until
+something is written; a letter or a next page is taken from the kept list. Where the list takes more than half a
+second to read, a change (a song added, analysed or failed) shows a few seconds later, at a look after the one
+that set the reading off, not at that look itself. A search, or one artist's albums, is read as
 before. The style models' counts are kept as the Overview's are. And a kept number is only waited for when it has
 changed and can be there within half a second: one that has merely got old, or takes longer than that to work out,
 is handed out as it is and worked out again behind the answer (Genres waited half a second each for two that take

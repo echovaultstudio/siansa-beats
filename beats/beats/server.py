@@ -1266,7 +1266,12 @@ class App:
         """The artists or albums for Browse (:meth:`beats.store.Store.browse`). With nothing searched for and no
         artist asked (the page's first look, a letter, a next page) it's a page of the whole list, kept ready
         (0.101.2, the owner's log, 13 Dec 2026: 2.2 s at each opening on 47,562 songs); a search or an artist's
-        albums is read from the database as before."""
+        albums is read from the database as before.
+
+        How fresh: the list is read again when anything was written. A quick one is waited for, so a change shows at
+        the next look. One that takes longer than :data:`Kept.WAIT` to read isn't (anything written anywhere marks it
+        changed, and on a library at work something is every few seconds: waiting would be the two seconds again):
+        that look has the last list, and a look after it's read, some seconds later, the new one."""
         server = server or self.servers.default_id
         if (find or "").split() or artist is not None:
             return self.store.browse(kind, letter, find, look, artist, self.only(server), limit, offset)

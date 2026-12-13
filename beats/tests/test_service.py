@@ -1627,11 +1627,42 @@ class ServiceTest(Service):
         self.assertEqual(self.call("/api/browse?kind=artists&find=ecs"), store.browse("artists", find="ecs"))
         self.assertEqual(self.call("/api/browse?kind=albums&artist=Ecsape"), store.browse("albums", artist="Ecsape"))
         self.assertEqual(read, [])
-        # A change to the songs shows at the next look.
+        # A change to the songs shows at the next look, while the list is quick to read (here it is).
         with store._write():
             store.db.execute("UPDATE songs SET artist='Zeta Nine' WHERE id='t140'")
         self.assertIn("Zeta Nine", [r["name"] for r in self.call("/api/browse?kind=artists")["rows"]])
         self.assertEqual(read, ["artists"])
+        # On a big library the list takes seconds to read, and anything written anywhere marks it as changed (on the
+        # owner's, something is every five seconds). So a slow list isn't waited for: the look has the last list at
+        # once, and a later look, once it's read, the new one (Gitar's review of #253: said plainly, and tested).
+        from beats.server import Kept
+
+        def slowly(kind, server=None):
+            read.append(kind)
+            time.sleep(Kept.WAIT + 0.3)
+            return whole(kind, server)
+
+        store.browse_all = slowly
+        names = lambda: [r["name"] for r in self.call("/api/browse?kind=artists")["rows"]]  # noqa: E731
+        with store._write():
+            store.db.execute("UPDATE songs SET artist='Yotta Eight' WHERE id='t140'")
+        self.assertNotIn("Yotta Eight", names())  # not yet known to be slow: waited for, half a second, in vain
+        kept = self.app.kept("browse-artists", self.app.servers.default_id, None, 300, None)
+        end = time.monotonic() + 5
+        while kept.took < Kept.WAIT and time.monotonic() < end:  # read behind the answer
+            time.sleep(0.02)
+        self.assertGreater(kept.took, Kept.WAIT)
+        self.assertIn("Yotta Eight", names())
+        kept.at -= Kept.SPARED  # past the rest a slow one is given
+        with store._write():
+            store.db.execute("UPDATE songs SET artist='Xenon Seven' WHERE id='t140'")
+        started = time.monotonic()
+        self.assertNotIn("Xenon Seven", names())  # the last list, at once
+        self.assertLess(time.monotonic() - started, 0.3)
+        end = time.monotonic() + 5
+        while "Xenon Seven" not in names() and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertIn("Xenon Seven", names())  # a later look has it
 
     def test_a_browser_signs_in_on_a_page_of_its_own(self):
         """0.43 (the owner, 13 Nov): with a password set, opening the page gives the sign-in page; the right password
