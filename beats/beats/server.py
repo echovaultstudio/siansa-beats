@@ -254,12 +254,16 @@ class Kept:
             return self.value
         age = time.monotonic() - self.at
         spared = min(self.SPARED, self.SPARE * self.took) if self.took >= self.SLOW else 0.0
-        if age > self.seconds or (self.changes() != self.seen and age >= spared):
+        changed = self.changes() != self.seen
+        if age > self.seconds or (changed and age >= spared):
             if getattr(Kept._hurry, "on", False):
                 self.refresh(wait=0.0)
                 Kept._hurry.started.append(self)
             else:
-                self.refresh(wait=self.WAIT)
+                # Waited for only when it could be there in time and there's something new to wait for (0.101.2,
+                # the owner's log: Genres took 1.5 s to open, half a second each for answers that take 0.8 and 3.5 s
+                # to work out, and whose data hadn't changed: they had only got old).
+                self.refresh(wait=self.WAIT if changed and self.took <= self.WAIT else 0.0)
         return self.value
 
     @property
@@ -1133,8 +1137,9 @@ class App:
         from . import style as style_module
 
         spec = getattr(self.style, "spec", None)
-        counts = self.store.style_counts()
-        doubted = self.store.doubted_styles()
+        # Kept ready (0.101.2, the owner's log: 1.0 s at each opening of the page, three counts over every song).
+        counts = self.kept("style-counts-all", None, lambda _: self.store.style_counts(), 30, lambda: self.store.genre_changes).get()
+        doubted = self.kept("doubted-styles", None, lambda _: self.store.doubted_styles(), 30, lambda: self.store.genre_changes).get()
         # Chosen at setup, or in use already (an install from before 0.58 that heard songs): Get started's step is done.
         picked = self.store.setting("style_model") is not None or counts["done"] > 0 or doubted > 0
         return {"chosen": spec.id if spec else None, "picked": picked,
@@ -1256,6 +1261,23 @@ class App:
         # Why there's none, for the app's log: Wikipedia has nothing on it, or couldn't be asked (tried again soon).
         status = "found" if found else "pending" if pending else "failed" if kept.get("failed") else "missing"
         return {"name": name, "about": found, "pending": pending, "status": status}
+
+    def browse(self, kind, letter=None, find=None, look=False, artist=None, server=None, limit=25, offset=0):
+        """The artists or albums for Browse (:meth:`beats.store.Store.browse`). With nothing searched for and no
+        artist asked (the page's first look, a letter, a next page) it's a page of the whole list, kept ready
+        (0.101.2, the owner's log, 13 Dec 2026: 2.2 s at each opening on 47,562 songs); a search or an artist's
+        albums is read from the database as before.
+
+        How fresh: the list is read again when anything was written. A quick one is waited for, so a change shows at
+        the next look. One that takes longer than :data:`Kept.WAIT` to read isn't (anything written anywhere marks it
+        changed, and on a library at work something is every few seconds: waiting would be the two seconds again):
+        that look has the last list, and a look after it's read, some seconds later, the new one."""
+        server = server or self.servers.default_id
+        if (find or "").split() or artist is not None:
+            return self.store.browse(kind, letter, find, look, artist, self.only(server), limit, offset)
+        groups = self.kept(f"browse-{kind}", server, lambda only: self.store.browse_all(kind, only), 300,
+                           lambda: self.store.writes).get()
+        return self.store.browse_page(groups, kind, letter, look, limit, offset)
 
     def genre_list(self, server=None):
         """Every style with songs (of ``server``'s) in its genre by their sound, most first, kept ready (:class:`Kept`): ``[{"label",
@@ -1884,8 +1906,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(HTTPStatus.BAD_REQUEST, "limit and offset are numbers")
                 if one("kind") not in ("artists", "albums"):
                     return self._error(HTTPStatus.BAD_REQUEST, "kind is artists or albums")
-                return self._json(app.store.browse(one("kind"), one("letter"), find, one("look") == "1", one("artist"),
-                                                   app.only(server), max(1, min(limit, 200)), max(0, offset)))
+                return self._json(app.browse(one("kind"), one("letter"), find, one("look") == "1", one("artist"),
+                                             server, max(1, min(limit, 200)), max(0, offset)))
             if path == "/api/grids":
                 ids = [i for i in dict.fromkeys(p.strip() for p in (query.get("ids") or [""])[0].split(",")) if i]
                 if len(ids) > 2000:
@@ -2413,6 +2435,12 @@ def main():
             started = time.monotonic()
             app.status()
             app.genre_list()
+            # And what else the page asks for as it opens (0.101.2, the owner's log: the artist list 2.2 s, the style
+            # models 1.0 s, the cover samples 1.1 s at the first look).
+            app.browse("artists")
+            app.browse("albums")
+            app.style_models()
+            cover_module.samples()
             _log.info("The page's numbers are ready (%.1fs)", time.monotonic() - started)
         except Exception:
             _log.exception("Getting the page's numbers ready went wrong")

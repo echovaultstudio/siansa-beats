@@ -295,6 +295,17 @@ Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't ch
 it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
 costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
 
+**The artist list, Genres and the style models open without the wait on a big library (0.101.2).** On 47,000 songs
+the artist list took 2.2 s at each opening (every song was read three times: for the letters, the total and the
+page), Genres 1.5 s and the style models 1.0 s. The artist and album lists are now read once and kept until
+something is written; a letter or a next page is taken from the kept list. Where the list takes more than half a
+second to read, a change (a song added, analysed or failed) shows a few seconds later, at a look after the one
+that set the reading off, not at that look itself. A search, or one artist's albums, is read as
+before. The style models' counts are kept as the Overview's are. And a kept number is only waited for when it has
+changed and can be there within half a second: one that has merely got old, or takes longer than that to work out,
+is handed out as it is and worked out again behind the answer (Genres waited half a second each for two that take
+0.8 s and 3.5 s). All of these, and the cover samples, are made ready after a start, before the page is opened.
+
 **The page's status no longer waits behind the counts on a big library (0.101.1).** On a library of 47,000 songs
 the Overview's numbers (GET /api/status, asked every few seconds) took 1.2 s each time, and other pages waited with
 it. The counts over all songs take a second or so there; anything written anywhere set all of them off again at
