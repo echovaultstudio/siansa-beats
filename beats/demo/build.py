@@ -446,7 +446,7 @@ ADDRESSES = {
     "not here": {"api/", "api/access/key", "api/access/password", "api/ai/test", "api/analyse-again", "api/analyse-all",
                  "api/analysis/start", "api/bad-blends/", "api/clean", "api/genres/about/fetch", "api/libraries/",
                  "api/listens/lastfm", "api/listens/remove", "api/listens/rename", "api/servers/",
-                 "api/servers/test", "api/style/model", "api/devices/",
+                 "api/servers/test", "api/servers/offers", "api/style/model", "api/devices/",
                  # files to download, and the API's own description
                  "api/bad-blends/export", "api/debug", "api/export.csv", "api/export.json", "api/failed/export",
                  "api/log/download", "api/v1/capabilities", "api/v1/openapi.json"},

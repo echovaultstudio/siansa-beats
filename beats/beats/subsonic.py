@@ -1,10 +1,14 @@
 """Navidrome (or any OpenSubsonic server), read only: its libraries, their songs and their audio.
 
-Logs in with a salted token (``t``/``s``), never sending the password itself. Nothing on the server is changed.
+Logs in with an API key where the server offers them (0.100: OpenSubsonic's ``apiKeyAuthentication``, as Navidrome
+does from 0.65): a key made for Siansa Beats alone, that can be taken back on the server without touching the
+password. Otherwise with a salted token (``t``/``s``), never sending the password itself: the one way the Subsonic
+API gives for it. Nothing on the server is changed.
 
 Each song comes with its file's path, to find the same file on another server (:mod:`beats.match`): Navidrome's own
 API says where the file really is (Subsonic's ``path`` is made up from the tags unless the player is set to report
-real paths), so it's asked first, with the same user and password; Subsonic's path is the fallback.
+real paths), so it's asked first, with the same user and password; Subsonic's path is the fallback, and the only one
+with an API key, which Navidrome's own API doesn't take: switch on "Report Real Path" for that key's player.
 """
 
 import hashlib
@@ -21,6 +25,11 @@ _log = log.get("navidrome")
 
 CLIENT = "siansa-beats"
 API = "1.16.1"
+KEYS = "apiKeyAuthentication"  # OpenSubsonic's name for signing in with an API key
+# A Subsonic "failed" answer to the open list of extensions that says the server doesn't have that list: it wants a
+# login for it (10: a parameter is missing; 40, 41, 50: who are you) or doesn't know it (70: not found). That is how a
+# server older than OpenSubsonic answers, and a server that offers keys never does: it answers the list to anyone.
+NO_SUCH_LIST = (10, 40, 41, 50, 70)
 
 
 class ServerError(Exception):
@@ -56,18 +65,27 @@ def save(response, out, song_id="?", label="the server"):
 class Subsonic:
     kind, label = "navidrome", "Navidrome"
 
-    def __init__(self, url, user, password, timeout=30.0):
+    def __init__(self, url, user, password, timeout=30.0, api_key=""):
         self.url = (url or "").rstrip("/")
         self.user = user or ""
         self.password = password or ""
+        self.api_key = api_key or ""  # in place of the password, where the server offers keys
         self.timeout = timeout
         self._native_token = None
 
     @property
     def configured(self):
-        return bool(self.url and self.user and self.password)
+        return bool(self.url and (self.api_key or (self.user and self.password)))
 
     def _params(self, **extra):
+        if self.api_key:  # alone: a server refuses a key that comes with a user name or a token (its error 43)
+            params = {"apiKey": self.api_key, "v": API, "c": CLIENT, "f": "json"}
+            params.update({k: v for k, v in extra.items() if v is not None})
+            return params
+        # MD5 because the Subsonic API asks for exactly this token (subsonic.org/pages/api.jsp, "Authentication") and
+        # gives no better way without keys. Only used for a server that doesn't offer them (beats.servers). The line
+        # is as it is on dev, with no NOSONAR at its end, on purpose: CodeQL knows its finding here by the line's text
+        # and place, and takes a line that changed for a new finding (it did, on #247).
         salt = secrets.token_hex(6)
         token = hashlib.md5((self.password + salt).encode()).hexdigest()
         params = {"u": self.user, "t": token, "s": salt, "v": API, "c": CLIENT, "f": "json"}
@@ -99,6 +117,34 @@ class Subsonic:
             raise SubsonicError(f"{method}: {error.get('message') or 'the server said no'}")
         _log.debug("%s %s: ok in %.2fs", method, shown, time.monotonic() - started)
         return answer
+
+    def offers_keys(self):
+        """Whether the server signs in with API keys: True, False, or None when it couldn't be asked, which is not a
+        no. Its list of extensions is open, so this is asked before any login.
+
+        False is only for a server that plainly said it has no such list (HTTP 404, or a Subsonic answer that asks for
+        a login or doesn't know the page: an older Navidrome, another Subsonic server) or gave the list without keys
+        in it. Anything else is None: no answer, a 5xx, a proxy's 403 or 429 or its sign-in page, an error of the
+        server's own (Gitar's review of #247: none of those is the server saying it has no keys)."""
+        address = f"{self.url}/rest/getOpenSubsonicExtensions?{urllib.parse.urlencode({'v': API, 'c': CLIENT, 'f': 'json'})}"
+        try:
+            with urllib.request.urlopen(address, timeout=min(self.timeout, 8.0)) as response:
+                answer = json.load(response)
+        except urllib.error.HTTPError as e:
+            return False if e.code == 404 else None  # no such page: an older server. Anything else: not asked
+        except (urllib.error.URLError, OSError, ValueError):
+            return None  # no answer, or one that isn't JSON (a proxy's page, say)
+        answer = answer.get("subsonic-response") if isinstance(answer, dict) else None
+        if not isinstance(answer, dict):
+            return None
+        if answer.get("status") != "ok":
+            error = answer.get("error")
+            return False if isinstance(error, dict) and error.get("code") in NO_SUCH_LIST else None
+        return any(isinstance(e, dict) and e.get("name") == KEYS for e in answer.get("openSubsonicExtensions") or [])
+
+    def whose_key(self):
+        """The user name an API key belongs to, as the server says it (``tokenInfo``)."""
+        return str((self._get("tokenInfo").get("tokenInfo") or {}).get("username") or "")
 
     def ping(self):
         answer = self._get("ping")
@@ -188,6 +234,8 @@ class Subsonic:
 
     def _native(self, path, token=None, body=None):
         """One call of Navidrome's own API (the one its web page uses), as JSON."""
+        if not self.password:  # signed in with an API key, which that API doesn't take: Subsonic's answers are used
+            raise ServerError("Navidrome's own API takes a password, not an API key")
         request = urllib.request.Request(self.url + path, data=json.dumps(body).encode() if body is not None else None,
                                          headers={"Content-Type": "application/json"})
         if token:

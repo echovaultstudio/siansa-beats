@@ -39,7 +39,8 @@ for the image, and about 4 GB of memory free while it works. An NVIDIA GPU makes
    step as it's done:
 
    - **Add your music server** (Settings › Servers): its address, user name and password, as you sign in to
-     Siansa.
+     Siansa. A Navidrome 0.65 or newer asks for an API key instead (made in Navidrome under your user's menu ›
+     Players & API keys, with Report Real Path switched on for it).
    - **Choose what to analyse** (Libraries): switch on the libraries you want and press **Start analysis**. Try one
      small library first: a song takes a few seconds on a GPU, much longer on a CPU. Compilations or audiobooks can
      be left off.
@@ -277,6 +278,18 @@ home (a private number such as `192.168.1.10:11434`, a one-word name such as `ol
 `https://`, so its key isn't sent for anyone on the way to read; type `http://` yourself if you do want it plain.
 Also: a tag with a very long run of spaces, commas or brackets no longer holds the analysis up for seconds, and the
 two scripts that fetch a model while the image is built work in a folder of their own.
+
+**Navidrome is signed in to with an API key (0.100.0).** Navidrome 0.65 and newer makes API keys: a key is made for one
+app alone and can be taken back at any time, and your password is never given out. Where the server offers keys,
+Siansa Beats now takes a key and nothing else: under **Settings › Servers** the user name and password boxes make way
+for an **API key** box once the address is typed. To make the key, in Navidrome open your user's menu › **Players &
+API keys**, make one for Siansa Beats, and switch on **Report Real Path** for it (that tells Siansa Beats where each
+file really is, which is how the same song is found on another server; with a password it asked Navidrome's own API,
+which takes no key). A server you added with its password before goes on working as it is: its line says **can
+change to an API key**, and **Edit** takes the key (the password is then no longer kept). A Navidrome older than
+0.65, or another Subsonic server without keys, is signed in to with its user name and password as before: the
+Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't change. For apps: `/api/servers` says
+`auth` (`key`, `password` or `sign-in`) and `offers_keys` for each server, and `POST /api/servers` takes `api_key`.
 
 **Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
 Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the
@@ -562,8 +575,9 @@ The old addresses still open the same thing (`#setup`, `#log`, `#blends`, `#keys
 ### Several music servers, and several users of one
 
 Siansa Beats reads **Navidrome, Emby and Jellyfin**, as many as you have (0.23.0). Add each under
-**Settings › Servers**: its kind, a name, its address, a user name and password. **Edit** changes one (its name, or
-with its password its address, user or sign-in). It's only kept once it answers and takes the login (**Test** asks
+**Settings › Servers**: its kind, a name, its address, a user name and password, or for a Navidrome that offers them
+(0.65 and newer) an API key in their place (0.100). **Edit** changes one (its name, or with its password or key its
+address, user or sign-in). It's only kept once it answers and takes the login (**Test** asks
 without adding, and says why when it can't). Then tick its libraries under **Libraries**: they're read in the
 background, and the page shows which library is being read and how far.
 
@@ -581,7 +595,8 @@ background, and the page shows which library is being read and how far.
   found and by what ("4,012 already analysed from another server (4,012 by their file)"). So pointing Emby or Jellyfin
   at the folder Navidrome has costs a read of the library, not days of analysis.
 - **Navidrome's real paths** come from its own API (the one its web page uses), with the same user and password: the
-  path in the Subsonic API is made up from the tags unless the player is set to report real paths. A read asks for the
+  path in the Subsonic API is made up from the tags unless the player is set to report real paths. Signed in with an
+  API key (0.100), that API isn't open to Siansa Beats, so the key's player is the one to set: **Report Real Path** on. A read asks for the
   paths of the songs that have none kept, and for every song's once a week (0.46; asking for all of them at every
   read took most of a read on a big library).
 - **Another user of the same server** is added the same way (same kind and address, another user name): it sees the
@@ -1076,7 +1091,7 @@ No secret is kept as plain text, and none belongs in the YAML (0.24.0).
 | The one key every app shared (before 0.97) | **Hashed** (SHA-256 of a random key). Listed under Setup › Access until you remove it; keys are now made one per app. |
 | A device's key | **Hashed** (SHA-256 of a random key, 0.96). A TV's or phone's is given once to it, encrypted to the public key in its code (0.97), and never shown; a key made on the page for an app is shown once. |
 | Emby's and Jellyfin's password | **Not kept.** It's used once to sign in; the sign-in token the server gives is kept, encrypted. If the server stops taking it (you signed its devices out), Edit the server and enter the password again. |
-| Navidrome's password | **Encrypted.** It can't be hashed: Siansa Beats has to say it to Navidrome each time, and a hash can't be said in its place. |
+| Navidrome's API key, or its password where it has no keys | **Encrypted.** It can't be hashed: Siansa Beats has to say it to Navidrome each time, and a hash can't be said in its place. Once a server is changed to a key, its password is no longer kept. |
 | A browser's sign-in | **Hashed** (SHA-256 of a random session token, 0.43). The token itself is only in the browser's cookie, which scripts can't read and other sites aren't sent; it lasts 30 days, and ends at Sign out, a changed password or a reset. |
 
 What's encrypted is locked with a key that isn't in the database: `BEATS_SECRET_KEY` from the container when you set

@@ -26,9 +26,11 @@ page (JSON):
     GET  /api/status                  the queue, what's being done, setup and recent activity
     GET  /api/servers                 the music servers, each with its songs here (never a password)
     POST /api/servers                 {"kind", "name", "url", "user", "password"}: one more (kind: navidrome, emby
-                                      or jellyfin), once it answers and takes the login
+                                      or jellyfin), once it answers and takes the login. A Navidrome that offers API
+                                      keys takes {"api_key"} in place of the user and password, and nothing else (0.100)
+    POST /api/servers/offers          {"kind", "url"}: {"api_key": whether that address signs in with API keys}
     POST /api/servers/test            the same fields: asks the server and says its version and libraries, adds nothing
-    POST /api/servers/<id>            {"name", "url", "user", "password"}: changes one (an empty field stays)
+    POST /api/servers/<id>            {"name", "url", "user", "password", "api_key"}: changes one (an empty field stays)
     POST /api/servers/<id>/default    makes it the default: read first, and meant when a request names no server
     DELETE /api/servers/<id>          takes it away, with the songs only it had
     GET  /api/libraries               the server's libraries, each with "on" (analysed) and its songs here and done
@@ -2124,11 +2126,15 @@ class Handler(BaseHTTPRequestHandler):
         """Adds, tests or changes a music server, or makes one the default. A server is only kept once it answers and
         takes the login; what went wrong is said in plain words, never with the password."""
         app = self.app
-        fields = {k: body.get(k) for k in ("name", "url", "user", "password")}
+        fields = {k: body.get(k) for k in ("name", "url", "user", "password", "api_key")}
         try:
+            if path == "/api/servers/offers":  # whether the address signs in with API keys: the form asks, to show the right boxes
+                kind, url = app.servers._place(body.get("kind"), fields["url"])
+                return self._json({"api_key": kind == "navidrome" and bool(app.servers.offers(url, wait=True))})
             if path == "/api/servers/test":
                 return self._json(app.servers.test(str(body.get("kind") or "").lower(), str(fields["url"] or "").strip().rstrip("/"),
-                                                   str(fields["user"] or "").strip(), fields["password"] or ""))
+                                                   str(fields["user"] or "").strip(), fields["password"] or "",
+                                                   api_key=fields["api_key"] or ""))
             if path == "/api/servers":
                 added = app.servers.add(body.get("kind"), **fields)
                 app.store.event(f"Music server added: {added['name']} ({KINDS[added['kind']]}, user {added['user']})")

@@ -596,9 +596,11 @@
               <label>Kind<select id="sf-kind"><option value="navidrome">Navidrome</option><option value="emby">Emby</option><option value="jellyfin">Jellyfin</option></select></label>
               <label>Name <input type="text" id="sf-name" placeholder="As you'd call it: Living room Emby" maxlength="60"></label>
               <label class="wide">Address <input type="url" id="sf-url" placeholder="http://192.168.1.10:8096" required></label>
-              <label>User name <input type="text" id="sf-user" required autocapitalize="none" spellcheck="false"></label>
-              <label>Password <input type="password" id="sf-password" autocomplete="new-password" placeholder="Empty if the user has none (Emby, Jellyfin)"></label>
+              <label id="sf-user-row">User name <input type="text" id="sf-user" required autocapitalize="none" spellcheck="false"></label>
+              <label id="sf-password-row">Password <input type="password" id="sf-password" autocomplete="new-password" placeholder="Empty if the user has none (Emby, Jellyfin)"></label>
+              <label class="wide" id="sf-key-row" hidden>API key <input type="password" id="sf-key" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="nds_…"></label>
             </div>
+            <p class="sub" id="sf-key-hint" hidden>This server signs in with an API key, which is safer than a password: it's made for Siansa Beats alone, and you can take it back without changing your password. In Navidrome, open your user's menu › Players &amp; API keys, make a key for Siansa Beats, switch on Report Real Path for it, and paste the key here.</p>
             <div class="controls">
               <button type="submit" class="primary" id="sf-add">Add</button>
               <button type="button" id="sf-test">Test</button>
@@ -606,8 +608,9 @@
               <span class="sub" id="sf-note" role="status"></span>
             </div>
             <p class="sub">No password is kept as you type it. Emby's and Jellyfin's is used once to sign in and not kept:
-              only the sign-in the server gives is, encrypted. Navidrome's has to be said to Navidrome each time, so it's
-              kept encrypted. None is ever shown, logged or put in a report, and Siansa Beats only reads from the server.</p>
+              only the sign-in the server gives is, encrypted. Navidrome's API key, or its password where it has no keys,
+              has to be said to Navidrome each time, so it's kept encrypted. None is ever shown, logged or put in a report,
+              and Siansa Beats only reads from the server.</p>
           </form>
         </details>
       </div>
