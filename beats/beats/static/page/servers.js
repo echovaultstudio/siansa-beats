@@ -122,10 +122,11 @@ function statusRows(s) {
     [s.model_loaded ? (s.device_note ? "wait" : "ok") : "off", `Beat This! ${s.model}`, s.model_loaded ? `On the ${where}` + (s.model_load_seconds ? `, loaded in ${fmt(s.model_load_seconds)} s` : "") + (s.device_note ? `. ${s.device_note}` : "") : `Not loaded: loads with the first song, on ${where}`],
     [(s.styles || {}).available ? "ok" : "wait", "Style model", (s.styles || {}).available ? "Gives each song its genres from its sound" : "Not in this image: genres are the songs' tags"],
     ["ok", "The Siansa app", cn.api_key ? "Connects with BEATS_API_KEY" : cn.password ? "Connects with this page's password" : "Connects without a key"],
-    s.log_level === "debug" ? ["off", "Debug details on", "The log says every step: turn it off under Log when you're done"] : null,
+    s.log_level === "debug" ? ["off", "Debug details on", "The log says every step: turn it off under Settings › Maintenance when you're done"] : null,
   ].filter(Boolean);
 }
 function drawStatus(s) {
+  drawLogLevel(s.log_level);
   const rows = statusRows(s), rank = {off: 0, ok: 0, wait: 1, bad: 2};
   const worst = rows.reduce((w, r) => rank[r[0]] > rank[w] ? r[0] : w, "ok");
   const off = rows.filter((r) => r[0] === "wait" || r[0] === "bad");

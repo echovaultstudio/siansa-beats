@@ -565,7 +565,7 @@
       <div class="card" id="events-card"><ul class="events tall" id="events" data-cap="25"></ul></div>
       <div class="card" id="log-card" hidden>
         <div class="tools">
-          <label class="toggle"><input type="checkbox" id="log-debug"> Debug details</label>
+          <span class="sub" id="log-level-note" role="status"></span>
           <div class="seg" role="group" aria-label="Show lines">
             <button data-log="debug" aria-pressed="true">All</button>
             <button data-log="info" aria-pressed="false">Info</button>
@@ -729,6 +729,11 @@
         <ul class="checks" id="clean-checks" aria-label="What cleaning checked" hidden></ul>
         <div id="clean-groups" hidden></div>
         <div class="controls row-gap" id="clean-do" hidden><button class="primary" id="clean-remove">Remove</button></div>
+      </div>
+      <div class="card" data-part="maintenance">
+        <h3>Debug details</h3>
+        <p class="sub">For finding a fault. While it's on, the log (Activity › Show detail) says every step of every song with its times, and every request. That's far more to write and to keep, so leave it off unless you're looking for something, and switch it off when it's found.</p>
+        <div class="controls row-gap"><label class="toggle"><input type="checkbox" id="log-debug"> Debug details</label><span class="sub" id="log-debug-note" role="status"></span></div>
       </div>
       <div class="card" data-part="maintenance">
         <h3>Start over</h3>
