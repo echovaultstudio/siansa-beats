@@ -130,5 +130,21 @@ class PageDownloadsTest(unittest.TestCase):
         self.assertNotIn("createObjectURL", page)
 
 
+class DebugSwitchTest(unittest.TestCase):
+    """0.100.1 (the owner, 13 Dec 2026: "move log severity settings into maintenance, so we are not logging debug in
+    production"): the switch is a card of Settings › Maintenance, and the log's toolbar only says whether it's on."""
+
+    def test_the_switch_is_under_maintenance_and_not_in_the_log(self):
+        page = web.whole("page")
+        self.assertEqual(page.count('id="log-debug"'), 1)
+        card = page[page.rindex('<div class="card"', 0, page.index('id="log-debug"')):page.index('id="log-debug"')]
+        self.assertIn('data-part="maintenance"', card)
+        self.assertIn("<h3>Debug details</h3>", card)
+        toolbar = page[page.index('id="log-card"'):page.index('id="log"', page.index('id="log-card"'))]
+        self.assertNotIn("<input", toolbar)
+        self.assertIn('id="log-level-note"', toolbar)
+        self.assertIn("Settings › Maintenance", page[page.index("function drawLogLevel"):page.index("function drawLogLevel") + 700])
+
+
 if __name__ == "__main__":
     unittest.main()

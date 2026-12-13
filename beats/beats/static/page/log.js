@@ -12,7 +12,7 @@ async function refreshLog(force) {
   if (!force && (document.hidden || currentView !== "log")) return;  // the lines since are asked for when it's opened
   let answer;
   try { answer = await api(`api/log?after=${logAfter}&limit=1000`); } catch (e) { return; }
-  $("log-debug").checked = answer.level === "debug";
+  drawLogLevel(answer.level);
   if (!answer.lines.length) { if (!logAfter) drawLog(); return; }
   if (answer.lines[0].n < logAfter) logLines = [];  // the service restarted: its lines start again
   logLines = logLines.concat(answer.lines).slice(-1500);
@@ -31,9 +31,24 @@ async function refreshNowLog() {
   box.scrollTop = box.scrollHeight;
 }
 setInterval(refreshNowLog, 3000); void refreshNowLog();
+// Debug details (0.100.1, the owner, 13 Dec 2026: "move log severity settings into maintenance, so we are not logging
+// debug in production"): switched under Settings › Maintenance, where it isn't ticked in passing; the log only says
+// whether they're on.
+function drawLogLevel(level) {
+  const on = level === "debug";
+  if (document.activeElement !== $("log-debug")) $("log-debug").checked = on;
+  $("log-debug-note").textContent = on ? "On: the log says every step. Switch it off when you're done." : "Off.";
+  $("log-level-note").textContent = on ? "Debug details are on (Settings › Maintenance)" : "Debug details are off: every step is in the log once they're switched on under Settings › Maintenance";
+}
 $("log-debug").addEventListener("change", async (e) => {
-  try { await api("api/log/level", {method: "POST", body: JSON.stringify({level: e.target.checked ? "debug" : "info"}),
-    headers: {"Content-Type": "application/json"}}); } catch (err) { banner(err.message); }
+  try {
+    const set = await api("api/log/level", {method: "POST", body: JSON.stringify({level: e.target.checked ? "debug" : "info"}),
+      headers: {"Content-Type": "application/json"}});
+    drawLogLevel(set.level || (e.target.checked ? "debug" : "info"));
+  } catch (err) {
+    e.target.checked = !e.target.checked;  // not changed: the box says what's so (Gitar's review of #248)
+    banner(err.message);
+  }
   void refreshStatus(); void refreshLog(true);
 });
 document.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => {

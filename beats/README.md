@@ -291,6 +291,10 @@ change to an API key**, and **Edit** takes the key (the password is then no long
 Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't change. For apps: `/api/servers` says
 `auth` (`key`, `password` or `sign-in`) and `offers_keys` for each server, and `POST /api/servers` takes `api_key`.
 
+**Debug details are switched under Settings › Maintenance (0.100.1).** The switch stood in the log's own toolbar, where
+it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
+costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
+
 **Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
 Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the
 network now: the TV or phone puts its **public** key in the code (made for that one code; its private half never
@@ -568,7 +572,7 @@ Each page has its own address (`#songs`, `#loudness`…), so Back and bookmarks 
 | Your listening | **Listening** | This month beside the last, how you listen over all your history (My profile), and any month or year (Time machine), with charts |
 | What Beats found | **Your music** | One page with five tabs (0.83; five pages before). **Loudness**: how loud the songs are and how they start and end. **Keys**: each song's musical key. **Genres**: the genres heard from each song's sound, their descriptions, and every genre by songs. **Voice and mood**. **Similar music**: a song to try, with the albums and artists like it. The Siansa app reads all of it; nothing to set up |
 | Service | **Settings** | Six tabs (0.83; "Setup" before, one long page). **Servers**; **Analysis** (the models, the genre model, tempo changes, vocals and Only vocals); **AI**; **Access** (the page's password, the app's key); **Connect apps**; **Maintenance** (Clean database and Start over, from Libraries) |
-| | **Activity** | What was done, newest first; **Show detail** is the service's log, with Debug details. Tabs: **Bad blends** (the song changes marked as bad in Siansa Dev: a testing tool) and **Debug report** (the one file to send when asking for help) |
+| | **Activity** | What was done, newest first; **Show detail** is the service's log (Debug details are switched under Settings › Maintenance). Tabs: **Bad blends** (the song changes marked as bad in Siansa Dev: a testing tool) and **Debug report** (the one file to send when asking for help) |
 
 The old addresses still open the same thing (`#setup`, `#log`, `#blends`, `#keys`…). The Overview has one feed (the analysis log, only while something is analysed) and, under the tiles, each job in detail with its time left; that list was under Libraries.
 
@@ -785,7 +789,7 @@ same recording twice. Whose work the models and methods are is said under [Credi
 
 **The log.** Everything Siansa Beats does goes to the container's log (`docker compose logs -f siansa-beats`, or the
 app's Logs on TrueNAS) and to **Activity › Show detail** on the page: starting up, the libraries read, each song
-done or failed, errors with their traceback. Tick **Debug details** to add every step of every song with its times and
+done or failed, errors with their traceback. Tick **Debug details** (under **Settings › Maintenance**, 0.100.1) to add every step of every song with its times and
 sizes, what the model and the grid found, and every request to Navidrome with how long it took; it's kept across
 restarts, so turn it off when the problem is found (a pill at the top says while it's on). `LOG_LEVEL=debug` turns it
 on from the start. Passwords and tokens are never written: Navidrome's login token is taken out of every line.
@@ -1066,7 +1070,7 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 |---|---|---|
 | `STYLE_THREADS` | `2` | The style model's CPU threads. |
 | `STYLE_PRECISION` | `auto` | The style model on a GPU: `auto` hears in half precision on a card with tensor cores (an RTX, or any card of compute capability 7 or more; about twice as quick) and in full precision on older cards; `fp16` or `fp32` insist. The first real song is checked against the CPU either way, and half precision that strays goes back to full precision by itself, then to the CPU. |
-| `LOG_LEVEL` | `info` | `debug`: every step of every song in the log, from the start. The page's **Debug details** switch changes it while running and wins over this. |
+| `LOG_LEVEL` | `info` | `debug`: every step of every song in the log, from the start. The page's **Debug details** switch (Settings › Maintenance) changes it while running and wins over this. |
 | `BEATS_MODEL` | `final0` | `small0` is smaller and faster, a little less exact. Both are in the image. |
 | `BEATS_DEVICE` | `auto` | `auto` (the GPU when the container has one), `cpu`, `cuda`, `cuda:N`. Needs the `cuda` image for a GPU. |
 | `BEATS_FLOAT16` | `0` | `1`: half precision on a GPU. |
