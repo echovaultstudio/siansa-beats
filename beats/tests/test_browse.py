@@ -4,12 +4,14 @@ or albums". Artists and albums are grouped by the service, by a letter or a sear
 import os
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 
-from beats.store import Store
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from beats import web  # noqa: E402
+from beats.store import Store  # noqa: E402
 
-PAGE = os.path.join(os.path.dirname(__file__), "..", "beats", "page.html")
 SONGS = [  # id, title, artist, album, state
     ("1", "Calm Before", "Cobalt Parade", "City of Glass", "done"),
     ("2", "Second Rivers", "cobalt parade", "City of Glass", "done"),  # the same artist, written another way
@@ -75,7 +77,7 @@ class BrowseTest(unittest.TestCase):
         self.assertEqual(titles(album=""), ["No Tags"])  # the songs without an album
 
     def test_the_page_lists_a_few_at_a_time_and_asks_the_service_for_the_rest(self):
-        page = open(PAGE, encoding="utf-8").read()
+        page = web.whole("page")
         self.assertEqual(re.search(r"const SHOWN = (\d+);", page).group(1), "25")
         self.assertIn('<a href="#songs" data-view="songs">Browse</a>', page)  # the old address still opens it
         for part in ('data-kind="artists"', 'data-kind="albums"', 'data-kind="songs"', 'id="br-letters"', 'id="br-more"', "api/browse?"):

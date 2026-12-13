@@ -260,6 +260,16 @@ added by that phone, where you can remove it. Its key lasts only as long as the 
 the TVs it added too, so a phone's key never leaves a key behind it. An app's key, a TV's key and the one shared key
 can't add anything.
 
+**The page opens quicker, and tells the browser what it may do (0.99.0).** The page's styles and script used to be
+sent whole on every visit. Now the browser keeps them: only the small page itself is sent fresh, and its styles and
+script come again only when a new version changes them. Nothing looks or works differently. Each page is also sent
+with rules for the browser: it runs scripts and loads styles only from Siansa Beats itself, sends forms and requests
+only back to it, and never shows the page inside another site's frame. So a script hidden in a song's title or a
+server's name wouldn't run even if it reached the page. If you show Siansa Beats inside a frame on a dashboard page,
+that no longer works: open it in its own tab. For anyone changing the page: its files are under `beats/static/`
+(the main page's in parts, one for each area, listed in order in `beats/web.py`), and a script written into the
+markup (`onclick=`, an inline `<script>`) won't run, so listen for the event in the script instead.
+
 **Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
 Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the
 network now: the TV or phone puts its **public** key in the code (made for that one code; its private half never
@@ -908,7 +918,9 @@ Every change is tested by GitHub Actions (`.github/workflows/beats.yml` in this 
 - **Without the model**: the tempo, bar and comparison maths (`tests/test_grid.py`), and the whole service against
   a fake Navidrome (`tests/test_service.py`): the token login, libraries, the queue, failures, the
   page's API, the audio passing through with seeking, the CSV, the log and debug report (with no secrets in them),
-  pause and the password. `tests/test_page_script.py` checks the page's script parses.
+  pause and the password. `tests/test_page_script.py` checks the page's script parses, and `tests/test_web.py` that
+  the page's files are kept by the browser, that no other file is reached through them, and the page's rules for
+  the browser.
 - **Several servers** (`tests/test_match.py`, `tests/test_servers.py`): finding the same song on two servers by its
   file or tags and never by a guess; fake Emby and Jellyfin servers, each taking only its own way of logging in; a
   song another server has not analysed again; a song only the other has, analysed from it; a second user of one
