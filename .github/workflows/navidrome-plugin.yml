@@ -35,7 +35,7 @@ jobs:
         run: cd navidrome-plugin && make test
       - name: TinyGo
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/tinygo.tgz" "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz"
+          curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -o "$RUNNER_TEMP/tinygo.tgz" "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz"
           tar -xzf "$RUNNER_TEMP/tinygo.tgz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/tinygo/bin" >> "$GITHUB_PATH"
       - name: Build and pack

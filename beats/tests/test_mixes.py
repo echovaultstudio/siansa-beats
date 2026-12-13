@@ -588,15 +588,73 @@ class TheMixes(Library):
         self.mixes.ahead(default_tz=TZ, servers=["one", "two"])
         self.assertEqual(sorted(set(made)), [("max", "one"), ("max", "two")])
 
+    def test_the_other_times_of_day_are_made_before_the_page_looks(self):
+        """0.101, the owner, 13 Dec 2026: "the mixes page on beats is still really sluggish". Each time of day the
+        page looked at was made on the spot; now every one is there before it looks."""
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-11-10 20:30")
+        self.clock[0] = at("2026-11-17 10:00")  # a Tuesday morning
+        asked = []
+        making = self.mixes._make
+        self.mixes._make = lambda user, tz, at, server, part, days, *rest, **more: asked.append((part, days)) or making(user, tz, at, server, part, days, *rest, **more)
+        every = len(M.PARTS) * len(M.DAYS)
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), every)
+        # Today's kind of day first, from this time of day on.
+        self.assertEqual(asked[:3], [("morning", "weekdays"), ("afternoon", "weekdays"), ("evening", "weekdays")])
+        self.assertEqual(len(set(asked)), every)
+        # All there: nothing made again, and no set is even asked for (Gitar's review of #249: each ask read the
+        # settings and counted the listens before finding its set kept, every minute for every time of day).
+        asks = []
+        made = self.mixes._made
+        self.mixes._made = lambda *a, **k: asks.append(a) or made(*a, **k)
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)
+        self.assertEqual(asks, [])
+        # Until something they're made from changes: a setting, here.
+        self.mixes.set_settings("max", {"size": 30})
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), every)
+        self.assertEqual(len(asks), every)
+        self.mixes.set_settings("max", {"size": M.mix_settings.SETTINGS["size"][0]})
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)  # the first sets are still kept
+        self.mixes._made = made
+        # The kept sets dropped while a round ran (too many of them): that round isn't taken for whole, and the next
+        # one makes what went (Gitar's review of #249).
+        self.mixes.set_settings("max", {"size": 35})
+        kept, M.KEPT = M.KEPT, len(self.mixes._kept) + 4
+        try:
+            self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), every - 1)  # one "made" emptied them
+            self.assertEqual(self.mixes._looks_made, {})
+        finally:
+            M.KEPT = kept
+        self.assertGreater(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max"), 0)
+        self.mixes.set_settings("max", {"size": M.mix_settings.SETTINGS["size"][0]})
+        self.mixes.looks_ahead(default_tz=TZ, rest=0, listener="max")
+        # The page's looks, as it asks them (no place, its own size): none is made on the spot.
+        del asked[:]
+        for part, _, _, _ in M.PARTS:
+            for days in M.DAYS:
+                got = self.make(part=part, days=days)
+                self.assertEqual((got["part"], got["days"]), (part, days))
+        self.assertEqual(asked, [])
+        # A look the page made its own way (a place, here) is what's made ahead from then on, for that listener.
+        self.make(part="evening", days="weekend", lat=-33.92, lon=18.42)
+        self.assertEqual(self.mixes.looked["max"][:3], (TZ, -33.92, 18.42))
+        del asked[:]
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0), every - 1)  # the one just looked at is there
+        # A new day: made anew ahead, not when someone looks.
+        self.clock[0] = at("2026-11-18 10:00")
+        self.assertEqual(self.mixes.looks_ahead(default_tz=TZ, rest=0), every)
+        # Nobody has listened to anything: nothing to make them from, and nothing breaks.
+        bare = Store(os.path.join(self.folder.name, "none.db"))
+        self.addCleanup(bare.close)
+        self.assertEqual(M.Mixes(bare, self.sound, Listens(bare)).looks_ahead(default_tz=TZ, rest=0), 0)
+
     def test_where_the_listener_is_can_be_said(self):
         """A latitude and longitude from the app: Cape Town's November morning is light."""
         got = self.mixes.make("max", TZ, lat=-33.92, lon=18.42)
         self.assertEqual(got["daylight"]["light"], "light")
         self.assertIsNone(self.mixes.make("max", "Nowhere/At_All")["daylight"])
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TheNames(unittest.TestCase):
@@ -814,3 +872,7 @@ class HowOften(Library):
         del made[:]
         self.mixes.ahead()
         self.assertEqual(made, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

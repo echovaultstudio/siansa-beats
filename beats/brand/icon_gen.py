@@ -3,14 +3,16 @@ same echo arcs as the Siansa app's icon (its docs/brand/icon_gen.py: radius, wid
 
 The letters are the square icon's before it (0.47.1), read from the SVG given:
     python3 brand/icon_gen.py <old icon.svg> brand/siansa-beats-icon.svg [scale of the words, 0.70]
-Then the 512 px PNG with see-through corners, and the page's tab icon (page.html, signin.html), from the new SVG.
+Then the 512 px PNG with see-through corners, and the pages' tab icon (a copy at beats/static/icon.svg), from the new SVG.
 """
 import math, re, sys
-old = open(sys.argv[1]).read()
+# A tool run by hand: it reads and writes the files the one running it names, under their own account.
+old = open(sys.argv[1]).read()  # NOSONAR
 # The words' letters as the old icon had them: "Siansa" (amber S, frost) above "Beats" (frost), without the reflection.
 words = [m.group(0) for m in re.finditer(r'<path d="[^"]+" fill="url\(#(amber|frost1|frost2)\)"/>', old)]
 assert len(words) == 11, len(words)
-defs = re.search(r'<linearGradient id="amber".*?</linearGradient><linearGradient id="frost1".*?</linearGradient><linearGradient id="frost2".*?</linearGradient>', old).group(0)
+# The three colour runs, from where the first starts to where the last ends (they follow one another).
+defs = old[old.index('<linearGradient id="amber"'):old.index('</linearGradient>', old.index('<linearGradient id="frost2"')) + len('</linearGradient>')]
 SCALE = 7.111  # Siansa's icon: viewBox 18..90 shown at 512
 C = 256.0
 def arc(r, side, width, alpha_end, alpha_mid, gid):
@@ -32,5 +34,5 @@ group = f'<g transform="translate({C},{C}) scale({s}) translate(-256,-242.5)">' 
 svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Siansa Beats">'
        '<title>Siansa Beats</title><defs>' + defs + "".join(g for g, _ in arcs) + '</defs>'
        f'<circle cx="{C}" cy="{C}" r="256" fill="#000000"/>' + "".join(p for _, p in arcs) + group + '</svg>')
-open(sys.argv[2], "w").write(svg)
+open(sys.argv[2], "w").write(svg)  # NOSONAR
 print(len(svg), "bytes")

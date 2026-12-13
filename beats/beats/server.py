@@ -26,9 +26,11 @@ page (JSON):
     GET  /api/status                  the queue, what's being done, setup and recent activity
     GET  /api/servers                 the music servers, each with its songs here (never a password)
     POST /api/servers                 {"kind", "name", "url", "user", "password"}: one more (kind: navidrome, emby
-                                      or jellyfin), once it answers and takes the login
+                                      or jellyfin), once it answers and takes the login. A Navidrome that offers API
+                                      keys takes {"api_key"} in place of the user and password, and nothing else (0.100)
+    POST /api/servers/offers          {"kind", "url"}: {"api_key": whether that address signs in with API keys}
     POST /api/servers/test            the same fields: asks the server and says its version and libraries, adds nothing
-    POST /api/servers/<id>            {"name", "url", "user", "password"}: changes one (an empty field stays)
+    POST /api/servers/<id>            {"name", "url", "user", "password", "api_key"}: changes one (an empty field stays)
     POST /api/servers/<id>/default    makes it the default: read first, and meant when a request names no server
     DELETE /api/servers/<id>          takes it away, with the songs only it had
     GET  /api/libraries               the server's libraries, each with "on" (analysed) and its songs here and done
@@ -41,7 +43,9 @@ page (JSON):
     DELETE /api/access/key            takes away the one key every app shared, from before 0.97
     GET  /add-tv?code=&pk=&name=&kind=  the page a Siansa TV's QR code or the phone's button opens: Add this TV / phone
                                       (home network only, 0.96, 0.97)
-    GET  /api/tv/check?pk=            the six digits the device shows for its public key, for the page to show too
+    POST /api/tv/check                {"pk"}: the six digits the device shows for its public key, for the page to show
+                                      too (0.99: the key goes in the request's body, as it does to /api/tv/add, so
+                                      nothing from the page's address is put into an address; GET ?pk= still answers)
     POST /api/tv/add                  {"code", "pk", "name", "kind"} (signed in, or a phone's own key adding a TV, 0.98):
                                       makes the device a key of its own, encrypted to its
                                       public key "pk", for it to take (home network only; signed in here when the page
@@ -113,7 +117,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import gzip
 
-from . import __version__, api_v1, grid, loudness, rest
+from . import __version__, api_v1, grid, loudness, rest, web
 from .checks import Checks
 from .clean import Cleaner
 from .devices import Devices, check_number, claim_code, home_network, public_key, seal_for
@@ -135,9 +139,11 @@ _log = log.get("server")
 # A song scores a style this or more: the sound is sure of it (for the log and the app's radio, which prefers these).
 SURE = 0.4
 
-PAGE = os.path.join(os.path.dirname(__file__), "page.html")
-SIGN_IN = os.path.join(os.path.dirname(__file__), "signin.html")  # shown instead of the page until signed in (0.43)
-ADD_TV = os.path.join(os.path.dirname(__file__), "add_tv.html")  # a Siansa TV's QR code opens it (0.96)
+# The pages (0.99: each one's styles and script are files of their own, beats/web.py): "page", "signin" (shown instead
+# of the page until signed in, 0.43) and "add_tv" (a Siansa TV's QR code opens it, 0.96).
+SITE = web.Site()
+# A page's styles, script or icon, by the name the page gave it: "static/" and one plain file name, nothing else.
+STATIC_FILE = re.compile(r"(?:^|/)static/([A-Za-z0-9_.-]{1,80})$")
 SESSION_COOKIE = "beats_session"
 SESSION_SECONDS = 30 * 24 * 3600  # how long a browser stays signed in
 SIGN_IN_TRIES, SIGN_IN_WITHIN = 5, 60.0  # wrong passwords from one address before it must wait, and for how long
@@ -191,6 +197,15 @@ class Kept:
     time, so the answer is fresh; a busy one doesn't hold the page up, and the last answer is handed out meanwhile."""
 
     WAIT = 0.5
+    # A changed answer that took SLOW seconds or more to work out isn't worked out again sooner than SPARE times
+    # what it took, SPARED seconds at most (0.101.1, the owner's log, 13 Dec 2026: GET /api/status 1.2 s at every
+    # ask). On a big library a count over all songs takes a second or so, and anything written anywhere set all of
+    # them off again at each ask, two seconds apart: the database's readers were never free. A quicker one is
+    # worked out at every change, as before.
+    SLOW, SPARE, SPARED = 0.1, 10.0, 5.0
+    # No more than this many are worked out at once: the store has four readers, and the rest stay free for the
+    # quick reads every request makes.
+    _room = threading.BoundedSemaphore(2)
 
     # While set for a thread (:meth:`hurried`), its asks don't wait at all: the Overview's status asks seven kept
     # answers one after the other, and waiting up to WAIT on each kept the page ~3.5 s (the owner, 28 Nov).
@@ -211,13 +226,20 @@ class Kept:
     @classmethod
     def settle(cls, started, wait=None):
         """Waits for the answers in ``started`` together, at most ``wait`` (:data:`WAIT`) in all, not each."""
-        end = time.monotonic() + (cls.WAIT if wait is None else wait)
+        wait = cls.WAIT if wait is None else wait
+        end = time.monotonic() + wait
         for kept in started:
-            kept._done.wait(max(0.0, end - time.monotonic()))
+            # Not for one that took longer than the wait the last time, or has been at it for longer already
+            # (0.101.1): it won't be there, and the wait was spent at every ask for nothing. Its new answer is in a
+            # later one.
+            if kept.took <= wait and not (kept._refreshing and time.monotonic() - kept._began > wait):
+                kept._done.wait(max(0.0, end - time.monotonic()))
 
-    def __init__(self, work, seconds, changes=lambda: 0):
-        self.work, self.seconds, self.changes = work, seconds, changes
+    def __init__(self, work, seconds, changes=lambda: 0, name=""):
+        self.work, self.seconds, self.changes, self.name = work, seconds, changes, name
         self.value, self.at, self.seen = None, 0.0, None
+        self.took = 0.0  # how long it took to work out, the last time
+        self._began = 0.0  # when working it out again was asked for
         self._lock = threading.Lock()
         self._done = threading.Event()
         self._refreshing = False
@@ -226,15 +248,22 @@ class Kept:
         if self.value is None:
             with self._lock:
                 if self.value is None:
-                    seen = self.changes()
+                    seen, started = self.changes(), time.monotonic()
                     self.value, self.at, self.seen = self.work(), time.monotonic(), seen
+                    self.took = self.at - started
             return self.value
-        if self.changes() != self.seen or time.monotonic() - self.at > self.seconds:
+        age = time.monotonic() - self.at
+        spared = min(self.SPARED, self.SPARE * self.took) if self.took >= self.SLOW else 0.0
+        changed = self.changes() != self.seen
+        if age > self.seconds or (changed and age >= spared):
             if getattr(Kept._hurry, "on", False):
                 self.refresh(wait=0.0)
                 Kept._hurry.started.append(self)
             else:
-                self.refresh(wait=self.WAIT)
+                # Waited for only when it could be there in time and there's something new to wait for (0.101.2,
+                # the owner's log: Genres took 1.5 s to open, half a second each for answers that take 0.8 and 3.5 s
+                # to work out, and whose data hadn't changed: they had only got old).
+                self.refresh(wait=self.WAIT if changed and self.took <= self.WAIT else 0.0)
         return self.value
 
     @property
@@ -246,14 +275,19 @@ class Kept:
         """Works it out again in a thread (one at a time), waiting at most ``wait`` seconds for it."""
         with self._lock:
             if not self._refreshing:
-                self._refreshing = True
+                self._refreshing, self._began = True, time.monotonic()
                 self._done.clear()
 
                 def run():
                     try:
-                        seen = self.changes()
-                        value = self.work()
-                        self.value, self.at, self.seen = value, time.monotonic(), seen
+                        with Kept._room:
+                            seen, started = self.changes(), time.monotonic()
+                            value = self.work()
+                            self.value, self.at, self.seen = value, time.monotonic(), seen
+                            self.took = self.at - started
+                        if self.took >= self.SLOW and self.name:  # for the log at debug: which numbers are the slow ones
+                            _log.debug("Worked out %s again in %.1fs (asked for %.1fs before)", self.name, self.took,
+                                       started - self._began)
                     except Exception:
                         _log.exception("Working out a kept answer went wrong; the last one stays")
                     finally:
@@ -339,6 +373,7 @@ class App:
         # each song heard (the page asks every 2 s).
         # One of each for every server looked at (its songs alone); with one server, for all the songs.
         self._kept, self._kept_lock = {}, threading.Lock()
+        self._sign_in_tries, self._tries_lock = {}, threading.Lock()  # address -> when it said a wrong password
         from . import about as about_module
 
         self.about = about_module.Keeper(self.store, self.about_names)
@@ -505,6 +540,12 @@ class App:
                 try:
                     servers = [self.only(s["id"]) for s in self.server_list()] or [None]
                     made = self.mixes.ahead(default_tz=self._listening_zone, servers=list(dict.fromkeys(servers)))
+                    # The other times of day too (0.101), for the page's look at them: the default server's, as the
+                    # page asks before anyone chose another.
+                    looks = self.mixes.looks_ahead(default_tz=self._listening_zone, servers=[self.only(self.servers.default_id)],
+                                                   listener=self.default_listener())
+                    if looks:
+                        _log.info("Made the mixes of %d other times of day ahead", looks)
                     if made:
                         _log.info("Made %d listener's mixes ahead", made)
                     rounds += 1
@@ -655,8 +696,10 @@ class App:
         Authorization). Too many wrong ones from one address in a minute and that address must wait
         (``PermissionError``), whichever way it tries."""
         now = time.time()
-        with self._kept_lock:
-            tries = self.__dict__.setdefault("_sign_in_tries", {})
+        # A lock of its own (0.101.1): the check takes some 40 ms by design, and under the lock every kept answer is
+        # found by, each wrong password held all of them up (the owner's log: one every six seconds from a plugin).
+        with self._tries_lock:
+            tries = self._sign_in_tries
             recent = [t for t in tries.get(address, []) if now - t < SIGN_IN_WITHIN]
             if len(recent) >= SIGN_IN_TRIES:
                 raise PermissionError("Too many tries: wait a minute")
@@ -716,7 +759,7 @@ class App:
         key = (name, self.only(server))
         with self._kept_lock:
             if key not in self._kept:
-                self._kept[key] = Kept(lambda: work(key[1]), seconds, changes)
+                self._kept[key] = Kept(lambda: work(key[1]), seconds, changes, name=name)
             return self._kept[key]
 
     def server_list(self):
@@ -940,7 +983,9 @@ class App:
             try:
                 return work()
             finally:
-                parts[name] = time.monotonic() - started
+                # Added up: they're asked twice below, and the first round's time was nowhere (0.101.1: the log said
+                # "the rest 1.0 s" for it).
+                parts[name] = parts.get(name, 0.0) + time.monotonic() - started
 
         # The queue's and the fingerprints' counts are kept too (0.93.2, the owner's log: GET /api/status took 2-4 s, with
         # "queue 0.2s, fingerprints 0.6s" on every ask): worked out behind the answer, as the others are.
@@ -957,8 +1002,7 @@ class App:
                     timed("voice", lambda: self.voice(server)),
                     timed("servers", self.server_list),
                     # Inside the hurried read, so it waits no longer than the rest (Gitar, #234).
-                    timed("vocal counts", lambda: self.kept("vocal-counts", None, lambda _: self.vocals.counts(), 30,
-                                                            lambda: self.store.writes).get()))
+                    timed("vocal counts", self.vocal_counts))
 
         # The kept numbers that changed are worked out again together, waiting at most Kept.WAIT for them all, not
         # each in turn (the owner, 28 Nov: the Overview took ~3.5 s, half a second for each of seven).
@@ -1092,8 +1136,9 @@ class App:
         from . import style as style_module
 
         spec = getattr(self.style, "spec", None)
-        counts = self.store.style_counts()
-        doubted = self.store.doubted_styles()
+        # Kept ready (0.101.2, the owner's log: 1.0 s at each opening of the page, three counts over every song).
+        counts = self.kept("style-counts-all", None, lambda _: self.store.style_counts(), 30, lambda: self.store.genre_changes).get()
+        doubted = self.kept("doubted-styles", None, lambda _: self.store.doubted_styles(), 30, lambda: self.store.genre_changes).get()
         # Chosen at setup, or in use already (an install from before 0.58 that heard songs): Get started's step is done.
         picked = self.store.setting("style_model") is not None or counts["done"] > 0 or doubted > 0
         return {"chosen": spec.id if spec else None, "picked": picked,
@@ -1174,7 +1219,7 @@ class App:
         worker, style = self.worker, self.style
         available = bool(style is not None and style.available)
         spec = getattr(style, "spec", None)
-        out = {"available": available, "loaded": bool(available and style.loaded),
+        out = {"available": available, "loaded": bool(style is not None and style.available and style.loaded),
                "device": getattr(style, "backend", None), "precision": getattr(style, "precision", None),
                "problem": getattr(style, "problem", None), "checked": getattr(style, "checked", None),
                "model": spec.id if spec else None, "model_name": spec.name if spec else None}
@@ -1215,6 +1260,38 @@ class App:
         # Why there's none, for the app's log: Wikipedia has nothing on it, or couldn't be asked (tried again soon).
         status = "found" if found else "pending" if pending else "failed" if kept.get("failed") else "missing"
         return {"name": name, "about": found, "pending": pending, "status": status}
+
+    def vocal_counts(self):
+        """The vocals' counts (:meth:`beats.vocals.Vocals.counts`), kept: for the Overview, and for the settings'
+        vocals box (0.101.3, the owner's log, 13 Dec 2026: GET /api/vocals 0.3 to 0.4 s, four times as the page
+        opened; it counted afresh at each ask)."""
+        return self.kept("vocal-counts", None, lambda _: self.vocals.counts(), 30, lambda: self.store.writes).get()
+
+    def libraries(self, server=None):
+        """A server's libraries for the page (:meth:`beats.worker.Worker.libraries`), their song counts kept (0.101.3,
+        the owner's log, 13 Dec 2026: GET /api/libraries 0.5 s at each ask, twice as the page opens). Which are
+        chosen and what each is left out of is read at each ask, as before."""
+        server = server or self.servers.default_id
+        counts = self.kept("folder-counts", server, lambda _: self.store.folder_counts(server), 300,
+                           lambda: self.store.writes).get()
+        return self.worker.libraries(server, counts)
+
+    def browse(self, kind, letter=None, find=None, look=False, artist=None, server=None, limit=25, offset=0):
+        """The artists or albums for Browse (:meth:`beats.store.Store.browse`). With nothing searched for and no
+        artist asked (the page's first look, a letter, a next page) it's a page of the whole list, kept ready
+        (0.101.2, the owner's log, 13 Dec 2026: 2.2 s at each opening on 47,562 songs); a search or an artist's
+        albums is read from the database as before.
+
+        How fresh: the list is read again when anything was written. A quick one is waited for, so a change shows at
+        the next look. One that takes longer than :data:`Kept.WAIT` to read isn't (anything written anywhere marks it
+        changed, and on a library at work something is every few seconds: waiting would be the two seconds again):
+        that look has the last list, and a look after it's read, some seconds later, the new one."""
+        server = server or self.servers.default_id
+        if (find or "").split() or artist is not None:
+            return self.store.browse(kind, letter, find, look, artist, self.only(server), limit, offset)
+        groups = self.kept(f"browse-{kind}", server, lambda only: self.store.browse_all(kind, only), 300,
+                           lambda: self.store.writes).get()
+        return self.store.browse_page(groups, kind, letter, look, limit, offset)
 
     def genre_list(self, server=None):
         """Every style with songs (of ``server``'s) in its genre by their sound, most first, kept ready (:class:`Kept`): ``[{"label",
@@ -1485,6 +1562,26 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def _tv_check(self, pk):
+        """The six digits a device shows for its public key (0.97), or 400 when ``pk`` isn't one."""
+        raw = public_key(pk if isinstance(pk, str) else "")
+        if not raw:
+            return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code")
+        return self._json({"check": check_number(raw)})
+
+    def _page(self, name, headers=None):
+        """One of the pages, with what a browser may do with it (web.HEADERS). Always sent fresh: it names its styles
+        and script by what's in them, so those are the part a browser keeps."""
+        return self._send(HTTPStatus.OK, SITE.page(name), "text/html; charset=utf-8", {**web.HEADERS, **(headers or {})})
+
+    def _static(self, name):
+        """A page's styles, script or icon (0.99). Open without signing in, as the sign-in page needs its own and
+        there's nothing in them that isn't in the public source; found only by an exact name beats/web.py made."""
+        found = SITE.file(name)
+        if not found:
+            return self._send(HTTPStatus.NOT_FOUND, b"", "text/plain", {"Cross-Origin-Resource-Policy": "same-origin"})
+        return self._send(HTTPStatus.OK, found[0], found[1], web.FILE_HEADERS)
+
     def _stream(self, chunks, kind, headers=None):
         """An answer sent as it's made, in chunks (HTTP/1.1 chunked), so the first bytes go at once however long the
         whole takes: a proxy in front (nginx's 60 s) never waits for it, and nothing big is held in memory. Not gzipped:
@@ -1578,13 +1675,16 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"started": True, "importing": dict(app.listens.importing)})
 
     def _body(self):
+        """What a request sent, as a dict: empty when it sent nothing, something that isn't JSON, or JSON that isn't an
+        object (a list, a word, a number), so every reader's ``.get`` holds and answers as it does for a missing value."""
         length = int(self.headers.get("Content-Length") or 0)
         if not length:
             return {}
         try:
-            return json.loads(self.rfile.read(min(length, 1 << 20)) or b"{}")
+            body = json.loads(self.rfile.read(min(length, 1 << 20)) or b"{}")
         except ValueError:
             return {}
+        return body if isinstance(body, dict) else {}
 
     def _server(self, query):
         """The id of the server a request is about (``?server=``, its id or name; the default without it), or None
@@ -1619,8 +1719,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if self.command in ("GET", "HEAD") and not path.startswith("/api/"):
             # A browser opening the page: the sign-in page (0.43), not the browser's own password box.
-            with open(SIGN_IN, "rb") as f:
-                self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8")
+            self._page("signin")
             return False
         if getattr(self, "_limited", False):
             self._limited = False
@@ -1650,6 +1749,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/health":  # always open, for Docker's health check
             return self._json({"status": "ok", "version": __version__, "model": self.app.config.model,
                                "model_loaded": self.app.tracker_loaded()})
+        static = STATIC_FILE.search(self.path.split("?", 1)[0])
+        if static:
+            return self._static(static.group(1))
         if self.path.split("?", 1)[0] == "/add-tv" and not self._from_home():
             return self._send(HTTPStatus.FORBIDDEN, "A TV is added only from your home network.", "text/plain; charset=utf-8")
         if self.path.split("?", 1)[0] == "/api/tv/claim":  # open: the TV has no key until it takes this one (0.96)
@@ -1661,20 +1763,15 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app
         try:
             if path == "/add-tv":  # a Siansa TV's QR code (0.96), once signed in
-                with open(ADD_TV, "rb") as f:
-                    return self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8", {"Referrer-Policy": "no-referrer"})
+                return self._page("add_tv", {"Referrer-Policy": "no-referrer"})  # its address holds the TV's code
             if path == "/api/devices":
                 used, by = getattr(app, "shared_key_seen", (None, ""))
                 return self._json({"devices": app.devices.listed(),
                                    "shared": {"used": used, "by": by} if app.access().get("api_key") else None})
-            if path == "/api/tv/check":  # the six digits the device shows, for the page to show beside them (0.97)
-                raw = public_key((query.get("pk") or [""])[0])
-                if not raw:
-                    return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code")
-                return self._json({"check": check_number(raw)})
+            if path == "/api/tv/check":  # as the POST below; kept for anything that still asks this way
+                return self._tv_check((query.get("pk") or [""])[0])
             if path in ("/", "/index.html"):
-                with open(PAGE, "rb") as f:
-                    return self._send(HTTPStatus.OK, f.read(), "text/html; charset=utf-8")
+                return self._page("page")
             if path == "/api/servers":
                 return self._json({"servers": app.server_list(), "default": app.servers.default_id,
                                    "kinds": [{"id": k, "name": v} for k, v in KINDS.items()]})
@@ -1756,7 +1853,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/beats/follow":  # Follow tempo changes (0.75, beats.casm): {"on"}
                 return self._json({"on": app.follows_tempo()})
             if path == "/api/vocals":  # where the vocals are, for DJ blends (0.60): the finder's numbers and its setting
-                return self._json(app.vocals.status(fresh=True))
+                return self._json(app.vocals.status(counts=app.vocal_counts()))
             if path == "/api/voice":  # the Voice and mood page (0.52)
                 return self._json(app.voice(server))
             if path == "/api/voice/songs":  # the songs of one of its lines: ?line=&order=&limit=&offset=
@@ -1789,7 +1886,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(HTTPStatus.OK, json.dumps(app.debug_report(), indent=1, default=str), "application/json",
                                   {"Content-Disposition": f'attachment; filename="siansa-beats-debug-{stamp}.json"'})
             if path == "/api/libraries":
-                return self._json(app.worker.libraries(server))
+                return self._json(app.libraries(server))
             if path == "/api/clean/preview":  # what could go (0.40): nothing is removed by looking
                 try:
                     return self._json(app.cleaner.preview(server))
@@ -1823,8 +1920,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(HTTPStatus.BAD_REQUEST, "limit and offset are numbers")
                 if one("kind") not in ("artists", "albums"):
                     return self._error(HTTPStatus.BAD_REQUEST, "kind is artists or albums")
-                return self._json(app.store.browse(one("kind"), one("letter"), find, one("look") == "1", one("artist"),
-                                                   app.only(server), max(1, min(limit, 200)), max(0, offset)))
+                return self._json(app.browse(one("kind"), one("letter"), find, one("look") == "1", one("artist"),
+                                             server, max(1, min(limit, 200)), max(0, offset)))
             if path == "/api/grids":
                 ids = [i for i in dict.fromkeys(p.strip() for p in (query.get("ids") or [""])[0].split(",")) if i]
                 if len(ids) > 2000:
@@ -1992,6 +2089,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"key": key, "id": device_id})
             if path == "/api/tv/add":  # a Siansa TV from its QR code (0.96)
                 return self._add_tv(body)
+            if path == "/api/tv/check":  # the six digits the device shows, for the page to show beside them (0.97)
+                return self._tv_check(body.get("pk"))
             server = self._server(self._query())
             if server is None:
                 return None
@@ -2098,11 +2197,15 @@ class Handler(BaseHTTPRequestHandler):
         """Adds, tests or changes a music server, or makes one the default. A server is only kept once it answers and
         takes the login; what went wrong is said in plain words, never with the password."""
         app = self.app
-        fields = {k: body.get(k) for k in ("name", "url", "user", "password")}
+        fields = {k: body.get(k) for k in ("name", "url", "user", "password", "api_key")}
         try:
+            if path == "/api/servers/offers":  # whether the address signs in with API keys: the form asks, to show the right boxes
+                kind, url = app.servers._place(body.get("kind"), fields["url"])
+                return self._json({"api_key": kind == "navidrome" and bool(app.servers.offers(url, wait=True))})
             if path == "/api/servers/test":
                 return self._json(app.servers.test(str(body.get("kind") or "").lower(), str(fields["url"] or "").strip().rstrip("/"),
-                                                   str(fields["user"] or "").strip(), fields["password"] or ""))
+                                                   str(fields["user"] or "").strip(), fields["password"] or "",
+                                                   api_key=fields["api_key"] or ""))
             if path == "/api/servers":
                 added = app.servers.add(body.get("kind"), **fields)
                 app.store.event(f"Music server added: {added['name']} ({KINDS[added['kind']]}, user {added['user']})")
@@ -2346,6 +2449,13 @@ def main():
             started = time.monotonic()
             app.status()
             app.genre_list()
+            # And what else the page asks for as it opens (0.101.2, the owner's log: the artist list 2.2 s, the style
+            # models 1.0 s, the cover samples 1.1 s at the first look).
+            app.browse("artists")
+            app.browse("albums")
+            app.style_models()
+            cover_module.samples()
+            app.libraries()
             _log.info("The page's numbers are ready (%.1fs)", time.monotonic() - started)
         except Exception:
             _log.exception("Getting the page's numbers ready went wrong")

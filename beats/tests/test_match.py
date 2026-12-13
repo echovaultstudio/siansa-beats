@@ -99,5 +99,35 @@ class TagsTest(unittest.TestCase):
         self.assertEqual(finder(HERE)({"title": "", "artist": "", "album": ""}), (None, None))
 
 
+class LongTextTest(unittest.TestCase):
+    """0.99.1: a tag is whatever a file holds. A very long run of spaces, commas or brackets used to keep a pattern
+    reading for seconds (SonarCloud's finding); each of these now reads its text once."""
+
+    def test_the_same_answers_as_before(self):
+        from beats import discover, genres
+
+        self.assertEqual(genres.parts("Electronic / Trance; Drum And Bass , Rock (Hard, Heavy) | Pop"),
+                         ["Electronic", "Trance", "Drum And Bass", "Rock (Hard, Heavy)", "Pop"])
+        self.assertEqual(genres.parts(" Rock, Pop "), [" Rock", "Pop "])
+        self.assertEqual(genres.parts("a, b) c"), ["a, b) c"])  # a comma before a closing bracket stays
+        self.assertEqual(match.artists("B feat. A"), match.artists("A • B"))
+        self.assertEqual(match.artists("A ;  B"), match.artists("A; B"))
+        self.assertEqual(discover.words("RTRN II FABRIC (Mixed) [2020]"), discover.words("RTRN II Fabric"))
+        self.assertNotEqual(discover.words("Album (Live)"), discover.words("Album"))  # other music keeps its bracket
+        self.assertEqual(discover._without_extras("A  (x)B [y", lambda extra: False), "AB [y")
+
+    def test_long_runs_are_read_quickly(self):
+        import time
+
+        from beats import discover, genres
+
+        started = time.monotonic()
+        for text in (" " * 40000 + "x", "," * 40000, "(" * 40000, "( " * 20000 + ")", ", (" * 15000):
+            genres.parts(text)
+            match.artists(text)
+            discover.words(text)
+        self.assertLess(time.monotonic() - started, 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()

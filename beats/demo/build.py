@@ -28,6 +28,7 @@ sys.path.insert(0, HERE)
 import numpy as np  # noqa: E402
 
 import library  # noqa: E402
+import pictures  # noqa: E402
 from beats import features  # noqa: E402
 from beats import sound as sound_module  # noqa: E402
 from beats import vocals as vocals_module  # noqa: E402
@@ -138,6 +139,12 @@ def start(folder, port=0):
     with open(os.path.join(music, "catalog.json"), "w") as f:
         json.dump(songs, f)
     fake = FakeServer(music).start()
+    # Art for every album and artist (demo/pictures.py), as a music server has it: the mixes' covers are drawn from it.
+    covers = {(s["artist"], s["album"]): (pictures.cover(s["artist"], s["album"]), "image/jpeg") for s in songs}
+    faces = {s["artist"]: (pictures.artist(s["artist"]), "image/jpeg") for s in songs}
+    fake.real_pictures = {"mf-" + s["id"]: covers[s["artist"], s["album"]] for s in songs}
+    fake.real_pictures.update({"ar-artist-of-" + s["id"]: faces[s["artist"]] for s in songs})
+    fake.demo_pictures = {**{f"album|{a}|{b}": v[0] for (a, b), v in covers.items()}, **{f"artist|{a}": v[0] for a, v in faces.items()}}
     decode, tracker, Style, measure_sound, hearer = stand_ins(songs)
     env = {"NAVIDROME_URL": fake.url, "NAVIDROME_USER": USER, "NAVIDROME_PASSWORD": PASSWORD, "DATA_DIR": os.path.join(folder, "data"),
            "MODELS_DIR": os.path.join(folder, "models"), "PORT": str(port)}
@@ -346,6 +353,34 @@ def record(base, app, songs):
         call(base, "/api/mixes/again", "POST", {"user": LISTENER, "tz": TZ})
         again.append(call(base, f"/api/mixes?tz={TZ}"))
     answers["mixes:again"] = again
+    # Each mix's own cover, as Siansa Beats drew it from the made-up art: kept once (answers["covers"]), and named in
+    # the mix where its address was ("demo-cover:3"); the shim puts the picture there when the page asks.
+    drawn, kept = {}, []
+
+    def with_covers(value):
+        if isinstance(value, dict):
+            cover = value.get("cover")
+            if isinstance(cover, str) and cover.startswith("api/mixes/cover/"):
+                if cover not in drawn:
+                    try:
+                        picture = pictures.small(call(base, "/" + cover + "&size=300", raw=True)[1], 240)
+                        if picture not in kept:
+                            kept.append(picture)
+                        drawn[cover] = f"demo-cover:{kept.index(picture)}"
+                    except (urllib.error.HTTPError, OSError):
+                        drawn[cover] = None  # no cover for it: the page shows its first song's
+                value["cover"] = drawn[cover]
+            for v in value.values():
+                with_covers(v)
+        elif isinstance(value, list):
+            for v in value:
+                with_covers(v)
+
+    for key in [k for k in answers if k.startswith("api/mixes") or k == "mixes:again"]:
+        with_covers(answers[key])
+    answers["covers"] = kept
+    if not kept:
+        raise SystemExit("None of the demo's mixes has a cover of its own (is Pillow installed?)")
     # Voice and mood: each line's songs, in each order, whole (the page asks for them a page at a time).
     for line in [x["key"] for x in answers["api/voice"]["lines"]]:
         for order in ("most", "least", "unsure"):
@@ -366,6 +401,30 @@ def record(base, app, songs):
 FILTERS = ("differ", "done", "failed")
 
 
+def discover():
+    """Listening › Discover, made up (demo/library.py's DISCOVER): the real one asks Deezer each night. Each release's
+    day is how many days before the demo is opened (``days_ago``): the shim turns it into a date then."""
+    def face(name):
+        return pictures.small(pictures.artist(name), 120)
+
+    def album(artist, row):
+        title, kind, when = row
+        out = {"title": title, "kind": kind, "cover": pictures.small(pictures.cover(artist, title), 120), "link": None}
+        out["days_ago" if isinstance(when, int) else "released"] = when
+        return out
+
+    d = library.DISCOVER
+    return {
+        "user": "", "made_hours_ago": 5, "working": False,
+        "seeds": [{"name": name, "weight": weight} for name, weight in d["seeds"]],
+        "artists": [{"name": name, "photo": face(name), "fans": fans, "albums": albums, "link": None, "because": like, "servers": ["main"]}
+                    for name, like, fans, albums in d["artists"]],
+        "releases": [{**album(artist, row), "artist": artist} for artist, *row in d["releases"]],
+        "missing": [{"artist": artist, "have": have, "total": total, "albums": [album(artist, row) for row in rows]}
+                    for artist, have, total, rows in d["missing"]],
+    }
+
+
 def tidy(answers, vocals, address):
     """What only this machine would say, said as a real one would: the models are there, the vocals are found, and
     the music server has a name that's no one's."""
@@ -374,6 +433,10 @@ def tidy(answers, vocals, address):
     status["vocals"].update(found)
     answers["api/vocals"].update(found)
     status.update({"device_name": "a made-up machine", "uptime_seconds": 86_400 * 12, "memory_mb": 412})
+    # The fingerprint model isn't here either: said as a machine that has it would, every song done.
+    prints = status.get("fingerprints")
+    if isinstance(prints, dict):
+        prints.update({"available": True, "device": "cuda", "problem": None, "done": prints.get("total", 0), "failed": 0, "waiting": 0})
 
     def renamed(value):
         if isinstance(value, dict):
@@ -394,8 +457,9 @@ def write(out, answers, details, at, name="beats-demo"):
 
     from beats import __version__
 
-    with open(os.path.join(HERE, "..", "beats", "page.html"), encoding="utf-8") as f:
-        page = f.read()
+    from beats import web
+
+    page = web.whole("page")  # the page as one file: its styles and script are kept apart (0.99)
     with open(os.path.join(HERE, "shim.js"), encoding="utf-8") as f:
         shim = f.read()
     # The page's pictures come from the music server: in the demo they're drawn (shim.js).
@@ -421,9 +485,10 @@ def write(out, answers, details, at, name="beats-demo"):
     tags = "".join(f'<script src="{file}?v={version(files[file])}"></script>\n' for file in (f"{name}.js", f"{name}-page.js"))
     files[f"{name}.html"] = (page[:start] + tags + page[end + len("</script>"):]).replace(
         "<title>Siansa Beats</title>", '<title>Siansa Beats demo</title>\n<meta name="robots" content="noindex">', 1)
-    os.makedirs(out, exist_ok=True)
+    # A tool run by hand: it writes where the one running it says, under their own account.
+    os.makedirs(out, exist_ok=True)  # NOSONAR
     for file, text in files.items():
-        with open(os.path.join(out, file), "w", encoding="utf-8") as f:
+        with open(os.path.join(out, file), "w", encoding="utf-8") as f:  # NOSONAR
             f.write(text)
     return {file: len(text.encode()) for file, text in files.items()}
 
@@ -444,7 +509,7 @@ ADDRESSES = {
     "not here": {"api/", "api/access/key", "api/access/password", "api/ai/test", "api/analyse-again", "api/analyse-all",
                  "api/analysis/start", "api/bad-blends/", "api/clean", "api/genres/about/fetch", "api/libraries/",
                  "api/listens/lastfm", "api/listens/remove", "api/listens/rename", "api/servers/",
-                 "api/servers/test", "api/style/model", "api/devices/",
+                 "api/servers/test", "api/servers/offers", "api/style/model", "api/devices/",
                  # files to download, and the API's own description
                  "api/bad-blends/export", "api/debug", "api/export.csv", "api/export.json", "api/failed/export",
                  "api/log/download", "api/v1/capabilities", "api/v1/openapi.json"},
@@ -472,6 +537,9 @@ def build(out, name="beats-demo"):
         listen(app, songs, at)
         app.config.secrets_left = []  # the stand-in's settings are no one's to tidy
         answers, details = record(base, app, songs)
+        # The page's pictures: each album's cover and each artist's picture, small, by the name the shim asks with.
+        answers["pictures"] = {name: pictures.small(data) for name, data in fake.demo_pictures.items()}
+        answers["api/discover"] = discover()
         fresh = app.vocals.status(fresh=True)
         return write(out, tidy(answers, {k: fresh[k] for k in ("separated", "none", "failed", "waiting")}, fake.url), details, at, name)
     finally:

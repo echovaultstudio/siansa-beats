@@ -411,7 +411,9 @@ class CleanTest(Service):
         self.assertEqual(r["cleared"], 1)
         again = self.call("/api/clean/preview")
         self.assertEqual([g["id"] for g in again["groups"] if g["id"].startswith("data:") and g["count"]], [])
-        page = open(os.path.join(os.path.dirname(__file__), "..", "beats", "page.html"), encoding="utf-8").read()
+        from beats import web
+
+        page = web.whole("page")
         script = page[page.index("// ---- clean the database"):page.index('$("clean-groups").addEventListener("change", drawCleanButton);')]
         self.assertIn('"Clear leftovers"', script)
         self.assertIn("the songs stay", script)
@@ -441,9 +443,6 @@ class CleanTest(Service):
         self.assertEqual(gone["count"], 3)
         self.assertIn("may still be scanning", gone["warning"])
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class CleanKeepsTheDatabaseWholeTest(Service):
@@ -522,3 +521,7 @@ class CleanKeepsTheDatabaseWholeTest(Service):
         worker._catch_up("t140", {"loudness", "map", "sound"})
         self.assertEqual(asked, [])
         self.assertEqual(store.integrity()["orphans"], {})
+
+
+if __name__ == "__main__":
+    unittest.main()

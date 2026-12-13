@@ -31,7 +31,7 @@ ALIASES = {
     "ambientmusic": "ambient", "chillout": "downtempo", "chill": "downtempo",
 }
 
-SPLIT = re.compile(r"\s*[/;|]\s*|\s*,\s*(?![^()]*\))")
+SEPARATORS = "/;|"  # and a comma, unless it stands inside brackets: "Rock (Hard, Heavy)" is one genre
 
 
 def key(name):
@@ -43,7 +43,22 @@ def key(name):
 
 def parts(tag):
     """The genres one tag names: "Electronic / Trance" is two, "Drum And Bass; Liquid Funk" two."""
-    return [p for p in SPLIT.split(tag or "") if p.strip()]
+    tag = tag or ""
+    # Read once from the end, so each comma knows whether the next bracket after it closes one (it's inside) or not: a
+    # pattern asking that of every comma read the rest of the tag again each time.
+    cuts, bracket = [], ""
+    for at in range(len(tag) - 1, -1, -1):
+        letter = tag[at]
+        if letter in SEPARATORS or (letter == "," and bracket != ")"):
+            cuts.append(at)
+        elif letter in "()":
+            bracket = letter
+    found, start = [], 0
+    for at in reversed(cuts):
+        found.append(tag[start:at].rstrip() if start == 0 else tag[start:at].strip())
+        start = at + 1
+    found.append(tag[start:] if start == 0 else tag[start:].lstrip())
+    return [p for p in found if p.strip()]
 
 
 class Taxonomy:

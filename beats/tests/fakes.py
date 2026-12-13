@@ -59,9 +59,15 @@ class FakeServer:
         self.native = True  # whether Navidrome's own API answers (else only Subsonic's made-up paths)
         self.native_one = True  # whether it answers for one song by its id (else only its list)
         self.played = {}  # song id -> plays, for Navidrome's own API's play counts
+        # API keys (0.100), as Navidrome has them from 0.65: {key: its user}. With any, the server says it offers them.
+        self.keys = {}
+        # What to answer the list of extensions with, in place of the list: an HTTP status, "page" (a web page, as
+        # a proxy's sign-in is) or ("failed", a Subsonic error's code).
+        self.extensions_status = None
         # Pictures (0.30): the cover ids ("mf-<song>") and artist ids ("ar-artist-of-<song>") that have one; any other
         # is answered with the stand-in, as Navidrome does: an ordinary picture marked "don't keep", with no version.
         self.pictures = set()
+        self.sent = {}  # a real picture's id -> how many of its bytes went out before the app had enough
         # Artist photos Navidrome's agents find, only once the artist is asked about (getArtistInfo2): until then the
         # artist's picture is the stand-in. {artist id: the photo's own address, or None to give it as a picture}.
         self.artist_photos, self.looked_up = {}, set()
@@ -83,8 +89,8 @@ class FakeServer:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def subsonic(self, body=None, error=None):
-                answer = {"status": "failed", "version": "1.16.1", "error": {"code": 40, "message": error}} if error \
+            def subsonic(self, body=None, error=None, code=40):
+                answer = {"status": "failed", "version": "1.16.1", "error": {"code": code, "message": error}} if error \
                     else {"status": "ok", "version": "1.16.1", "type": "navidrome", "serverVersion": "0.0-fake",
                           **(body or {})}
                 self.reply(200, {"subsonic-response": answer})
@@ -92,7 +98,7 @@ class FakeServer:
             def do_GET(self):
                 url = urllib.parse.urlparse(self.path)
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query, keep_blank_values=True).items()}
-                fake.requests.append((url.path, q))
+                fake.requests.append((url.path, dict(q)))  # as asked: q is added to below
                 if url.path == "/api/song" and fake.native:
                     if self.headers.get("X-ND-Authorization") not in [f"Bearer nd-{u}" for u in USERS]:
                         return self.reply(401, {"error": "login needed"})
@@ -115,16 +121,32 @@ class FakeServer:
                     return self.reply(200, PICTURE + b"photo-" + q.get("of", "").encode(), "image/jpeg")
                 if not url.path.startswith("/rest/"):
                     return self.reply(404, {"error": "not found"})
-                if q.get("t") != hashlib.md5((USERS.get(q.get("u"), "\0") + q.get("s", "")).encode()).hexdigest() \
+                method = url.path[len("/rest/"):].removesuffix(".view")
+                # What an OpenSubsonic app asks of the server itself (0.70: passed on by Siansa Beats' own /rest). Open,
+                # as it is on Navidrome: it's how an app learns the ways to sign in before it does.
+                if method == "getOpenSubsonicExtensions":
+                    if fake.extensions_status == "page":
+                        return self.reply(200, b"<!doctype html><title>Sign in</title>", "text/html")
+                    if isinstance(fake.extensions_status, tuple):
+                        return self.subsonic(error="no", code=fake.extensions_status[1])
+                    if fake.extensions_status:
+                        return self.reply(fake.extensions_status, {"error": "not now"})
+                    return self.subsonic({"openSubsonicExtensions": [{"name": "formPost", "versions": [1]}] + (
+                        [{"name": "apiKeyAuthentication", "versions": [1]}] if fake.keys else [])})
+                if "apiKey" in q:  # a key comes alone, and is one the server made
+                    if any(k in q for k in ("u", "p", "t", "s")):
+                        return self.subsonic(error="Multiple conflicting authentication mechanisms provided", code=43)
+                    if q["apiKey"] not in fake.keys:
+                        return self.subsonic(error="Invalid API key", code=44)
+                    q["u"] = fake.keys[q["apiKey"]]
+                elif q.get("t") != hashlib.md5((USERS.get(q.get("u"), "\0") + q.get("s", "")).encode()).hexdigest() \
                         or "p" in q:
                     return self.subsonic(error="Wrong username or password")
-                method = url.path[len("/rest/"):].removesuffix(".view")
                 by_id = {s["id"]: s for s in fake.songs}
                 if method == "ping":
                     return self.subsonic()
-                # What an OpenSubsonic app asks of the server itself (0.70: passed on by Siansa Beats' own /rest).
-                if method == "getOpenSubsonicExtensions":
-                    return self.subsonic({"openSubsonicExtensions": [{"name": "formPost", "versions": [1]}]})
+                if method == "tokenInfo":
+                    return self.subsonic({"tokenInfo": {"username": q["u"]}})
                 if method == "getUser":
                     return self.subsonic({"user": {"username": q.get("username"), "scrobblingEnabled": True,
                                                    "adminRole": False, "streamRole": True, "playlistRole": True}})
@@ -175,7 +197,21 @@ class FakeServer:
                         data, kind = fake.real_pictures[q["id"]]
                         if q.get("size") and q["id"] in getattr(fake, "cant_resize", ()):
                             return self.reply(500, b"can't resize", "text/plain")
-                        return self.reply(200, data, kind, {"ETag": '"v1"', "Cache-Control": "public, max-age=315360000"})
+                        # Sent a piece at a time, and how much went out is kept (fake.sent): an app that has what it
+                        # needs may hang up, as Siansa Beats does once an animated picture's first frame is in.
+                        self.send_response(200)
+                        for k, v in {"Content-Type": kind, "Content-Length": str(len(data)), "ETag": '"v1"',
+                                     "Cache-Control": "public, max-age=315360000"}.items():
+                            self.send_header(k, v)
+                        self.end_headers()
+                        fake.sent[q["id"]] = 0
+                        try:
+                            for at in range(0, len(data), 1 << 16):
+                                self.wfile.write(data[at:at + (1 << 16)])
+                                fake.sent[q["id"]] = at + (1 << 16)
+                        except OSError:
+                            self.close_connection = True
+                        return None
                     if q.get("id") in fake.pictures:
                         return self.reply(200, PICTURE + q["id"].encode(), "image/png",
                                           {"ETag": '"v1"', "Cache-Control": "public, max-age=315360000"})

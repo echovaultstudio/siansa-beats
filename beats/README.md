@@ -39,7 +39,8 @@ for the image, and about 4 GB of memory free while it works. An NVIDIA GPU makes
    step as it's done:
 
    - **Add your music server** (Settings › Servers): its address, user name and password, as you sign in to
-     Siansa.
+     Siansa. A Navidrome 0.65 or newer asks for an API key instead (made in Navidrome under your user's menu ›
+     Players & API keys, with Report Real Path switched on for it).
    - **Choose what to analyse** (Libraries): switch on the libraries you want and press **Start analysis**. Try one
      small library first: a song takes a few seconds on a GPU, much longer on a CPU. Compilations or audiobooks can
      be left off.
@@ -259,6 +260,84 @@ from your home network. The TV still gets a key of its own, encrypted to it, and
 added by that phone, where you can remove it. Its key lasts only as long as the phone's: removing the phone removes
 the TVs it added too, so a phone's key never leaves a key behind it. An app's key, a TV's key and the one shared key
 can't add anything.
+
+**The page opens quicker, and tells the browser what it may do (0.99.0).** The page's styles and script used to be
+sent whole on every visit. Now the browser keeps them: only the small page itself is sent fresh, and its styles and
+script come again only when a new version changes them. Nothing looks or works differently. Each page is also sent
+with rules for the browser: it runs scripts and loads styles only from Siansa Beats itself, sends forms and requests
+only back to it, and never shows the page inside another site's frame. So a script hidden in a song's title or a
+server's name wouldn't run even if it reached the page. If you show Siansa Beats inside a frame on a dashboard page,
+that no longer works: open it in its own tab. For anyone changing the page: its files are under `beats/static/`
+(the main page's in parts, one for each area, listed in order in `beats/web.py`), and a script written into the
+markup (`onclick=`, an inline `<script>`) won't run, so listen for the event in the script instead.
+
+**An AI address out on the internet gets https, and a clean-up of what SonarCloud found (0.99.1).** An address you type
+for your own AI service without `http://` or `https://` in front used to get `http://` always. That is still so at
+home (a private number such as `192.168.1.10:11434`, a one-word name such as `ollama`, or a name ending `.lan`,
+`.local`, `.home` or `.internal`), where Ollama and LM Studio serve it that way. Any other address now gets
+`https://`, so its key isn't sent for anyone on the way to read; type `http://` yourself if you do want it plain.
+Also: a tag with a very long run of spaces, commas or brackets no longer holds the analysis up for seconds, and the
+two scripts that fetch a model while the image is built work in a folder of their own.
+
+**Navidrome is signed in to with an API key (0.100.0).** Navidrome 0.65 and newer makes API keys: a key is made for one
+app alone and can be taken back at any time, and your password is never given out. Where the server offers keys,
+Siansa Beats now takes a key and nothing else: under **Settings › Servers** the user name and password boxes make way
+for an **API key** box once the address is typed. To make the key, in Navidrome open your user's menu › **Players &
+API keys**, make one for Siansa Beats, and switch on **Report Real Path** for it (that tells Siansa Beats where each
+file really is, which is how the same song is found on another server; with a password it asked Navidrome's own API,
+which takes no key). A server you added with its password before goes on working as it is: its line says **can
+change to an API key**, and **Edit** takes the key (the password is then no longer kept). A Navidrome older than
+0.65, or another Subsonic server without keys, is signed in to with its user name and password as before: the
+Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't change. For apps: `/api/servers` says
+`auth` (`key`, `password` or `sign-in`) and `offers_keys` for each server, and `POST /api/servers` takes `api_key`.
+
+**Debug details are switched under Settings › Maintenance (0.100.1).** The switch stood in the log's own toolbar, where
+it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
+costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
+
+**The library list and the vocals box no longer count every song at each ask (0.101.3).** On 47,000 songs the
+library list (GET /api/libraries) took half a second each time and the page asks for it twice as it opens; the
+settings' vocals box (GET /api/vocals) took 0.3 to 0.4 s and was asked four times in three seconds. Both counted
+over every song anew. The libraries' song counts are now kept until something is written, and the vocals box uses
+the counts the Overview already keeps. Which libraries are ticked and what each is left out of is still read at
+each ask, and after a change to the vocals' settings the counts are worked out then and there, as before. On a big
+library the counts themselves can be a few seconds behind a change.
+
+**Devices with access: one line each (0.101.3).** Under **Settings › Access** every device was a block of grey
+text (what it is, when it was added and by which, when it was last used and by which app) with its Remove in the
+middle of it. Each is now its name and **Remove** on one line; tap the name and the rest opens under it. The
+paragraph on how a TV, a phone or another app gets its key is folded under **How a device gets access**.
+
+**The artist list, Genres and the style models open without the wait on a big library (0.101.2).** On 47,000 songs
+the artist list took 2.2 s at each opening (every song was read three times: for the letters, the total and the
+page), Genres 1.5 s and the style models 1.0 s. The artist and album lists are now read once and kept until
+something is written; a letter or a next page is taken from the kept list. Where the list takes more than half a
+second to read, a change (a song added, analysed or failed) shows a few seconds later, at a look after the one
+that set the reading off, not at that look itself. A search, or one artist's albums, is read as
+before. The style models' counts are kept as the Overview's are. And a kept number is only waited for when it has
+changed and can be there within half a second: one that has merely got old, or takes longer than that to work out,
+is handed out as it is and worked out again behind the answer (Genres waited half a second each for two that take
+0.8 s and 3.5 s). All of these, and the cover samples, are made ready after a start, before the page is opened.
+
+**The page's status no longer waits behind the counts on a big library (0.101.1).** On a library of 47,000 songs
+the Overview's numbers (GET /api/status, asked every few seconds) took 1.2 s each time, and other pages waited with
+it. The counts over all songs take a second or so there; anything written anywhere set all of them off again at
+each ask, they held the database's readers, and every small read (the settings each request looks at) waited its
+turn behind them. Now the settings are answered from memory until something is written, a count that is slow to
+work out is worked out again at most every few seconds, no more than two of them at once, and the status doesn't
+wait for one known to be slow: it hands out the last numbers and the new ones are in a later answer. On a quick
+database nothing changes. A wrong password no longer holds the kept numbers up while it's checked. At debug the log
+names each number that took 0.1 s or more to work out.
+
+**The Mixes page's other times of day are ready before you look, and a huge animated cover no longer holds a picture up
+(0.101.0).** Tapping another time of day on **Mixes** (Morning, Evening, weekdays or weekend) made its mixes on the
+spot, one to four seconds, with the AI's names and covers up to twenty seconds behind. Every time of day is now made
+in the background, with its names and its covers, soon after a start and whenever the day, your listening or a
+setting changes: a tap shows them at once. With AI names on, that asks the AI for each time of day once a day (about
+ten small requests each for names and covers), where before it was only asked for the times you looked at. And an
+animated cover (one here is 139 MB) is no longer downloaded whole to show its first frame: Navidrome gives an
+animated WebP or PNG as it is whatever size is asked, so Siansa Beats now stops the download once the first frame is
+in (about a megabyte of that one).
 
 **Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
 Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the
@@ -537,15 +616,16 @@ Each page has its own address (`#songs`, `#loudness`…), so Back and bookmarks 
 | Your listening | **Listening** | This month beside the last, how you listen over all your history (My profile), and any month or year (Time machine), with charts |
 | What Beats found | **Your music** | One page with five tabs (0.83; five pages before). **Loudness**: how loud the songs are and how they start and end. **Keys**: each song's musical key. **Genres**: the genres heard from each song's sound, their descriptions, and every genre by songs. **Voice and mood**. **Similar music**: a song to try, with the albums and artists like it. The Siansa app reads all of it; nothing to set up |
 | Service | **Settings** | Six tabs (0.83; "Setup" before, one long page). **Servers**; **Analysis** (the models, the genre model, tempo changes, vocals and Only vocals); **AI**; **Access** (the page's password, the app's key); **Connect apps**; **Maintenance** (Clean database and Start over, from Libraries) |
-| | **Activity** | What was done, newest first; **Show detail** is the service's log, with Debug details. Tabs: **Bad blends** (the song changes marked as bad in Siansa Dev: a testing tool) and **Debug report** (the one file to send when asking for help) |
+| | **Activity** | What was done, newest first; **Show detail** is the service's log (Debug details are switched under Settings › Maintenance). Tabs: **Bad blends** (the song changes marked as bad in Siansa Dev: a testing tool) and **Debug report** (the one file to send when asking for help) |
 
 The old addresses still open the same thing (`#setup`, `#log`, `#blends`, `#keys`…). The Overview has one feed (the analysis log, only while something is analysed) and, under the tiles, each job in detail with its time left; that list was under Libraries.
 
 ### Several music servers, and several users of one
 
 Siansa Beats reads **Navidrome, Emby and Jellyfin**, as many as you have (0.23.0). Add each under
-**Settings › Servers**: its kind, a name, its address, a user name and password. **Edit** changes one (its name, or
-with its password its address, user or sign-in). It's only kept once it answers and takes the login (**Test** asks
+**Settings › Servers**: its kind, a name, its address, a user name and password, or for a Navidrome that offers them
+(0.65 and newer) an API key in their place (0.100). **Edit** changes one (its name, or with its password or key its
+address, user or sign-in). It's only kept once it answers and takes the login (**Test** asks
 without adding, and says why when it can't). Then tick its libraries under **Libraries**: they're read in the
 background, and the page shows which library is being read and how far.
 
@@ -563,7 +643,8 @@ background, and the page shows which library is being read and how far.
   found and by what ("4,012 already analysed from another server (4,012 by their file)"). So pointing Emby or Jellyfin
   at the folder Navidrome has costs a read of the library, not days of analysis.
 - **Navidrome's real paths** come from its own API (the one its web page uses), with the same user and password: the
-  path in the Subsonic API is made up from the tags unless the player is set to report real paths. A read asks for the
+  path in the Subsonic API is made up from the tags unless the player is set to report real paths. Signed in with an
+  API key (0.100), that API isn't open to Siansa Beats, so the key's player is the one to set: **Report Real Path** on. A read asks for the
   paths of the songs that have none kept, and for every song's once a week (0.46; asking for all of them at every
   read took most of a read on a big library).
 - **Another user of the same server** is added the same way (same kind and address, another user name): it sees the
@@ -752,7 +833,7 @@ same recording twice. Whose work the models and methods are is said under [Credi
 
 **The log.** Everything Siansa Beats does goes to the container's log (`docker compose logs -f siansa-beats`, or the
 app's Logs on TrueNAS) and to **Activity › Show detail** on the page: starting up, the libraries read, each song
-done or failed, errors with their traceback. Tick **Debug details** to add every step of every song with its times and
+done or failed, errors with their traceback. Tick **Debug details** (under **Settings › Maintenance**, 0.100.1) to add every step of every song with its times and
 sizes, what the model and the grid found, and every request to Navidrome with how long it took; it's kept across
 restarts, so turn it off when the problem is found (a pill at the top says while it's on). `LOG_LEVEL=debug` turns it
 on from the start. Passwords and tokens are never written: Navidrome's login token is taken out of every line.
@@ -908,7 +989,9 @@ Every change is tested by GitHub Actions (`.github/workflows/beats.yml` in this 
 - **Without the model**: the tempo, bar and comparison maths (`tests/test_grid.py`), and the whole service against
   a fake Navidrome (`tests/test_service.py`): the token login, libraries, the queue, failures, the
   page's API, the audio passing through with seeking, the CSV, the log and debug report (with no secrets in them),
-  pause and the password. `tests/test_page_script.py` checks the page's script parses.
+  pause and the password. `tests/test_page_script.py` checks the page's script parses, and `tests/test_web.py` that
+  the page's files are kept by the browser, that no other file is reached through them, and the page's rules for
+  the browser.
 - **Several servers** (`tests/test_match.py`, `tests/test_servers.py`): finding the same song on two servers by its
   file or tags and never by a guess; fake Emby and Jellyfin servers, each taking only its own way of logging in; a
   song another server has not analysed again; a song only the other has, analysed from it; a second user of one
@@ -946,10 +1029,13 @@ On the server, after setting it up:
 the website (siansa.app/beats-demo). It runs the service for a moment on a made-up library (`demo/library.py`: 24
 invented artists, their albums and songs, and two years of made-up listening) with stand-ins for the models, as the
 tests do, records every answer the page can ask for, and writes the page out with `demo/shim.js` in front of it, which
-answers from those. Pictures are drawn and each song gets a sound made in the browser, at its tempo and in its key.
+answers from those. Every album gets a cover and every artist a picture, drawn from its name (`demo/pictures.py`);
+the made-up music server hands them out, so the mixes get the covers Siansa Beats really draws from them. Discover
+shows made-up artists, new releases and missing albums (the real one asks Deezer). Each song gets a sound made in the
+browser, at its tempo and in its key.
 A switch or a number changed in the demo is kept until the page is closed; what needs a real service says so.
 
-    pip install -r demo/requirements.txt    # numpy and cryptography: no models
+    pip install -r demo/requirements.txt    # numpy, cryptography and Pillow: no models
     python3 demo/build.py <out folder>      # beats-demo.html and its three scripts, as plain files
     python3 demo/build.py --serve 8091      # the made-up service itself, to look at
 
@@ -1031,7 +1117,7 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 |---|---|---|
 | `STYLE_THREADS` | `2` | The style model's CPU threads. |
 | `STYLE_PRECISION` | `auto` | The style model on a GPU: `auto` hears in half precision on a card with tensor cores (an RTX, or any card of compute capability 7 or more; about twice as quick) and in full precision on older cards; `fp16` or `fp32` insist. The first real song is checked against the CPU either way, and half precision that strays goes back to full precision by itself, then to the CPU. |
-| `LOG_LEVEL` | `info` | `debug`: every step of every song in the log, from the start. The page's **Debug details** switch changes it while running and wins over this. |
+| `LOG_LEVEL` | `info` | `debug`: every step of every song in the log, from the start. The page's **Debug details** switch (Settings › Maintenance) changes it while running and wins over this. |
 | `BEATS_MODEL` | `final0` | `small0` is smaller and faster, a little less exact. Both are in the image. |
 | `BEATS_DEVICE` | `auto` | `auto` (the GPU when the container has one), `cpu`, `cuda`, `cuda:N`. Needs the `cuda` image for a GPU. |
 | `BEATS_FLOAT16` | `0` | `1`: half precision on a GPU. |
@@ -1056,7 +1142,7 @@ No secret is kept as plain text, and none belongs in the YAML (0.24.0).
 | The one key every app shared (before 0.97) | **Hashed** (SHA-256 of a random key). Listed under Setup › Access until you remove it; keys are now made one per app. |
 | A device's key | **Hashed** (SHA-256 of a random key, 0.96). A TV's or phone's is given once to it, encrypted to the public key in its code (0.97), and never shown; a key made on the page for an app is shown once. |
 | Emby's and Jellyfin's password | **Not kept.** It's used once to sign in; the sign-in token the server gives is kept, encrypted. If the server stops taking it (you signed its devices out), Edit the server and enter the password again. |
-| Navidrome's password | **Encrypted.** It can't be hashed: Siansa Beats has to say it to Navidrome each time, and a hash can't be said in its place. |
+| Navidrome's API key, or its password where it has no keys | **Encrypted.** It can't be hashed: Siansa Beats has to say it to Navidrome each time, and a hash can't be said in its place. Once a server is changed to a key, its password is no longer kept. |
 | A browser's sign-in | **Hashed** (SHA-256 of a random session token, 0.43). The token itself is only in the browser's cookie, which scripts can't read and other sites aren't sent; it lasts 30 days, and ends at Sign out, a changed password or a reset. |
 
 What's encrypted is locked with a key that isn't in the database: `BEATS_SECRET_KEY` from the container when you set

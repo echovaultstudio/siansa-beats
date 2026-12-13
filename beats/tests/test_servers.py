@@ -146,7 +146,7 @@ class ServersTest(Service):
         emby = self.media()
         added = self.add(emby, "Living room Emby")
         self.assertEqual(added, {"id": "emby", "kind": "emby", "name": "Living room Emby", "url": emby.url, "user": USER,
-                                 "default": False, "signed_in": True})
+                                 "default": False, "signed_in": True, "auth": "sign-in", "offers_keys": False})
         self.assertEqual(self.call("/api/libraries?server=emby"),
                          [{"id": "lib1", "name": "Music", "on": False, "songs": 0, "done": 0, "skip": []}])
         self.assertEqual(self.call("/api/libraries?server=emby", "POST", {"ids": ["lib1"]}), {"songs": 4, "queued": 0})
@@ -281,7 +281,7 @@ class ServersTest(Service):
         self.assertEqual(refused("/api/servers", body={**fields, "url": "http://127.0.0.1:1"})[0], 502)
         self.assertEqual(self.call("/api/servers")["servers"], [
             {"id": "main", "kind": "navidrome", "name": "Navidrome", "url": self.fake.url, "user": USER, "default": True,
-             "signed_in": True, "songs": 0, "libraries": []}])
+             "signed_in": True, "auth": "password", "offers_keys": False, "songs": 0, "libraries": []}])
         # Asked before it's added: what it is and what it has.
         self.assertEqual(self.call("/api/servers/test", "POST", fields)["libraries"], [{"id": "lib1", "name": "Music"}])
         self.assertEqual(self.add(jellyfin)["name"], "Jellyfin (test)")
@@ -497,6 +497,155 @@ class StoreLinksTest(unittest.TestCase):
         self.assertEqual(store.where("a"), [("emby", "e1")])
         self.assertEqual(store.counts("emby")["songs"], 1)
         store.close()
+
+
+class KeysTest(Service):
+    """0.100: a Navidrome that offers API keys (0.65 and newer) is signed in to with one and nothing else. The owner,
+    13 Dec 2026: "api forced if server offers it"."""
+
+    KEY = "nds_0123456789abcdefghijkl"
+
+    def other(self):
+        """Another Navidrome, one that offers API keys: KEY is its user "second"'s."""
+        from fakes import FakeServer
+
+        other = FakeServer(self.music).start()
+        self.addCleanup(other.stop)
+        other.keys = {self.KEY: "second"}
+        return other
+
+    def refused(self, path, body):
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call(path, "POST", body)
+        return e.exception.code, json.loads(e.exception.read())["error"]
+
+    def test_the_client_signs_in_with_a_key_alone(self):
+        other = self.other()
+        self.assertIs(Subsonic(self.fake_url(), "", "").offers_keys(), False)  # a server without keys says so
+        self.assertIs(Subsonic(other.url, "", "").offers_keys(), True)
+        # One that couldn't be asked hasn't said no: it isn't there, or it's in trouble (Gitar's review of #247).
+        self.assertIsNone(Subsonic("http://127.0.0.1:1", "", "", timeout=2).offers_keys())
+        for said in (503, 500, 403, 429, 401, "page", ("failed", 0), ("failed", 44)):  # in trouble, or a proxy's answer
+            other.extensions_status = said
+            self.assertIsNone(Subsonic(other.url, "", "").offers_keys(), said)
+        # A no is only a server saying it has no such list: no such page, or a Subsonic answer that wants a login
+        # for it or doesn't know it, as a server older than OpenSubsonic gives.
+        for said in (404, ("failed", 10), ("failed", 40), ("failed", 70)):
+            other.extensions_status = said
+            self.assertIs(Subsonic(other.url, "", "").offers_keys(), False, said)
+        other.extensions_status = None
+        client = Subsonic(other.url, "", "", api_key=self.KEY)
+        self.assertTrue(client.configured)
+        self.assertEqual(client.whose_key(), "second")
+        self.assertEqual([f["id"] for f in client.libraries()], ["1", "2"])
+        songs = client.all_songs(None)
+        self.assertEqual(len(songs), len(CATALOG))
+        # Navidrome's own API takes no key: it isn't asked, and the paths are the ones Subsonic gives.
+        self.assertFalse([r for r in other.requests if r[0] in ("/auth/login", "/api/song")])
+        self.assertTrue(all(s["path"] for s in songs))
+        with self.assertRaises(ServerError):
+            client.most_played(5)
+        # Every request carried the key and nothing beside it: no user name, no token, no password.
+        asked = [q for path, q in other.requests if path.startswith("/rest/") and "getOpenSubsonicExtensions" not in path]
+        self.assertTrue(asked)
+        for q in asked:
+            self.assertEqual(q.get("apiKey"), self.KEY)
+            self.assertFalse({"u", "t", "s", "p"} & set(q), q)
+        with self.assertRaises(ServerError) as e:
+            Subsonic(other.url, "", "", api_key="nds_wrongwrongwrongwrongwr").ping()
+        self.assertIn("Invalid API key", str(e.exception))
+
+    def fake_url(self):
+        from fakes import FakeServer
+
+        plain = FakeServer(self.music).start()
+        self.addCleanup(plain.stop)
+        return plain.url
+
+    def test_a_server_that_offers_keys_takes_a_key_and_no_password(self):
+        from beats.servers import KEY_ONLY
+
+        self.start()
+        other = self.other()
+        place = {"kind": "navidrome", "url": other.url}
+        self.assertEqual(self.call("/api/servers/offers", "POST", place), {"api_key": True})
+        self.assertEqual(self.call("/api/servers/offers", "POST", {"kind": "navidrome", "url": self.fake.url}), {"api_key": False})
+        # A password, right as it is, is refused, with where to make a key; tested or added.
+        for path in ("/api/servers/test", "/api/servers"):
+            self.assertEqual(self.refused(path, {**place, "user": "second", "password": SECOND_PASSWORD}), (400, KEY_ONLY))
+        self.assertEqual(self.refused("/api/servers", {**place, "api_key": "nds_wrongwrongwrongwrongwr"})[0], 502)
+        self.assertEqual(self.call("/api/servers/test", "POST", {**place, "api_key": self.KEY})["user"], "second")
+        added = self.call("/api/servers", "POST", {**place, "name": "Upstairs", "api_key": self.KEY})
+        self.assertEqual((added["id"], added["user"], added["auth"], added["signed_in"], added["offers_keys"]),
+                         ("navidrome", "second", "key", True, False))
+        # The same user of the same server isn't added twice, key or not.
+        self.assertIn("already here", self.refused("/api/servers", {**place, "api_key": self.KEY})[1])
+        # Its libraries are read with the key; the key is kept encrypted, and never shown.
+        self.assertEqual(self.call("/api/libraries?server=navidrome")[0]["id"], "1")
+        kept = json.dumps(self.app.servers._saved()) + json.dumps(self.call("/api/servers")) + json.dumps(self.call("/api/status"))
+        self.assertNotIn(self.KEY, kept)
+        saved = next(s for s in self.app.servers._saved() if s["id"] == "navidrome")
+        self.assertEqual((saved["auth"], saved["user"], self.app.vault.open(saved["secret"])), ("key", "second", self.KEY))
+        # A server that offers keys and can't say so just now isn't taken for one without them: its password isn't
+        # said to it, tested or added, and what it failed to say isn't kept as a no (Gitar's review of #247).
+        other.extensions_status = 503
+        self.app.servers._offers.clear()
+        third = {**place, "user": USER, "password": PASSWORD}
+        for path in ("/api/servers/test", "/api/servers"):
+            code, why = self.refused(path, third)
+            self.assertEqual(code, 502)
+            self.assertIn("didn't answer whether it signs in with API keys", why)
+        self.assertFalse([q for path, q in other.requests if "t" in q and q.get("u") == USER])  # no password token went
+        self.assertEqual(self.call("/api/servers/offers", "POST", place), {"api_key": False})  # the form: not known
+        for said in (403, "page", ("failed", 0)):
+            other.extensions_status = said
+            self.assertEqual(self.refused("/api/servers", third)[0], 502, said)
+        other.extensions_status = None
+        self.assertEqual(self.refused("/api/servers", third), (400, KEY_ONLY))  # asked again at once, and now it says
+        # A no it gave is believed for the page's list, but not for a sign-in: it's asked again, as it may have been
+        # updated since (here: it had no keys a moment ago).
+        keys, other.keys = other.keys, {}
+        self.app.servers._offers.clear()
+        self.assertEqual(self.call("/api/servers/offers", "POST", place), {"api_key": False})
+        other.keys = keys
+        self.assertEqual(self.refused("/api/servers", third), (400, KEY_ONLY))
+        # Its name alone changes without the key; its address doesn't.
+        self.assertEqual(self.call("/api/servers/navidrome", "POST", {"name": "Attic"})["name"], "Attic")
+        self.assertIn("API key is needed", self.refused("/api/servers/navidrome", {"url": "http://elsewhere"})[1])
+        self.assertEqual(self.call("/api/servers/navidrome", "POST", {"api_key": self.KEY})["auth"], "key")
+
+    def test_a_server_added_by_password_goes_on_and_changes_to_a_key(self):
+        from beats.servers import KEY_ONLY
+
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        # The server is updated and now offers keys: nothing stops, and the page is told it could change.
+        self.fake.keys = {self.KEY: USER}
+        self.app.servers._offers.clear()
+        self.assertEqual(self.call("/api/libraries")[0]["id"], "1")
+        deadline = time.time() + 10
+        while time.time() < deadline and not self.call("/api/servers")["servers"][0]["offers_keys"]:
+            time.sleep(0.05)
+        main = self.call("/api/servers")["servers"][0]
+        self.assertEqual((main["auth"], main["offers_keys"], main["signed_in"]), ("password", True, True))
+        # Typing the password again doesn't sign in: from here it's a key.
+        self.assertEqual(self.refused("/api/servers/main", {"password": PASSWORD}), (400, KEY_ONLY))
+        songs = self.call("/api/status")["counts"]
+        changed = self.call("/api/servers/main", "POST", {"api_key": self.KEY})
+        self.assertEqual((changed["auth"], changed["offers_keys"], changed["user"]), ("key", False, USER))
+        saved = self.app.servers._saved()[0]
+        self.assertEqual(self.app.vault.open(saved["secret"]), self.KEY)  # the password is gone from what's kept
+        self.assertNotIn(PASSWORD + "-", json.dumps(saved))
+        # The same server, the same songs: nothing is analysed again, and it reads with the key from now on.
+        self.fake.requests.clear()
+        self.assertEqual(self.call("/api/libraries")[0]["id"], "1")
+        self.assertEqual(self.call("/api/status")["counts"], songs)
+        self.assertTrue(all(q.get("apiKey") == self.KEY and "t" not in q for path, q in self.fake.requests if path.startswith("/rest/")))
+        # A key that belongs to someone already here isn't taken for this one.
+        self.fake.keys["nds_secondsecondsecondseco"] = "second"
+        self.call("/api/servers", "POST", {"kind": "navidrome", "url": self.fake.url, "api_key": "nds_secondsecondsecondseco"})
+        self.assertIn("already here", self.refused("/api/servers/main", {"api_key": "nds_secondsecondsecondseco"})[1])
 
 
 if __name__ == "__main__":

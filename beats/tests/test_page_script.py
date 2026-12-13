@@ -3,11 +3,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
 
-PAGE = os.path.join(os.path.dirname(__file__), "..", "beats", "page.html")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from beats import web  # noqa: E402
 
 
 def _scripts(page):
@@ -37,7 +39,7 @@ def _scripts(page):
 class PageScriptTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_page_script_parses(self):
-        script = "\n".join(_scripts(open(PAGE, encoding="utf-8").read()))
+        script = "\n".join(_scripts(web.whole("page")))
         self.assertTrue(script.strip())
         with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
             f.write(script)
@@ -50,7 +52,7 @@ class PageScriptTest(unittest.TestCase):
     def test_the_menu_and_the_pages_match_and_nothing_old_is_said(self):
         """0.43 (the owner, 13 Nov: pages still spoke of things since removed): every menu entry has its page and the
         script knows it; and the page says nothing of AudioMuse-AI or a plugin, which Siansa Beats no longer has."""
-        page = open(PAGE, encoding="utf-8").read()
+        page = web.whole("page")
         menu = re.findall(r'<a href="#(\w+)" data-view="(\w+)"', page)
         self.assertEqual([a for a, _ in menu], [b for _, b in menu])
         sections = set(re.findall(r'<section data-view="(\w+)"', page))
@@ -74,7 +76,7 @@ class PageScriptTest(unittest.TestCase):
         self.assertIn("mix", sections)
         for gone in ("audiomuse", "plugin"):
             self.assertNotIn(gone, page.lower(), gone)
-        signin = open(os.path.join(os.path.dirname(PAGE), "signin.html"), encoding="utf-8").read()
+        signin = web.whole("signin")
         self.assertIn("beats.reset", signin)  # the way back in is said where it's needed
         self.assertNotIn("audiomuse", signin.lower())
 
@@ -83,7 +85,7 @@ class ListeningTabsTest(unittest.TestCase):
     def test_four_tabs_on_one_line_and_settings_behind_the_cog(self):
         """0.91.2 (the owner, 9 Dec: "fix the nav bar… put a cog symbol in header for settings"): Listening's tabs are
         four, as its one-line grid has four columns, and its settings open from the cog in the heading."""
-        page = open(PAGE, encoding="utf-8").read()
+        page = web.whole("page")
         tabs = page[page.index('<div class="tm-tabs"'):page.index('<div class="card tm-empty"')]
         self.assertEqual(re.findall(r'data-tab="(\w+)"', tabs), ["month", "profile", "machine", "discover"])
         self.assertNotIn("repeat(5", "".join(re.findall(r"\.tm-tabs \{[^}]*\}", page)))
@@ -94,9 +96,6 @@ class ListeningTabsTest(unittest.TestCase):
         self.assertIn('tmTab(tm.tab === "settings" ? (tm.before || "month") : "settings")', page)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class PageDownloadsTest(unittest.TestCase):
     def test_mix_settings_have_a_page_of_their_own_with_a_place_for_every_setting(self):
@@ -105,7 +104,7 @@ class PageDownloadsTest(unittest.TestCase):
         placed on one of its cards, once, so none is left under More. 0.89 (7 Dec: "a lot more user-friendly… even on
         small mobile screens"): five topics as tabs, each of the three groups of mixes with a card for its covers."""
         from beats import mix_settings
-        page = open(PAGE, encoding="utf-8").read()
+        page = web.whole("page")
         self.assertIn('<section data-view="mixsettings">', page)
         mixes = page[page.index('<section data-view="mixes">'):page.index('<section data-view="mixsettings">')]
         self.assertIn('href="#mixsettings"', mixes)
@@ -124,8 +123,52 @@ class PageDownloadsTest(unittest.TestCase):
     def test_downloads_are_plain_links(self):
         """0.50.2 (the owner, 16 Nov: "it should just stream the download until completion"): every Download button is
         a plain link the browser downloads as it comes, as Beats streams it; the page doesn't fetch it whole first."""
-        page = open(PAGE, encoding="utf-8").read()
+        page = web.whole("page")
         links = re.findall(r'<a [^>]*href="([^"]+)"[^>]*\bdownload\b', page)
         self.assertGreaterEqual(len(links), 5)
         self.assertNotIn('closest("a[download]")', page)
         self.assertNotIn("createObjectURL", page)
+
+
+class DebugSwitchTest(unittest.TestCase):
+    """0.100.1 (the owner, 13 Dec 2026: "move log severity settings into maintenance, so we are not logging debug in
+    production"): the switch is a card of Settings › Maintenance, and the log's toolbar only says whether it's on."""
+
+    def test_the_switch_is_under_maintenance_and_not_in_the_log(self):
+        page = web.whole("page")
+        self.assertEqual(page.count('id="log-debug"'), 1)
+        card = page[page.rindex('<div class="card"', 0, page.index('id="log-debug"')):page.index('id="log-debug"')]
+        self.assertIn('data-part="maintenance"', card)
+        self.assertIn("<h3>Debug details</h3>", card)
+        toolbar = page[page.index('id="log-card"'):page.index('id="log"', page.index('id="log-card"'))]
+        self.assertNotIn("<input", toolbar)
+        self.assertIn('id="log-level-note"', toolbar)
+        self.assertIn("Settings › Maintenance", page[page.index("function drawLogLevel"):page.index("function drawLogLevel") + 700])
+
+
+class DevicesListTest(unittest.TestCase):
+    """0.101.3 (the owner, 13 Dec 2026, with a picture of Settings › Access on a phone, each device three lines of
+    grey text with its Remove in the middle: "tidy up this. So it's all on one line and an i symbol or similar for
+    more info"): a device is its name and Remove; the rest opens under the name."""
+
+    def test_a_device_is_one_line_with_its_details_folded_under_the_name(self):
+        page = web.whole("page")
+        self.assertIn('<ul class="servers" id="devices">', page)  # the list the music servers have
+        draw = page[page.index("async function drawDevices"):page.index('$("devices").addEventListener')]
+        row = draw[draw.index("r.devices.map"):draw.index("if (r.shared)")]
+        summary = row[row.index("<summary>"):row.index("</summary>")]
+        self.assertIn("esc(d.name)", summary)
+        for detail in ("d.added", "d.added_by", "lastUsed(", "DEVICE_KIND"):
+            self.assertNotIn(detail, summary, detail)  # not on the line...
+            self.assertIn(detail, row[row.index("</summary>"):row.index("</details>")], detail)  # ...but under it
+        self.assertIn('data-device="${esc(d.id)}"', row[row.index("</details>"):])  # Remove beside it, not inside
+        self.assertIn("data-added=", row)
+        # How a device is added is folded away too, word for word what it said.
+        told = page[page.index("<h4>Devices with access</h4>"):page.index('id="devices"')]
+        self.assertIn('<details class="how"><summary>How a device gets access</summary>', told)
+        self.assertIn("its key reaches it encrypted to a key only it has", told)
+        self.assertIn("Each has a key of its own; remove one and only it stops working.</p>", told)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -83,7 +83,8 @@ class MediaBrowser:
 
     def _open(self, path, token=None, body=None, headers=None, timeout=None):
         """One request, opened. Raises :class:`_Refused` for HTTP 401 with a token (an old login)."""
-        request = urllib.request.Request(self.url + safe_path(path), data=json.dumps(body).encode() if body is not None else None,
+        # safe_path (above) refuses any path with a part that would climb to another address on the server.
+        request = urllib.request.Request(self.url + safe_path(path), data=json.dumps(body).encode() if body is not None else None,  # NOSONAR
                                          headers={"Content-Type": "application/json", "Accept": "application/json",
                                                   **self._headers(token), **(headers or {})})
         try:

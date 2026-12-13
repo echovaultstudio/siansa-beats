@@ -122,9 +122,6 @@ class MelTest(unittest.TestCase):
         self.assertLess(float(np.abs(ours - theirs).max()), 0.001)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class PrecisionAndPassesTest(unittest.TestCase):
     """Half precision and several songs in one pass (0.41, the owner, 13 Nov): what's chosen, and that a pass gives
@@ -185,3 +182,7 @@ class PrecisionAndPassesTest(unittest.TestCase):
         self.assertEqual(m.songs_at_once, 1)
         self.assertFalse(m.one_at_a_time("again"))  # said once
         self.assertIn("one song at a time", m.problem)
+
+
+if __name__ == "__main__":
+    unittest.main()

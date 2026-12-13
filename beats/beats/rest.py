@@ -104,7 +104,7 @@ def render(answer, params):
         if wanted == "jsonp" and re.fullmatch(r"[A-Za-z_$][\w$.]*", callback):
             return f"{callback}({body});", "application/javascript; charset=utf-8"
         return body, "application/json; charset=utf-8"
-    xml = _element("subsonic-response", {"xmlns": "http://subsonic.org/restapi", **answer})
+    xml = _element("subsonic-response", {"xmlns": "http://subsonic.org/restapi", **answer})  # NOSONAR: a name, as the Subsonic API spells it; nothing is fetched from it
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + xml, "application/xml; charset=utf-8"
 
 

@@ -172,6 +172,8 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self._writing = threading.local()  # how deep this thread is in a change: it reads its own change, not a reader's
         self._readers = None
+        self._settings = {}  # key -> (the database's version it was read at, its text): see setting()
+        self._watch, self._watch_lock = None, threading.Lock()  # a connection that only says the database's version
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")  # safe with WAL, and each change no longer waits for the disk twice
         with self._write():
@@ -235,6 +237,9 @@ class Store:
                 reader.execute("PRAGMA query_only=ON")
                 reader.execute("PRAGMA busy_timeout=10000")
                 self._readers.put(reader)
+            self._watch = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+            self._watch.execute("PRAGMA query_only=ON")
+            self._watch.execute("SELECT 1 FROM settings LIMIT 1").fetchall()  # opened, so its version is of now
 
     def _to_links(self):
         """0.23.0: what the songs' files and tags are compared by, and each song's link to the container's own server
@@ -257,6 +262,10 @@ class Store:
         with self.lock:
             while self._readers is not None and not self._readers.empty():
                 self._readers.get().close()
+            with self._watch_lock:
+                if self._watch is not None:
+                    self._watch.close()
+                    self._watch = None
             self.db.close()
 
     @contextlib.contextmanager
@@ -973,9 +982,30 @@ class Store:
             styles.setdefault(song, label)
         return years, styles
 
+    def _version(self):
+        """A number that moves whenever anything is written to the database, by this service or from outside (the
+        password tool, ``python -m beats.reset``); None when it can't be said (a database in memory). SQLite's own
+        ``data_version``, asked of a connection that does nothing else: it reads no page of the database."""
+        if self._watch is None:
+            return None
+        with self._watch_lock:
+            return self._watch.execute("PRAGMA data_version").fetchone()[0]
+
     def setting(self, key, default=None):
-        rows = self._rows("SELECT value FROM settings WHERE key=?", (key,))
-        return json.loads(rows[0]["value"]) if rows else default
+        """What's kept under ``key``. Answered from memory while nothing was written to the database since it was
+        read (0.101.1, the owner's log, 13 Dec 2026: GET /api/status took 1.2 s each time, "the rest 1.0 s": every
+        request reads a handful of settings, and each read waited its turn for a database reader behind the counts
+        over all songs). Its text is kept, not the value: each ask has its own."""
+        version = None if getattr(self._writing, "depth", 0) else self._version()
+        if version is None:  # inside a change (this thread reads its own), or a database without versions
+            rows = self._rows("SELECT value FROM settings WHERE key=?", (key,))
+            return json.loads(rows[0]["value"]) if rows else default
+        kept = self._settings.get(key)
+        if kept is None or kept[0] != version:
+            rows = self._rows("SELECT value FROM settings WHERE key=?", (key,))
+            # Marked with the version from before the read: a change written meanwhile is read at the next ask.
+            kept = self._settings[key] = (version, rows[0]["value"] if rows else None)
+        return json.loads(kept[1]) if kept[1] is not None else default
 
     def set_setting(self, key, value):
         with self._write():
@@ -1451,6 +1481,44 @@ class Store:
             only = row.pop("other")
             row["artist"] = only if albums and row["others"] == 1 else None
         return {"rows": rows, "total": total, "letters": letters}
+
+    def browse_all(self, kind, server=None):
+        """Every artist or album (``kind``) of ``server``, by name, as :meth:`browse` counts them: the whole list in
+        one read, for :meth:`browse_page` to take a page from (0.101.2, the owner's log, 13 Dec 2026: the artist
+        list took 2.2 s at each opening; :meth:`browse` reads every song three times, for the letters, the total and
+        the page)."""
+        albums = kind == "albums"
+        named = self.NAMED.format("s.album" if albums else "s.artist")
+        other = self.NAMED.format("s.artist" if albums else "s.album")
+        where, args = ("", ()) if server is None else (" WHERE s.id IN (SELECT song_id FROM links WHERE server=?)", (server,))
+        return self._rows(
+            f"SELECT {named} AS name, COUNT(*) AS songs, COUNT(DISTINCT {other} COLLATE NOCASE) AS others, "
+            f"MIN({other}) AS other, SUM(CASE WHEN j.state='done' THEN 1 ELSE 0 END) AS done, "
+            "SUM(CASE WHEN j.state='failed' THEN 1 ELSE 0 END) AS failed "
+            f"FROM songs s LEFT JOIN jobs j ON j.song_id=s.id{where} GROUP BY name COLLATE NOCASE "
+            "ORDER BY name COLLATE NOCASE", args)
+
+    @staticmethod
+    def browse_page(groups, kind, letter=None, look=False, limit=25, offset=0):
+        """:meth:`browse`'s answer from :meth:`browse_all`'s list: those starting with ``letter``, with a failed song
+        (``look``), a page of them. The same as :meth:`browse` gives when nothing is searched for and no artist is
+        asked; ``groups`` is left as it is."""
+        if look:
+            groups = [g for g in groups if g["failed"] > 0]
+        letters = sorted({(g["name"][:1].upper() if "A" <= g["name"][:1].upper() <= "Z" else "#") for g in groups})
+        letter = (letter or "").strip().upper()[:1]
+        if letter:
+            def first(name):  # as SQLite's UPPER: the letters a to z only
+                start = name[:1]
+                return start.upper() if start.isascii() else start
+
+            groups = [g for g in groups if (first(g["name"]) == letter if "A" <= letter <= "Z" else not "A" <= first(g["name"]) <= "Z")]
+        rows = []
+        for group in groups[int(offset):int(offset) + int(limit)]:
+            row = {k: v for k, v in group.items() if k != "other"}
+            row["artist"] = group["other"] if kind == "albums" and group["others"] == 1 else None
+            rows.append(row)
+        return {"rows": rows, "total": len(groups), "letters": letters}
 
     def overview(self, model, find=None, state=None, limit=None, song_id=None, server=None, letter=None, artist=None,
                  album=None):

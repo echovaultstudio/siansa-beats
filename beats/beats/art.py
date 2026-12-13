@@ -32,16 +32,17 @@ MOST_BYTES = 8 * 1024 * 1024  # a still picture is never bigger than this
 MOST_ANIMATED = 256 * 1024 * 1024  # an animated cover may be (the owner's library has one of 130 MB): only its first frame is kept
 
 
-def stills(data, sizes=SIZES):
+def stills(data, sizes=SIZES, always=False):
     """``{size: JPEG bytes}`` of the first frame of an animated picture (or of one too big to keep as it is), no wider
-    or taller than each size; None for an ordinary still picture, or when it can't be read (no Pillow, a broken file)."""
+    or taller than each size; None for an ordinary still picture, or when it can't be read (no Pillow, a broken file).
+    ``always``: of a still picture too, for a first frame that came by itself at the animation's full size (0.101)."""
     try:
         from PIL import Image
     except ImportError:
         return None
     try:
         with Image.open(io.BytesIO(data)) as picture:
-            if not getattr(picture, "is_animated", False) and len(data) <= MOST_BYTES:
+            if not always and not getattr(picture, "is_animated", False) and len(data) <= MOST_BYTES:
                 return None
             picture.seek(0)
             frame = picture.convert("RGB")
@@ -150,10 +151,20 @@ class Art:
                 return None
             if not found or not found[0] or len(found[0]) > MOST_ANIMATED:
                 continue
-            made = stills(found[0])
+            alone = len(found) > 2 and bool(found[2])  # the first frame alone was fetched, not the whole animation
+            made = stills(found[0], always=alone)
             if made:
-                _log.info("The %s picture of %s is animated (%.1f MB): its first frame is shown", kind, song_id, len(found[0]) / 1e6)
+                _log.info("The %s picture of %s is animated%s: its first frame is shown", kind, song_id,
+                          "" if alone else f" ({len(found[0]) / 1e6:.1f} MB)")
                 return found[0], found[1], made
+            if alone:
+                # Not made smaller: without Pillow the frame is kept as it came (a still picture of its own); with
+                # it, a frame that can't be read is no picture.
+                try:
+                    import PIL  # noqa: F401
+                    continue
+                except ImportError:
+                    return found[:2] if len(found[0]) <= MOST_BYTES else None
             if len(found[0]) <= MOST_BYTES:
                 return found
         _log.info("No %s picture of %s: none of its servers has one now (asked again in %d min)", kind, song_id, NONE_FOR // 60)
