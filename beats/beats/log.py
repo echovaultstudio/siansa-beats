@@ -29,7 +29,7 @@ ANALYSIS = frozenset(("worker", "analyser", "hear", "fingerprint", "vocals", "st
 ANALYSIS_SECONDS = 600  # older lines are of a run before
 
 # Query parameters and headers that carry a secret: Subsonic's token, salt and password, API keys, bearer tokens.
-_SECRET_PARAM = re.compile(r"(?i)([?&](?:t|s|p|password|token|api_?key|apikey|jwt|access_token)=)[^&\s\"']*")
+_SECRET_PARAM = re.compile(r"(?i)([?&](?:t|s|p|password|token|api_?key|jwt|access_token)=)[^&\s\"']*")
 _BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+")
 _SECRET_KEY = re.compile(r"(?i)\b((?:password|token|api_?key|secret)\s*[=:]\s*)[^\s,;\"']+")
 

@@ -14,6 +14,7 @@ the listener and the sound words to steer by, for a vibe, Today's mix, Flow's wo
 and mood in words, three of its artists and its tags. Never a listener's name or history.
 """
 
+import ipaddress
 import json
 import re
 import threading
@@ -63,9 +64,26 @@ BANNED = re.compile(r"\b(sun|suns|sunny|sunshine|sunlit|sunrise|sunset|summer|su
                     r"dawn|dusk|noon|weekend|monday|friday)\b", re.I)
 
 
+HOME_NAMES = (".local", ".lan", ".home", ".internal", ".home.arpa", ".localhost")
+
+
+def at_home(host):
+    """Whether ``host`` (as typed, with or without a port) is on your own network: a private or local number, a name
+    of one word ("ollama") or one your router gives out ("nas.lan")."""
+    name = host.rsplit("@", 1)[-1].strip().lower()
+    name = name[1:].split("]", 1)[0] if name.startswith("[") else name.split(":", 1)[0] if name.count(":") <= 1 else name
+    try:
+        number = ipaddress.ip_address(name)
+        return number.is_private or number.is_loopback or number.is_link_local
+    except ValueError:
+        return "." not in name or name == "localhost" or name.endswith(HOME_NAMES)
+
+
 def completions_url(provider, typed=""):
-    """The chat completions call for ``provider``: its own address, or ``typed`` for one on your network
-    ("192.168.1.10:11434" gets http:// and /v1, as Ollama and LM Studio serve it). None without one."""
+    """The chat completions call for ``provider``: its own address, or ``typed`` for one you run yourself
+    ("192.168.1.10:11434" gets http:// and /v1, as Ollama and LM Studio serve it at home). An address out on the
+    internet typed without http:// or https:// gets https:// (0.99.1), so its key isn't sent for anyone on the way to
+    read; type http:// yourself to have it that way. None without an address."""
     if provider not in PROVIDERS:
         return None
     base = PROVIDERS[provider][1]
@@ -73,7 +91,9 @@ def completions_url(provider, typed=""):
         typed = str(typed or "").strip().rstrip("/")
         if not typed:
             return None
-        base = typed if "://" in typed else "http://" + typed
+        if "://" not in typed:  # plain http only at home, where Ollama and LM Studio serve it that way
+            typed = ("http://" if at_home(typed.split("/", 1)[0]) else "https://") + typed  # NOSONAR
+        base = typed
         if not base.split("://", 1)[1].partition("/")[2]:
             base += "/v1"
     return base + "/chat/completions"

@@ -47,12 +47,12 @@ def shared_end(a, b):
     return n
 
 
-_ARTISTS = re.compile(r"\s*(?:[•;/,&+]|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\bvs\.?|\bx\b)\s*")
+_ARTISTS = re.compile(r"[•;/,&+]|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\bvs\.?|\bx\b")
 
 
 def artists(text):
     """The artists of a song as compared: ``"A • B"``, ``"A; B"`` and ``"B feat. A"`` are the same two."""
-    return " | ".join(sorted({a for a in _ARTISTS.split(_text(text)) if a}))
+    return " | ".join(sorted({a.strip() for a in _ARTISTS.split(_text(text)) if a.strip()}))
 
 
 def meta(song):

@@ -1178,7 +1178,7 @@ class App:
         worker, style = self.worker, self.style
         available = bool(style is not None and style.available)
         spec = getattr(style, "spec", None)
-        out = {"available": available, "loaded": bool(available and style.loaded),
+        out = {"available": available, "loaded": bool(style is not None and style.available and style.loaded),
                "device": getattr(style, "backend", None), "precision": getattr(style, "precision", None),
                "problem": getattr(style, "problem", None), "checked": getattr(style, "checked", None),
                "model": spec.id if spec else None, "model_name": spec.name if spec else None}

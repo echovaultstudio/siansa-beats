@@ -76,7 +76,9 @@ class Vault:
             return False
         # A password that was right once this run is remembered, so a request that carries it isn't slow every time.
         # Kept in memory only, under a key made anew at each start, and with a password hash, not a plain one.
-        mark = hashlib.scrypt((stored + "\0" + given).encode(), salt=self._run_key, n=16, r=8, p=1, dklen=32)
+        # Light on purpose: this mark never leaves memory and dies with the run; the stored hash it stands for is made
+        # with the strong settings (SCRYPT, hash_password above).
+        mark = hashlib.scrypt((stored + "\0" + given).encode(), salt=self._run_key, n=16, r=8, p=1, dklen=32)  # NOSONAR
         if mark in self._seen:
             return True
         try:

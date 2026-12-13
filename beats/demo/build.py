@@ -422,9 +422,10 @@ def write(out, answers, details, at, name="beats-demo"):
     tags = "".join(f'<script src="{file}?v={version(files[file])}"></script>\n' for file in (f"{name}.js", f"{name}-page.js"))
     files[f"{name}.html"] = (page[:start] + tags + page[end + len("</script>"):]).replace(
         "<title>Siansa Beats</title>", '<title>Siansa Beats demo</title>\n<meta name="robots" content="noindex">', 1)
-    os.makedirs(out, exist_ok=True)
+    # A tool run by hand: it writes where the one running it says, under their own account.
+    os.makedirs(out, exist_ok=True)  # NOSONAR
     for file, text in files.items():
-        with open(os.path.join(out, file), "w", encoding="utf-8") as f:
+        with open(os.path.join(out, file), "w", encoding="utf-8") as f:  # NOSONAR
             f.write(text)
     return {file: len(text.encode()) for file, text in files.items()}
 
