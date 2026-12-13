@@ -1019,10 +1019,14 @@ class ServiceTest(Service):
         shown = self.call("/api/tv/check", "POST", {"pk": pk}, password="", headers=cookie)["check"]
         self.assertRegex(shown, r"^\d{3} \d{3}$")
         self.assertEqual(self.call(f"/api/tv/check?pk={pk}", password="", headers=cookie)["check"], shown)  # the old way
-        for bad in ({"pk": "short"}, {"pk": 7}, {}):
+        for bad in ({"pk": "short"}, {"pk": 7}, {}, [], ["pk"], "pk", 7):  # not a key, or not an object at all
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call("/api/tv/check", "POST", bad, password="", headers=cookie)
             self.assertEqual(caught.exception.code, 400, bad)
+        # The same for the requests that are open to anyone: a body that isn't an object is answered, not dropped.
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/signin", "POST", ["s3cret"], password="")
+        self.assertEqual(caught.exception.code, 401)
         # The device asks while its code shows: nothing yet, and it needs no key to ask.
         self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), {"waiting": True})
         added = self.call("/api/tv/add", "POST", {"code": code, "name": "Living room", "pk": pk}, password="", headers=cookie)

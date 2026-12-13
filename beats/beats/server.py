@@ -1602,13 +1602,16 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"started": True, "importing": dict(app.listens.importing)})
 
     def _body(self):
+        """What a request sent, as a dict: empty when it sent nothing, something that isn't JSON, or JSON that isn't an
+        object (a list, a word, a number), so every reader's ``.get`` holds and answers as it does for a missing value."""
         length = int(self.headers.get("Content-Length") or 0)
         if not length:
             return {}
         try:
-            return json.loads(self.rfile.read(min(length, 1 << 20)) or b"{}")
+            body = json.loads(self.rfile.read(min(length, 1 << 20)) or b"{}")
         except ValueError:
             return {}
+        return body if isinstance(body, dict) else {}
 
     def _server(self, query):
         """The id of the server a request is about (``?server=``, its id or name; the default without it), or None
