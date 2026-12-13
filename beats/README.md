@@ -270,6 +270,14 @@ that no longer works: open it in its own tab. For anyone changing the page: its 
 (the main page's in parts, one for each area, listed in order in `beats/web.py`), and a script written into the
 markup (`onclick=`, an inline `<script>`) won't run, so listen for the event in the script instead.
 
+**An AI address out on the internet gets https, and a clean-up of what SonarCloud found (0.99.1).** An address you type
+for your own AI service without `http://` or `https://` in front used to get `http://` always. That is still so at
+home (a private number such as `192.168.1.10:11434`, a one-word name such as `ollama`, or a name ending `.lan`,
+`.local`, `.home` or `.internal`), where Ollama and LM Studio serve it that way. Any other address now gets
+`https://`, so its key isn't sent for anyone on the way to read; type `http://` yourself if you do want it plain.
+Also: a tag with a very long run of spaces, commas or brackets no longer holds the analysis up for seconds, and the
+two scripts that fetch a model while the image is built work in a folder of their own.
+
 **Devices with a key of their own, added safely over the network (0.97.0).** A phone is added as a TV is: Siansa's
 Settings › Services › Siansa Beats › **Add this phone** opens the page here in its browser. Nothing secret crosses the
 network now: the TV or phone puts its **public** key in the code (made for that one code; its private half never

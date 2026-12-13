@@ -262,7 +262,9 @@ class LastFm:
 
     def call(self, params, secret):
         """One signed request; the answer as JSON. Never logs the parameters (a password or a session is in them)."""
-        signature = hashlib.md5(("".join(k + str(params[k]) for k in sorted(params)) + secret).encode()).hexdigest()
+        # MD5 because Last.fm's API asks for exactly this signature and takes no other (last.fm/api/authspec, "Sign your
+        # calls"). It goes over https; nothing of ours is kept hashed this way.
+        signature = hashlib.md5(("".join(k + str(params[k]) for k in sorted(params)) + secret).encode()).hexdigest()  # NOSONAR
         body = urllib.parse.urlencode({**params, "api_sig": signature, "format": "json"}).encode()
         request = urllib.request.Request(self.URL, data=body, headers={"User-Agent": "SiansaBeats"})
         try:

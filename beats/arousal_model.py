@@ -2,8 +2,10 @@
 stage). Its metadata says its input and output; the usual names are the fallback."""
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import urllib.request
 
 BASE = "https://essentia.upf.edu/models/classification-heads/emomusic/emomusic-msd-musicnn-2"
@@ -20,14 +22,23 @@ def fetch(address, to):
 
 
 def main(out):
-    fetch(BASE + ".pb", "/tmp/model.pb")
-    fetch(BASE + ".json", "/tmp/model.json")
-    schema = json.load(open("/tmp/model.json")).get("schema") or {}
+    # In a folder of its own that only this run can read or write, not under a name anyone could have made first; and
+    # the place to write to as a whole path, so it can't be read as one of the converter's options.
+    out = os.path.abspath(out)
+    with tempfile.TemporaryDirectory() as folder:
+        convert(os.path.join(folder, "model.pb"), os.path.join(folder, "model.json"), out)
+
+
+def convert(graph, facts, out):
+    fetch(BASE + ".pb", graph)
+    fetch(BASE + ".json", facts)
+    with open(facts, encoding="utf-8") as f:
+        schema = json.load(f).get("schema") or {}
     inputs = [i["name"] for i in schema.get("inputs") or []] or ["model/Placeholder"]
     outputs = [o["name"] for o in schema.get("outputs") or [] if o.get("output_purpose", "predictions") == "predictions"] \
         or ["model/Identity"]
     print("inputs", inputs, "outputs", outputs, flush=True)
-    subprocess.run([sys.executable, "-m", "tf2onnx.convert", "--graphdef", "/tmp/model.pb", "--inputs", f"{inputs[0]}:0",
+    subprocess.run([sys.executable, "-m", "tf2onnx.convert", "--graphdef", graph, "--inputs", f"{inputs[0]}:0",
                     "--outputs", f"{outputs[0]}:0", "--opset", "13", "--output", out], check=True)
 
 

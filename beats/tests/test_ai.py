@@ -49,6 +49,13 @@ class Providers(unittest.TestCase):
         self.assertEqual(A.completions_url("OLLAMA", "192.168.1.10:11434"), "http://192.168.1.10:11434/v1/chat/completions")
         self.assertEqual(A.completions_url("OTHER", "https://lm.local:1234/v1/"), "https://lm.local:1234/v1/chat/completions")
         self.assertIsNone(A.completions_url("OLLAMA", ""))
+        # 0.99.1: plain http only at home; an address out on the internet typed without one gets https.
+        for typed, start in (("ollama:11434", "http://ollama:11434/v1"), ("localhost:1234", "http://localhost:1234/v1"),
+                             ("nas.lan:11434", "http://nas.lan:11434/v1"), ("10.0.0.5", "http://10.0.0.5/v1"),
+                             ("[fd00::5]:11434", "http://[fd00::5]:11434/v1"), ("127.0.0.1:1234/v1", "http://127.0.0.1:1234/v1"),
+                             ("ai.example.com", "https://ai.example.com/v1"), ("ai.example.com:8443/api", "https://ai.example.com:8443/api"),
+                             ("8.8.8.8:11434", "https://8.8.8.8:11434/v1"), ("http://ai.example.com", "http://ai.example.com/v1")):
+            self.assertEqual(A.completions_url("OTHER", typed), start + "/chat/completions", typed)
         self.assertIsNone(A.completions_url("NOPE"))
 
     def test_only_names_that_can_be_used_are_kept(self):

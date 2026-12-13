@@ -65,7 +65,27 @@ def name_key(text):
     return " ".join(re.sub(r"[^\w]+|_", " ", text).split())
 
 
-_EXTRA = re.compile(r"\s*[(\[][^)\]]*[)\]]")
+
+
+def _without_extras(title, keep):
+    """``title`` without its bracketed parts ("Album (Deluxe Edition) [2011]") and the space before each, but for those
+    ``keep`` says yes to. Read once, left to right: a pattern doing this read a long run of spaces or of opening
+    brackets again from every place in it."""
+    closes = [at for at, letter in enumerate(title) if letter in ")]"]
+    out, done, nth = [], 0, 0
+    for at, letter in enumerate(title):
+        if letter not in "([" or at < done:
+            continue
+        while nth < len(closes) and closes[nth] <= at:
+            nth += 1
+        if nth == len(closes):
+            break  # nothing closes this bracket, nor any after it
+        end = closes[nth] + 1
+        before = title[done:at]
+        extra = before[len(before.rstrip()):] + title[at:end]
+        out.append(before.rstrip() + (" " + extra if keep(extra) else ""))
+        done = end
+    return "".join(out) + title[done:]
 _OTHER_MUSIC = re.compile(r"\b(remix\w*|live|acoustic|instrumental\w*|demo\w*|unplugged|sessions?)\b", re.IGNORECASE)
 # A word that numbers a sequel ("Greatest Hits II", "Vol. 2", "Part 3"): a word apart that is one is another album.
 # Spellings of one such word are one word first ("Volume 2" is "Vol. 2").
@@ -85,7 +105,7 @@ def words(title, artist=""):
     def split(text):
         return [w for w in name_key((text or "").replace("&", " and ")).split() if w]
     own = set(split(artist))
-    bare = _EXTRA.sub(lambda m: " " + m.group(0) if _OTHER_MUSIC.search(m.group(0)) else "", title or "").strip() or title
+    bare = _without_extras(title or "", _OTHER_MUSIC.search).strip() or title
     every = split(bare)
     kept = [w for w in every if w not in _EDITION and w not in own] or [w for w in every if w not in own] or every
     return frozenset(_SAME.get(w, w) for w in kept)
