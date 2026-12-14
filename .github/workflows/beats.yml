@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v7
       # -P (not -I) below: the tests need the user site, where numpy and scipy are installed.
       - name: numpy, for the style model's input and the loudness
-        run: python3 -m pip install --break-system-packages --user numpy==1.26.4 cryptography==43.0.3 || python3 -m pip install --user numpy cryptography
+        run: python3 -m pip install --only-binary :all: --break-system-packages --user numpy==1.26.4 cryptography==43.0.3 || python3 -m pip install --only-binary :all: --user numpy==1.26.4 cryptography==43.0.3
       - name: Tempo, bars and the comparison
         run: cd beats && python3 -P tests/test_grid.py
       - name: Bars, phrases, where the beat locks in, and each end's sound
@@ -39,11 +39,11 @@ jobs:
         run: |
           # ffmpeg from pip, put on the PATH: the runner's package mirrors can stall for minutes (11 Nov: the job ran
           # out of its ten minutes twice waiting for apt), and the test only needs the program.
-          python3 -m pip install --quiet --break-system-packages --user imageio-ffmpeg==0.6.0 || python3 -m pip install --quiet --user imageio-ffmpeg==0.6.0
+          python3 -m pip install --quiet --only-binary :all: --break-system-packages --user imageio-ffmpeg==0.6.0 || python3 -m pip install --quiet --only-binary :all: --user imageio-ffmpeg==0.6.0
           mkdir -p "$HOME/.local/bin" && ln -sf "$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$HOME/.local/bin/ffmpeg"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$PATH" && ffmpeg -version | head -1
-          python3 -m pip install --break-system-packages --user scipy || python3 -m pip install --user scipy
+          python3 -m pip install --only-binary :all: --break-system-packages --user scipy==1.13.1 || python3 -m pip install --only-binary :all: --user scipy==1.13.1
           cd beats && python3 -P tests/test_loudness.py
       - name: CPU or GPU
         run: cd beats && python3 -P tests/test_analyser.py
@@ -75,7 +75,7 @@ jobs:
         run: cd beats && python3 -P tests/test_memory.py
       - name: The listening history (0.29), its exports and Last.fm
         run: |
-          python3 -m pip install --quiet --break-system-packages --user pillow==11.3.0 || python3 -m pip install --quiet --user pillow
+          python3 -m pip install --quiet --only-binary :all: --break-system-packages --user pillow==11.3.0 || python3 -m pip install --quiet --only-binary :all: --user pillow==11.3.0
           cd beats && python3 -P tests/test_listens.py
       - name: The page's script parses
         run: cd beats && python3 -P tests/test_page_script.py
@@ -110,7 +110,7 @@ jobs:
           sparse-checkout: scripts/servers
       - name: numpy and ffmpeg (for making the test library)
         run: |
-          python3 -m pip install --quiet --break-system-packages --user numpy==1.26.4 imageio-ffmpeg==0.6.0 cryptography==43.0.3
+          python3 -m pip install --quiet --only-binary :all: --break-system-packages --user numpy==1.26.4 imageio-ffmpeg==0.6.0 cryptography==43.0.3
           echo "FFMPEG=$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" >> "$GITHUB_ENV"
       - name: Start Navidrome, Emby and Jellyfin with the test library
         env:
