@@ -23,6 +23,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # Python 3.12, the image's: the runner's own (3.14 on ubuntu-26.04) has no wheels for numpy 1.26.4, which pip then
+      # built from source, and every install here takes wheels only (--only-binary :all:).
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
 
       # Fails if a password, token or API key is committed (the whole history is checked). The repository is public.
       - name: Secret scan
