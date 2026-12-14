@@ -121,6 +121,8 @@ from . import __version__, api_v1, grid, loudness, rest, web
 from .checks import Checks
 from .clean import Cleaner
 from .devices import Devices, check_number, claim_code, home_network, public_key, seal_for
+from . import backups as backups_module
+from .backups import Backups
 from .requests import Requests
 from .servers import KINDS, MAIN, Servers, folders_key
 from .store import Store
@@ -323,6 +325,7 @@ class App:
         self.store = Store(os.path.join(config.data_dir, "beats.db"))
         self.vault = Vault(config.data_dir, config.secret_key)
         self.devices = Devices(self.store)  # the TVs added from their QR code, each with a key of its own (0.96)
+        self.backups = Backups(os.path.join(config.data_dir, "backups"))  # the apps' backups, locked on the device (0.102)
         self.servers = Servers(self.store, config, self.vault)
         self._take_from_container()
         self.tracker = tracker or analyser.BeatThis(config.model, config.device, config.models_dir, config.threads,
@@ -1674,6 +1677,49 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(HTTPStatus.CONFLICT, "A file is being brought in already")
         return self._json({"started": True, "importing": dict(app.listens.importing)})
 
+    def _take_backup(self):
+        """Keeps the request's body as a backup of an app (``?user=`` whose, ``?device=`` its id, ``?kind=`` phone or
+        tv, ``?name=`` the device's name, ``?app=`` the app's version). Only a locked one: see :mod:`beats.backups`."""
+        import tempfile
+
+        app, query = self.app, self._query()
+
+        def arg(name):
+            return (query.get(name) or [""])[0].strip()
+        length = int(self.headers.get("Content-Length") or 0)
+        try:  # before any of it is read: a file that's too big, not locked or no device's isn't written here at all
+            app.backups.check_whose(arg("device"), arg("kind") or "phone")
+            head = self.rfile.read(len(backups_module.MAGIC)) if 0 < length <= backups_module.MOST else b""
+            app.backups.check(head, length)
+        except backups_module.BackupError as e:
+            status = HTTPStatus.REQUEST_ENTITY_TOO_LARGE if length > backups_module.MOST else HTTPStatus.BAD_REQUEST
+            self.close_connection = True  # the rest of what was sent is left unread
+            return self._error(status, str(e))
+        folder = os.path.join(app.config.data_dir, "tmp")
+        os.makedirs(folder, exist_ok=True)
+        handle, path = tempfile.mkstemp(prefix="backup-", dir=folder)
+        try:
+            with os.fdopen(handle, "wb") as out:
+                out.write(head)
+                left = length - len(head)
+                while left:
+                    piece = self.rfile.read(min(left, 1 << 20))
+                    if not piece:
+                        break
+                    out.write(piece)
+                    left -= len(piece)
+            if left:
+                raise OSError("the backup didn't arrive whole")
+            user = app.listens.who(arg("user") or app.default_listener())
+            kept = app.backups.add(user, arg("device"), arg("kind") or "phone", arg("name"), arg("app"), path)
+        except backups_module.BackupError as e:
+            _remove(path)
+            return self._error(HTTPStatus.BAD_REQUEST, str(e))
+        except OSError as e:
+            _remove(path)
+            return self._error(HTTPStatus.BAD_REQUEST, f"The backup couldn't be kept: {e}")
+        return self._json({"schema_version": api_v1.SCHEMA_VERSION, "backup": kept, "keep": backups_module.KEEP})
+
     def _body(self):
         """What a request sent, as a dict: empty when it sent nothing, something that isn't JSON, or JSON that isn't an
         object (a list, a word, a number), so every reader's ``.get`` holds and answers as it does for a missing value."""
@@ -1772,6 +1818,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._tv_check((query.get("pk") or [""])[0])
             if path in ("/", "/index.html"):
                 return self._page("page")
+            if path == "/api/backups":  # the page's list (0.102): every listener's, so only for who's signed in here
+                if not self._signed_in_here():
+                    return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to see every listener's backups")
+                return self._json({"backups": app.backups.everyone(), "keep": backups_module.KEEP})
             if path == "/api/servers":
                 return self._json({"servers": app.server_list(), "default": app.servers.default_id,
                                    "kinds": [{"id": k, "name": v} for k, v in KINDS.items()]})
@@ -1979,6 +2029,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/listens/import":  # a file, as it is: it can be far bigger than any other request
             return self._import_listens()
+        if path == "/api/v1/backups":  # an app's backup, locked on the device (0.102): a file too, kept as it comes
+            return self._take_backup()
         app, body = self.app, self._body()
         try:
             if path.startswith("/api/servers"):
@@ -2301,6 +2353,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/access/key":
             self.app.remove_api_key()
             return self._json({"api_key": False})
+        if path == "/api/v1/backups":  # ?user=&id=: one of a listener's backups let go (0.102)
+            query = self._query()
+            user = self.app.listens.who((query.get("user") or [""])[0].strip() or self.app.default_listener())
+            if not self.app.backups.remove(user, (query.get("id") or [""])[0].strip()):
+                return self._error(HTTPStatus.NOT_FOUND, "No such backup")
+            return self._json({"schema_version": api_v1.SCHEMA_VERSION, "backups": self.app.backups.list(user)})
+        m = re.fullmatch(r"/api/backups/([0-9a-f-]{1,24})", path)
+        if m:  # the page's Remove (0.102): ?user= as the list said it, the empty name too, never read as someone else
+            if not self._signed_in_here():
+                return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to remove a listener's backup")
+            if not self.app.backups.remove((self._query().get("user") or [""])[0], m[1]):
+                return self._error(HTTPStatus.NOT_FOUND, "No such backup")
+            return self._json({"removed": m[1]})
         m = re.fullmatch(r"/api/devices/([0-9a-f]{1,16})", path)
         if m:  # a TV taken away (0.96): its key stops working
             if not self._signed_in_here():

@@ -46,7 +46,7 @@
 .mx-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--faint); transition: left 0.15s; }
 .mx-switch:checked { background: var(--amber); border-color: var(--amber); }
 .mx-switch:checked::after { left: 20px; background: var(--on-amber); }
-.mx-switch:focus-visible, .mx-cover:focus-visible, .mx-own summary:focus-visible, #devices summary:focus-visible, .mx-step :focus-visible, .mx-reset:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.mx-switch:focus-visible, .mx-cover:focus-visible, .mx-own summary:focus-visible, #devices summary:focus-visible, #backups summary:focus-visible, .mx-step :focus-visible, .mx-reset:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .mx-set-foot { margin-top: 16px; max-width: 44rem; }
 .banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 12px; padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; }
 .banner[hidden], .btn[hidden] { display: none; }
@@ -84,15 +84,15 @@ code { font-family: var(--mono); font-size: 0.8125rem; background: var(--raised-
 .servers .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 /* The devices with access (0.101.3): one line each, the name and Remove; what it is and when it was used open under
    the name, with the marker the mixes' own rows have (.mx-own). A long name is cut short while closed. */
-#devices li { flex-wrap: nowrap; align-items: flex-start; }
-#devices .who { flex: 1 1 0; }
-#devices summary { display: flex; align-items: center; min-height: 40px; list-style: none; border-radius: 8px; }
-#devices summary::-webkit-details-marker { display: none; }
-#devices summary b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#devices details[open] summary b { white-space: normal; overflow-wrap: anywhere; }
-#devices summary::after { content: "›"; flex: none; width: 24px; text-align: center; color: var(--faint); font-size: 1.125rem; transition: transform 0.15s ease; }
-#devices details[open] summary::after { transform: rotate(90deg); color: var(--amber-text); }
-#devices details .sub:last-child { margin-bottom: 8px; }
+#devices li, #backups li { flex-wrap: nowrap; align-items: flex-start; }
+#devices .who, #backups .who { flex: 1 1 0; }
+#devices summary, #backups summary { display: flex; align-items: center; min-height: 40px; list-style: none; border-radius: 8px; }
+#devices summary::-webkit-details-marker, #backups summary::-webkit-details-marker { display: none; }
+#devices summary b, #backups summary b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#devices details[open] summary b, #backups details[open] summary b { white-space: normal; overflow-wrap: anywhere; }
+#devices summary::after, #backups summary::after { content: "›"; flex: none; width: 24px; text-align: center; color: var(--faint); font-size: 1.125rem; transition: transform 0.15s ease; }
+#devices details[open] summary::after, #backups details[open] summary::after { transform: rotate(90deg); color: var(--amber-text); }
+#devices details .sub:last-child, #backups details .sub:last-child { margin-bottom: 8px; }
 .tag { font-size: 0.75rem; border-radius: 999px; padding: 1px 8px; margin-left: 8px; background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--text); white-space: nowrap; }
 .tag.plain { background: var(--raised-2); color: var(--muted); }
 .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }

@@ -295,6 +295,15 @@ Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't ch
 it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
 costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
 
+**A place for the Siansa apps' backups (0.102.0).** Siansa Beats can keep the backups of the phone and TV apps:
+the last 7 of each device, under **Settings › Access › Backups**, with whose each is, when the newest came and how big it
+is, and a **Remove**. A backup is locked on the device with a backup password before it leaves it, so nothing
+here can read one, the music servers' passwords and keys in it least of all, and anything that isn't locked that
+way is refused. The password never comes here: a forgotten one can't be reset, only a new backup made. For the
+app: `GET`, `POST` and `DELETE /api/v1/backups` and `GET /api/v1/backups/file`; the apps themselves offer it from a
+later version. The page's own list of every listener's backups, and its Remove, are only for who's signed in on the
+page: a device's key reaches the backups of the listener it names, never the whole list.
+
 **Built from wheels only, every version pinned (0.101.4).** Every `pip install` in the image and in the checks now
 takes ready-made wheels only (`--only-binary :all:`), so no package runs a setup script of its own while it's installed,
 and every version is pinned exactly (the two TensorFlow stages took any numpy below 2; now 1.26.4, the one they got).
@@ -1187,6 +1196,7 @@ What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/ope
 | | |
 |---|---|
 | `GET /api/v1/capabilities` | What this Siansa Beats can do now and how far it is: songs analysed, measured for loudness, the style model. |
+| `GET /api/v1/backups?user=` · `POST` · `DELETE ?id=` · `GET /api/v1/backups/file?user=&id=` | The apps' backups (0.102): a listener's list, one kept from the request's body (`?device=&kind=&name=&app=`), one let go, one handed back as it came. Only backups locked on the device are taken (they start with `SIANSA-BACKUP` and the form's number); the last 7 of each device are kept, 64 MB each at most. |
 | `GET /api/v1/profiles?ids=a,b` | Up to 500 songs: loudness (`ref_lufs`), fades (`start_ramp`, `end_ramp`), key and scale, and the beat grid at each end. Songs with nothing yet are `pending`. |
 | `GET /api/v1/genres` | Every style with songs in its genre by their sound, most songs first. |
 | `GET /api/v1/genre?name=&limit=` | The songs of a genre, by their sound, the ones that sound most like it first: all of them (`songs` says how many), or a random `limit` of them. |
