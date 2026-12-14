@@ -1218,7 +1218,8 @@ from the capabilities' `servers` (each with its `kind`, `url` and `user`, to tel
 
 What songs sound like is asked under `/api/v1/sound/` (0.44). The capabilities' `sound` says what's answered and for
 how many songs, and its `paths` where each answer is. Apps from before 0.44 ask the same things under
-`/api/v1/audiomuse/`; those paths are answered the same and stay until no released app asks there.
+`/api/v1/audiomuse/`, the older name of the same paths; they're answered the same and stay until no released app
+asks there.
 
 Songs analysed before 0.20 get their loudness, fades and key while the queue is empty: each is downloaded once more
 and measured here. New songs are measured on the way.
