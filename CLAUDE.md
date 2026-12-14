@@ -17,7 +17,7 @@ Lint for all the Python: `ruff check .`
 - **Never write the owner's words into either repository.** No quotes of what the owner said or asked, and no "the
   owner said / asked / wants" with a date, in code, comments, tests, commit messages, the README, docs, issues, pull
   requests or the running list. Say what the code does and why, in your own words; point to an issue or pull request
-  number when the reason needs a source. The same rule is in the app's `CLAUDE.md`.
+  number when the reason needs a source. The app's `CLAUDE.md` gets the same rule (echovaultstudio/siansa#1740).
 - Work goes to `dev`: branch from `dev` and open the pull request against `dev`, so the owner can test it first. `dev`
   reaches `main` when the owner says so.
 - Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
