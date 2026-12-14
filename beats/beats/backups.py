@@ -80,7 +80,7 @@ class Backups:
         folder = self._of(user)
         with self._lock:
             if len({e["device"] for e in self._list(user)} | {device}) > DEVICES:
-                raise BackupError(f"Backups of {DEVICES} devices are kept already: remove one on Siansa Beats' page, under Settings › Backups")
+                raise BackupError(f"Backups of {DEVICES} devices are kept already: remove one on Siansa Beats' page, under Settings › Access › Backups")
             os.makedirs(folder, exist_ok=True)
             os.replace(path, os.path.join(folder, entry["id"] + ".sbk"))
             with open(os.path.join(folder, entry["id"] + ".json"), "w", encoding="utf-8") as f:

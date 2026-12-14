@@ -234,9 +234,8 @@ def get(handler, path, query, server=None):
         if arg("key") and not mixes:
             return handler._error(HTTPStatus.NOT_FOUND, "No such mix kept: it may be older than the days mixes are kept for") or True
         return handler._json({"schema_version": SCHEMA_VERSION, "keep_days": app.mixes.keep_days(), "mixes": mixes}) or True
-    if path == "/api/v1/backups":  # a listener's backups of the apps (0.102): ?user=, or ?everyone=1 for the page
-        user = app.listens.who(arg("user") or app.default_listener())
-        found = app.backups.everyone() if arg("everyone") else app.backups.list(user)
+    if path == "/api/v1/backups":  # a listener's backups of the apps (0.102): ?user=
+        found = app.backups.list(app.listens.who(arg("user") or app.default_listener()))
         return handler._json({"schema_version": SCHEMA_VERSION, "backups": found, "keep": backups_module.KEEP,
                               "most": backups_module.MOST}) or True
     if path == "/api/v1/backups/file":  # one of them, as it was sent: ?user=&id=

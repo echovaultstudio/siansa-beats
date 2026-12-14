@@ -1817,6 +1817,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._tv_check((query.get("pk") or [""])[0])
             if path in ("/", "/index.html"):
                 return self._page("page")
+            if path == "/api/backups":  # the page's list (0.102): every listener's, so only for who's signed in here
+                if not self._signed_in_here():
+                    return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to see every listener's backups")
+                return self._json({"backups": app.backups.everyone(), "keep": backups_module.KEEP})
             if path == "/api/servers":
                 return self._json({"servers": app.server_list(), "default": app.servers.default_id,
                                    "kinds": [{"id": k, "name": v} for k, v in KINDS.items()]})
@@ -2354,6 +2358,13 @@ class Handler(BaseHTTPRequestHandler):
             if not self.app.backups.remove(user, (query.get("id") or [""])[0].strip()):
                 return self._error(HTTPStatus.NOT_FOUND, "No such backup")
             return self._json({"schema_version": api_v1.SCHEMA_VERSION, "backups": self.app.backups.list(user)})
+        m = re.fullmatch(r"/api/backups/([0-9a-f-]{1,24})", path)
+        if m:  # the page's Remove (0.102): ?user= as the list said it, the empty name too, never read as someone else
+            if not self._signed_in_here():
+                return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to remove a listener's backup")
+            if not self.app.backups.remove((self._query().get("user") or [""])[0], m[1]):
+                return self._error(HTTPStatus.NOT_FOUND, "No such backup")
+            return self._json({"removed": m[1]})
         m = re.fullmatch(r"/api/devices/([0-9a-f]{1,16})", path)
         if m:  # a TV taken away (0.96): its key stops working
             if not self._signed_in_here():

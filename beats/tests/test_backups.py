@@ -139,11 +139,35 @@ class BackupsServiceTest(Service):
         self.assertEqual(answer.headers["Content-Type"], "application/octet-stream")
         self.assertEqual(answer.headers["Cache-Control"], "no-store")
         # The page's list names whose each is.
-        self.assertEqual([(e["user"], e["id"]) for e in self.call("/api/v1/backups?everyone=1")["backups"]], [("max", kept["id"])])
+        self.assertEqual([(e["user"], e["id"]) for e in self.call("/api/backups")["backups"]], [("max", kept["id"])])
         self.assertEqual(self.call("/api/v1/backups?user=max&id=" + kept["id"], method="DELETE")["backups"], [])
         with self.assertRaises(urllib.error.HTTPError) as gone:
             self.call("/api/v1/backups/file?user=max&id=" + kept["id"], raw=True)
         self.assertEqual(gone.exception.code, 404)
+
+    def test_the_whole_list_and_its_remove_are_the_pages_not_a_keys(self):
+        # A device's key reaches the backups of the listener it names (as the rest of the app's API does), never
+        # every listener's at once, and the page's Remove takes the name as the list said it.
+        self.start(password="correct horse", api_key="k" * 40)
+        key = {"Authorization": "Bearer " + "k" * 40}
+        nobody = self.app.backups.add("", "phone-9", "phone", "No name yet", "1.11.0", self._file(locked()))
+        mine = self.send(locked())["backup"]
+        for path, method in (("/api/backups", "GET"), (f"/api/backups/{mine['id']}?user=max", "DELETE")):
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                self.call(path, method=method, password="", headers=key)
+            self.assertEqual(refused.exception.code, 403, path)
+        self.assertEqual([e["id"] for e in self.call("/api/v1/backups?user=max", password="", headers=key)["backups"]], [mine["id"]])
+        # Kept under no name: the page removes it under no name, though "nobody" now reads as the first listener.
+        self.assertEqual(self.call(f"/api/backups/{nobody['id']}?user=", method="DELETE"), {"removed": nobody["id"]})
+        self.assertEqual(self.call(f"/api/backups/{mine['id']}?user=max", method="DELETE"), {"removed": mine["id"]})
+        self.assertEqual(self.call("/api/backups")["backups"], [])
+
+    def _file(self, data):
+        import tempfile
+        handle, path = tempfile.mkstemp(dir=self.tmp)
+        with os.fdopen(handle, "wb") as f:
+            f.write(data)
+        return path
 
     def test_only_a_locked_backup_and_only_with_the_password(self):
         self.start(password="correct horse")

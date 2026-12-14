@@ -184,6 +184,7 @@ class BackupsListTest(unittest.TestCase):
             self.assertNotIn(detail, summary, detail)
             self.assertIn(detail, draw[draw.index("</summary>"):draw.index("</details>")], detail)
         self.assertIn("data-backup-ids=", draw[draw.index("</details>"):])
+        self.assertIn('api("api/backups")', draw)  # the page's own list, not the app's
         # The same list as the devices', down to its focus ring.
         css = page[page.index("#devices li"):]
         for rule in ("#backups li", "#backups summary", "#backups summary:focus-visible", "#backups details[open] summary b"):

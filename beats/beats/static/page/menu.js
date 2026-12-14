@@ -81,7 +81,7 @@ const VIEWS = ["overview", "libraries", "songs", "listening", "mixes", "mix", "m
 // addresses (#setup, #log, #blends…) still open the same thing.
 const SETUP_TABS = {setup: "servers", analysis: "analysis", ai: "ai", access: "access", connect: "connect", maintenance: "maintenance"};
 const SETUP_SUBS = {servers: "Your music servers.", analysis: "What analyses your music, and how.", ai: "The AI service that names your mixes.",
-  access: "Who may open this page, and the key the Siansa app uses.", connect: "How the Siansa app, or another app, connects.",
+  access: "Who may open this page, the key the Siansa app uses, and the apps' backups.", connect: "How the Siansa app, or another app, connects.",
   maintenance: "Cleaning the database, the log's debug details and doing analysis again. Rarely needed."};
 const FAMILIES = {
   music: {name: "Your music", tabs: [["loudness", "Loudness"], ["keys", "Keys"], ["genres", "Genres"], ["voice", "Voice and mood"], ["similar", "Similar music"]]},
