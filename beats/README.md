@@ -295,6 +295,14 @@ Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't ch
 it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
 costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
 
+**Built from wheels only, every version pinned (0.101.4).** Every `pip install` in the image and in the checks now
+takes ready-made wheels only (`--only-binary :all:`), so no package runs a setup script of its own while it's installed,
+and every version is pinned exactly (the two TensorFlow stages took any numpy below 2; now 1.26.4, the one they got).
+Beat This! comes from the authors' own wheel on PyPI, pinned by its hash, instead of a source archive from GitHub
+that pip had to build: the code is the same, file for file. The demo's requirements are locked with their hashes, and
+the Navidrome plugin has its `go.sum`. Nothing changes in what Siansa Beats does. Because the image's first layers
+changed, the next update downloads the whole image once.
+
 **The library list and the vocals box no longer count every song at each ask (0.101.3).** On 47,000 songs the
 library list (GET /api/libraries) took half a second each time and the page asks for it twice as it opens; the
 settings' vocals box (GET /api/vocals) took 0.3 to 0.4 s and was asked four times in three seconds. Both counted
@@ -1035,7 +1043,7 @@ shows made-up artists, new releases and missing albums (the real one asks Deezer
 browser, at its tempo and in its key.
 A switch or a number changed in the demo is kept until the page is closed; what needs a real service says so.
 
-    pip install -r demo/requirements.txt    # numpy, cryptography and Pillow: no models
+    pip install --only-binary :all: -r demo/requirements.txt    # numpy, cryptography and Pillow, locked: no models
     python3 demo/build.py <out folder>      # beats-demo.html and its three scripts, as plain files
     python3 demo/build.py --serve 8091      # the made-up service itself, to look at
 

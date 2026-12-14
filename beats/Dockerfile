@@ -1,5 +1,8 @@
 # Siansa Beats: Beat This! (CPJKU, 2024) for a test library from Navidrome, with a page to watch and compare it.
 #
+# Every pip install takes ready-made wheels only (--only-binary :all:), so no package runs a setup script of its own
+# while the image is built, and every version is pinned exactly.
+#
 # Two builds from this file: the CPU one (the default) and, with --build-arg TORCH_INDEX=…/whl/cu121, the cuda one
 # for an NVIDIA GPU (it also runs without one, on the CPU). The model's checkpoints are downloaded while the image is
 # built and kept in /models, so the service itself needs no internet: only your music server.
@@ -7,7 +10,7 @@
 # TensorFlow file, made into ONNX here. TensorFlow is in this stage only: the image itself gets the one small file.
 FROM python:3.11-slim-bookworm AS arousal
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
-RUN pip install tensorflow-cpu==2.15.1 tf2onnx==1.16.1 "numpy<2"
+RUN pip install --only-binary :all: tensorflow-cpu==2.15.1 tf2onnx==1.16.1 numpy==1.26.4
 COPY arousal_model.py /tmp/arousal_model.py
 RUN python /tmp/arousal_model.py /emomusic-msd-musicnn-2.onnx && ls -la /emomusic-msd-musicnn-2.onnx
 
@@ -20,7 +23,7 @@ ARG NMFP_COMMIT=52c6c6df61e3045c78b9009e3f26037c553a0fb0
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* \
  && git init -q /nmfp-code && git -C /nmfp-code fetch -q --depth 1 https://github.com/raraz15/neural-music-fp "$NMFP_COMMIT" \
  && git -C /nmfp-code checkout -q FETCH_HEAD
-RUN pip install tensorflow-cpu==2.15.1 "numpy<2" pyyaml==6.0.2
+RUN pip install --only-binary :all: tensorflow-cpu==2.15.1 numpy==1.26.4 pyyaml==6.0.2
 COPY fingerprint_model.py /tmp/fingerprint_model.py
 RUN python /tmp/fingerprint_model.py /nmfp-code /nmfp-triplet.npz && ls -la /nmfp-triplet.npz
 
@@ -41,21 +44,18 @@ RUN apt-get update \
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
 # Downloads retry with a longer timeout: GitHub and the mirrors can be slow to answer from CI.
 ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
-RUN pip install --index-url "$TORCH_INDEX" torch==2.3.1 torchaudio==2.3.1 \
- && pip install numpy==1.26.4 einops==0.8.0 rotary-embedding-torch==0.6.4 soxr==0.3.7 tqdm==4.66.4 \
+RUN pip install --only-binary :all: --index-url "$TORCH_INDEX" torch==2.3.1 torchaudio==2.3.1 \
+ && pip install --only-binary :all: numpy==1.26.4 einops==0.8.0 rotary-embedding-torch==0.6.4 soxr==0.3.7 tqdm==4.66.4 \
 # cryptography: what Siansa Beats has to say to other servers is kept encrypted (beats/vault.py, 0.24.0).
 # pillow: an animated cover's first frame, for the listening page (beats/art.py, 0.34.1).
- && pip install cryptography==43.0.3 tzdata==2025.2 pillow==11.3.0
+ && pip install --only-binary :all: cryptography==43.0.3 tzdata==2025.2 pillow==11.3.0
 
-# Beat This! itself, at a fixed commit (version 1.1.0, 28 May 2026).
-ARG BEAT_THIS_COMMIT=b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c
-# Fetched first with retries: GitHub's archives can answer 504 for a while, which pip doesn't retry.
-RUN for try in 1 2 3 4 5 6; do \
-      python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" \
-        "https://github.com/CPJKU/beat_this/archive/${BEAT_THIS_COMMIT}.tar.gz" /tmp/beat_this.tar.gz \
-        && break || { echo "download $try failed, trying again"; sleep 20; }; \
-    done \
- && pip install --no-deps /tmp/beat_this.tar.gz && rm /tmp/beat_this.tar.gz
+# Beat This! itself: version 1.1.0, the authors' own wheel on PyPI, the very file pinned by its hash. Its code is the same,
+# file for file, as their commit b95c8ab (28 May 2026) that this image took from GitHub until 0.101 (as a source archive,
+# which pip had to build). Without its dependencies: they're the ones above, at Beat This!'s own versions.
+RUN printf 'beat-this==1.1.0 --hash=sha256:3f2b2d1e027c6dac380bf80c71555e3c28a4036a7f1af20129a945915a72a645\n' > /tmp/beat-this.txt \
+ && pip install --only-binary :all: --no-deps --require-hashes -r /tmp/beat-this.txt && rm /tmp/beat-this.txt \
+ && python -c "import beat_this.inference; print('Beat This! 1.1.0 installed')"
 
 # The checkpoints: final0 (the full model, the default) and small0 (smaller and faster, a little less exact).
 # They're asked of this repository's own release first (a copy kept by .github/workflows/models.yml), then of the
@@ -86,9 +86,9 @@ RUN mkdir -p /models && for name in $CHECKPOINTS; do \
 # On a GPU it runs through PyTorch instead, converted with onnx2torch (checked below against ONNX Runtime).
 # onnx2torch without its dependencies, so torch stays at Beat This!'s version; torchvision (its converters import it)
 # from the same index, matching torch 2.3.1.
-RUN pip install onnxruntime==1.19.2 onnx==1.17.0 \
- && pip install --index-url "$TORCH_INDEX" torchvision==0.18.1 \
- && pip install --no-deps onnx2torch==1.5.15 \
+RUN pip install --only-binary :all: onnxruntime==1.19.2 onnx==1.17.0 \
+ && pip install --only-binary :all: --index-url "$TORCH_INDEX" torchvision==0.18.1 \
+ && pip install --only-binary :all: --no-deps onnx2torch==1.5.15 \
  && python -c "import torch, torchaudio, torchvision, onnx2torch; assert torch.__version__.startswith('2.3.1'), torch.__version__; print('torch', torch.__version__, 'torchvision', torchvision.__version__)"
 ARG ESSENTIA_MODELS=https://essentia.upf.edu/models/feature-extractors/discogs-effnet
 RUN for file in discogs-effnet-bsdynamic-1.onnx discogs-effnet-bs64-1.json; do \
@@ -134,7 +134,7 @@ diff = float(numpy.abs(ref - act.detach().numpy()).max()); assert diff < 1e-3, d
 # over CLAP's space), from AudioMuse-AI's releases; RoBERTa's tokenizer is in the repository (beats/roberta-tokenizer.json).
 ARG AUDIOMUSE_MODELS=https://github.com/NeptuneHub/AudioMuse-AI/releases/download/v5.0.0-model
 ARG AUDIOMUSE_SAE=https://github.com/NeptuneHub/AudioMuse-AI-SAE/releases/download/v1
-RUN pip install tokenizers==0.20.3 \
+RUN pip install --only-binary :all: tokenizers==0.20.3 \
  && for url in "${AUDIOMUSE_MODELS}/clap_text_model.onnx" "${AUDIOMUSE_SAE}/dclap_sae_k20_d1024_best_encoder.onnx" \
                "${AUDIOMUSE_SAE}/dclap_sae_k20_d1024_best_decoder.onnx"; do \
       for try in 1 2 3 4 5; do \
@@ -151,7 +151,7 @@ RUN pip install tokenizers==0.20.3 \
 ARG AUDIOMUSE_DCLAP=https://github.com/NeptuneHub/AudioMuse-AI-DCLAP/releases/download/v1
 # Everything librosa brings is pinned to versions that go with numpy 1.26.4 (0.27's first build let pip take the
 # newest, which brought numpy 2 and broke soxr).
-RUN pip install numpy==1.26.4 librosa==0.10.2.post1 soundfile==0.12.1 scipy==1.13.1 scikit-learn==1.5.2 \
+RUN pip install --only-binary :all: numpy==1.26.4 librosa==0.10.2.post1 soundfile==0.12.1 scipy==1.13.1 scikit-learn==1.5.2 \
       numba==0.60.0 llvmlite==0.43.0 soxr==0.3.7 \
  && python -c "import numpy, librosa, soxr; assert numpy.__version__ == '1.26.4', numpy.__version__; print('librosa', librosa.__version__)" \
  && for url in "${AUDIOMUSE_MODELS}/musicnn_embedding.onnx" "${AUDIOMUSE_MODELS}/musicnn_prediction.onnx" \
