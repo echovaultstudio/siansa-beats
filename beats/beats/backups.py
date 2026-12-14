@@ -63,14 +63,19 @@ class Backups:
             # Never kept as it is: an unlocked backup would put a music server's password on this disk.
             raise BackupError("Only a backup locked with a backup password is kept here")
 
-    def add(self, user, device, kind, name, app, path):
-        """Keeps the locked backup in the file ``path`` (moved, not copied) as ``user``'s from ``device``, and lets go
-        of that device's oldest beyond :data:`KEEP`. What was kept: ``{"id", "device", "kind", "name", "app", "at",
-        "size"}``."""
+    @staticmethod
+    def check_whose(device, kind):
+        """Raises :class:`BackupError` unless ``device`` and ``kind`` can be a backup's: asked before any of one is read."""
         if kind not in KINDS:
             raise BackupError("kind: " + " or ".join(KINDS))
         if not _DEVICE.fullmatch(device or ""):
             raise BackupError("device: the device's own id, letters, digits, - and _ (64 at most)")
+
+    def add(self, user, device, kind, name, app, path):
+        """Keeps the locked backup in the file ``path`` (moved, not copied) as ``user``'s from ``device``, and lets go
+        of that device's oldest beyond :data:`KEEP`. What was kept: ``{"id", "device", "kind", "name", "app", "at",
+        "size"}``."""
+        self.check_whose(device, kind)
         size = os.path.getsize(path)
         with open(path, "rb") as f:
             self.check(f.read(len(MAGIC)), size)
@@ -83,9 +88,15 @@ class Backups:
                 raise BackupError(f"Backups of {DEVICES} devices are kept already: remove one on Siansa Beats' page, under Settings › Access › Backups")
             os.makedirs(folder, exist_ok=True)
             os.replace(path, os.path.join(folder, entry["id"] + ".sbk"))
-            with open(os.path.join(folder, entry["id"] + ".json"), "w", encoding="utf-8") as f:
-                json.dump(entry, f)
-            for old in [e for e in self._list(user) if e["device"] == device][KEEP:]:
+            try:
+                with open(os.path.join(folder, entry["id"] + ".json"), "w", encoding="utf-8") as f:
+                    json.dump(entry, f)
+            except OSError:  # without its .json it would never be listed, nor let go: 64 MB left for good
+                self._drop(folder, entry["id"])
+                raise
+            # The one just kept is never let go, whatever the clock says (a NAS that starts in 1970, a step back):
+            # it's this one and the newest of the others. A wrong clock then only puts it in the wrong place in the list.
+            for old in [e for e in self._list(user) if e["device"] == device and e["id"] != entry["id"]][KEEP - 1:]:
                 self._drop(folder, old["id"])
         _log.info("Kept a backup of %s's %s (%s, %.1f MB)", user or "nobody", entry["name"] or kind, kind, size / 1024 ** 2)
         return self._shown(entry)

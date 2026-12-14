@@ -1687,7 +1687,8 @@ class Handler(BaseHTTPRequestHandler):
         def arg(name):
             return (query.get(name) or [""])[0].strip()
         length = int(self.headers.get("Content-Length") or 0)
-        try:  # before any of it is read: a file that's too big, or not locked, isn't written here at all
+        try:  # before any of it is read: a file that's too big, not locked or no device's isn't written here at all
+            app.backups.check_whose(arg("device"), arg("kind") or "phone")
             head = self.rfile.read(len(backups_module.MAGIC)) if 0 < length <= backups_module.MOST else b""
             app.backups.check(head, length)
         except backups_module.BackupError as e:

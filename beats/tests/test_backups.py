@@ -105,6 +105,34 @@ class BackupsTest(unittest.TestCase):
         self.add(device="phone-0")  # a device that has some keeps backing up
         self.add(user="kids", device="one-more")  # and another listener isn't counted with them
 
+    def test_the_one_just_kept_stays_whatever_the_clock_says(self):
+        # Gitar's review of #261: on a server whose clock is behind (a NAS that starts in 1970) the new backup
+        # sorted as the oldest and was let go at once, while the app was told it was kept.
+        ids = [self.add()["id"] for _ in range(backups.KEEP)]
+        self.at = 1_000
+        new = self.add()
+        listed = [e["id"] for e in self.kept.list("max")]
+        self.assertIn(new["id"], listed)
+        self.assertEqual(len(listed), backups.KEEP)
+        self.assertNotIn(ids[0], listed)  # the oldest of the others went instead
+        with open(self.kept.path("max", new["id"]), "rb") as f:
+            self.assertTrue(f.read().startswith(backups.MAGIC))
+
+    def test_a_backup_that_cant_be_listed_isnt_left_behind(self):
+        real = backups.json.dump
+
+        def full(*_, **__):
+            raise OSError("No space left on device")
+        backups.json.dump = full
+        try:
+            with self.assertRaises(OSError):
+                self.add()
+        finally:
+            backups.json.dump = real
+        folder = self.kept._of("max")
+        self.assertEqual([n for n in os.listdir(folder) if n.endswith(".sbk")], [])
+        self.assertEqual(self.kept.list("max"), [])
+
     def test_one_is_let_go(self):
         first, second = self.add(), self.add()
         self.assertTrue(self.kept.remove("max", first["id"]))
