@@ -263,3 +263,37 @@ $("devices").addEventListener("click", async (e) => {
 });
 void drawDevices();
 
+// The apps' backups (0.102): a line for each device, its name and Remove; whose it is, how many are kept and the
+// newest open under the name, as a device's details do. What's in a backup is never shown: it's locked on the device.
+async function drawBackups() {
+  let r;
+  try { r = await api("api/v1/backups?everyone=1"); } catch (e) { return; }
+  const groups = new Map();
+  for (const b of r.backups) {
+    const key = b.user + "\n" + b.device;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(b);
+  }
+  const rows = [...groups.values()].map((all) => {
+    const b = all[0];  // the newest
+    const size = b.size < 1024 * 1024 ? `${Math.max(1, Math.round(b.size / 1024))} kB` : `${(b.size / 1024 / 1024).toFixed(1)} MB`;
+    return `<li><div class="who"><details><summary><b>${esc(b.name || DEVICE_KIND[b.kind] || "Device")}</b></summary>
+      <div class="sub">${esc(DEVICE_KIND[b.kind] || "Device")} · ${esc(b.user || "nobody")}${b.app ? " · Siansa " + esc(b.app) : ""}</div>
+      <div class="sub">${all.length} kept · the newest ${esc(new Date(b.at * 1000).toLocaleString())}, ${size}</div></details></div>
+    <div class="acts"><button type="button" data-backup-user="${esc(b.user)}" data-backup-ids="${esc(all.map((x) => x.id).join(","))}">Remove</button></div></li>`;
+  });
+  $("backups").innerHTML = rows.length ? rows.join("") : '<li class="sub">None yet.</li>';
+}
+$("backups").addEventListener("click", async (e) => {
+  const ids = e.target.dataset?.backupIds;
+  if (!ids || !confirm("Remove this device's backups from Siansa Beats? They can't be brought back.")) return;
+  try {
+    for (const id of ids.split(",")) {
+      await api(`api/v1/backups?user=${encodeURIComponent(e.target.dataset.backupUser)}&id=${encodeURIComponent(id)}`, {method: "DELETE"});
+    }
+    $("backups-note").textContent = "";
+  } catch (err) { $("backups-note").textContent = err.message; }
+  void drawBackups();
+});
+void drawBackups();
+
