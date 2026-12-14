@@ -207,7 +207,8 @@ class BackupsServiceTest(Service):
             self.send(locked(), query="user=max&device=..%2Fx&kind=phone")
         self.assertEqual(refused.exception.code, 400)
         self.assertEqual(self.call("/api/v1/backups?user=max")["backups"], [])
-        self.assertEqual(os.listdir(os.path.join(self.tmp, "data", "tmp")), [])  # nothing half-taken is left
+        taken = os.path.join(self.tmp, "data", "tmp")  # nothing half-taken is left: none of them was written at all
+        self.assertEqual(os.listdir(taken) if os.path.isdir(taken) else [], [])
         for path, method in (("/api/v1/backups?user=max", "GET"), ("/api/v1/backups/file?user=max&id=1797000000-00000000", "GET"),
                              ("/api/v1/backups?user=max&id=1797000000-00000000", "DELETE")):
             with self.assertRaises(urllib.error.HTTPError) as closed:
