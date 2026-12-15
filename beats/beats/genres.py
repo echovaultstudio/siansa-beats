@@ -21,6 +21,7 @@ reports how often the sound agrees with the tags.
 Plain Python.
 """
 
+import math
 import re
 
 HEARD_MIN = 0.15  # what a mix knows of a song's sound: every style it scores this or more (and always its best one)
@@ -147,7 +148,7 @@ def rules_of(given):
             value = float(given.get(name, out[name]))
         except (TypeError, ValueError):
             continue
-        if value == value:  # not NaN
+        if not math.isnan(value):
             out[name] = round(min(1.0, max(0.0, value)), 3)
     if isinstance(given.get("tags"), bool):
         out["tags"] = given["tags"]

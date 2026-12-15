@@ -1306,17 +1306,17 @@ class App:
         return self.kept("genres", server, lambda only: self._genre_list(server, only), 60,
                          lambda: self.store.genre_changes).get()
 
-    GENRE_RULES = "genre_rules"
+    RULES_SETTING = "genre_rules"
 
     def genre_rules(self):
         """How songs get the genres the app browses (0.103, :data:`beats.genres.DEFAULT_RULES`): set on the page."""
-        return genres_module.rules_of(self.store.setting(self.GENRE_RULES))
+        return genres_module.rules_of(self.store.setting(self.RULES_SETTING))
 
     def set_genre_rules(self, given):
         """Changes some of :meth:`genre_rules` (the rest stay): the rules now. The genre lists follow at once: nothing
         is heard again."""
         rules = genres_module.rules_of({**self.genre_rules(), **(given if isinstance(given, dict) else {})})
-        self.store.set_setting(self.GENRE_RULES, rules)
+        self.store.set_setting(self.RULES_SETTING, rules)
         self.store.genre_changes += 1
         self.store.event(f"Genres: a tagged genre counts from {rules['tag']:.2f}, a song without tags needs "
                          f"{rules['top']:.2f} for its best style and {rules['other']:.2f} for others"
