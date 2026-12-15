@@ -72,7 +72,7 @@ song read again, and new songs as they come. Each is a share from 0 to 1: `voice
 `arousal` there's now its `valence` too: how positive a song feels, about 1 (dark) to 9 (bright). Their makers
 measured the models right for 84 to 98 songs in 100 on their own collections (MIREX's five groups: 67); a song's page
 shows what they said, to check on songs you know. `/api/v1/sound/songs` gives them as `traits` and `valence`;
-`/api/v1/capabilities` counts them under `traits`. AudioMuse-AI's feelings stay as `other_features`.
+`/api/v1/capabilities` counts them under `traits`. The older feelings stay as `other_features`.
 
 **Mixes made from your listening (0.53).** The app's mixes for the time of day were a fixed list by the clock
 ("sunshine mixes in Finland at 6:40 am, it's winter and dark outside"). Siansa Beats now makes them itself
@@ -154,7 +154,7 @@ downbeats wander gave the app a bar to blend on that was a guess. The bars now c
 least three downbeats agree, or the sound's changes say where they start (`bar_sure` with each song's ends); otherwise
 no bar and no phrase is sent for the song, and the app does what it does without them: a track on a grid is counted
 from its first beat, any other is laid beat on beat. From the saved beats: every song is worked out again by itself,
-nothing is analysed again. (AudioMuse-AI 3.7.6's smart fade names a bar position the same way.)
+nothing is analysed again.
 
 **Grids fixed from the app's ears (0.80.0, the owner, 5 Dec).** During a DJ blend the app listens to each song's
 kicks and measures how far they land off the grid it was sent. A grid more than 20 ms off over at least 8 kicks is
@@ -1228,8 +1228,8 @@ from the capabilities' `servers` (each with its `kind`, `url` and `user`, to tel
 
 What songs sound like is asked under `/api/v1/sound/` (0.44). The capabilities' `sound` says what's answered and for
 how many songs, and its `paths` where each answer is. Apps from before 0.44 ask the same things under
-`/api/v1/audiomuse/` (the names of AudioMuse-AI's API, which the Siansa app spoke before Siansa Beats answered these
-itself); those paths are answered the same and stay until no released app asks there.
+`/api/v1/audiomuse/`, the older name of the same paths; they're answered the same and stay until no released app
+asks there.
 
 Songs analysed before 0.20 get their loudness, fades and key while the queue is empty: each is downloaded once more
 and measured here. New songs are measured on the way.
@@ -1267,13 +1267,14 @@ Siansa Beats is built on other people's work, each under its own licence:
 - **Genres:** Discogs-EffNet and MAEST by Pablo Alonso-Jiménez, Xavier Serra and Dmitry Bogdanov (MTG, Universitat
   Pompeu Fabra), from [Essentia's models](https://essentia.upf.edu/models.html), CC BY-NC-ND 4.0 and CC BY-NC-SA 4.0.
 - **How energetic a song is:** Essentia's emoMusic model (MTG, UPF), CC BY-NC-SA 4.0.
-- **How songs sound, moods, and the search by words:** the models (MusiCNN for the songs' vectors and tags, a
-  distilled CLAP for the search by words, the concept models for steering), the mood centres
-  (`beats/mood_centroids.json`), the concept catalogue (`beats/sound_concepts.json`) and the method are those of
-  [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI) by NeptuneHub (AGPL-3.0, as this repository). The image
-  downloads the models from that project's releases. Siansa Beats runs them itself and needs no AudioMuse-AI
-  installed; it's a separate project, not affiliated with it. The answers under `/api/v1/sound/` keep the layout of
-  that project's API, which the Siansa app already read.
+- **How songs sound and moods:** MusiCNN by Jordi Pons and Xavier Serra (MTG, Universitat Pompeu Fabra), for each
+  song's sound vector and its tags.
+- **The search by words:** a distilled CLAP (Contrastive Language-Audio Pretraining) model, with concept models for
+  the sliders that steer it.
+- These two models, the mood centres (`beats/mood_centroids.json`), the concept catalogue
+  (`beats/sound_concepts.json`) and the way they're used come from NeptuneHub's
+  [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI), under AGPL-3.0 as this repository. Siansa Beats runs
+  them itself and is not affiliated with that project.
 - **Where the vocals are:** Hybrid Demucs by Alexandre Défossez (Meta, 2021), the weights torchaudio publishes as
   `HDEMUCS_HIGH_MUSDB_PLUS` (trained on MUSDB-HQ and 150 more songs), MIT licence.
 - **Genre descriptions:** Wikipedia (CC BY-SA), named and linked wherever one is shown.
