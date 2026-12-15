@@ -80,6 +80,7 @@ id or name: the default server's without it.
     GET  /api/bad-blends/export       all of them with both songs' beats, sound levels and results, as a file
     GET  /api/failed/export           the songs that couldn't be analysed, with why, as a file
     GET  /api/genres                  the style model's progress and agreement with the tags, and every style heard
+    GET  /api/genres/rules            how songs get the genres the app browses; POST changes any of them (0.103)
     GET  /api/genre?name=&limit=      the songs of a genre, by their sound: {"ids", "styles", "genres", "songs"}
     POST /api/bad-blends              {"from_id", "to_id", "technique", "details"}: one more (from the app, through
                                       the Siansa Beats (dev) plugin)
@@ -1297,28 +1298,100 @@ class App:
         return self.store.browse_page(groups, kind, letter, look, limit, offset)
 
     def genre_list(self, server=None):
-        """Every style with songs (of ``server``'s) in its genre by their sound, most first, kept ready (:class:`Kept`): ``[{"label",
-        "genre", "style", "songs", "name", "libraries"}]``; ``libraries``: the songs in each of the server's libraries,
-        by its id."""
+        """Every genre the app browses with songs (of ``server``'s) in it (:func:`beats.genres.song_genres`), most first,
+        kept ready (:class:`Kept`): ``[{"label", "genre", "style", "songs", "name", "by", "libraries"}]``; ``by``: "tags"
+        for a tag the sound can't hear (Christian), "sound" for a style or family it knows; ``libraries``: the songs in
+        each of the server's libraries, by its id."""
         server = server or self.servers.default_id
         return self.kept("genres", server, lambda only: self._genre_list(server, only), 60,
                          lambda: self.store.genre_changes).get()
 
+    RULES_SETTING = "genre_rules"
+
+    def genre_rules(self):
+        """How songs get the genres the app browses (0.103, :data:`beats.genres.DEFAULT_RULES`): set on the page."""
+        return genres_module.rules_of(self.store.setting(self.RULES_SETTING))
+
+    def set_genre_rules(self, given):
+        """Changes some of :meth:`genre_rules` (the rest stay): the rules now. The genre lists follow at once: nothing
+        is heard again."""
+        rules = genres_module.rules_of({**self.genre_rules(), **(given if isinstance(given, dict) else {})})
+        self.store.set_setting(self.RULES_SETTING, rules)
+        self.store.genre_changes += 1
+        self.store.event(f"Genres: a tagged genre counts from {rules['tag']:.2f}, a song without tags needs "
+                         f"{rules['top']:.2f} for its best style and {rules['other']:.2f} for others"
+                         + ("" if rules["tags"] else "; the songs' tags are left out"))
+        _log.info("Genre rules now %s", rules)
+        return rules
+
+    def genre_songs_of(self, server=None):
+        """Every song of ``server``'s with the genres it's browsed under (:func:`beats.genres.song_genres`), kept ready:
+        ``{song id: (its ids there, its libraries, [(id, name, score)])}``; ``None`` without a style model."""
+        server = server or self.servers.default_id
+        return self.kept("genre-songs", server, lambda only: self._genre_songs_of(server), 60,
+                         lambda: self.store.genre_changes).get()
+
+    def _genre_songs_of(self, server):
+        taxonomy = self.worker.taxonomy()
+        if taxonomy is None:
+            return None
+        rules = self.genre_rules()
+        rows = self.store.genre_rows(sources=("sound", "sound-doubted", "tag"))
+        out = {}
+        for song_id, item_id, folder in self.store.links_of(server):
+            if song_id in out:
+                out[song_id][0].append(item_id)
+                out[song_id][1].add(folder)
+                continue
+            by = rows.get(song_id, {})
+            ranked = by.get("sound") or by.get("sound-doubted") or []
+            out[song_id] = ([item_id], {folder},
+                            genres_module.song_genres(taxonomy, ranked, [label for label, _ in by.get("tag", [])], rules))
+        return out
+
+    @staticmethod
+    def _in_genre(genres, wanted, families):
+        """How much a song's ``genres`` (``[(id, name, score)]``) put it in the genre of ``wanted`` (ids) or any style of
+        ``families``: its best score there, or ``None`` when it isn't."""
+        scores = [score for gid, _, score in genres if gid in wanted or gid.partition("---")[0] in families and "---" in gid]
+        return max(scores) if scores else None
+
     def _genre_list(self, server, only):
-        counts = self.store.heard_counts(genres_module.HEARD_MIN, genres_module.HEARD_RANK, only)
-        by_library = self.store.heard_counts_by_library(genres_module.HEARD_MIN, genres_module.HEARD_RANK, server)
-        ranked = sorted(counts.items(), key=lambda p: -p[1])
-        named = {}
-        for label, _ in ranked:
-            named.setdefault(label.partition("---")[2] or label, set()).add(label.partition("---")[0])
+        songs = self.genre_songs_of(server)
+        if songs is None:
+            return []
+        spelt, counts, libraries = {}, {}, {}
+        for _, _, genres in songs.values():
+            for gid, name, _ in genres:
+                spelt.setdefault(gid, {})[name] = spelt.get(gid, {}).get(name, 0) + 1
+        families = {gid for gid in spelt if "---" not in gid and not gid.startswith("#")}
+        for _, folders, genres in songs.values():
+            ids = {gid for gid, _, _ in genres}
+            ids |= {f for f in families if any(g.partition("---")[0] == f for g in ids if "---" in g)}
+            for gid in ids:
+                counts[gid] = counts.get(gid, 0) + 1
+                for folder in folders:
+                    libraries.setdefault(gid, {})[folder] = libraries.get(gid, {}).get(folder, 0) + 1
+        entries = []
+        for gid, n in counts.items():
+            if gid.startswith("#"):  # a tag the sound can't hear, as most of its songs write it
+                name = max(sorted(spelt[gid]), key=lambda w: spelt[gid][w])
+                entries.append((gid, name, "", name, n))
+            elif "---" in gid:
+                genre, _, style = gid.partition("---")
+                entries.append((gid, gid, genre, style, n))
+            else:
+                entries.append((gid, gid, gid, gid, n))
+        shared = {}
+        for _, _, _, style, _ in entries:
+            shared[genres_module.key(style)] = shared.get(genres_module.key(style), 0) + 1
         out = []
-        for label, n in ranked:
-            genre, _, style = label.partition("---")
-            style = style or label
-            # "name": what a radio asks for: the style, or "Genre / Style" when two genres share its name.
+        for gid, label, genre, style, n in sorted(entries, key=lambda e: (-e[4], e[3])):
+            # "name": what a radio asks for: the style, or "Genre / Style" when another genre has the same name.
+            two = "---" in gid and shared[genres_module.key(style)] > 1
             out.append({"label": label, "genre": genre, "style": style, "songs": n,
-                        "name": f"{genre} / {style}" if len(named[style]) > 1 else style,
-                        "libraries": by_library.get(label, {})})
+                        "name": f"{genre} / {style}" if two else style,
+                        "by": "tags" if gid.startswith("#") else "sound", "libraries": libraries.get(gid, {})})
         return out
 
     def genres_of(self, ids, server=None):
@@ -1337,34 +1410,43 @@ class App:
         return out
 
     def genre_songs(self, name, limit=None, server=None):
-        """The songs of the genre ``name`` (a tag as the app shows it: "Trance", "Electronic / Trance") by their sound
-        (:mod:`beats.genres`), the ones that sound most like it first: ``{"name", "styles", "genres", "ids", "songs"}``,
-        the ids ``server``'s own for the songs it has; ``songs``: how many there are, of which ``ids`` is a random
-        ``limit`` when there are more. Nothing when the style model isn't there or the name matches none of its
-        styles, so the app falls back to the tags."""
+        """The songs of the genre ``name`` (as the genre list names it, or a tag as the app shows it: "Trance",
+        "Electronic / Trance"), by the genres each song is browsed under (:func:`beats.genres.song_genres`), the ones
+        that sound most like it first: ``{"name", "styles", "genres", "ids", "weights", "songs", "sure"}``, the ids
+        ``server``'s own; ``songs``: how many there are, of which ``ids`` is a random ``limit`` when there are more. A
+        family ("Electronic") has the songs in it and in any of its styles. Nothing when the style model isn't there,
+        so the app falls back to the tags."""
         taxonomy = self.worker.taxonomy()
-        if taxonomy is None:
+        songs = self.genre_songs_of(server) if taxonomy is not None else None
+        if songs is None:
             return {"name": name, "styles": [], "genres": [], "ids": [], "songs": 0, "why": "no style model in this image"}
+        listed = {genres_module.key(g["name"]): g for g in self.genre_list(server)}
         styles, families = genres_module.target(taxonomy, name)
-        labels = set(styles)
-        for f in families:
-            labels |= set(taxonomy.by_genre.get(genres_module.key(f), []))
-        # A style: the songs with it among their best few. A whole family ("Electronic"): only the songs whose best
-        # style is in it, or the family's radio is everything with a faint touch of any of its styles (0.36).
-        rank = genres_module.HEARD_RANK if styles else 1
-        found = self.store.songs_heard(labels, genres_module.HEARD_MIN, rank, None, server or self.servers.default_id)
-        songs = len(found)
-        if limit is not None and songs > limit:
+        hit = listed.get(genres_module.key(name))
+        if hit is not None and hit["by"] == "tags":
+            styles, families = set(), set()
+        elif hit is not None and hit["genre"] != hit["style"]:  # a style the list names: that one alone
+            styles, families = {f"{hit['genre']}---{hit['style']}"}, set()
+        wanted = set(styles) | set(families) | {"#" + genres_module.key(name)}
+        found = []
+        for items, _, genres in songs.values():
+            weight = self._in_genre(genres, wanted, families)
+            if weight is not None:
+                found.extend((item, weight) for item in items)
+        found.sort(key=lambda p: (-p[1], p[0]))
+        count = len(found)
+        if limit is not None and count > limit:
             import random
 
-            keep = set(random.sample(range(songs), limit))
+            keep = set(random.sample(range(count), limit))
             found = [p for n, p in enumerate(found) if n in keep]  # still the ones that sound most like it first
         sure = sum(1 for _, w in found if w >= SURE)
-        _log.info("Genre %s: %d songs by their sound (%d sure, %.2f or more)%s", name, songs, sure, SURE,
-                  " for the family's best styles only" if rank == 1 else "")
+        rules = self.genre_rules()
+        _log.info("Genre %s: %d songs (%d sure, %.2f or more), %s", name, count, sure, SURE,
+                  "by their tags and sound" if rules["tags"] else "by their sound")
         return {"name": name, "styles": sorted(styles), "genres": sorted(families), "ids": [i for i, _ in found],
-                "weights": [round(w, 3) for _, w in found], "songs": songs, "sure": sure,
-                "by": "sound", "why": None if labels else "no style of that name"}
+                "weights": [round(w, 3) for _, w in found], "songs": count, "sure": sure,
+                "by": "tags and sound" if rules["tags"] else "sound", "why": None if found else "no songs in a genre of that name"}
 
     def debug_report(self):
         """Everything that helps find out why something's wrong, in one file: versions, the setup (addresses, never
@@ -1881,7 +1963,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(HTTPStatus.OK, found[0], found[1], {"Cache-Control": "private, max-age=604800"})
             if path == "/api/genres":
                 return self._json({"styles": app.styles_status(server), "genres": app.genre_list(server),
-                                   "about": app.about.status()})
+                                   "about": app.about.status(), "rules": app.genre_rules()})
+            if path == "/api/genres/rules":  # how songs get the genres the app browses (0.103)
+                return self._json({"rules": app.genre_rules(), "defaults": genres_module.DEFAULT_RULES})
             if path == "/api/style/models":  # the style models to choose from, and the one in use (0.39)
                 return self._json(app.style_models())
             if path == "/api/genre/about":
@@ -2041,6 +2125,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
                 return self._json({"doubted": doubted, **app.style_models()})
+            if path == "/api/genres/rules":  # {"top", "other", "tag": 0..1, "tags": bool}, any of them (0.103)
+                return self._json({"rules": app.set_genre_rules(body), "defaults": genres_module.DEFAULT_RULES})
             if path == "/api/beats/follow":  # {"on": bool}: Follow tempo changes (0.75, beats.casm)
                 app.set_follow_tempo(bool(body.get("on")))
                 return self._json({"on": app.follows_tempo()})

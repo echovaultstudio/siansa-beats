@@ -595,6 +595,11 @@ class Store:
                 out.setdefault(r["id"], r["id"])
         return out
 
+    def links_of(self, server):
+        """``[(song id here, server's id for it, library)]`` of every song ``server`` has."""
+        return [(r["song_id"], r["item_id"], str(r["folder"] or "")) for r in self._rows(
+            "SELECT song_id, item_id, folder FROM links WHERE server=?", (server,))]
+
     def item_ids(self, song_ids, server):
         """``{song id here: server's id for it}`` of the songs ``server`` has."""
         out, ids = {}, list(dict.fromkeys(song_ids))
@@ -721,47 +726,6 @@ class Store:
         if gone:
             self.genre_changes += 1
         return gone
-
-    def heard_counts(self, minimum, rank, server=None):
-        """``{label: songs}``: how many songs (``server``'s only, when given) are in each style's genre by their
-        sound."""
-        if server is None:
-            return {r["label"]: r["n"] for r in self._rows(
-                f"SELECT g.label, COUNT(*) AS n FROM genres g WHERE {self.HEARD} GROUP BY g.label", (minimum, rank))}
-        # The server's songs first, then each one's styles (CROSS JOIN keeps that order: five times quicker than the
-        # styles first on a big library).
-        return {r["label"]: r["n"] for r in self._rows(
-            "SELECT g.label, COUNT(*) AS n FROM links l CROSS JOIN genres g ON g.song_id = l.song_id "
-            f"WHERE l.server = ? AND {self.HEARD} GROUP BY g.label", (server, minimum, rank))}
-
-    def heard_counts_by_library(self, minimum, rank, server=MAIN):
-        """``{label: {library: songs}}``: :meth:`heard_counts` split by the library the songs are in on ``server``, so
-        the app can leave out a genre whose songs are all in libraries it hides."""
-        out = {}
-        for r in self._rows(
-                "SELECT g.label, COALESCE(l.folder, '') AS folder, COUNT(*) AS n FROM links l CROSS JOIN genres g "
-                f"ON g.song_id = l.song_id WHERE l.server = ? AND {self.HEARD} GROUP BY g.label, l.folder",
-                (server, minimum, rank)):
-            out.setdefault(r["label"], {})[str(r["folder"])] = r["n"]
-        return out
-
-    def songs_heard(self, labels, minimum, rank, limit=None, server=None):
-        """Every song in the genre of any of ``labels`` by their sound, as ``[(id, weight)]``, the ones that sound most
-        like it first (the first ``limit`` when given): the ids here, or ``server``'s own for the songs it has."""
-        labels = list(labels)
-        if not labels:
-            return []
-        marks = ", ".join("?" for _ in labels)
-        if server is None:
-            rows = self._rows(
-                f"SELECT g.song_id AS id, MAX(g.weight) AS w FROM genres g WHERE {self.HEARD} "
-                f"AND g.label IN ({marks}) GROUP BY g.song_id", (minimum, rank, *labels))
-        else:
-            rows = self._rows(
-                "SELECT l.item_id AS id, MAX(g.weight) AS w FROM genres g JOIN links l ON l.song_id = g.song_id "
-                f"AND l.server = ? WHERE {self.HEARD} AND g.label IN ({marks}) GROUP BY l.item_id",
-                (server, minimum, rank, *labels))
-        return [(r["id"], r["w"]) for r in sorted(rows, key=lambda r: -r["w"])][:limit]
 
     def genres(self, song_id):
         return self._rows("SELECT source, label, weight FROM genres WHERE song_id=? ORDER BY source, weight DESC, label",

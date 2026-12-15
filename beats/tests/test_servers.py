@@ -183,6 +183,7 @@ class ServersTest(Service):
         self.assertIs(self.app.vocal_grid("t122"), False)
 
         # What's answered is the named server's own ids, by its id or its name.
+        self.call("/api/genres/rules", "POST", {"tags": False})  # the sound alone: t96w is tagged Pop
         self.assertEqual(sorted(self.call("/api/v1/genre?name=Trance")["ids"]), ["t140", "t96w"])
         self.assertEqual(sorted(self.call("/api/v1/genre?name=Trance&server=emby")["ids"]), ["e-t140", "e-t96w"])
         self.assertEqual(sorted(self.call("/api/v1/genre?name=Trance&server=living%20room%20emby")["ids"]), ["e-t140", "e-t96w"])
