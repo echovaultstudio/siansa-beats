@@ -236,11 +236,20 @@
 
     <!-- Genres -->
     <section data-view="genres" id="genre-card">
-      <div class="page-head"><h2>Genres</h2><p class="sub">Each song's genres, heard from its sound. The Siansa app's genre list, genre pages and genre radios use these.</p></div>
+      <div class="page-head"><h2>Genres</h2><p class="sub">Each song's genres, from its tags and its sound. The Siansa app's genre list, genre pages and genre radios use these.</p></div>
       <div class="card">
         <div id="genre-progress" class="sub">Loading the genres…</div>
         <div id="genre-agree"></div>
-        <details class="how"><summary>How it works</summary><p class="sub">A model hears each song and scores it against 400 styles (the Discogs list). A song is in every style it scores 0.15 or more, and always in its best one. The genre tags in your files are shown beside for comparison and play no part.</p></details>
+        <details class="how"><summary>How it works</summary><p class="sub">A model hears each song and scores it against 400 styles (the Discogs list), from 0 to 1. A song with genre tags keeps them: of the tags the model knows, the ones it hears are the song's genres, and if it hears none of them, all of them stay. Tags the model can't hear, like Christian or Comedy, always stay. A song without tags gets its best style when it's strong enough, and its next two only when they're strong too. Set how strong under How genres are picked.</p></details>
+      </div>
+      <div class="card" data-fold id="genre-rules-card">
+        <h3>How genres are picked</h3>
+        <p class="sub">The app's genre list, genre pages and genre radios follow these at once. Nothing is analysed again.</p>
+        <label class="mx-row" for="rule-tags"><span class="mx-row-text"><b>Use the songs' tags</b><span class="note">Off: every song by its sound alone</span></span><input type="checkbox" class="mx-switch" id="rule-tags"></label>
+        <div class="mx-row"><label class="mx-row-text" for="rule-tag"><b>A tag counts as heard from</b><span class="note">Songs with tags</span></label><span class="mx-step"><button type="button" data-rule-step="-1" data-for="tag" aria-label="Less: A tag counts as heard from">−</button><input type="number" inputmode="decimal" id="rule-tag" data-rule="tag" min="0" max="1" step="0.05"><button type="button" data-rule-step="1" data-for="tag" aria-label="More: A tag counts as heard from">+</button></span></div>
+        <div class="mx-row"><label class="mx-row-text" for="rule-top"><b>Best style needs</b><span class="note">Songs without tags</span></label><span class="mx-step"><button type="button" data-rule-step="-1" data-for="top" aria-label="Less: Best style needs">−</button><input type="number" inputmode="decimal" id="rule-top" data-rule="top" min="0" max="1" step="0.05"><button type="button" data-rule-step="1" data-for="top" aria-label="More: Best style needs">+</button></span></div>
+        <div class="mx-row"><label class="mx-row-text" for="rule-other"><b>Second and third styles need</b><span class="note">Songs without tags</span></label><span class="mx-step"><button type="button" data-rule-step="-1" data-for="other" aria-label="Less: Second and third styles need">−</button><input type="number" inputmode="decimal" id="rule-other" data-rule="other" min="0" max="1" step="0.05"><button type="button" data-rule-step="1" data-for="other" aria-label="More: Second and third styles need">+</button></span></div>
+        <div class="tools"><button type="button" class="more" id="rules-default">Back to the defaults</button><span class="sub" id="rules-note" role="status"></span></div>
       </div>
       <div class="card" data-fold>
         <div class="card-head"><h3>Descriptions</h3><button class="more" id="about-fetch">Fetch all now</button></div>

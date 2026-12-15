@@ -987,7 +987,7 @@ class ServiceTest(Service):
         listed = {g["style"]: g for g in self.call("/api/v1/genres")["genres"]}
         self.assertEqual(listed["Trance"]["libraries"], {"1": listed["Trance"]["songs"]})  # each library's songs
         trance = self.call("/api/v1/genre?name=Trance")
-        self.assertEqual((set(trance["ids"]), trance["styles"]), ({"t140", "t96w"}, ["Electronic---Trance"]))
+        self.assertEqual((set(trance["ids"]), trance["styles"]), ({"t140"}, ["Electronic---Trance"]))  # t96w is tagged Pop
         for path in ("/api/v1/genre", "/api/v1/genre/about", "/api/v1/genre?name=Trance&limit=x"):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call(path)
@@ -1246,7 +1246,7 @@ class ServiceTest(Service):
         self.assertEqual(states["t140"], "done")
         self.assertEqual(states["bad"], "failed")  # its own error, not a fixed bug: left alone
 
-    def test_genres_come_from_the_sound_alone(self):
+    def test_genres_come_from_the_tags_and_the_sound(self):
         style = FakeStyle(os.path.join(self.tmp, "models"))
         self.start(style=style)
         self.call("/api/libraries", "POST", {"ids": ["1"]})
@@ -1254,22 +1254,36 @@ class ServiceTest(Service):
         songs = {s["id"]: s for s in self.call("/api/songs")}
         self.assertEqual({g["source"] for s in songs.values() for g in s["genres"]} - {"tag", "sound"}, set())  # no vote
         self.assertEqual({sid for sid, _ in style.calls}, {"t140", "t122", "t96w"})  # from the samples on hand
+        self.assertEqual(self.call("/api/genres/rules")["rules"], {"top": 0.3, "other": 0.5, "tag": 0.3, "tags": True})
+        # Tagged Trance, heard as Trance: Trance. Tagged Pop, heard as Trance: Pop, as tagged, never Trance.
         radio = self.call("/api/genre?name=" + urllib.parse.quote("Electronic / Trance"))
-        self.assertEqual(radio["styles"], ["Electronic---Trance"])
-        self.assertEqual(radio["ids"], ["t140", "t96w"])  # the one that sounds most like it first
-        self.assertEqual(radio["songs"], 2)
-        self.assertEqual(set(self.call("/api/genre?name=Electronic")["ids"]), {"t140", "t122", "t96w"})
-        self.assertEqual(self.call("/api/genre?name=Opera")["ids"], [])
-        # Its House tag no longer tips the song: Deep House is what it sounds like most, House second.
-        self.assertEqual(self.call("/api/genre?name=House")["ids"], ["t122"])
-        # Tagged Pop, sounds like trance: in Trance, and in no genre it only scores 0.10 for.
+        self.assertEqual((radio["styles"], radio["ids"], radio["songs"], radio["weights"]),
+                         (["Electronic---Trance"], ["t140"], 1, [0.71]))
+        self.assertEqual(self.call("/api/genre?name=Pop")["ids"], ["t96w"])
         self.assertEqual(self.call("/api/genre?name=Ballad")["ids"], [])
-        self.assertEqual(self.call("/api/genre?name=Pop")["ids"], [])
+        # Tagged House, heard as Deep House first and House second: House, the tag it hears.
+        self.assertEqual(self.call("/api/genre?name=House")["ids"], ["t122"])
+        self.assertEqual(self.call("/api/genre?name=" + urllib.parse.quote("Deep House"))["ids"], [])
+        # A family has the songs in any of its styles.
+        self.assertEqual(set(self.call("/api/genre?name=Electronic")["ids"]), {"t140", "t122"})
+        self.assertEqual(self.call("/api/genre?name=Opera")["ids"], [])
         listed = self.call("/api/genres")
-        self.assertEqual(listed["genres"][0], {"label": "Electronic---Trance", "genre": "Electronic", "style": "Trance",
-                                               "songs": 2, "name": "Trance", "libraries": {"1": 2}})
-        self.assertEqual({g["style"]: g["songs"] for g in listed["genres"]},
-                         {"Trance": 2, "Progressive Trance": 1, "Deep House": 1, "House": 1})
+        self.assertEqual(listed["genres"][0], {"label": "Electronic---House", "genre": "Electronic", "style": "House",
+                                               "songs": 1, "name": "House", "by": "sound", "libraries": {"1": 1}})
+        self.assertEqual({g["name"]: g["songs"] for g in listed["genres"]}, {"House": 1, "Pop": 1, "Trance": 1})
+        self.assertEqual(listed["rules"]["tags"], True)
+        # By the sound alone: the strict rule, nothing re-heard.
+        calls = len(style.calls)
+        rules = self.call("/api/genres/rules", "POST", {"tags": False})["rules"]
+        self.assertEqual(rules, {"top": 0.3, "other": 0.5, "tag": 0.3, "tags": False})
+        self.assertEqual(self.call("/api/genre?name=Trance")["ids"], ["t140", "t96w"])
+        self.assertEqual({g["name"]: g["songs"] for g in self.call("/api/genres")["genres"]},
+                         {"Trance": 2, "Deep House": 1, "House": 1})  # Progressive Trance 0.40 is under 0.50
+        self.call("/api/genres/rules", "POST", {"other": 0.4})
+        self.assertIn("Progressive Trance", {g["name"] for g in self.call("/api/genres")["genres"]})
+        self.call("/api/genres/rules", "POST", {"top": 0.6})
+        self.assertEqual(self.call("/api/genre?name=Trance")["ids"], ["t140"])  # t96w's 0.55 isn't enough now
+        self.assertEqual(len(style.calls), calls)
         status = self.call("/api/status")["styles"]
         self.assertTrue(status["available"])
         self.assertEqual(status["done"], 3)
@@ -1277,8 +1291,8 @@ class ServiceTest(Service):
         _, csv_body = self.call("/api/export.csv", raw=True)
         self.assertIn("Trance 0.71 / Progressive Trance 0.40", csv_body.decode())
 
-    def test_a_genre_gives_all_its_songs_and_a_song_is_always_in_its_best(self):
-        # t122: a country song with a synthy sheen (the owner, 12 Nov): Electro House its faint fourth guess.
+    def test_by_the_sound_alone_a_genre_needs_a_strong_score(self):
+        # t122: a country song with a synthy sheen, Electro House its faint fourth guess; t96w heard only faintly.
         class Country(FakeStyle):
             HEARD = dict(FakeStyle.HEARD, t96w=[("Pop---Ballad", 0.08), ("Electronic---Trance", 0.05)],
                          t122=[("Folk, World, & Country---Country", 0.5), ("Pop---Ballad", 0.3), ("Electronic---Synth-pop", 0.2),
@@ -1287,19 +1301,22 @@ class ServiceTest(Service):
         self.start(style=style)
         self.call("/api/libraries", "POST", {"ids": ["1"]})
         self.wait_done()
-        self.assertEqual(self.call("/api/v1/genre?name=Ballad")["ids"], ["t122", "t96w"])  # t96w's best, however low
+        # With its tags, t122 stays House: the sound doesn't hear it (0.16), and never adds Country of its own.
+        self.assertEqual(self.call("/api/v1/genre?name=House")["ids"], ["t122"])
+        self.assertEqual(self.call("/api/v1/genre?name=Country")["ids"], [])
+        self.call("/api/genres/rules", "POST", {"tags": False})
+        self.assertEqual(self.call("/api/v1/genre?name=Ballad")["ids"], [])  # t96w's best is under 0.30, t122's second under 0.50
         trance = self.call("/api/v1/genre?name=Trance")
         self.assertEqual((trance["ids"], trance["weights"], trance["sure"]), (["t140"], [0.71], 1))
-        # Among its best three only (0.36): Synth-pop yes, Electro House and House no.
-        self.assertEqual(self.call("/api/v1/genre?name=Synth-pop")["ids"], ["t122"])
-        self.assertEqual(self.call("/api/v1/genre?name=" + urllib.parse.quote("Electro House"))["ids"], [])
-        self.assertEqual(self.call("/api/v1/genre?name=House")["ids"], [])
-        # A whole family: only the songs whose best style is in it (t122's is Country).
+        for faint in ("Synth-pop", "Electro House", "House"):
+            self.assertEqual(self.call("/api/v1/genre?name=" + urllib.parse.quote(faint))["ids"], [], faint)
         everything = self.call("/api/v1/genre?name=Electronic")  # no limit asked: all of them
         self.assertEqual((set(everything["ids"]), everything["songs"]), ({"t140"}, 1))
         self.assertEqual(self.call("/api/v1/genre?name=Country")["ids"], ["t122"])
         one = self.call("/api/v1/genre?name=Trance&limit=1")
         self.assertEqual((len(one["ids"]), one["songs"]), (1, 1))
+        # A song with nothing strong enough is in no genre, so it isn't counted.
+        self.assertNotIn("t96w", {i for g in ("Ballad", "Trance") for i in self.call(f"/api/v1/genre?name={g}")["ids"]})
 
     def test_each_songs_own_genres_for_what_a_mix_has_to_offer(self):
         style = FakeStyle(os.path.join(self.tmp, "models"))
@@ -1343,6 +1360,7 @@ class ServiceTest(Service):
         while time.time() < end and self.call("/api/status")["styles"].get("done", 0) < 3:
             time.sleep(0.2)
         self.assertEqual(self.call("/api/status")["styles"]["done"], 3)
+        self.call("/api/genres/rules", "POST", {"tags": False})  # the sound alone: t96w is tagged Pop
         self.assertEqual(set(self.call("/api/genre?name=Trance")["ids"]), {"t140", "t96w"})
 
     def test_on_a_gpu_songs_analysed_before_are_heard_two_at_a_time(self):
@@ -1380,6 +1398,7 @@ class ServiceTest(Service):
         self.assertEqual(len(style.calls), 3)  # its two heard one by one, then the third alone: one a pass now
         self.assertEqual(style.songs_at_once, 1)
         self.assertIn("one song at a time", " ".join(e["message"] for e in self.app.store.events()))
+        self.call("/api/genres/rules", "POST", {"tags": False})  # the sound alone: t96w is tagged Pop
         self.assertEqual(set(self.call("/api/genre?name=Trance")["ids"]), {"t140", "t96w"})
         self.assertEqual(self.call("/api/genre?name=" + urllib.parse.quote("Deep House"))["ids"], ["t122"])
 
@@ -1392,12 +1411,14 @@ class ServiceTest(Service):
         self.call("/api/libraries", "POST", {"ids": ["1"]})
         self.wait_done()
         self.assertEqual(self.call("/api/status")["styles"]["done"], 3)
+        self.call("/api/genres/rules", "POST", {"tags": False})  # the sound alone: t96w is tagged Pop
         self.assertEqual(set(self.call("/api/genre?name=Trance")["ids"]), {"t140", "t96w"})
         # The check comes back bad: the styles are doubted (still there for a radio) and heard again.
         style.checked = {"diff": 0.3, "ok": False}
         style.problem = "the style model's scores on the GPU differ from ONNX Runtime's by 0.30"
         before = len(style.calls)
         self.app.worker._style_checked()
+        self.call("/api/genres/rules", "POST", {"tags": False})  # the sound alone: t96w is tagged Pop
         self.assertEqual(set(self.call("/api/genre?name=Trance")["ids"]), {"t140", "t96w"})
         self.assertEqual(self.call("/api/status")["styles"]["done"], 0)
         end = time.time() + 20
@@ -1405,6 +1426,7 @@ class ServiceTest(Service):
             time.sleep(0.2)
         self.assertEqual(self.call("/api/status")["styles"]["done"], 3)
         self.assertGreaterEqual(len(style.calls), before + 3)
+        self.call("/api/genres/rules", "POST", {"tags": False})  # the sound alone: t96w is tagged Pop
         self.assertEqual(set(self.call("/api/genre?name=Trance")["ids"]), {"t140", "t96w"})
         self.assertTrue(any("differ from ONNX Runtime" in e["message"] for e in self.call("/api/status")["events"]))
         # Hearing a song again both ways, for a look.
@@ -1448,6 +1470,7 @@ class ServiceTest(Service):
         self.assertEqual(before, 3)
         r = self.call("/api/style/model", "POST", {"model": "maest"})
         self.assertEqual((r["doubted"], r["chosen"], made), (3, "maest", ["maest"]))
+        self.call("/api/genres/rules", "POST", {"tags": False})  # the sound alone: t96w is tagged Pop
         self.assertEqual(set(self.call("/api/genre?name=Trance")["ids"]), {"t140", "t96w"})  # still there meanwhile
         # The switch is shown while it runs (0.40.1): marking, then hearing, then gone when every song is heard.
         end = time.time() + 20

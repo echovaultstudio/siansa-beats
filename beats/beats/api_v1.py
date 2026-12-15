@@ -6,7 +6,7 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     GET  /api/v1/capabilities          what this Siansa Beats can do now, and how far it is (the app's DJ check)
     GET  /api/v1/profiles?ids=a,b      loudness, fades, key and the beat grid at both ends of up to 500 songs
     GET  /api/v1/genres                every style with songs in its genre by their sound, most first
-    GET  /api/v1/genre?name=&limit=    the songs of a genre, by their sound (all without limit): {"name", "styles", "genres", "ids", "weights", "songs", "sure"}
+    GET  /api/v1/genre?name=&limit=    the songs of a genre, by their tags and sound (all without limit): {"name", "styles", "genres", "ids", "weights", "songs", "sure"}
     GET  /api/v1/genre/about?name=     a short description of a genre, from Wikipedia: {"name", "about"}
     GET  /api/v1/songs/genres?ids=a,b  the genres each of up to 500 songs is in by its sound, its best first
     GET  /api/v1/songs/styles/again?ids=  hears up to 10 songs' styles again, on the GPU and the CPU: {"gpu", "cpu"} each
@@ -314,7 +314,8 @@ def get(handler, path, query, server=None):
         user = arg("user")
         return handler._json({"user": user, "from": start, "to": end, **app.listens.totals(user, start, end, arg("tz"))}) or True
     if path == "/api/v1/genres":
-        return handler._json({"styles": app.styles_status(server), "genres": app.genre_list(server)}) or True
+        return handler._json({"styles": app.styles_status(server), "genres": app.genre_list(server),
+                              "rules": app.genre_rules()}) or True
     if path == "/api/v1/songs/genres":  # each song's own genres (0.32): what a mix of them has to offer
         ids = [i for i in (arg("ids") or "").split(",") if i]
         if not ids:

@@ -28,6 +28,63 @@ class TaxonomyTest(unittest.TestCase):
         self.assertEqual(self.t.match("Opera"), (set(), set()))
 
 
+class BrowsedGenresTest(unittest.TestCase):
+    """The genres the app browses (0.103, issue #260): tags kept, the sound picking among them, strict without tags."""
+
+    def setUp(self):
+        self.t = genres.Taxonomy(LABELS + ["Hip Hop---Gangsta", "Hip Hop---Horrorcore", "Pop---K-pop", "Pop---Dance-pop"])
+
+    def ids(self, ranked, tags, rules=None):
+        return [gid for gid, _, _ in genres.song_genres(self.t, ranked, tags, rules)]
+
+    def test_a_tag_the_sound_hears_is_the_genre_and_tags_it_cannot_hear_stay(self):
+        # Tagged Christian and Hip Hop, heard as Horrorcore and Gangsta: Hip Hop (heard), Christian (can't be heard).
+        ranked = [("Hip Hop---Horrorcore", 0.70), ("Hip Hop---Gangsta", 0.54)]
+        got = genres.song_genres(self.t, ranked, ["Contemporary Christian", "Hip Hop"])
+        self.assertEqual(got, [("#contemporarychristian", "Contemporary Christian", 0.0), ("Hip Hop", "Hip Hop", 0.70)])
+        # Its own guess never comes in: no Horrorcore.
+        self.assertNotIn("Hip Hop---Horrorcore", self.ids(ranked, ["Hip Hop"]))
+
+    def test_tags_the_sound_does_not_hear_all_stay_and_its_guess_stays_out(self):
+        # Tagged Hip Hop, heard as K-pop: stays Hip Hop, never K-pop.
+        self.assertEqual(self.ids([("Pop---K-pop", 0.55), ("Hip Hop---Gangsta", 0.2)], ["Hip Hop"]), ["Hip Hop"])
+        # Two tags the sound knows, neither heard: both stay.
+        self.assertEqual(self.ids([("Pop---K-pop", 0.9)], ["Trance", "Punk"]), ["Electronic---Trance", "Rock---Punk"])
+        # One heard, one not: only the heard one (tags it can't hear would stay as well).
+        self.assertEqual(self.ids([("Electronic---Trance", 0.6), ("Rock---Punk", 0.1)], ["Trance", "Punk", "Live"]),
+                         ["#live", "Electronic---Trance"])
+        # A tagged song the sound hasn't heard yet keeps its tags.
+        self.assertEqual(self.ids([], ["Trance / Electronic"]), ["Electronic---Trance"])
+
+    def test_a_shared_style_name_is_the_family_the_sound_hears(self):
+        self.assertEqual(self.ids([("Hip Hop---Electro", 0.5)], ["Electro"]), ["Hip Hop---Electro"])
+        self.assertEqual(self.ids([("Electronic---Electro", 0.5)], ["Electro"]), ["Electronic---Electro"])
+
+    def test_a_song_without_tags_needs_a_strong_best_style_and_stronger_others(self):
+        ranked = [("Electronic---House", 0.62), ("Electronic---Deep House", 0.52), ("Electronic---Techno", 0.45),
+                  ("Electronic---Trance", 0.48)]
+        self.assertEqual(self.ids(sorted(ranked, key=lambda p: -p[1])[:3], []),
+                         ["Electronic---House", "Electronic---Deep House"])
+        self.assertEqual(self.ids([("Electronic---House", 0.13), ("Electronic---Electro", 0.12)], []), [])
+        # Only its best three: a strong fourth stays out.
+        many = [("Electronic---House", 0.9), ("Pop---Ballad", 0.1), ("Rock---Punk", 0.1), ("Electronic---Techno", 0.8)]
+        self.assertEqual(self.ids(sorted(many, key=lambda p: -p[1]), [], dict(genres.DEFAULT_RULES, other=0.05)),
+                         ["Electronic---House", "Electronic---Techno", "Pop---Ballad"])
+
+    def test_with_the_tags_off_every_song_goes_by_its_sound(self):
+        off = dict(genres.DEFAULT_RULES, tags=False)
+        self.assertEqual(self.ids([("Pop---K-pop", 0.55)], ["Hip Hop"], off), ["Pop---K-pop"])
+        self.assertEqual(self.ids([("Pop---K-pop", 0.25)], ["Hip Hop"], off), [])
+
+    def test_the_rules_are_read_safely(self):
+        self.assertEqual(genres.rules_of(None), genres.DEFAULT_RULES)
+        self.assertEqual(genres.DEFAULT_RULES, {"top": 0.3, "other": 0.5, "tag": 0.3, "tags": True})
+        self.assertEqual(genres.rules_of({"top": "0.4", "other": 7, "tag": -1, "tags": False}),
+                         {"top": 0.4, "other": 1.0, "tag": 0.0, "tags": False})
+        self.assertEqual(genres.rules_of({"top": "x", "other": None, "tag": float("nan"), "tags": "no"}), genres.DEFAULT_RULES)
+        self.assertEqual(genres.rules_of(["top"]), genres.DEFAULT_RULES)
+
+
 class GenresTest(unittest.TestCase):
     def setUp(self):
         self.t = genres.Taxonomy(LABELS)
