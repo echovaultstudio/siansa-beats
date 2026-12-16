@@ -25,7 +25,7 @@ jobs:
           fetch-depth: 0
       # Python 3.12, the image's: the runner's own (3.14 on ubuntu-26.04) has no wheels for numpy 1.26.4, which pip then
       # built from source, and every install here takes wheels only (--only-binary :all:).
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
