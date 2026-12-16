@@ -12,6 +12,9 @@ shared rules (branches, the running list). Three parts, each with its own tests 
 
 Lint for all the Python: `ruff check .`
 
+The web pages (`beats/beats/static/`) follow the design set shared with the app, `docs/design-set.md` in
+`echovaultstudio/siansa`: its corners, icon sizes, text styles, spacing and colour jobs, in the web values it gives.
+
 ## Pull requests
 
 - **Never write the owner's words into either repository.** No quotes of what the owner said or asked, and no "the
