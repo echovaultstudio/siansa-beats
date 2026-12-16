@@ -22,7 +22,9 @@ The web pages (`beats/beats/static/`) follow the design set shared with the app,
   requests or the running list. Say what the code does and why, in your own words; point to an issue or pull request
   number when the reason needs a source. The app's `CLAUDE.md` gets the same rule (echovaultstudio/siansa#1740).
 - Work goes to `dev`: branch from `dev` and open the pull request against `dev`, so the owner can test it first. `dev`
-  reaches `main` when the owner says so.
+  reaches `main` when the owner says so. The one standing exception is the screens update, started by the owner from
+  siansa-dev: its pull request brings the README's pictures (`docs/screenshots/`, taken from the demo by siansa-dev's
+  `deploy/beats-readme-shots.py`) and the READMEs' words up to date on `main`, and changes nothing under `beats/beats/`.
 - Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
   README for anything a user would notice.
 - **Read Gitar's review in full before merging, every time.** That is its comment on the pull request (it's updated as commits come) and
