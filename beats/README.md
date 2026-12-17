@@ -295,6 +295,9 @@ Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't ch
 it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
 costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
 
+**Siansa Beats 1.0 (1.0.0).** The first stable version: it keeps the Siansa apps' backups, locked with your backup
+password, and goes by your own genre tags. Nothing changes from 0.103.0 but the number.
+
 **Your genre tags count again (0.103.0).** The genres in the Siansa app went by the sound alone, and it got some
 wrong: hip-hop as K-pop, Christian rap as Horrorcore, a pop song as House. Now a song with genre tags keeps them, and
 the sound only picks which of them it really hears; tags it can't hear, like Christian, stay too. Songs without tags
