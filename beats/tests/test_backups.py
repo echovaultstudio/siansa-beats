@@ -105,6 +105,36 @@ class BackupsTest(unittest.TestCase):
         self.add(device="phone-0")  # a device that has some keeps backing up
         self.add(user="kids", device="one-more")  # and another listener isn't counted with them
 
+    def test_a_key_cant_fill_the_disk_with_made_up_listeners(self):
+        """Gitar's review of #270: a key names whose a backup is, so a new name for each would have its own room. So
+        many listeners keep backups here and no more; those that have some go on."""
+        for n in range(backups.LISTENERS):
+            self.add(user=f"listener-{n}")
+        with self.assertRaises(BackupError) as said:
+            self.add(user="made-up")
+        self.assertIn("remove some", str(said.exception))
+        self.assertEqual([], self.kept.list("made-up"))
+        self.add(user="listener-0")  # a listener who has some keeps backing up
+        self.add(user="listener-1", device="tablet")  # from another device too
+
+    def test_everyone_together_keep_so_many_bytes(self):
+        """Gitar's review of #270: the bytes kept, everyone's, have a limit; a device at it backs up in place of its
+        oldest."""
+        size = len(locked())
+        original = backups.TOTAL
+        backups.TOTAL = size * (backups.KEEP + 1)
+        try:
+            for _ in range(backups.KEEP):
+                self.add()
+            self.add(user="kids")  # full now
+            with self.assertRaises(BackupError) as said:
+                self.add(user="kids", device="tv-1", kind="tv")
+            self.assertIn("full", str(said.exception))
+            self.add()  # max's phone lets its oldest go, so it fits
+            self.assertEqual(backups.KEEP, len(self.kept.list("max")))
+        finally:
+            backups.TOTAL = original
+
     def test_the_one_just_kept_stays_whatever_the_clock_says(self):
         # Gitar's review of #261: on a server whose clock is behind (a NAS that starts in 1970) the new backup
         # sorted as the oldest and was let go at once, while the app was told it was kept.
