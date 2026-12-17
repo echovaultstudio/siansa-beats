@@ -297,8 +297,8 @@ costs; the log (Activity › Show detail) says whether it's on and where to chan
 
 **Siansa Beats 1.0 (1.0.0).** The first stable version: it keeps the Siansa apps' backups, locked with your backup
 password, and goes by your own genre tags. Backups now have limits for the whole server too: 25 listeners and 20 GB
-together, so one device's key can't fill the disk by sending backups under made-up names. A device that already has
-backups here keeps backing up in place of its oldest.
+together, so one device's key can't fill the disk by sending backups under made-up names. Near 20 GB, a device's new
+backup counts its oldest (the one it replaces) as gone: it's kept when it's no bigger than that one plus what's left.
 
 **Your genre tags count again (0.103.0).** The genres in the Siansa app went by the sound alone, and it got some
 wrong: hip-hop as K-pop, Christian rap as Horrorcore, a pop song as House. Now a song with genre tags keeps them, and
