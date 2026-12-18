@@ -300,6 +300,15 @@ password, and goes by your own genre tags. Backups now have limits for the whole
 together, so one device's key can't fill the disk by sending backups under made-up names. Near 20 GB, a device's new
 backup counts its oldest (the one it replaces) as gone: it's kept when it's no bigger than that one plus what's left.
 
+**Without a password, only your home network gets in (1.0.1).** Until the page has a password, Siansa Beats answers
+only requests from your home network (and the health check); one from the internet, say through a port left open on
+the router, gets "no password yet". Set a password under Settings › Access to reach it from elsewhere. The image's
+model files are all checked against their SHA-256 while it's built, so a changed download stops the build.
+This goes by the address a request comes from, as the container sees it. With Docker on Linux (TrueNAS included) a
+published port keeps the real address. Rootless Docker, Podman without root, Docker Desktop, and a reverse proxy on the
+same machine that doesn't pass on `X-Forwarded-For`, make every request look like it comes from inside, so the check
+can't tell: there, or whenever the port is open to the internet, set a password.
+
 **Scrobbling from other apps (1.1.0).** Siansa Beats has a ListenBrainz address now: any player or tool that can send
 its listens to a ListenBrainz server can send them here, each listener with a token of their own (Listening ›
 Settings › Other apps). That brings in Navidrome, Jellyfin with its ListenBrainz add-on, and through Pano Scrobbler
@@ -1232,8 +1241,8 @@ key is lost, the servers show "enter its password again".
 those lines. Nothing is analysed
 again, and the app keeps its key.
 
-A key for the app needs the page to have a password (without one the page is open and the app needs no key), and
-goes when the password is removed.
+A key for the app needs the page to have a password (without one the page is open to your home network only, and the
+app needs no key there), and goes when the password is removed.
 
 ### A forgotten password
 
@@ -1242,7 +1251,7 @@ On the server, with the container running:
     docker exec siansa-beats python -m beats.reset
 
 It takes the page's password and the app's key away at once, without a restart, and says what it took. The page is
-then open to your network again: set a new password under Settings › Access and give the Siansa app its new key. Nothing else is
+then open to your home network again (only to it): set a new password under Settings › Access and give the Siansa app its new key. Nothing else is
 changed (not the songs, not the listens, not the servers' logins). On TrueNAS, the app's Shell does the same with
 `python -m beats.reset`.
 

@@ -1164,6 +1164,27 @@ class ServiceTest(Service):
                 self.call(path)
             self.assertEqual(caught.exception.code, 400, path)
 
+    def test_without_a_password_only_the_home_network_is_let_in(self):
+        self.start()
+        outside = {"X-Forwarded-For": "8.8.8.8"}
+        for method, path, body in (("GET", "/api/status", None), ("GET", "/api/servers", None),
+                                   ("POST", "/api/access/password", {"password": "longenough"}), ("GET", "/", None)):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call(path, method, body, password="", headers=outside, raw=True)
+            self.assertEqual(caught.exception.code, 403, path)
+            self.assertIn(b"no password yet", caught.exception.read(), path)
+        self.assertFalse(self.app.access().get("password"))
+        self.assertEqual(self.call("/api/health", password="", headers=outside)["status"], "ok")  # Docker's check stays open
+        self.assertIn("servers", self.call("/api/servers", password=""))  # the home network: open, as before
+
+    def test_with_a_password_it_is_asked_for_from_anywhere(self):
+        self.start(password="s3cret")
+        outside = {"X-Forwarded-For": "8.8.8.8"}
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/servers", password="", headers=outside, raw=True)
+        self.assertEqual(caught.exception.code, 401)
+        self.assertIn("servers", self.call("/api/servers", headers=outside))  # the password itself, from anywhere
+
     def test_an_api_key_for_the_app(self):
         self.start(password="s3cret", api_key="k3y")
         self.assertEqual(self.call("/api/v1/capabilities", password="", headers={"Authorization": "Bearer k3y"})["api"], 1)
