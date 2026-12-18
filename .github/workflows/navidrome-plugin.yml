@@ -19,6 +19,8 @@ concurrency:
 
 env:
   TINYGO_VERSION: 0.39.0
+  # The release file expected (SHA-256): a download that differs stops the build. Change both together.
+  TINYGO_SHA256: a119801579ef0a7a4f3ee285f0caf55241eaa9e115154c2028b696770b47a846
 
 jobs:
   build:
@@ -36,6 +38,7 @@ jobs:
       - name: TinyGo
         run: |
           curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 -o "$RUNNER_TEMP/tinygo.tgz" "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz"
+          echo "$TINYGO_SHA256  $RUNNER_TEMP/tinygo.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/tinygo.tgz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/tinygo/bin" >> "$GITHUB_PATH"
       - name: Build and pack

@@ -298,6 +298,11 @@ costs; the log (Activity › Show detail) says whether it's on and where to chan
 **Siansa Beats 1.0 (1.0.0).** The first stable version: it keeps the Siansa apps' backups, locked with your backup
 password, and goes by your own genre tags. Nothing changes from 0.103.0 but the number.
 
+**Without a password, only your home network gets in (1.0.1).** Until the page has a password, Siansa Beats answers
+only requests from your home network (and the health check); one from the internet, say through a port left open on
+the router, gets "no password yet". Set a password under Settings › Access to reach it from elsewhere. The image's
+model files are all checked against their SHA-256 while it's built, so a changed download stops the build.
+
 **Your genre tags count again (0.103.0).** The genres in the Siansa app went by the sound alone, and it got some
 wrong: hip-hop as K-pop, Christian rap as Horrorcore, a pop song as House. Now a song with genre tags keeps them, and
 the sound only picks which of them it really hears; tags it can't hear, like Christian, stay too. Songs without tags
@@ -1189,8 +1194,8 @@ key is lost, the servers show "enter its password again".
 those lines. Nothing is analysed
 again, and the app keeps its key.
 
-A key for the app needs the page to have a password (without one the page is open and the app needs no key), and
-goes when the password is removed.
+A key for the app needs the page to have a password (without one the page is open to your home network only, and the
+app needs no key there), and goes when the password is removed.
 
 ### A forgotten password
 
@@ -1199,7 +1204,7 @@ On the server, with the container running:
     docker exec siansa-beats python -m beats.reset
 
 It takes the page's password and the app's key away at once, without a restart, and says what it took. The page is
-then open to your network again: set a new password under Settings › Access and give the Siansa app its new key. Nothing else is
+then open to your home network again (only to it): set a new password under Settings › Access and give the Siansa app its new key. Nothing else is
 changed (not the songs, not the listens, not the servers' logins). On TrueNAS, the app's Shell does the same with
 `python -m beats.reset`.
 
