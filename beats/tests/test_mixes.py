@@ -392,10 +392,8 @@ class TheMixes(Library):
         # The AI was told the fixed names.
         self.assertIn("Rediscover", namer.asked[0])
 
-    def test_a_look_at_another_time_does_not_wait_for_the_ai(self):
-        """0.89.1 (the owner, 7 Dec: "flicking through mixes times is really slow"): the page's look at another part of
-        the day waited up to twelve seconds for the AI's names, each time. It gets the mixes' own names at once, is
-        told the AI's are coming, and has them the next time it asks."""
+    def slow_ai(self):
+        """Two kinds of music played, and an AI that names them in the background once the event it returns is set."""
         import threading
 
         go = threading.Event()
@@ -410,6 +408,39 @@ class TheMixes(Library):
         self.play("rock", "2026-11-10 06:30")
         self.play("piano", "2026-02-02 21:00", songs=range(20), times=3)
         self.mixes.ai, self.mixes.background = Slow(), True
+        return go
+
+    def test_a_naming_that_ends_while_answering_is_still_said_to_be_on_its_way(self):
+        """A naming that ends while an answer is put together: the answer had the names from before it ended, so it
+        must say they're still coming, not that it's done (which left the page with the mixes' own names)."""
+        go = self.slow_ai()
+        self.make(part="evening", days="weekdays")
+        named = self.mixes._named
+
+        def ends_meanwhile(user, kept):
+            out = named(user, kept)  # the names as they are: none from the AI yet
+            go.set()
+            for _ in range(200):  # the naming ends before the answer is done
+                with self.mixes._lock:
+                    if not self.mixes._naming:
+                        break
+                time.sleep(0.01)
+            return out
+
+        self.mixes._named = ends_meanwhile
+        got = self.make(part="evening", days="weekdays")
+        self.assertEqual({m["named"] for s in got["shelves"] for m in s["mixes"]}, {"sound"})
+        self.assertTrue(got["naming"], "said done without the AI's names")
+        self.mixes._named = named
+        got = self.make(part="evening", days="weekdays")
+        self.assertFalse(got["naming"])
+        self.assertIn("ai", {m["named"] for s in got["shelves"] for m in s["mixes"]})
+
+    def test_a_look_at_another_time_does_not_wait_for_the_ai(self):
+        """0.89.1 (the owner, 7 Dec: "flicking through mixes times is really slow"): the page's look at another part of
+        the day waited up to twelve seconds for the AI's names, each time. It gets the mixes' own names at once, is
+        told the AI's are coming, and has them the next time it asks."""
+        go = self.slow_ai()
         started = time.monotonic()
         got = self.make(part="evening", days="weekdays")
         self.assertLess(time.monotonic() - started, 5)
