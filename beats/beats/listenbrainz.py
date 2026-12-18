@@ -82,6 +82,7 @@ class ListenBrainz:
     def __init__(self, store, listens, now=time.time):
         self.store, self.listens, self.now = store, listens, now
         self._tries, self._lock = {}, threading.Lock()
+        self._edit = threading.Lock()  # one change to the token list at a time: requests run on threads of their own
 
     # ---- tokens ----
 
@@ -100,26 +101,28 @@ class ListenBrainz:
         """A new token for ``user``: ``{"id", "token", "user"}``. The token is shown this once; only its hash is kept."""
         user = self.listens.who(_text(user, 120))
         token = secrets.token_hex(20)  # 40 hex characters: the shape ListenBrainz's own tokens have, which tools check
-        kept = self._tokens()
         made = {"id": secrets.token_hex(6), "hash": _hash(token), "user": user, "made": int(self.now()), "used": None,
                 "client": None}
-        self.store.set_setting(SETTING, kept + [made])
+        with self._edit:
+            self.store.set_setting(SETTING, self._tokens() + [made])
         self.store.event(f"A ListenBrainz token was made for {user or 'the listener with no name'}")
         return {"id": made["id"], "token": token, "user": user}
 
     def remove(self, token_id):
-        kept = self._tokens()
-        left = [t for t in kept if t.get("id") != token_id]
-        if len(left) == len(kept):
-            return False
-        self.store.set_setting(SETTING, left)
+        with self._edit:
+            kept = self._tokens()
+            left = [t for t in kept if t.get("id") != token_id]
+            if len(left) == len(kept):
+                return False
+            self.store.set_setting(SETTING, left)
         return True
 
     def rename(self, old, new):
         """A listener's listens became another's (Listening › Join): their tokens go with them."""
-        kept = self._tokens()
-        if any(t.get("user") == old for t in kept):
-            self.store.set_setting(SETTING, [{**t, "user": new} if t.get("user") == old else t for t in kept])
+        with self._edit:
+            kept = self._tokens()
+            if any(t.get("user") == old for t in kept):
+                self.store.set_setting(SETTING, [{**t, "user": new} if t.get("user") == old else t for t in kept])
 
     def find(self, header, address):
         """The token of an ``Authorization: Token …`` header (``Bearer`` too, as some tools send it), or a
@@ -147,12 +150,15 @@ class ListenBrainz:
         return found
 
     def _seen(self, found, client):
-        kept = self._tokens()
-        for t in kept:
-            if t.get("id") == found.get("id"):
-                t["used"] = int(self.now())
-                t["client"] = _text(client, 120) or t.get("client")
-        self.store.set_setting(SETTING, kept)
+        """When the token was last used, and by what: only a token still in the list (one just removed stays gone)."""
+        with self._edit:
+            kept = self._tokens()
+            mine = next((t for t in kept if t.get("id") == found.get("id")), None)
+            if mine is None:
+                raise Failed(401, "Invalid authorization token.")
+            mine["used"] = int(self.now())
+            mine["client"] = _text(client, 120) or mine.get("client")
+            self.store.set_setting(SETTING, kept)
 
     # ---- the calls ----
 

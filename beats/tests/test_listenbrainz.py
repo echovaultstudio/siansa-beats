@@ -144,6 +144,39 @@ class Address(Service):
         self.assertEqual(self.lb("user/max/listens", token)[0], 404)
         self.assertEqual(self.listens("max"), [])
 
+    def test_tokens_made_and_used_at_once_are_all_kept(self):
+        import threading
+
+        first = self.token("max")
+        made, errors = [], []
+
+        def use():
+            for n in range(15):
+                self.lb("submit-listens", first, {"listen_type": "playing_now", "payload": [
+                    {"track_metadata": {"artist_name": "A", "track_name": str(n)}}]})
+
+        def make():
+            for _ in range(15):
+                try:
+                    made.append(self.app.listenbrainz.make("Kids")["token"])
+                except Exception as e:  # noqa: BLE001
+                    errors.append(e)
+
+        threads = [threading.Thread(target=use), threading.Thread(target=make), threading.Thread(target=use)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(len(self.call("/api/listens/tokens")["tokens"]), 16)
+        self.assertTrue(all(self.lb("validate-token", t)[1]["valid"] for t in made[:3]))
+        # Removed while in use: it stays gone.
+        gone = next(t["id"] for t in self.call("/api/listens/tokens")["tokens"] if t["user"] == "max")
+        self.call(f"/api/listens/tokens/{gone}", "DELETE")
+        self.assertEqual(self.lb("submit-listens", first, {"listen_type": "playing_now", "payload": [
+            {"track_metadata": {"artist_name": "A", "track_name": "B"}}]})[0], 401)
+        self.assertFalse(self.lb("validate-token", first)[1]["valid"])
+
     def test_wrong_tokens_from_one_place_must_wait(self):
         for _ in range(10):
             self.lb("submit-listens", "f" * 40, {"listen_type": "single", "payload": [listen("A", "B", 1)]})
