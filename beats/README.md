@@ -304,6 +304,10 @@ backup counts its oldest (the one it replaces) as gone: it's kept when it's no b
 only requests from your home network (and the health check); one from the internet, say through a port left open on
 the router, gets "no password yet". Set a password under Settings › Access to reach it from elsewhere. The image's
 model files are all checked against their SHA-256 while it's built, so a changed download stops the build.
+This goes by the address a request comes from, as the container sees it. With Docker on Linux (TrueNAS included) a
+published port keeps the real address. Rootless Docker, Podman without root, Docker Desktop, and a reverse proxy on the
+same machine that doesn't pass on `X-Forwarded-For`, make every request look like it comes from inside, so the check
+can't tell: there, or whenever the port is open to the internet, set a password.
 
 **Scrobbling from other apps (1.1.0).** Siansa Beats has a ListenBrainz address now: any player or tool that can send
 its listens to a ListenBrainz server can send them here, each listener with a token of their own (Listening ›
