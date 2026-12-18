@@ -1867,7 +1867,11 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     length = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
-                    raise Failed(400, "Content-Length must be a number") from None
+                    length = -1
+                if length < 0 or length > MOST_BYTES:
+                    # Its body isn't read, so the connection is closed after the answer: what's left of it would be
+                    # read as the next request.
+                    self.close_connection = True
                 if length < 0:
                     raise Failed(400, "Content-Length must be a number")
                 if length > MOST_BYTES:
@@ -1882,7 +1886,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "1/validate-token and 1/submit-listens, with Authorization: Token <token>."})
             raise Failed(404, f"Siansa Beats doesn't answer {call or 'this'}: only 1/validate-token and 1/submit-listens")
         except Failed as e:
-            return self._json({"code": e.code, "error": e.message}, HTTPStatus(e.code))
+            closing = {"Connection": "close"} if self.close_connection else None  # the client is told as well
+            return self._send(HTTPStatus(e.code), {"code": e.code, "error": e.message}, headers=closing)
         except Exception:  # noqa: BLE001 - a tool gets ListenBrainz's shape, the log the reason
             _log.exception("A ListenBrainz call went wrong")
             return self._json({"code": 500, "error": "Something went wrong: see Siansa Beats' log"}, HTTPStatus.INTERNAL_SERVER_ERROR)

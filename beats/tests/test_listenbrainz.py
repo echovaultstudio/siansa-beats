@@ -199,6 +199,7 @@ class Address(Service):
             c.endheaders()
             r = c.getresponse()
             self.assertEqual((r.status, json.loads(r.read())["code"]), (400, 400), length)
+            self.assertEqual(r.getheader("Connection"), "close", length)  # its unread body can't be the next request
             c.close()
 
     def test_one_play_sent_twice_at_once_is_kept_once(self):

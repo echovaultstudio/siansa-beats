@@ -147,10 +147,8 @@ class ListenBrainz:
             self._tries[address] = recent + [now]
             if len(self._tries) > 10000:  # addresses that tried once long ago
                 self._tries = {a: t for a, t in self._tries.items() if t and now - t[-1] < WITHIN}
-        if found is None:
-            _log.warning("A wrong ListenBrainz token was tried (from %s)", address)
-            raise Failed(401, "Invalid authorization token.")
-        return found
+        _log.warning("A wrong ListenBrainz token was tried (from %s)", address)
+        raise Failed(401, "Invalid authorization token.")
 
     def _seen(self, found, client):
         """When the token was last used, and by what: only a token still in the list (one just removed stays gone)."""
