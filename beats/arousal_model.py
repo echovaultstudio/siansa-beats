@@ -1,6 +1,7 @@
 """Essentia's emoMusic arousal and valence model (TensorFlow) as ONNX, for the image (Dockerfile, the "arousal"
 stage). Its metadata says its input and output; the usual names are the fallback."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -10,16 +11,24 @@ import tempfile
 import urllib.request
 
 BASE = "https://essentia.upf.edu/models/classification-heads/emomusic/emomusic-msd-musicnn-2"
+# The files expected (SHA-256): a download that differs stops the build.
+SHA256 = {".pb": "fcfb486510213b35e0a691975325f58170f648ad4a02d749bce790da13ded43b",
+          ".json": "fe393417b709080582201f15624460882702d596b534344d00f7a256db87c5a8"}
 
 
-def fetch(address, to):
+def fetch(address, to, sha256):
     for attempt in range(5):
         try:
             urllib.request.urlretrieve(address, to)
-            return
+            break
         except OSError as e:
             print(f"download {attempt + 1} of {address} failed: {e}", flush=True)
-    raise SystemExit(f"couldn't download {address}")
+    else:
+        raise SystemExit(f"couldn't download {address}")
+    with open(to, "rb") as f:
+        found = hashlib.sha256(f.read()).hexdigest()
+    if found != sha256:
+        raise SystemExit(f"{address} isn't the file checked: sha256 {found}")
 
 
 def main(out):
@@ -33,8 +42,8 @@ def main(out):
 
 
 def convert(graph, facts, out):
-    fetch(BASE + ".pb", graph)
-    fetch(BASE + ".json", facts)
+    fetch(BASE + ".pb", graph, SHA256[".pb"])
+    fetch(BASE + ".json", facts, SHA256[".json"])
     with open(facts, encoding="utf-8") as f:
         schema = json.load(f).get("schema") or {}
     inputs = [i["name"] for i in schema.get("inputs") or []] or ["model/Placeholder"]

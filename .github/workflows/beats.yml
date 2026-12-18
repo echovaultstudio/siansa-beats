@@ -113,6 +113,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: echovaultstudio/Siansa
+          # A fixed commit, so the script that starts the test servers can't change under this run: move it on when
+          # Siansa's scripts/servers changes.
+          ref: 0c696d1c4bf4b289ebe7d9b2e7d84b0e0a9f3df3
           path: siansa-app
           sparse-checkout: scripts/servers
       # Python 3.12, the image's: the runner's own (3.14 on ubuntu-26.04) has no wheels for numpy 1.26.4, which pip then
