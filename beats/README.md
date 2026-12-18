@@ -296,7 +296,9 @@ it was ticked in passing and left on. It now has a card of its own under **Setti
 costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
 
 **Siansa Beats 1.0 (1.0.0).** The first stable version: it keeps the Siansa apps' backups, locked with your backup
-password, and goes by your own genre tags. Nothing changes from 0.103.0 but the number.
+password, and goes by your own genre tags. Backups now have limits for the whole server too: 25 listeners and 20 GB
+together, so one device's key can't fill the disk by sending backups under made-up names. Near 20 GB, a device's new
+backup counts its oldest (the one it replaces) as gone: it's kept when it's no bigger than that one plus what's left.
 
 **Without a password, only your home network gets in (1.0.1).** Until the page has a password, Siansa Beats answers
 only requests from your home network (and the health check); one from the internet, say through a port left open on
