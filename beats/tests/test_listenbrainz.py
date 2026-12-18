@@ -1,0 +1,168 @@
+"""Other apps' scrobbles through the ListenBrainz address (beats.listenbrainz, 1.1, issue #274)."""
+
+import json
+import os
+import sys
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+from beats.listenbrainz import MOST_LISTENS, rows, Failed  # noqa: E402
+from test_service import Service  # noqa: E402
+
+LB = "/apis/listenbrainz/1/"
+
+
+def listen(artist, title, at, album=None, ms=None, player=None):
+    extra = {k: v for k, v in (("duration_ms", ms), ("media_player", player)) if v}
+    meta = {"artist_name": artist, "track_name": title, **({"release_name": album} if album else {}),
+            **({"additional_info": extra} if extra else {})}
+    return {"listened_at": at, "track_metadata": meta}
+
+
+class Payload(unittest.TestCase):
+    def test_a_listen_is_read_as_listenbrainz_sends_it(self):
+        got = rows([listen("Artist A", "Song B", 1700000000, album="Album C", ms=241500, player="Spotify")])
+        self.assertEqual(got, [{"at": 1700000000, "artist": "Artist A", "title": "Song B", "album": "Album C",
+                                "duration": 241, "album_artist": None, "client": "Spotify"}])
+
+    def test_what_is_not_a_list_of_listens_is_turned_away(self):
+        for payload in (None, {}, "x", [{}], [{"track_metadata": {"artist_name": "A"}}],
+                        [listen("A", "B", 1)] * (MOST_LISTENS + 1)):
+            with self.assertRaises(Failed) as caught:
+                rows(payload)
+            self.assertEqual(caught.exception.code, 400)
+
+
+class Address(Service):
+    def setUp(self):
+        super().setUp()
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.song = dict(self.app.store._rows("SELECT id, artist, title FROM songs WHERE title IS NOT NULL LIMIT 1")[0])
+
+    def token(self, user):
+        return self.call("/api/listens/tokens", "POST", {"user": user})["token"]
+
+    def lb(self, call, token=None, body=None, method=None):
+        request = urllib.request.Request(self.base + LB + call, method=method or ("POST" if body is not None else "GET"),
+                                         data=json.dumps(body).encode() if body is not None else None)
+        request.add_header("Content-Type", "application/json")
+        if token:
+            request.add_header("Authorization", f"Token {token}")
+        try:
+            with urllib.request.urlopen(request, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def listens(self, user):
+        return [dict(r) for r in self.app.store._rows(
+            "SELECT at, artist, title, song_id, source, client FROM listens WHERE user=? ORDER BY at", (user,))]
+
+    def test_a_token_is_checked(self):
+        token = self.token("max")
+        self.assertEqual(len(token), 40)
+        self.assertEqual(self.lb("validate-token", token), (200, {"code": 200, "message": "Token valid.", "valid": True,
+                                                                  "user_name": "max"}))
+        self.assertEqual(self.lb("validate-token", "0" * 40)[1]["valid"], False)
+        self.assertEqual(self.lb("validate-token")[1]["valid"], False)
+        self.assertNotIn(token, json.dumps(self.app.store.setting("listenbrainz_tokens")))  # only its hash is kept
+
+    def test_listens_are_kept_linked_or_not(self):
+        token = self.token("max")
+        at = int(time.time()) - 3600
+        status, answer = self.lb("submit-listens", token, {"listen_type": "single", "payload": [
+            listen(self.song["artist"], self.song["title"], at, ms=200000, player="Pano Scrobbler")]})
+        self.assertEqual((status, answer), (200, {"status": "ok"}))
+        self.lb("submit-listens", token, {"listen_type": "import", "payload": [
+            listen("Someone Not Here", "A Spotify Song", at + 600), listen("Someone Not Here", "Another One", at + 900)]})
+        kept = self.listens("max")
+        self.assertEqual([(r["title"], r["source"]) for r in kept],
+                         [(self.song["title"], "scrobbler"), ("A Spotify Song", "scrobbler"), ("Another One", "scrobbler")])
+        self.assertEqual(kept[0]["song_id"], self.song["id"])  # in the library: linked, so the mixes learn from it
+        self.assertIsNone(kept[1]["song_id"])  # not in the library: counted in Listening only
+        self.assertEqual(kept[0]["client"], "Pano Scrobbler")
+        self.assertEqual(self.app.listens.users()[0]["sources"], {"scrobbler": 3})
+        token_row = self.call("/api/listens/tokens")["tokens"][0]
+        self.assertTrue(token_row["used"])
+
+    def test_playing_now_is_not_a_listen(self):
+        token = self.token("max")
+        status, answer = self.lb("submit-listens", token, {"listen_type": "playing_now", "payload": [
+            {"track_metadata": {"artist_name": "A", "track_name": "B"}}]})
+        self.assertEqual((status, answer), (200, {"status": "ok"}))
+        self.assertEqual(self.listens("max"), [])
+
+    def test_one_play_said_twice_is_kept_once(self):
+        token = self.token("max")
+        at = int(time.time()) - 3600
+        # The Siansa app kept it, then a scrobbler on the phone sends the same play 20 seconds apart.
+        self.app.listens.add("max", [{"at": at, "artist": self.song["artist"], "title": self.song["title"], "duration": 200}])
+        one = listen(self.song["artist"], self.song["title"], at + 20, ms=200000)
+        self.lb("submit-listens", token, {"listen_type": "single", "payload": [one]})
+        self.lb("submit-listens", token, {"listen_type": "import", "payload": [one, one]})
+        self.assertEqual(len(self.listens("max")), 1)
+        # The same song played again later is a listen of its own.
+        self.lb("submit-listens", token, {"listen_type": "single", "payload": [
+            listen(self.song["artist"], self.song["title"], at + 1200, ms=200000)]})
+        self.assertEqual(len(self.listens("max")), 2)
+
+    def test_each_listeners_token_keeps_their_own_history(self):
+        mine, theirs = self.token("max"), self.token("Kids")
+        at = int(time.time()) - 3600
+        self.lb("submit-listens", mine, {"listen_type": "single", "payload": [listen("A", "Mine", at)]})
+        self.lb("submit-listens", theirs, {"listen_type": "single", "payload": [listen("A", "Theirs", at)]})
+        self.assertEqual([r["title"] for r in self.listens("max")], ["Mine"])
+        self.assertEqual([r["title"] for r in self.listens("Kids")], ["Theirs"])
+
+    def test_a_removed_token_stops_working(self):
+        token = self.token("max")
+        made = self.call("/api/listens/tokens")["tokens"][0]
+        self.assertEqual(self.call(f"/api/listens/tokens/{made['id']}", "DELETE")["tokens"], [])
+        self.assertFalse(self.lb("validate-token", token)[1]["valid"])
+        status, answer = self.lb("submit-listens", token, {"listen_type": "single", "payload": [listen("A", "B", 1700000000)]})
+        self.assertEqual((status, answer["code"]), (401, 401))
+        self.assertEqual(self.listens("max"), [])
+
+    def test_broken_requests_are_told_why(self):
+        token = self.token("max")
+        cases = [({"listen_type": "single", "payload": []}, 400),
+                 ({"listen_type": "single", "payload": [listen("A", "B", 1), listen("A", "C", 2)]}, 400),
+                 ({"listen_type": "sometimes", "payload": [listen("A", "B", 1)]}, 400),
+                 ({"listen_type": "single", "payload": [{"track_metadata": {"artist_name": "A", "track_name": "B"}}]}, 400),
+                 ({"listen_type": "import", "payload": [listen("A", "B", 1)] * (MOST_LISTENS + 1)}, 400)]
+        for body, code in cases:
+            status, answer = self.lb("submit-listens", token, body)
+            self.assertEqual((status, answer["code"]), (code, code), body)
+            self.assertTrue(answer["error"])
+        self.assertEqual(self.lb("submit-listens", None, {"listen_type": "single", "payload": [listen("A", "B", 1)]})[0], 401)
+        self.assertEqual(self.lb("user/max/listens", token)[0], 404)
+        self.assertEqual(self.listens("max"), [])
+
+    def test_wrong_tokens_from_one_place_must_wait(self):
+        for _ in range(10):
+            self.lb("submit-listens", "f" * 40, {"listen_type": "single", "payload": [listen("A", "B", 1)]})
+        status, answer = self.lb("validate-token", self.token("max"))
+        self.assertEqual(status, 429)
+
+    def test_joining_listeners_moves_their_tokens(self):
+        token = self.token("max from a file")
+        self.call("/api/listens/rename", "POST", {"from": "max from a file", "to": "max"})
+        self.assertEqual(self.lb("validate-token", token)[1]["user_name"], "max")
+
+    def test_the_tokens_are_the_pages_to_hand_out(self):
+        self.app.set_password("the-pages-password")
+        for method, path, body in (("GET", "/api/listens/tokens", None), ("POST", "/api/listens/tokens", {"user": "max"})):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call(path, method, body, password="")
+            self.assertEqual(caught.exception.code, 401, path)
+        self.assertEqual(self.call("/api/listens/tokens", password="the-pages-password")["tokens"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

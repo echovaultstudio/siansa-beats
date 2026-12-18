@@ -511,6 +511,23 @@
           <p class="sub">Every name the app scrobbles as, or a file was brought in for, has a history of its own. Two that are one person's can be joined: a listen both have is kept once.</p>
           <ul class="tm-people" id="tm-people"></ul>
         </div>
+        <!-- Other apps' scrobbles (1.1): the ListenBrainz address and each listener's tokens. -->
+        <div class="card" data-fold id="lb-card">
+          <h3>Other apps (ListenBrainz)</h3>
+          <p class="sub">Apps and tools that can send listens to a ListenBrainz server can send them here instead: Navidrome, Jellyfin with its ListenBrainz add-on, Pano Scrobbler on Android (Spotify, Apple Music and any other app on the phone), Web Scrobbler in a browser. In the tool, set the ListenBrainz URL to this address and paste a token: the token says whose listens they are.</p>
+          <div class="controls"><code id="lb-address"></code><button type="button" id="lb-address-copy">Copy</button></div>
+          <form class="form" id="lb-make">
+            <label class="wide">Whose listens<input type="text" id="lb-user" autocomplete="off" list="tm-user-names" placeholder="The listener's name (your music server's user name)"></label>
+            <div class="controls"><button type="submit" class="primary" id="lb-make-go">Make a token</button></div>
+          </form>
+          <div id="lb-shown" hidden>
+            <p class="sub" id="lb-shown-for">The token, shown this once (only its hash is kept). Paste it into the app now:</p>
+            <div class="controls"><code id="lb-token"></code><button type="button" id="lb-token-copy">Copy</button></div>
+          </div>
+          <p class="sub" id="lb-state" role="status"></p>
+          <ul class="tm-people" id="lb-tokens"></ul>
+          <p class="sub">A song that isn't in your library still counts in Listening, but not in the mixes. A play sent twice (by the Siansa app and a scrobbler on the same phone) is kept once.</p>
+        </div>
         <div class="card">
           <h3>Memory</h3>
           <p class="sub">Your listens are read into memory to work the numbers out fast, and let go when Listening hasn't been opened for a while. Nothing is lost either way: they stay in the database.</p>
