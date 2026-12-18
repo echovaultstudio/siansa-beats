@@ -12,14 +12,22 @@ shared rules (branches, the running list). Three parts, each with its own tests 
 
 Lint for all the Python: `ruff check .`
 
+The web pages (`beats/beats/static/`) follow the design set shared with the app, `docs/design-set.md` in
+`echovaultstudio/siansa`: its corners, icon sizes, text styles, spacing and colour jobs, in the web values it gives.
+
 ## Pull requests
 
-- Work goes to `dev`: branch from `dev` and open the pull request against `dev` (the owner, 8 Dec 2026: "everything goes
-  to dev first so I can test it"). `dev` reaches `main` when the owner says so.
+- **Never write the owner's words into either repository.** No quotes of what the owner said or asked, and no "the
+  owner said / asked / wants" with a date, in code, comments, tests, commit messages, the README, docs, issues, pull
+  requests or the running list. Say what the code does and why, in your own words; point to an issue or pull request
+  number when the reason needs a source. The app's `CLAUDE.md` gets the same rule (echovaultstudio/siansa#1740).
+- Work goes to `dev`: branch from `dev` and open the pull request against `dev`, so the owner can test it first. `dev`
+  reaches `main` when the owner says so. The one standing exception is the screens update, started by the owner from
+  siansa-dev: its pull request brings the README's pictures (`docs/screenshots/`, taken from the demo by siansa-dev's
+  `deploy/beats-readme-shots.py`) and the READMEs' words up to date on `main`, and changes nothing under `beats/beats/`.
 - Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
   README for anything a user would notice.
-- **Read Gitar's review in full before merging, every time** (the owner, 8 Dec 2026: "make it mandatory across both
-  repos to fully read these comments"). That is its comment on the pull request (it's updated as commits come) and
+- **Read Gitar's review in full before merging, every time.** That is its comment on the pull request (it's updated as commits come) and
   every inline comment it leaves, each one opened, not only the headline. Its check turning green doesn't mean it
   approved: the comment says **Approved**, **Approved with suggestions** or **Changes requested**. Fix each finding on
   the branch, or answer it on the pull request saying why not. A pull request is ready to merge (by the owner, or by

@@ -6,7 +6,7 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     GET  /api/v1/capabilities          what this Siansa Beats can do now, and how far it is (the app's DJ check)
     GET  /api/v1/profiles?ids=a,b      loudness, fades, key and the beat grid at both ends of up to 500 songs
     GET  /api/v1/genres                every style with songs in its genre by their sound, most first
-    GET  /api/v1/genre?name=&limit=    the songs of a genre, by their sound (all without limit): {"name", "styles", "genres", "ids", "weights", "songs", "sure"}
+    GET  /api/v1/genre?name=&limit=    the songs of a genre, by their tags and sound (all without limit): {"name", "styles", "genres", "ids", "weights", "songs", "sure"}
     GET  /api/v1/genre/about?name=     a short description of a genre, from Wikipedia: {"name", "about"}
     GET  /api/v1/songs/genres?ids=a,b  the genres each of up to 500 songs is in by its sound, its best first
     GET  /api/v1/songs/styles/again?ids=  hears up to 10 songs' styles again, on the GPU and the CPU: {"gpu", "cpu"} each
@@ -26,6 +26,10 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     POST /api/v1/blend-pick            {"options", "facts"}: which of the app's DJ blends that fit about as well, by the AI (0.76)
     POST /api/v1/bad-blends            {"from_id", "to_id", "technique", "details"}: a song change marked as bad
     POST /api/v1/grid-reports          {"reports": [{"id", "partner", "end", "off_ms", "kicks", "beat_ms"}]}: grids heard off (0.80)
+    GET  /api/v1/backups?user=         a listener's backups of the apps, kept here locked (0.102): the newest first
+    GET  /api/v1/backups/file?user=&id=   one of them, as it was sent
+    POST /api/v1/backups?user=&device=&kind=&name=&app=   keeps the request's body, a backup locked on the device
+    DELETE /api/v1/backups?user=&id=   lets one go
     GET  /api/v1/openapi.json          this API described
 
 Song ids are the music server's own (the app's, when it plays from that server). With several servers (0.23.0:
@@ -42,6 +46,7 @@ import json
 import os
 from http import HTTPStatus
 
+from . import backups as backups_module
 from . import genres as genres_module
 from . import listens as listens_module
 from . import traits as traits_module
@@ -122,6 +127,8 @@ def capabilities(app, server=None):
             "plans": {"available": app.ai.ready},
             # Discover worked out here once a night from the listener's own listening (0.91, GET /api/v1/discover).
             "discover": {"available": True, "source": "deezer", "previews": True, "hide": True},
+            # The apps' backups kept here, locked on the device with the listener's backup password (0.102).
+            "backups": {"available": True, "keep": backups_module.KEEP, "most": backups_module.MOST, "form": backups_module.MAGIC[-1]},
             # How each end meets each start, by the ends' fingerprints (0.78, POST /api/v1/meet).
             "meet": {"available": bool(getattr(app, "fingerprinter", None) and app.fingerprinter.available)},
             # The AI's pick among DJ blends that fit about as well (0.76, POST /api/v1/blend-pick).
@@ -227,6 +234,18 @@ def get(handler, path, query, server=None):
         if arg("key") and not mixes:
             return handler._error(HTTPStatus.NOT_FOUND, "No such mix kept: it may be older than the days mixes are kept for") or True
         return handler._json({"schema_version": SCHEMA_VERSION, "keep_days": app.mixes.keep_days(), "mixes": mixes}) or True
+    if path == "/api/v1/backups":  # a listener's backups of the apps (0.102): ?user=
+        found = app.backups.list(app.listens.who(arg("user") or app.default_listener()))
+        return handler._json({"schema_version": SCHEMA_VERSION, "backups": found, "keep": backups_module.KEEP,
+                              "most": backups_module.MOST}) or True
+    if path == "/api/v1/backups/file":  # one of them, as it was sent: ?user=&id=
+        found = app.backups.path(app.listens.who(arg("user") or app.default_listener()), arg("id"))
+        try:
+            with open(found, "rb") as f:
+                body = f.read()
+        except (OSError, TypeError):
+            return handler._error(HTTPStatus.NOT_FOUND, "No such backup") or True
+        return handler._send(HTTPStatus.OK, body, "application/octet-stream", {"Cache-Control": "no-store"}) or True
     if path == "/api/v1/mixes/settings":  # what goes into a listener's mixes (0.56): ?user=
         return handler._json({"schema_version": SCHEMA_VERSION, **app.mix_settings_of(arg("user"))}) or True
     if path == "/api/v1/discover":  # a listener's Discover, worked out once a night (0.91): ?user=&tz=
@@ -295,7 +314,8 @@ def get(handler, path, query, server=None):
         user = arg("user")
         return handler._json({"user": user, "from": start, "to": end, **app.listens.totals(user, start, end, arg("tz"))}) or True
     if path == "/api/v1/genres":
-        return handler._json({"styles": app.styles_status(server), "genres": app.genre_list(server)}) or True
+        return handler._json({"styles": app.styles_status(server), "genres": app.genre_list(server),
+                              "rules": app.genre_rules()}) or True
     if path == "/api/v1/songs/genres":  # each song's own genres (0.32): what a mix of them has to offer
         ids = [i for i in (arg("ids") or "").split(",") if i]
         if not ids:

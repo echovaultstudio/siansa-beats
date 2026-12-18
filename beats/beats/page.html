@@ -236,11 +236,20 @@
 
     <!-- Genres -->
     <section data-view="genres" id="genre-card">
-      <div class="page-head"><h2>Genres</h2><p class="sub">Each song's genres, heard from its sound. The Siansa app's genre list, genre pages and genre radios use these.</p></div>
+      <div class="page-head"><h2>Genres</h2><p class="sub">Each song's genres, from its tags and its sound. The Siansa app's genre list, genre pages and genre radios use these.</p></div>
       <div class="card">
         <div id="genre-progress" class="sub">Loading the genres…</div>
         <div id="genre-agree"></div>
-        <details class="how"><summary>How it works</summary><p class="sub">A model hears each song and scores it against 400 styles (the Discogs list). A song is in every style it scores 0.15 or more, and always in its best one. The genre tags in your files are shown beside for comparison and play no part.</p></details>
+        <details class="how"><summary>How it works</summary><p class="sub">A model hears each song and scores it against 400 styles (the Discogs list), from 0 to 1. A song with genre tags keeps them: of the tags the model knows, the ones it hears are the song's genres, and if it hears none of them, all of them stay. Tags the model can't hear, like Christian or Comedy, always stay. A song without tags gets its best style when it's strong enough, and its next two only when they're strong too. Set how strong under How genres are picked.</p></details>
+      </div>
+      <div class="card" data-fold id="genre-rules-card">
+        <h3>How genres are picked</h3>
+        <p class="sub">The app's genre list, genre pages and genre radios follow these at once. Nothing is analysed again.</p>
+        <label class="mx-row" for="rule-tags"><span class="mx-row-text"><b>Use the songs' tags</b><span class="note">Off: every song by its sound alone</span></span><input type="checkbox" class="mx-switch" id="rule-tags"></label>
+        <div class="mx-row"><label class="mx-row-text" for="rule-tag"><b>A tag counts as heard from</b><span class="note">Songs with tags</span></label><span class="mx-step"><button type="button" data-rule-step="-1" data-for="tag" aria-label="Less: A tag counts as heard from">−</button><input type="number" inputmode="decimal" id="rule-tag" data-rule="tag" min="0" max="1" step="0.05"><button type="button" data-rule-step="1" data-for="tag" aria-label="More: A tag counts as heard from">+</button></span></div>
+        <div class="mx-row"><label class="mx-row-text" for="rule-top"><b>Best style needs</b><span class="note">Songs without tags</span></label><span class="mx-step"><button type="button" data-rule-step="-1" data-for="top" aria-label="Less: Best style needs">−</button><input type="number" inputmode="decimal" id="rule-top" data-rule="top" min="0" max="1" step="0.05"><button type="button" data-rule-step="1" data-for="top" aria-label="More: Best style needs">+</button></span></div>
+        <div class="mx-row"><label class="mx-row-text" for="rule-other"><b>Second and third styles need</b><span class="note">Songs without tags</span></label><span class="mx-step"><button type="button" data-rule-step="-1" data-for="other" aria-label="Less: Second and third styles need">−</button><input type="number" inputmode="decimal" id="rule-other" data-rule="other" min="0" max="1" step="0.05"><button type="button" data-rule-step="1" data-for="other" aria-label="More: Second and third styles need">+</button></span></div>
+        <div class="tools"><button type="button" class="more" id="rules-default">Back to the defaults</button><span class="sub" id="rules-note" role="status"></span></div>
       </div>
       <div class="card" data-fold>
         <div class="card-head"><h3>Descriptions</h3><button class="more" id="about-fetch">Fetch all now</button></div>
@@ -665,6 +674,14 @@
             <p class="sub">With a password set, you sign in on a page of its own and stay signed in on this browser. Only a hash of the password and of the key is kept: neither can be read back. Forgotten the password? On the server, run <code>docker exec siansa-beats python -m beats.reset</code>.</p>
           </form>
         </div>
+      <!-- The apps' backups (0.102): kept locked, so only what's kept is shown, never what's in one. -->
+      <div class="card" data-part="access" id="backups-card" data-fold="open">
+        <h3>Backups</h3>
+        <p class="sub">Backups of the Siansa apps, the newest few of each device. Each is locked on the device with its backup password, so nothing here can read one.</p>
+        <details class="how"><summary>How a backup gets here</summary><p class="sub">In the Siansa app, Settings › Backup › Siansa Beats: set a backup password and switch it on. It is restored there too, or when Siansa is set up on another phone. The password is never sent here, so a forgotten one can't be reset: make a new backup with a new password instead.</p></details>
+        <ul class="servers" id="backups"><li class="sub">None yet.</li></ul>
+        <p class="sub" id="backups-note" role="status"></p>
+      </div>
       <div class="card" data-part="analysis" data-fold="open"><h3>Models</h3><p class="sub">What analyses your music, and where it runs.</p><dl class="kv" id="setup-model"></dl>
         <p class="sub">The models are other people's work, each under its own licence: their authors are credited in the README.</p></div>
       <div class="card" data-part="analysis" data-fold="open" id="style-card">

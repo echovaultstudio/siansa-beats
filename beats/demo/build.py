@@ -319,8 +319,8 @@ def record(base, app, songs):
         return value
 
     for path in ("/api/status", "/api/libraries", "/api/bad-blends", "/api/analysis/checks", "/api/clean/preview", "/api/mixes/settings",
-                 "/api/mixes/cover-samples", "/api/ai", "/api/listens/import", "/api/genres", "/api/vocals", "/api/beats/follow", "/api/style/models", "/api/loudness", "/api/voice",
-                 "/api/servers", "/api/devices", "/api/v1/capabilities", "/api/log?after=0&limit=1000"):
+                 "/api/mixes/cover-samples", "/api/ai", "/api/listens/import", "/api/genres", "/api/genres/rules", "/api/vocals", "/api/beats/follow", "/api/style/models", "/api/loudness", "/api/voice",
+                 "/api/servers", "/api/devices", "/api/backups", "/api/v1/capabilities", "/api/log?after=0&limit=1000"):
         keep(path)
     # The table: every song once, and which of them each of the page's filters shows.
     every = answers["songs:all"] = call(base, "/api/songs?show=all&limit=1000")
@@ -499,9 +499,9 @@ def write(out, answers, details, at, name="beats-demo"):
 ADDRESSES = {
     # answered from what the made-up service said
     "answered": {"api/status", "api/libraries", "api/bad-blends", "api/analysis/checks", "api/clean/preview", "api/mixes/settings",
-                 "api/mixes/cover-samples", "api/ai", "api/listens/import", "api/genres", "api/vocals", "api/beats/follow", "api/style/models", "api/loudness", "api/voice",
+                 "api/mixes/cover-samples", "api/ai", "api/listens/import", "api/genres", "api/genres/rules", "api/vocals", "api/beats/follow", "api/style/models", "api/loudness", "api/voice",
                  "api/servers", "api/log", "api/songs", "api/songs/", "api/browse", "api/listens", "api/listens/profile", "api/listens/artist",
-                 "api/mixes", "api/voice/songs", "api/v1/similar/", "api/devices"},
+                 "api/mixes", "api/voice/songs", "api/v1/similar/", "api/devices", "api/backups"},
     # made in the browser: pictures drawn, a sound for each song
     "made": {"api/art/", "api/audio/", "api/discover"},  # Discover: made-up artists, as the real one asks Deezer
     # a switch or a number, kept until the page is closed
@@ -510,7 +510,7 @@ ADDRESSES = {
     "not here": {"api/", "api/access/key", "api/access/password", "api/ai/test", "api/analyse-again", "api/analyse-all",
                  "api/analysis/start", "api/bad-blends/", "api/clean", "api/genres/about/fetch", "api/libraries/",
                  "api/listens/lastfm", "api/listens/remove", "api/listens/rename", "api/servers/",
-                 "api/servers/test", "api/servers/offers", "api/style/model", "api/devices/",
+                 "api/servers/test", "api/servers/offers", "api/style/model", "api/devices/", "api/backups/",
                  # files to download, and the API's own description
                  "api/bad-blends/export", "api/debug", "api/export.csv", "api/export.json", "api/failed/export",
                  "api/log/download", "api/v1/capabilities", "api/v1/openapi.json"},

@@ -451,6 +451,11 @@ class Mixes:
 
     def _answer(self, user, at, made_for, tz, kept):
         """What's said of the mixes ``kept``: named, kept playable, each with where its cover is."""
+        # Whether the AI is still naming this day's mixes, asked before their names are put in: its names are kept
+        # before it's done, so done now means they're in. Asked after, a naming that ended in between said done
+        # without its names (the mixes test that failed on slow runners).
+        with self._lock:
+            naming = any(token[0] == user and token[1] == kept["day"] for token in self._naming)
         answer = {"user": user, "at": at, "made_for": made_for, "tz": tz, "keep_days": self.keep_days(), **self._named(user, kept)}
         if not self.settings(user)["ai_names"]:  # names from the sound only, as the listener chose
             answer["shelves"] = [dict(sh, mixes=[dict(m, name=m["sound_name"], about=m["sound_about"], named="sound") for m in sh["mixes"]])
@@ -469,8 +474,7 @@ class Mixes:
                 design = m.pop("design")
                 m["cover"] = "api/mixes/cover/" + urllib.parse.quote(m["key"], safe="") + "?" + urllib.parse.urlencode(
                     {"user": user or "", "v": cover.version(design, m["name"])})
-        with self._lock:  # the AI is still naming this day's mixes: asked again shortly, they have its names
-            answer["naming"] = any(token[0] == user and token[1] == kept["day"] for token in self._naming)
+        answer["naming"] = naming  # still naming: asked again shortly, they have its names
         return answer
 
     ART_SONGS = 12  # of a mix, asked for their pictures: its first ones, until enough different ones are found

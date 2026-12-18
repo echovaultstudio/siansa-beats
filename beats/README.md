@@ -72,7 +72,7 @@ song read again, and new songs as they come. Each is a share from 0 to 1: `voice
 `arousal` there's now its `valence` too: how positive a song feels, about 1 (dark) to 9 (bright). Their makers
 measured the models right for 84 to 98 songs in 100 on their own collections (MIREX's five groups: 67); a song's page
 shows what they said, to check on songs you know. `/api/v1/sound/songs` gives them as `traits` and `valence`;
-`/api/v1/capabilities` counts them under `traits`. AudioMuse-AI's feelings stay as `other_features`.
+`/api/v1/capabilities` counts them under `traits`. The older feelings stay as `other_features`.
 
 **Mixes made from your listening (0.53).** The app's mixes for the time of day were a fixed list by the clock
 ("sunshine mixes in Finland at 6:40 am, it's winter and dark outside"). Siansa Beats now makes them itself
@@ -154,7 +154,7 @@ downbeats wander gave the app a bar to blend on that was a guess. The bars now c
 least three downbeats agree, or the sound's changes say where they start (`bar_sure` with each song's ends); otherwise
 no bar and no phrase is sent for the song, and the app does what it does without them: a track on a grid is counted
 from its first beat, any other is laid beat on beat. From the saved beats: every song is worked out again by itself,
-nothing is analysed again. (AudioMuse-AI 3.7.6's smart fade names a bar position the same way.)
+nothing is analysed again.
 
 **Grids fixed from the app's ears (0.80.0, the owner, 5 Dec).** During a DJ blend the app listens to each song's
 kicks and measures how far they land off the grid it was sent. A grid more than 20 ms off over at least 8 kicks is
@@ -294,6 +294,26 @@ Subsonic API's salted MD5 token, the only way it has. Emby and Jellyfin don't ch
 **Debug details are switched under Settings › Maintenance (0.100.1).** The switch stood in the log's own toolbar, where
 it was ticked in passing and left on. It now has a card of its own under **Settings › Maintenance** that says what it
 costs; the log (Activity › Show detail) says whether it's on and where to change it, and so does the pill at the top.
+
+**Siansa Beats 1.0 (1.0.0).** The first stable version: it keeps the Siansa apps' backups, locked with your backup
+password, and goes by your own genre tags. Backups now have limits for the whole server too: 25 listeners and 20 GB
+together, so one device's key can't fill the disk by sending backups under made-up names. Near 20 GB, a device's new
+backup counts its oldest (the one it replaces) as gone: it's kept when it's no bigger than that one plus what's left.
+
+**Your genre tags count again (0.103.0).** The genres in the Siansa app went by the sound alone, and it got some
+wrong: hip-hop as K-pop, Christian rap as Horrorcore, a pop song as House. Now a song with genre tags keeps them, and
+the sound only picks which of them it really hears; tags it can't hear, like Christian, stay too. Songs without tags
+go by the sound, but only when it's sure. The Genres page has a new **How genres are picked** card to change how sure,
+or to leave the tags out. Nothing is analysed again: the genre list changes at once.
+
+**A place for the Siansa apps' backups (0.102.0).** Siansa Beats can keep the backups of the phone and TV apps:
+the last 7 of each device, under **Settings › Access › Backups**, with whose each is, when the newest came and how big it
+is, and a **Remove**. A backup is locked on the device with a backup password before it leaves it, so nothing
+here can read one, the music servers' passwords and keys in it least of all, and anything that isn't locked that
+way is refused. The password never comes here: a forgotten one can't be reset, only a new backup made. For the
+app: `GET`, `POST` and `DELETE /api/v1/backups` and `GET /api/v1/backups/file`; the apps themselves offer it from a
+later version. The page's own list of every listener's backups, and its Remove, are only for who's signed in on the
+page: a device's key reaches the backups of the listener it names, never the whole list.
 
 **Built from wheels only, every version pinned (0.101.4).** Every `pip install` in the image and in the checks now
 takes ready-made wheels only (`--only-binary :all:`), so no package runs a setup script of its own while it's installed,
@@ -944,8 +964,8 @@ to judge how long a library will. The table shows the first 200 songs, the searc
 CSV** and **Download data** take the songs it finds (every song when nothing is searched: for a big library the data
 is large).
 
-**Genres from the sound.** Each song's genres come from its sound alone, for Siansa's genre list (Search › Genres),
-genre pages and genre radios:
+**Genres from the tags and the sound.** Each song's genres come from its genre tags and its sound together (0.103),
+for Siansa's genre list (Search › Genres), genre pages and genre radios:
 
 - One of two models from Essentia (the Music Technology Group, UPF) hears the song and scores each of 400 Discogs
   styles, from Progressive Trance and Deep House to Punk and Boom Bap. **Discogs-EffNet** (2021) is small and quick,
@@ -976,13 +996,19 @@ genre pages and genre radios:
   /api/v1/songs/styles/again?ids=` hears up to ten songs again both ways, to see the two side by side. New songs are
   heard on their way through the queue; songs analysed before are downloaded once more and heard while the queue is
   empty;
-- **a song is in a genre when its sound scores that style 0.15 or more and the style is among its three best, and
-  always in the one it scores highest** (0.36: before, a country album's faint fourth and fifth guesses put it in
-  Electro House). A genre gives all its songs, the ones that sound most like it first, with each one's score, so the
-  app's radio prefers the songs the sound is sure of. A radio for a whole family ("Electronic") takes only the songs
-  whose best style is in it;
-- the songs' own genre tags play no part (before 0.28 they were voted together with the sound; those votes are
-  removed on the first start). Siansa still shows the tags where they belong: on an album's and an artist's page.
+- **a song with genre tags keeps them** (0.103, issue #260: the sound alone filed Christian hip-hop under Horrorcore
+  and a hip-hop song under K-pop). Of its tags the model knows (a style such as Trance, or a family such as Hip Hop),
+  the ones its sound scores 0.30 or more are its genres; when it hears none of them, all of them stay. The sound never
+  adds a genre the song isn't tagged with. Tags the model can't hear (Christian, Comedy, Latin) always stay, and are
+  in the genre list as they're written;
+- **a song without tags** is in its best style when its sound scores it 0.30 or more, and in its second and third
+  only at 0.50 or more (before 0.103: always its best, however faint, and the next two at 0.15). A song nothing
+  scores that high for is in no genre;
+- the Genres page's **How genres are picked** sets the three numbers, and **Use the songs' tags** off puts every song
+  by its sound alone. A change shows at once: the scores are kept, so nothing is heard again. A genre gives all its
+  songs, the ones that sound most like it first, with each one's score, so the app's radio prefers the songs the
+  sound is sure of. A family ("Electronic") has the songs in it and in any of its styles. What a mix knows of a
+  song's sound doesn't change.
 
 The **Genres** card says how far it is, where the model runs, how often the sound agrees with the tags (the tagged
 genre, and the tagged style in the sound's top 3: for your information only), and the styles with the most songs. A
@@ -1187,9 +1213,10 @@ What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/ope
 | | |
 |---|---|
 | `GET /api/v1/capabilities` | What this Siansa Beats can do now and how far it is: songs analysed, measured for loudness, the style model. |
+| `GET /api/v1/backups?user=` · `POST` · `DELETE ?id=` · `GET /api/v1/backups/file?user=&id=` | The apps' backups (0.102): a listener's list, one kept from the request's body (`?device=&kind=&name=&app=`), one let go, one handed back as it came. Only backups locked on the device are taken (they start with `SIANSA-BACKUP` and the form's number); the last 7 of each device are kept, 64 MB each at most. |
 | `GET /api/v1/profiles?ids=a,b` | Up to 500 songs: loudness (`ref_lufs`), fades (`start_ramp`, `end_ramp`), key and scale, and the beat grid at each end. Songs with nothing yet are `pending`. |
-| `GET /api/v1/genres` | Every style with songs in its genre by their sound, most songs first. |
-| `GET /api/v1/genre?name=&limit=` | The songs of a genre, by their sound, the ones that sound most like it first: all of them (`songs` says how many), or a random `limit` of them. |
+| `GET /api/v1/genres` | Every genre with songs in it, by their tags and sound (0.103), most songs first; `by` is `tags` for a tag the model can't hear (Christian), and `rules` says how they're picked. |
+| `GET /api/v1/genre?name=&limit=` | The songs of a genre, by their tags and sound, the ones that sound most like it first: all of them (`songs` says how many), or a random `limit` of them. |
 | `POST /api/v1/listens` | Finished listens of a listener: `{"user", "listens": [{"id", "at", "artist", "title", "album", "album_artist", "duration"}]}` (at most 500; `at`: seconds since 1970). Answers `{"kept", "known", "skipped"}`; the same listen twice is kept once. `album_artist` (0.37) goes on to Last.fm, which finds a collaboration's or compilation's album, and its cover, by it. |
 | `POST /api/v1/listens/now` | What's playing now: `{"user", "artist", "title", "album", "album_artist", "duration"}`. |
 | `GET /api/v1/listens/top?user=&kind=&from=&to=&limit=` | A listener's most listened `songs` (with the server's id, when it has the song), `artists` or `albums` in a stretch of time. |
@@ -1218,8 +1245,8 @@ from the capabilities' `servers` (each with its `kind`, `url` and `user`, to tel
 
 What songs sound like is asked under `/api/v1/sound/` (0.44). The capabilities' `sound` says what's answered and for
 how many songs, and its `paths` where each answer is. Apps from before 0.44 ask the same things under
-`/api/v1/audiomuse/` (the names of AudioMuse-AI's API, which the Siansa app spoke before Siansa Beats answered these
-itself); those paths are answered the same and stay until no released app asks there.
+`/api/v1/audiomuse/`, the older name of the same paths; they're answered the same and stay until no released app
+asks there.
 
 Songs analysed before 0.20 get their loudness, fades and key while the queue is empty: each is downloaded once more
 and measured here. New songs are measured on the way.
@@ -1240,7 +1267,7 @@ off yet), `alone`, `vocal_seconds` and `analysis_seconds`, and `working` has `fo
 `GET /api/health`, `/api/status`, `/api/libraries`, `/api/songs` (with `find`, `show`, `limit`, and for Browse `letter`, `artist`,
 `album`), `/api/browse?kind=artists|albums&letter=&find=&look=1&artist=&limit=&offset=`, `/api/songs/<id>` (with every beat),
 `/api/beats/<id>`, `/api/audio/<id>`, `/api/grids?ids=`, `/api/export.csv`, `/api/export.json`;
-`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
+`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
 `beats/server.py`.
 
 ## Building the image
@@ -1257,13 +1284,14 @@ Siansa Beats is built on other people's work, each under its own licence:
 - **Genres:** Discogs-EffNet and MAEST by Pablo Alonso-Jiménez, Xavier Serra and Dmitry Bogdanov (MTG, Universitat
   Pompeu Fabra), from [Essentia's models](https://essentia.upf.edu/models.html), CC BY-NC-ND 4.0 and CC BY-NC-SA 4.0.
 - **How energetic a song is:** Essentia's emoMusic model (MTG, UPF), CC BY-NC-SA 4.0.
-- **How songs sound, moods, and the search by words:** the models (MusiCNN for the songs' vectors and tags, a
-  distilled CLAP for the search by words, the concept models for steering), the mood centres
-  (`beats/mood_centroids.json`), the concept catalogue (`beats/sound_concepts.json`) and the method are those of
-  [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI) by NeptuneHub (AGPL-3.0, as this repository). The image
-  downloads the models from that project's releases. Siansa Beats runs them itself and needs no AudioMuse-AI
-  installed; it's a separate project, not affiliated with it. The answers under `/api/v1/sound/` keep the layout of
-  that project's API, which the Siansa app already read.
+- **How songs sound and moods:** MusiCNN by Jordi Pons and Xavier Serra (MTG, Universitat Pompeu Fabra), for each
+  song's sound vector and its tags.
+- **The search by words:** a distilled CLAP (Contrastive Language-Audio Pretraining) model, with concept models for
+  the sliders that steer it.
+- These two models, the mood centres (`beats/mood_centroids.json`), the concept catalogue
+  (`beats/sound_concepts.json`) and the way they're used come from NeptuneHub's
+  [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI), under AGPL-3.0 as this repository. Siansa Beats runs
+  them itself and is not affiliated with that project.
 - **Where the vocals are:** Hybrid Demucs by Alexandre Défossez (Meta, 2021), the weights torchaudio publishes as
   `HDEMUCS_HIGH_MUSDB_PLUS` (trained on MUSDB-HQ and 150 more songs), MIT licence.
 - **Genre descriptions:** Wikipedia (CC BY-SA), named and linked wherever one is shown.

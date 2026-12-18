@@ -170,5 +170,30 @@ class DevicesListTest(unittest.TestCase):
         self.assertIn("Each has a key of its own; remove one and only it stops working.</p>", told)
 
 
+class BackupsListTest(unittest.TestCase):
+    """0.102: the apps' backups, a line for each device as the devices with access have: its name and Remove, the
+    rest under the name. Nothing of what's in a backup is shown."""
+
+    def test_a_devices_backups_are_one_line_with_the_details_under_the_name(self):
+        page = web.whole("page")
+        self.assertIn('<ul class="servers" id="backups">', page)
+        draw = page[page.index("async function drawBackups"):page.index('$("backups").addEventListener')]
+        summary = draw[draw.index("<summary>"):draw.index("</summary>")]
+        self.assertIn("esc(b.name", summary)
+        for detail in ("b.user", "b.app", "all.length", "b.at", "size"):
+            self.assertNotIn(detail, summary, detail)
+            self.assertIn(detail, draw[draw.index("</summary>"):draw.index("</details>")], detail)
+        self.assertIn("data-backup-ids=", draw[draw.index("</details>"):])
+        self.assertIn('api("api/backups")', draw)  # the page's own list, not the app's
+        # The same list as the devices', down to its focus ring.
+        css = page[page.index("#devices li"):]
+        for rule in ("#backups li", "#backups summary", "#backups summary:focus-visible", "#backups details[open] summary b"):
+            self.assertIn(rule, page, rule)
+        self.assertIn("#devices .who, #backups .who", css)
+        told = page[page.index('id="backups-card"'):page.index('id="backups"')]
+        self.assertIn("locked on the device", told)
+        self.assertIn("a forgotten one can't be reset", told)
+
+
 if __name__ == "__main__":
     unittest.main()

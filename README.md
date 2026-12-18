@@ -32,8 +32,8 @@ install, and nothing you change there is kept.
   crossfades, and its key for mixing.
 - **How songs sound.** Similar songs, albums and artists, song paths, blends, mood radios, "your sound", and
   finding music by describing it in words (vibes and their sliders, sound cards). Siansa Beats hears every song
-  itself, with the models the [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI) project publishes (see the
-  credits in [beats/README.md](beats/README.md#credits)); it needs no other service.
+  itself, with MusiCNN for each song's sound and a distilled CLAP for the search by words (see the
+  [credits](beats/README.md#credits)); it needs no other service.
 - **Genres from the sound.** Each song's genres from what it sounds like (400 styles, from Progressive Trance to
   Boom Bap), for the app's genre list, genre pages and genre radios, with a short description of each genre.
 - **Voices and moods.** Whether a song is sung or instrumental, by a woman or a man, how it feels (happy, sad,
@@ -93,14 +93,11 @@ Nothing is ever written to your music server or your files.
 
 ## Good to know
 
-- **Siansa never needs it.** The app plays from a music server alone. It also still talks to
-  [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI) for similar music and mixes; with both set up, it asks
-  Siansa Beats first. DJ mixes, genres from the sound and the listening history are Siansa Beats' own.
+- **Siansa never needs it.** The app plays from a music server alone; Siansa Beats adds DJ mixes, similar music,
+  genres from the sound, mixes and the listening history.
 - **In the app:** [Siansa's page about Siansa Beats](https://github.com/echovaultstudio/Siansa/blob/main/docs/siansa-beats.md).
 - **On the web:** [siansa.app/beats](https://siansa.app/beats).
 
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE), like AudioMuse-AI.
-
-<sub>Also in this repository: the older [Siansa Analysis plugin for AudioMuse-AI](plugins/SiansaAnalysis/README.md), no longer worked on.</sub>
+[GNU Affero General Public License v3.0](LICENSE).
