@@ -71,7 +71,7 @@ RUN mkdir -p /models && for name in $CHECKPOINTS; do \
         for try in 1 2 3; do \
           python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" \
             "$from/${name}.ckpt" "/models/${name}.ckpt" \
-            && { [ -z "$want" ] || echo "$want  /models/${name}.ckpt" | sha256sum -c - ; } \
+            && [ -n "$want" ] && echo "$want  /models/${name}.ckpt" | sha256sum -c - \
             && { ok=yes; break; } || { echo "$name from $from: try $try failed"; rm -f "/models/${name}.ckpt"; sleep 10; }; \
         done; \
         [ -n "$ok" ] && break; \
@@ -97,6 +97,7 @@ RUN for file in discogs-effnet-bsdynamic-1.onnx discogs-effnet-bs64-1.json; do \
           "${ESSENTIA_MODELS}/${file}" "/models/${file}" && break || { echo "download $try failed, trying again"; sleep 15; }; \
       done; \
     done \
+ && printf '%s  /models/%s\n' a280825b334797cf677939db8cd5762c0392aedd0ca6415dbc1cd083f045e43c discogs-effnet-bsdynamic-1.onnx a35003202384735c33154e20264267f9941705218a7b93202b655a1d408d4ff6 discogs-effnet-bs64-1.json | sha256sum -c - \
  && python -c "import json, numpy, onnxruntime; \
 s = onnxruntime.InferenceSession('/models/discogs-effnet-bsdynamic-1.onnx', providers=['CPUExecutionProvider']); \
 print('inputs', [(i.name, i.shape) for i in s.get_inputs()], 'outputs', [(o.name, o.shape) for o in s.get_outputs()]); \
@@ -120,6 +121,7 @@ RUN for file in discogs-maest-30s-pw-1.onnx discogs-maest-30s-pw-1.json; do \
           "${MAEST_MODELS}/${file}" "/models/${file}" && break || { echo "download $try failed, trying again"; sleep 15; }; \
       done; \
     done \
+ && printf '%s  /models/%s\n' f40d1511828c1842f1d387cb14d879ba9d5578478f9f4301dce3b8603d0b549e discogs-maest-30s-pw-1.onnx c515bcda704a4010aaef381c1214ee6c2384b38b505dae17846ff3802cb4796c discogs-maest-30s-pw-1.json | sha256sum -c - \
  && python -c "import json, numpy, onnxruntime, torch; from onnx2torch import convert; \
 path = '/models/discogs-maest-30s-pw-1.onnx'; x = numpy.random.RandomState(0).rand(1, 1876, 96).astype(numpy.float32) * 4 - 2; \
 s = onnxruntime.InferenceSession(path, providers=['CPUExecutionProvider']); ref = s.run(['activations'], {'melspectrogram': x})[0]; \
@@ -142,7 +144,8 @@ RUN pip install --only-binary :all: tokenizers==0.20.3 \
           "$url" "/models/$(basename "$url")" && break || { echo "download $try failed, trying again"; sleep 15; }; \
       done; \
       test -s "/models/$(basename "$url")"; \
-    done
+    done \
+ && printf '%s  /models/%s\n' 200d48f3905ff1f272af5006dd9851f94071a7dde4eafd9c07bc09c5ac65a714 clap_text_model.onnx d81723cc7d14566057e8b199f2bc4ea3ea1e2ca7a79529a40f3fcd5399f976f6 dclap_sae_k20_d1024_best_encoder.onnx 7b16ee06c79810664aea026e2b6d29b65db68d756d87bee88a855a1e2cffcbf6 dclap_sae_k20_d1024_best_decoder.onnx | sha256sum -c -
 
 # How a song sounds, heard here (0.27): AudioMuse-AI's own models and its own recipe, so a new song needs no
 # AudioMuse-AI and lands where AudioMuse-AI would have put it. MusiCNN (its embedding and its 50 tags) and the distilled
@@ -161,7 +164,8 @@ RUN pip install --only-binary :all: numpy==1.26.4 librosa==0.10.2.post1 soundfil
           "$url" "/models/$(basename "$url")" && break || { echo "download $try failed, trying again"; sleep 15; }; \
       done; \
       test -s "/models/$(basename "$url")"; \
-    done
+    done \
+ && printf '%s  /models/%s\n' a48ad887950a557aefbb4dcddf58ad4802213ff5fc6fb51eda3507cd797bb9b0 musicnn_embedding.onnx 0d4e78dd43c610aec88c099e41f4a8969797da5ac2612ea6ca21faa9e1a428f3 musicnn_prediction.onnx 17860403f8fc90aff8ac0632a0741eb5e58d8c0b0ad2fce5ced967274b0ea971 model_epoch_36.onnx 2a735b23c2aad7b12d9ffc85334cebcc659c07696d2ff60e2e378da28b6df657 model_epoch_36.onnx.data | sha256sum -c -
 
 # Sung or not, whose voice, moods, danceable (0.51): eleven of Essentia's small classifiers (MTG, UPF; CC BY-NC-SA 4.0;
 # 82 KB each, already ONNX, pinned here) that read the MusiCNN vector kept for every song (beats/traits.py).
@@ -193,6 +197,7 @@ RUN for try in 1 2 3 4 5; do \
         "https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt" /models/hdemucs_high_trained.pt \
         && break || { echo "download $try failed, trying again"; rm -f /models/hdemucs_high_trained.pt; sleep 15; }; \
     done \
+ && echo "a004b2790d73ffeaa535db458a1a79b539dfdbafbccc31f275d07e632ebd7816  /models/hdemucs_high_trained.pt" | sha256sum -c - \
  && python -c "import torch, hashlib; from torchaudio.models import hdemucs_high; \
 m = hdemucs_high(sources=['drums', 'bass', 'other', 'vocals']); m.load_state_dict(torch.load('/models/hdemucs_high_trained.pt', map_location='cpu', weights_only=True)); \
 print('vocal separation model loads:', sum(p.numel() for p in m.parameters()), 'parameters, sha256', hashlib.sha256(open('/models/hdemucs_high_trained.pt', 'rb').read()).hexdigest())"

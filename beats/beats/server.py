@@ -149,6 +149,8 @@ SITE = web.Site()
 STATIC_FILE = re.compile(r"(?:^|/)static/([A-Za-z0-9_.-]{1,80})$")
 SESSION_COOKIE = "beats_session"
 SESSION_SECONDS = 30 * 24 * 3600  # how long a browser stays signed in
+# Said to a request from outside the home network while the page has no password (1.0.1).
+NO_PASSWORD_YET = "Siansa Beats has no password yet. Set one on its page from your home network to reach it from elsewhere."
 LISTENBRAINZ_PREFIX = "/apis/listenbrainz/"  # other apps' scrobbles, with a listener's token (1.1)
 SIGN_IN_TRIES, SIGN_IN_WITHIN = 5, 60.0  # wrong passwords from one address before it must wait, and for how long
 PASSTHROUGH = ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges")
@@ -1572,7 +1574,9 @@ class Handler(BaseHTTPRequestHandler):
         access, vault = self.app.access(), self.app.vault
         password, api_key = access.get("password"), access.get("api_key")  # hashes: the secrets themselves aren't kept
         if not password and not api_key:
-            return True
+            # No password yet (a new install): open, but only to the home network, so a port left open to the internet
+            # never hands out an unguarded page. A password makes it reachable from anywhere it's signed in from.
+            return self._from_home()
         if self.app.session_ok(self._session()):
             return True
         header = self.headers.get("Authorization", "")
@@ -1609,8 +1613,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _signed_in_here(self):
         """Who may add or remove a device or make a key: a browser signed in on this page, a request saying the page's
-        password itself, or anyone when the page has no password. A device's key or an app's key can't (0.96)."""
-        if not self.app.access().get("password") or self.app.session_ok(self._session()):
+        password itself, or anyone on the home network when the page has no password. A device's key or an app's key
+        can't (0.96)."""
+        if not self.app.access().get("password"):
+            return self._from_home()
+        if self.app.session_ok(self._session()):
             return True
         header = self.headers.get("Authorization", "")
         if header.startswith("Basic "):
@@ -1879,6 +1886,16 @@ class Handler(BaseHTTPRequestHandler):
         if self._authorised():
             return True
         path = self.path.split("?", 1)[0]
+        access = self.app.access()
+        if not access.get("password") and not access.get("api_key"):
+            through = self.headers.get("X-Forwarded-For", "").strip()
+            _log.warning("Refused a request from outside the home network: Siansa Beats has no password yet (%s%s)",
+                         self.client_address[0] if self.client_address else "?", f", for {through}" if through else "")
+            if path.startswith("/api/"):
+                self._send(HTTPStatus.FORBIDDEN, {"error": NO_PASSWORD_YET})
+            else:
+                self._send(HTTPStatus.FORBIDDEN, NO_PASSWORD_YET, "text/plain; charset=utf-8")
+            return False
         if self.command in ("GET", "HEAD") and not path.startswith("/api/"):
             # A browser opening the page: the sign-in page (0.43), not the browser's own password box.
             self._page("signin")
