@@ -565,6 +565,8 @@ function drawCommon(d) {
   $("tm-recent").innerHTML = (d.recent || []).map((l) => `<li data-artist="${esc(l.artist)}" tabindex="0">${art("cover", l.cover, l.title, 96, "s")}<div class="t"><b>${esc(l.title)}</b><span>${esc(l.artist)}</span></div>` +
     `<time>${esc(tmAgo(l.at))}</time></li>`).join("");
   drawPeople(users);
+  if (!$("lb-user").value) $("lb-user").value = d.user || "";
+  void drawTokens();
   const memory = d.memory || {};
   if (document.activeElement !== $("tm-memory")) $("tm-memory").value = String(memory.minutes);
   $("tm-memory-state").textContent = memory.listens ? `${num(memory.listens)} listens are in memory now, about ${Math.max(1, Math.round(memory.listens / 2000))} MB.` : "None are in memory now.";
@@ -776,8 +778,8 @@ $("tm-import").addEventListener("submit", async (e) => {
   } catch (err) { $("tm-import-go").disabled = false; $("tm-import-state").textContent = err.message; }
 });
 $("tm-remove").addEventListener("click", async () => {
-  const names = {all: "all of them", siansa: "those from the Siansa app", opensubsonic: "those from other apps (OpenSubsonic)", koito: "those from Koito's export", lastfm: "those from Last.fm's export", listenbrainz: "those from ListenBrainz's export"};
-  const source = (prompt(`Remove which listens of ${tm.user || "this listener"}? Type one of: all, siansa, opensubsonic, koito, lastfm, listenbrainz`) || "").trim().toLowerCase();
+  const names = {all: "all of them", siansa: "those from the Siansa app", opensubsonic: "those from other apps (OpenSubsonic)", scrobbler: "those from other apps (the ListenBrainz address)", koito: "those from Koito's export", lastfm: "those from Last.fm's export", listenbrainz: "those from ListenBrainz's export"};
+  const source = (prompt(`Remove which listens of ${tm.user || "this listener"}? Type one of: all, siansa, opensubsonic, scrobbler, koito, lastfm, listenbrainz`) || "").trim().toLowerCase();
   if (!names[source] || !confirm(`Remove ${names[source]} for ${tm.user || "this listener"}? This can't be undone.`)) return;
   try { await api("api/listens/remove", {method: "POST", body: JSON.stringify({user: tm.user || "", source})}); tm.year = tm.month = null; tm.picked = false; void refreshListening(); }
   catch (e) { banner(e.message); }
@@ -803,3 +805,40 @@ $("tm-lf-off").addEventListener("click", async () => {
   catch (e) { banner(e.message); }
 });
 
+
+// Settings › Other apps (1.1): the ListenBrainz address, and a token per listener for the tools that send to it.
+$("lb-address").textContent = new URL("apis/listenbrainz/", location.href).href;
+async function copyText(code, button) {
+  try { await navigator.clipboard.writeText($(code).textContent); $(button).textContent = "Copied"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($(code)); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+}
+$("lb-address-copy").addEventListener("click", () => copyText("lb-address", "lb-address-copy"));
+$("lb-token-copy").addEventListener("click", () => copyText("lb-token", "lb-token-copy"));
+async function drawTokens() {
+  let got;
+  try { got = await api("api/listens/tokens"); } catch (e) { $("lb-state").textContent = e.message; return; }
+  const tokens = got.tokens || [];
+  $("lb-tokens").innerHTML = tokens.map((t) => `<li><div class="t"><b>${esc(t.user || "(no name)")}</b><span>` +
+    `made ${esc(tmAgo(t.made))}` + (t.used ? ` · last used ${esc(tmAgo(t.used))}${t.client ? ` by ${esc(t.client)}` : ""}` : " · not used yet") +
+    `</span></div><span class="controls"><button type="button" class="danger" data-lb-remove="${esc(t.id)}">Remove</button></span></li>`).join("");
+  $("lb-tokens").querySelectorAll("[data-lb-remove]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("Remove this token? The app using it can't send listens any more.")) return;
+    b.disabled = true;
+    try { await api(`api/listens/tokens/${b.dataset.lbRemove}`, {method: "DELETE"}); $("lb-shown").hidden = true; void drawTokens(); }
+    catch (e) { banner(e.message); b.disabled = false; }
+  }));
+}
+$("lb-make").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("lb-make-go").disabled = true;
+  try {
+    const made = await api("api/listens/tokens", {method: "POST", body: JSON.stringify({user: $("lb-user").value.trim()})});
+    $("lb-token").textContent = made.token;
+    $("lb-token-copy").textContent = "Copy";
+    $("lb-shown-for").textContent = `${made.user || "The listener"}'s token, shown this once (only its hash is kept). Paste it into the app now:`;
+    $("lb-shown").hidden = false;
+    $("lb-state").textContent = "";
+    void drawTokens();
+  } catch (err) { $("lb-state").textContent = err.message; }
+  $("lb-make-go").disabled = false;
+});

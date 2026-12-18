@@ -304,6 +304,15 @@ backup counts its oldest (the one it replaces) as gone: it's kept when it's no b
 only requests from your home network (and the health check); one from the internet, say through a port left open on
 the router, gets "no password yet". Set a password under Settings › Access to reach it from elsewhere. The image's
 model files are all checked against their SHA-256 while it's built, so a changed download stops the build.
+This goes by the address a request comes from, as the container sees it. With Docker on Linux (TrueNAS included) a
+published port keeps the real address. Rootless Docker, Podman without root, Docker Desktop, and a reverse proxy on the
+same machine that doesn't pass on `X-Forwarded-For`, make every request look like it comes from inside, so the check
+can't tell: there, or whenever the port is open to the internet, set a password.
+
+**Scrobbling from other apps (1.1.0).** Siansa Beats has a ListenBrainz address now: any player or tool that can send
+its listens to a ListenBrainz server can send them here, each listener with a token of their own (Listening ›
+Settings › Other apps). That brings in Navidrome, Jellyfin with its ListenBrainz add-on, and through Pano Scrobbler
+on Android, Spotify, Apple Music and any other app on the phone. See [Scrobbling from other apps (ListenBrainz)](#scrobbling-from-other-apps-listenbrainz).
 
 **Your genre tags count again (0.103.0).** The genres in the Siansa app went by the sound alone, and it got some
 wrong: hip-hop as K-pop, Christian rap as Horrorcore, a pop song as House. Now a song with genre tags keeps them, and
@@ -723,6 +732,42 @@ Settings › Connect apps shows the address.
 - JSON, JSONP and XML, as the app asks; parameters in the address or in a form (`formPost`).
 - Listens from the Siansa app aren't counted twice: it tells Siansa Beats what it played itself.
 - To switch this side off: `BEATS_OPENSUBSONIC=off` ([Settings](#settings)).
+
+### Scrobbling from other apps (ListenBrainz)
+
+Siansa Beats takes listens the way a ListenBrainz server does (1.1, issue #274), so a player or tool that can send
+to ListenBrainz, and lets you change its address, can send to Siansa Beats instead. The address:
+
+    http://<the server>:8090/apis/listenbrainz/
+
+**A token for each listener.** On the page, **Listening › Settings › Other apps**: type whose listens they are (the
+name the Siansa app scrobbles as, your music server's user name) and **Make a token**. The token is shown once:
+paste it into the tool. It says whose listens they are, so each person in the house keeps their own history; make one
+per tool, so one can be removed on its own. Only its hash is kept, and it opens nothing else (not the page, not the
+app's side).
+
+| Tool | Where to set it |
+|---|---|
+| **Navidrome** | `ND_LISTENBRAINZ_BASEURL=http://<the server>:8090/apis/listenbrainz/1/` in its settings; then in Navidrome, your user's **Personal › ListenBrainz**, paste the token. Every app that plays from Navidrome then counts. |
+| **Jellyfin** | The **ListenBrainz** add-on (from its catalogue), in a version that lets you change the server's address: set it to the address above and give each user their token. |
+| **Pano Scrobbler** (Android) | Settings › Accounts › add **ListenBrainz (custom)**: the address above and the token. It sees what any app on the phone plays: **Spotify**, **Apple Music**, YouTube Music, and the rest. |
+| **Web Scrobbler** (browser) | Its settings › Accounts › **Custom ListenBrainz**: the address above with `1/submit-listens` on the end, and the token. Music played in the browser counts. |
+| **multi-scrobbler** | A `listenbrainz` client with `url` set to the address and the token. |
+
+- **Songs that aren't in your library** (a Spotify song you don't own) are kept too: they count in Listening (top
+  artists, hours, Time Machine), but not in the mixes, which only pick songs you can play. A listen is linked to a
+  song in your library by artist and title.
+- **A play sent twice is kept once:** the same listener, artist and title within the song's length. So the Siansa app
+  and Pano Scrobbler on one phone don't count a song double; Pano Scrobbler can stay on for everything else.
+- **On to Last.fm:** listens that come this way are sent on to the listener's Last.fm like the app's, when it's
+  connected.
+- **What's playing now** (`playing_now`) is answered but not kept: it isn't a listen.
+- At most 1,000 listens in one request. Ten wrong tokens from one address in a minute and it must wait.
+- Remove a token under **Other apps** and the tool using it can't send any more. To take away the listens that came
+  this way: **Remove listens…** › `scrobbler`.
+- How it differs from [signing in to Siansa Beats as an OpenSubsonic server](#other-apps-siansa-beats-as-an-opensubsonic-server):
+  that way an app plays through Siansa Beats and gets the mixes as playlists; this way only listens are sent, from
+  anything that plays, wherever the music comes from.
 
 ### What songs sound like
 
@@ -1272,7 +1317,7 @@ off yet), `alone`, `vocal_seconds` and `analysis_seconds`, and `working` has `fo
 `GET /api/health`, `/api/status`, `/api/libraries`, `/api/songs` (with `find`, `show`, `limit`, and for Browse `letter`, `artist`,
 `album`), `/api/browse?kind=artists|albums&letter=&find=&look=1&artist=&limit=&offset=`, `/api/songs/<id>` (with every beat),
 `/api/beats/<id>`, `/api/audio/<id>`, `/api/grids?ids=`, `/api/export.csv`, `/api/export.json`;
-`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
+`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `/api/listens/tokens` (the ListenBrainz tokens, 1.1; `POST {"user"}` makes one, shown once; `DELETE /api/listens/tokens/<id>` removes one), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
 `beats/server.py`.
 
 ## Building the image
