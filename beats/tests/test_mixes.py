@@ -437,9 +437,8 @@ class TheMixes(Library):
         self.assertIn("ai", {m["named"] for s in got["shelves"] for m in s["mixes"]})
 
     def test_a_look_at_another_time_does_not_wait_for_the_ai(self):
-        """0.89.1 (the owner, 7 Dec: "flicking through mixes times is really slow"): the page's look at another part of
-        the day waited up to twelve seconds for the AI's names, each time. It gets the mixes' own names at once, is
-        told the AI's are coming, and has them the next time it asks."""
+        """0.89.1: the page's look at another part of the day waited up to twelve seconds for the AI's names, each
+        time. It gets the mixes' own names at once, is told the AI's are coming, and has them the next time it asks."""
         go = self.slow_ai()
         started = time.monotonic()
         got = self.make(part="evening", days="weekdays")
@@ -839,8 +838,8 @@ class YourSound(unittest.TestCase):
 
 
 class HowOften(Library):
-    """0.86, the owner, 7 Dec: "a slider or scheduler for the mixes, I feel they can be made too frequently at times.
-    Ideally they get made when I listen"."""
+    """0.86: how often the mixes are made, set by a slider, so they're not made more often than they're listened to;
+    at best, around the times there's listening."""
 
     HOUR = 3600
 
