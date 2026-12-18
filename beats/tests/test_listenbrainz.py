@@ -177,11 +177,43 @@ class Address(Service):
             {"track_metadata": {"artist_name": "A", "track_name": "B"}}]})[0], 401)
         self.assertFalse(self.lb("validate-token", first)[1]["valid"])
 
-    def test_wrong_tokens_from_one_place_must_wait(self):
+    def test_wrong_tokens_from_one_place_must_wait_but_good_ones_still_get_in(self):
+        good = self.token("max")
         for _ in range(10):
             self.lb("submit-listens", "f" * 40, {"listen_type": "single", "payload": [listen("A", "B", 1)]})
-        status, answer = self.lb("validate-token", self.token("max"))
-        self.assertEqual(status, 429)
+        self.assertEqual(self.lb("validate-token", "e" * 40)[0], 429)
+        self.assertEqual(self.lb("validate-token", good)[1]["valid"], True)  # the same address, a good token
+        at = int(time.time()) - 600
+        self.assertEqual(self.lb("submit-listens", good, {"listen_type": "single", "payload": [listen("A", "Good", at)]})[0], 200)
+
+    def test_a_length_that_isnt_one_is_turned_away(self):
+        import http.client
+
+        token = self.token("max")
+        host, port = self.base[len("http://"):].split(":")
+        for length in ("-1", "lots"):
+            c = http.client.HTTPConnection(host, int(port), timeout=5)
+            c.putrequest("POST", LB + "submit-listens")
+            c.putheader("Authorization", f"Token {token}")
+            c.putheader("Content-Length", length)
+            c.endheaders()
+            r = c.getresponse()
+            self.assertEqual((r.status, json.loads(r.read())["code"]), (400, 400), length)
+            self.assertEqual(r.getheader("Connection"), "close", length)  # its unread body can't be the next request
+            c.close()
+
+    def test_one_play_sent_twice_at_once_is_kept_once(self):
+        import threading
+
+        token = self.token("max")
+        at = int(time.time()) - 3600
+        body = {"listen_type": "single", "payload": [listen(self.song["artist"], self.song["title"], at, ms=200000)]}
+        threads = [threading.Thread(target=self.lb, args=("submit-listens", token, body)) for _ in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(len(self.listens("max")), 1)
 
     def test_joining_listeners_moves_their_tokens(self):
         token = self.token("max from a file")
