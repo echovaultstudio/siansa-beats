@@ -36,6 +36,10 @@ LEAST = HEAD + 16  # an empty backup: only GCM's tag
 MOST = 64 * 1024 ** 2  # bytes: settings, layouts and a long play history come to a few MB
 KEEP = 7  # of each device, as the app keeps in a folder
 DEVICES = 12  # of one listener: so a key can't fill the disk a device at a time (12 x 7 x 64 MB at the very most)
+# Of the whole service: a device's key names the listener a backup is for, so without these a key could make up a new
+# name for each backup and fill the disk one listener at a time (Gitar's review of #270).
+LISTENERS = 25  # listeners with backups kept here
+TOTAL = 20 * 1024 ** 3  # bytes of backups kept here, everyone's together
 KINDS = ("phone", "tv")
 _ID = re.compile(r"[0-9]{10}-[0-9a-f]{8}")
 _DEVICE = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -84,8 +88,10 @@ class Backups:
                  "name": " ".join(str(name or "").split())[:60], "app": str(app or "")[:40], "at": at, "size": size}
         folder = self._of(user)
         with self._lock:
-            if len({e["device"] for e in self._list(user)} | {device}) > DEVICES:
+            mine = self._list(user)
+            if len({e["device"] for e in mine} | {device}) > DEVICES:
                 raise BackupError(f"Backups of {DEVICES} devices are kept already: remove one on Siansa Beats' page, under Settings › Access › Backups")
+            self._room(user, mine, device, size)
             os.makedirs(folder, exist_ok=True)
             os.replace(path, os.path.join(folder, entry["id"] + ".sbk"))
             try:
@@ -100,6 +106,17 @@ class Backups:
                 self._drop(folder, old["id"])
         _log.info("Kept a backup of %s's %s (%s, %.1f MB)", user or "nobody", entry["name"] or kind, kind, size / 1024 ** 2)
         return self._shown(entry)
+
+    def _room(self, user, mine, device, size):
+        """Raises :class:`BackupError` if keeping ``size`` more bytes for ``user`` would go past :data:`LISTENERS` or
+        :data:`TOTAL`. The backup this one makes the device let go of counts as gone, so a device near the limit keeps
+        backing up in its place."""
+        others = [f for f in _folders(self.folder) if f != os.path.basename(self._of(user))]
+        if not mine and len(others) >= LISTENERS:
+            raise BackupError(f"Backups of {LISTENERS} listeners are kept already: remove some on Siansa Beats' page, under Settings › Access › Backups")
+        going = sum(e.get("size", 0) for e in [e for e in mine if e["device"] == device][KEEP - 1:])
+        if _bytes(self.folder) - going + size > TOTAL:
+            raise BackupError(f"Siansa Beats keeps {TOTAL // 1024 ** 3} GB of backups and that's full: remove some on its page, under Settings › Access › Backups")
 
     @staticmethod
     def _shown(entry):
@@ -181,3 +198,24 @@ def _names(folder):
         return [n for n in os.listdir(folder) if n.endswith(".json") and _ID.fullmatch(n[:-5])]
     except OSError:
         return []
+
+
+def _folders(folder):
+    """The listeners' folders that hold a backup."""
+    try:
+        return [n for n in os.listdir(folder) if _names(os.path.join(folder, n))]
+    except OSError:
+        return []
+
+
+def _bytes(folder):
+    """How many bytes of backups are kept under ``folder``, everyone's."""
+    total = 0
+    for root, _, files in os.walk(folder):
+        for name in files:
+            if name.endswith(".sbk"):
+                try:
+                    total += os.path.getsize(os.path.join(root, name))
+                except OSError:
+                    pass
+    return total
