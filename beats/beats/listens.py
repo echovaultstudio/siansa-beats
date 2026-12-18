@@ -56,7 +56,9 @@ MEMORY_CHOICES = (0, 30, 240, -1)  # minutes; 0: not kept, -1: always
 A_FEW_LISTENS = 20  # more than this added at once is a history brought in, not the app's listens as they come
 SLOW_SUMMARY = 0.25  # seconds: numbers that took this long are given old at once and worked out again behind
 
-SOURCES = {"siansa": "the Siansa app", "koito": "Koito", "lastfm": "Last.fm", "listenbrainz": "ListenBrainz"}
+SOURCES = {"siansa": "the Siansa app", "koito": "Koito", "lastfm": "Last.fm", "listenbrainz": "ListenBrainz",
+           "scrobbler": "other apps (the ListenBrainz address)"}
+RELAYED = ("siansa", "scrobbler")  # listens as they come, sent on to Last.fm; files and OpenSubsonic's aren't
 MOST_AT_ONCE = 500  # listens in one request from the app
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -677,7 +679,7 @@ class Listens:
         latest, year = self.now() + 86400, datetime.datetime(FIRST_YEAR, 1, 1, tzinfo=datetime.timezone.utc).timestamp()
         by_id = self.store.resolve([str(r["id"]) for r in rows if r.get("id")], server) if source in ("siansa", "opensubsonic") else {}
         songs = None
-        relay = 0 if source == "siansa" and self.relays(user) else None
+        relay = 0 if source in RELAYED and self.relays(user) else None
         values, skipped = [], 0
         for r in rows:
             at, artist, title = r.get("at"), str(r.get("artist") or "").strip(), str(r.get("title") or "").strip()
@@ -832,8 +834,8 @@ class Listens:
         since = mine.get("since")
         if since and not mine.get("paused"):  # switched off: nothing is queued for Last.fm  # the app's listens since sending on was connected (under the other name) go on now
             with self.store._write():
-                self.store.db.execute("UPDATE listens SET relayed=0 WHERE user=? AND source='siansa' AND relayed IS NULL "
-                                      "AND at>=?", (new, since))
+                self.store.db.execute("UPDATE listens SET relayed=0 WHERE user=? AND source IN ('siansa', 'scrobbler') "
+                                      "AND relayed IS NULL AND at>=?", (new, since))
             self._marked += 1
         self.changes += 1
         self._forget_kept()

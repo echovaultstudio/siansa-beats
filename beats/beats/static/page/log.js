@@ -61,7 +61,7 @@ setInterval(refreshLog, 3000);
 
 // Where a listener's listens are from (the owner, 14 Nov: two listeners called max): the music servers whose login
 // has that very name, else what brought the listens in (a file, Last.fm, the app).
-const SOURCE_NAMES = {siansa: "the app", opensubsonic: "another app", lastfm: "Last.fm", listenbrainz: "ListenBrainz", koito: "Koito", maloja: "Maloja"};
+const SOURCE_NAMES = {siansa: "the app", opensubsonic: "another app", lastfm: "Last.fm", listenbrainz: "ListenBrainz", scrobbler: "the ListenBrainz address", koito: "Koito", maloja: "Maloja"};
 function listenerFrom(u) {
   const servers = ((status && status.servers) || []).filter((s) => s.user && s.user === u.user).map((s) => s.name || s.kind);
   if (servers.length) return ` (${[...new Set(servers)].join(", ")})`;

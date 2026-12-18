@@ -149,6 +149,7 @@ SITE = web.Site()
 STATIC_FILE = re.compile(r"(?:^|/)static/([A-Za-z0-9_.-]{1,80})$")
 SESSION_COOKIE = "beats_session"
 SESSION_SECONDS = 30 * 24 * 3600  # how long a browser stays signed in
+LISTENBRAINZ_PREFIX = "/apis/listenbrainz/"  # other apps' scrobbles, with a listener's token (1.1)
 SIGN_IN_TRIES, SIGN_IN_WITHIN = 5, 60.0  # wrong passwords from one address before it must wait, and for how long
 PASSTHROUGH = ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges")
 
@@ -397,6 +398,9 @@ class App:
         self.ai = Ai(self.store, self.vault)  # names the mixes (0.54), with the AI service set on the page
         self.mixes = Mixes(self.store, self.sound, self.listens, self.traits, self.arousal, ai=self.ai)
         self.rest = rest.Rest(self)  # the OpenSubsonic side (0.70)
+        from .listenbrainz import ListenBrainz
+
+        self.listenbrainz = ListenBrainz(self.store, self.listens)  # other apps' scrobbles (1.1, issue #274)
         self._mixes_ahead()
         # Discover (0.91): worked out once a night for each listener the app or the page asked for.
         from .discover import Discover
@@ -1841,6 +1845,36 @@ class Handler(BaseHTTPRequestHandler):
         return {"Set-Cookie": f"{SESSION_COOKIE}={token or ''}; Path=/; HttpOnly; SameSite=Strict; "
                               f"Max-Age={SESSION_SECONDS if token else 0}"}
 
+    def _listenbrainz(self, method):
+        """The ListenBrainz address (1.1, issue #274): ``1/validate-token`` and ``1/submit-listens``, answered in
+        ListenBrainz's own shapes, with a listener's token instead of the page's password."""
+        from .listenbrainz import MOST_BYTES, Failed
+
+        call = self.path.split("?", 1)[0][len(LISTENBRAINZ_PREFIX):].strip("/")
+        header, address = self.headers.get("Authorization", ""), self.client_address[0] if self.client_address else ""
+        lb = self.app.listenbrainz
+        try:
+            if call in ("1/validate-token", "1/validate-token/") and method == "GET":
+                return self._json(lb.validate(header, address))
+            if call == "1/submit-listens" and method == "POST":
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > MOST_BYTES:
+                    raise Failed(413, f"The request is too big: {MOST_BYTES // 1024} KB at most")
+                try:
+                    body = json.loads(self.rfile.read(length) or b"null") if length else None
+                except ValueError:
+                    body = None
+                return self._json(lb.submit(header, address, body, self.headers.get("User-Agent", "")))
+            if call == "" and method == "GET":  # someone opening the address: what it is
+                return self._json({"code": 200, "message": "Siansa Beats' ListenBrainz address: "
+                                   "1/validate-token and 1/submit-listens, with Authorization: Token <token>."})
+            raise Failed(404, f"Siansa Beats doesn't answer {call or 'this'}: only 1/validate-token and 1/submit-listens")
+        except Failed as e:
+            return self._json({"code": e.code, "error": e.message}, HTTPStatus(e.code))
+        except Exception:  # noqa: BLE001 - a tool gets ListenBrainz's shape, the log the reason
+            _log.exception("A ListenBrainz call went wrong")
+            return self._json({"code": 500, "error": "Something went wrong: see Siansa Beats' log"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
     def _guard(self):
         if self._authorised():
             return True
@@ -1884,6 +1918,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(HTTPStatus.FORBIDDEN, "A TV is added only from your home network.", "text/plain; charset=utf-8")
         if self.path.split("?", 1)[0] == "/api/tv/claim":  # open: the TV has no key until it takes this one (0.96)
             return self._claim_tv()
+        if self.path.startswith(LISTENBRAINZ_PREFIX):  # its own token, not the page's password (1.1)
+            return self._listenbrainz("GET")
         if not self._guard():
             return
         path = self.path.split("?", 1)[0]
@@ -1941,6 +1977,10 @@ class Handler(BaseHTTPRequestHandler):
                 if drawn is None:
                     return self._send(HTTPStatus.NOT_FOUND, b"", "text/plain", {"Cache-Control": "private, max-age=600"})
                 return self._send(HTTPStatus.OK, drawn, "image/jpeg", {"Cache-Control": "private, max-age=604800"})
+            if path == "/api/listens/tokens":  # Listening › Settings › Other apps: the ListenBrainz tokens (1.1)
+                if not self._signed_in_here():
+                    return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to see the tokens")
+                return self._json({"tokens": app.listenbrainz.tokens(), "address": LISTENBRAINZ_PREFIX})
             if path == "/api/listens/import":
                 return self._json(dict(app.listens.importing))
             if path == "/api/discover":  # Listening › Discover (0.91): ?user=&tz=
@@ -2106,6 +2146,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(HTTPStatus.OK, {"signed_in": True}, headers=self._cookie(token))
         if path == "/api/tv/claimed":  # open: the TV saying it has its key (0.96)
             return self._tv_claimed()
+        if path.startswith(LISTENBRAINZ_PREFIX):  # its own token, not the page's password (1.1)
+            return self._listenbrainz("POST")
         if path == "/api/signout":
             self.app.end_session(self._session() or "none")
             return self._send(HTTPStatus.OK, {"signed_in": False}, headers=self._cookie(None))
@@ -2202,10 +2244,18 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/listens/rename":  # {"from", "to"}: one listener's listens become another's
                 if "from" not in body or not str(body.get("to") or "").strip():
                     return self._error(HTTPStatus.BAD_REQUEST, "from and to needed: whose listens, and whose they become")
-                return self._json({"moved": app.listens.rename(body["from"], body["to"])})
+                moved = app.listens.rename(body["from"], body["to"])
+                app.listenbrainz.rename(body["from"], app.listens.who(body["to"]))  # their tokens go with them
+                return self._json({"moved": moved})
+            if path == "/api/listens/tokens":  # {"user"}: a new ListenBrainz token for a listener, shown once (1.1)
+                if not self._signed_in_here():
+                    return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to make a token")
+                if not isinstance(body.get("user"), str):
+                    return self._error(HTTPStatus.BAD_REQUEST, "user needed: whose listens the token sends")
+                return self._json(app.listenbrainz.make(body["user"]))
             if path == "/api/listens/remove":  # a listener's listens from one source (a file brought in by mistake)
-                if "user" not in body or body.get("source") not in ("koito", "lastfm", "listenbrainz", "siansa", "opensubsonic", "all"):
-                    return self._error(HTTPStatus.BAD_REQUEST, "user and source needed: koito, lastfm, listenbrainz, siansa, opensubsonic or all")
+                if "user" not in body or body.get("source") not in ("koito", "lastfm", "listenbrainz", "siansa", "opensubsonic", "scrobbler", "all"):
+                    return self._error(HTTPStatus.BAD_REQUEST, "user and source needed: koito, lastfm, listenbrainz, siansa, opensubsonic, scrobbler or all")
                 gone = app.listens.remove(str(body["user"]), None if body["source"] == "all" else body["source"])
                 app.store.event(f"Removed {gone} listens of {body['user'] or 'the listener'} ({body['source']})")
                 return self._json({"removed": gone})
@@ -2445,6 +2495,13 @@ class Handler(BaseHTTPRequestHandler):
             if not self.app.backups.remove(user, (query.get("id") or [""])[0].strip()):
                 return self._error(HTTPStatus.NOT_FOUND, "No such backup")
             return self._json({"schema_version": api_v1.SCHEMA_VERSION, "backups": self.app.backups.list(user)})
+        m = re.fullmatch(r"/api/listens/tokens/([0-9a-f]{1,24})", path)
+        if m:  # a ListenBrainz token taken back (1.1): the tool using it can't send any more
+            if not self._signed_in_here():
+                return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to remove a token")
+            if not self.app.listenbrainz.remove(m[1]):
+                return self._error(HTTPStatus.NOT_FOUND, "No such token")
+            return self._json({"tokens": self.app.listenbrainz.tokens()})
         m = re.fullmatch(r"/api/backups/([0-9a-f-]{1,24})", path)
         if m:  # the page's Remove (0.102): ?user= as the list said it, the empty name too, never read as someone else
             if not self._signed_in_here():
