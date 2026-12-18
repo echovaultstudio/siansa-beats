@@ -1864,7 +1864,12 @@ class Handler(BaseHTTPRequestHandler):
             if call in ("1/validate-token", "1/validate-token/") and method == "GET":
                 return self._json(lb.validate(header, address))
             if call == "1/submit-listens" and method == "POST":
-                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    raise Failed(400, "Content-Length must be a number") from None
+                if length < 0:
+                    raise Failed(400, "Content-Length must be a number")
                 if length > MOST_BYTES:
                     raise Failed(413, f"The request is too big: {MOST_BYTES // 1024} KB at most")
                 try:

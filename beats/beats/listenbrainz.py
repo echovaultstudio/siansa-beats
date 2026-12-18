@@ -134,16 +134,19 @@ class ListenBrainz:
         if not given:
             raise Failed(401, "You need to provide an Authorization header.")
         now = self.now()
+        wanted = _hash(given)
+        found = next((t for t in self._tokens() if hmac.compare_digest(str(t.get("hash") or ""), wanted)), None)
+        if found is not None:
+            # A good token always gets in: the wait is only for wrong ones, so a tool with a stale token can't lock
+            # out the others behind the same address (a reverse proxy, a home router).
+            return found
         with self._lock:
             recent = [t for t in self._tries.get(address, []) if now - t < WITHIN]
             if len(recent) >= TRIES:
                 raise Failed(429, "Too many tries with a wrong token: wait a minute")
-            wanted = _hash(given)
-            found = next((t for t in self._tokens() if hmac.compare_digest(str(t.get("hash") or ""), wanted)), None)
-            if found is None:
-                self._tries[address] = recent + [now]
-            else:
-                self._tries.pop(address, None)
+            self._tries[address] = recent + [now]
+            if len(self._tries) > 10000:  # addresses that tried once long ago
+                self._tries = {a: t for a, t in self._tries.items() if t and now - t[-1] < WITHIN}
         if found is None:
             _log.warning("A wrong ListenBrainz token was tried (from %s)", address)
             raise Failed(401, "Invalid authorization token.")
@@ -192,8 +195,11 @@ class ListenBrainz:
             at = r["at"]
             if not isinstance(at, (int, float)) or isinstance(at, bool):
                 raise Failed(400, "Each listen needs listened_at, as seconds since 1970")
-        fresh = self._not_heard_yet(user, listens)
-        kept = self.listens.add(user, fresh, source=SOURCE) if fresh else {"kept": 0, "known": 0, "skipped": 0}
+        # The check and the keeping as one write, so the same play sent twice at once (a tool trying again after a slow
+        # answer, two sources together) is kept once.
+        with self.store._write():
+            fresh = self._not_heard_yet(user, listens)
+            kept = self.listens.add(user, fresh, source=SOURCE) if fresh else {"kept": 0, "known": 0, "skipped": 0}
         _log.info("%s: %d listens from %s (%d kept, %d already here)", user or "listener", len(listens),
                   _text(client, 80) or "an app", kept["kept"], len(listens) - kept["kept"])
         return {"status": "ok"}
