@@ -1,0 +1,47 @@
+name: Feature request
+description: Something you'd like Siansa Beats to do
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One idea per request, in plain words. It helps most to hear what you're trying to do, not only the setting you'd add. Ideas for the app itself go to [the app's repository](https://github.com/echovaultstudio/siansa/issues/new/choose).
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help you?
+      description: What are you doing when you miss it? What do you do instead today?
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      multiple: true
+      options:
+        - Analysing songs
+        - Mixes and recommendations
+        - Its page (the web page)
+        - What the Siansa app can do with it
+        - Backups
+        - Listening history and scrobbles
+        - Other apps (as an OpenSubsonic server)
+        - The plugins
+        - Setting it up
+        - Something else
+  - type: dropdown
+    id: server
+    attributes:
+      label: Your music server
+      options: ["Navidrome", "Emby", "Jellyfin"]
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Another app or service that does it well, an example, or what it must not change.
