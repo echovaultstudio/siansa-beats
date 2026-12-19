@@ -34,8 +34,8 @@ function drawWork(s) {
   } else if (st.available) {
     jobs.push(job("styles", "Genres by sound", st.done || 0, st.total || 0, st.current ? who(st.current) : "", st.failed || 0));
   }
-  // Every thing that's measured has its bar, also when it's done (the owner, 14 Nov), so the page says what's complete.
-  // Loudness and key known (0.78.2, the owner, 4 Dec: "why is loudness and keys being done again?"): a song whose ends
+  // Every thing that's measured has its bar, also when it's done, so the page says what's complete.
+  // Loudness and key known (0.78.2): a song whose ends
   // are still due has its loudness and key all the same, so the ends have their own bar.
   const lTotal = l.total ?? ((l.measured || 0) + (l.waiting || 0) + (l.failed || 0)), lWhole = l.whole ?? l.measured ?? 0;
   jobs.push(job("loudness", "Loudness & key", lWhole, lTotal, l.measuring && lWhole < lTotal ? who(l.measuring) : "", l.failed || 0));
@@ -45,7 +45,7 @@ function drawWork(s) {
   const v = s.vocals;
   if (v && v.available) jobs.push(job("vocals", "Vocals", (v.separated || 0) + (v.none || 0), (v.separated || 0) + (v.none || 0) + (v.waiting || 0) + (v.failed || 0),
     v.working ? who(v.working) : "", v.failed || 0));
-  // Each end's neural fingerprint (0.78): its own bar (the owner, 4 Dec).
+  // Each end's neural fingerprint (0.78): its own bar.
   const fp = s.fingerprints;
   if (fp && fp.available) jobs.push(job("fingerprints", "Fingerprints", fp.done || 0, fp.total || 0, fp.working ? who(fp.working) : "", fp.failed || 0));
   if (s.regridding) jobs.push(job("regrid", "Working out beats again", s.regridding.done, s.regridding.total, ""));

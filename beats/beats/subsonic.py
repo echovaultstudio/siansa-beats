@@ -322,7 +322,7 @@ class Subsonic:
         if not artist:
             return None
         # Navidrome fetches an artist's photo from its agents (such as Last.fm) only when asked about the artist; until
-        # then its picture is the star stand-in (the owner, 11 Nov: Rammstein, Sleep Token showed none). Asking about it
+        # then its picture is the star stand-in (Rammstein, Sleep Token showed none). Asking about it
         # first is what Siansa does too; the photo's own address is the fallback when Navidrome still has the stand-in.
         try:
             info = self._get("getArtistInfo2", id=artist, count=0).get("artistInfo2") or {}

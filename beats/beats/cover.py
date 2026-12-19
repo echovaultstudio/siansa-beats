@@ -1,5 +1,4 @@
-"""Covers for the mixes, drawn here (0.85, the owner, 7 Dec: "having beats generate cover art for the mixes it makes…
-basic but modern images", "I'd also want AI to help with the covers").
+"""Covers for the mixes, drawn here (0.85): basic but modern pictures, with the AI helping to choose their look.
 
 No image model: a cover is a **design**, a background, a few colours and up to :data:`MOST_SHAPES` plain shapes, and
 this module draws it with Pillow (in the image since 0.34.1). The design comes from one of two places:
@@ -270,8 +269,7 @@ _samples = {}
 
 
 def samples(size=160):
-    """Each cover style shown small (0.89, the owner: "a small placeholder image for each choice so users know what
-    they are choosing"): ``{style: JPEG bytes}``, ``size`` a side, drawn once from made-up pictures. Empty without
+    """Each cover style shown small (0.89: a small picture for each choice, so it's clear what each one looks like): ``{style: JPEG bytes}``, ``size`` a side, drawn once from made-up pictures. Empty without
     Pillow."""
     if size not in _samples:
         try:

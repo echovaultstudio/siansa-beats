@@ -33,7 +33,7 @@ class FamiliesTest(unittest.TestCase):
         scores = fam.scores(song)
         self.assertGreater(scores["share"]["Folk, World, & Country"], 0.9)
         self.assertLess(scores["share"]["Electronic"], 0.05)
-        # The Discogs model's view of Kacey Musgraves' "Mother" (the owner, 13 Nov), weighed by CLAP's.
+        # The Discogs model's view of Kacey Musgraves' "Mother", weighed by CLAP's.
         styles = [("Electronic---Dance-pop", 0.70), ("Electronic---Electroclash", 0.69), ("Electronic---Electro House", 0.67),
                   ("Folk, World, & Country---Country", 0.63)]
         gated = families.gated(styles, scores["share"])

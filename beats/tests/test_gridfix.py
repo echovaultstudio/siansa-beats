@@ -1,4 +1,4 @@
-"""Grid fixes from the app's grid check (0.80, the owner, 5 Dec): each end of a song gets one fix, never more."""
+"""Grid fixes from the app's grid check (0.80): each end of a song gets one fix, never more."""
 
 import json
 import os
@@ -52,7 +52,7 @@ class GridFixes(unittest.TestCase):
         return api_v1.profiles(self.app, [song])["profiles"][0]
 
     def test_one_blend_isnt_enough_two_that_agree_move_the_grid(self):
-        # The owner's mix, 5 Dec: Music People's kicks 33 ms after its grid.
+        # A real mix, 5 Dec: Music People's kicks 33 ms after its grid.
         self.assertEqual(self.report("music-people", "skyfall", 33)["fixed"], [])
         self.report("music-people", "skyfall", 31)  # the same partner again: still one blend's worth
         self.assertEqual(self.store.grid_fixes(["music-people"]), {})

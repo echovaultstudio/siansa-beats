@@ -1,4 +1,4 @@
-"""The way back in from Docker when the page's password is forgotten (0.42.3, the owner, 13 Nov):
+"""The way back in from Docker when the page's password is forgotten (0.42.3):
 
     docker exec siansa-beats python -m beats.reset
 

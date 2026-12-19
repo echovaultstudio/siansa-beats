@@ -58,7 +58,7 @@ To update later: `docker compose pull && docker compose up -d`. What's been anal
 **How energetic a song is (0.35).** Beside a song's energy (how loud its frames are), every song with a
 sound gets its **arousal**: about 1 (calm) to 9, from Essentia's emoMusic model (MTG, UPF; CC BY-NC-SA 4.0), which
 reads the vector already kept for the song. So the whole library is scored once in seconds, with no song read again,
-and new songs as they come. In a trial on the owner's library (164 songs, five measures, judged by ear) it matched
+and new songs as they come. In a trial on a real library (164 songs, five measures, judged by ear) it matched
 what he heard far better than loudness, which once on one scale barely tells songs apart. `/api/v1/sound/songs`
 gives it as `arousal`. Energies kept from before 0.35 on an older scale (about 0.05 to 0.4) are given on today's
 (`energy_source`: `converted`).
@@ -137,18 +137,18 @@ for you's mixes now leave them out altogether, so a mix has fewer songs the list
 a mix that would come out short (a small library, played all through) takes some, the longest unplayed first. On
 repeat is what's played lately and keeps them; set to 0 days, nothing is left out.
 
-**Forgotten artists as artists (0.66.0, the owner, 26 Nov).** The *Forgotten artists* mix also names its artists,
+**Forgotten artists as artists (0.66.0).** The *Forgotten artists* mix also names its artists,
 the most played first (`people`: each one's name, plays, when last played, and one of their songs in the mix), so the
 app can show the artists themselves instead of the songs, each opening on its own page, with Play for the mix.
 
-**Two more mixes of your sound (0.65.0, the owner, 26 Nov).** *Your sound* has two more, each with its switch under
+**Two more mixes of your sound (0.65.0).** *Your sound* has two more, each with its switch under
 *Mix settings*, both in More of you in the app:
 - **Deep cuts**: the songs you never played from albums you love (an album with at least three of its songs played,
   six times in all), at most three from one album.
 - **Forgotten artists**: artists you played at least ten times and not for *Rediscover*'s days: a few of their most
   played and one you never played, up to eight artists.
 
-**Bars that aren't known aren't sent (0.79.0, the owner, 1 Dec).** A grid's bars come from a vote of the model's
+**Bars that aren't known aren't sent (0.79.0).** A grid's bars come from a vote of the model's
 downbeats, checked against where the music changes. The most voted beat was taken whatever its share, so a song whose
 downbeats wander gave the app a bar to blend on that was a guess. The bars now count as known only when 75 % of at
 least three downbeats agree, or the sound's changes say where they start (`bar_sure` with each song's ends); otherwise
@@ -156,7 +156,7 @@ no bar and no phrase is sent for the song, and the app does what it does without
 from its first beat, any other is laid beat on beat. From the saved beats: every song is worked out again by itself,
 nothing is analysed again.
 
-**Grids fixed from the app's ears (0.80.0, the owner, 5 Dec).** During a DJ blend the app listens to each song's
+**Grids fixed from the app's ears (0.80.0).** During a DJ blend the app listens to each song's
 kicks and measures how far they land off the grid it was sent. A grid more than 20 ms off over at least 8 kicks is
 reported (`POST /api/v1/grid-reports`), for the end it blended at and the song it blended with. Each end of a song
 gets **one** fix, never more, so nothing loops:
@@ -168,19 +168,19 @@ gets **one** fix, never more, so nothing loops:
 A report made against an older grid than the one sent now (the app keeps profiles for hours) is left out. Each fix
 shows in the events.
 
-**Your sound, a mix (0.68.0, the owner, 1 Dec).** More of you has **Your sound**: one mix around the middle of all
+**Your sound, a mix (0.68.0).** More of you has **Your sound**: one mix around the middle of all
 your listening (its 150 most listened-to songs): some of those, and the songs that sound nearest them, with *What's in
 a mix* and *Leave out* as for any mix. Made for you is that listening apart, kind by kind; this is all of it as one.
 It has its switch under *Mix settings* › *Your sound*, on from the start, and is `sound` in the app's API.
 
-**Your energy, Smooth run and the shape taken out (0.67.0, the owner, 27 Nov).** 0.65.0 also made *Your energy*
+**Your energy, Smooth run and the shape taken out (0.67.0).** 0.65.0 also made *Your energy*
 (Your high energy, Your wind down) and *Smooth runs* (ordered by key and tempo), and gave every mix a `shape` for the
 app to draw; none of them is made any more. Their settings (`energy`, `smooth`, `smooth_count`) are gone, and one
 saved before is let be.
 
-**A quicker Overview (0.67.1, the owner, 28 Nov).** The Overview's numbers kept ready (genres, loudness, sound, voice and mood, servers) that are worked out again after a change are now worked out together, waiting at most half a second for them all instead of half a second for each: the page opens in well under a second, not about 3.5. The queue is still counted every time.
+**A quicker Overview (0.67.1).** The Overview's numbers kept ready (genres, loudness, sound, voice and mood, servers) that are worked out again after a change are now worked out together, waiting at most half a second for them all instead of half a second for each: the page opens in well under a second, not about 3.5. The queue is still counted every time.
 
-**The mixes are made again when one kind of music can't be told apart (0.67.2, the owner, 30 Nov).** With more mixes asked for than the listening falls into, the biggest group of songs is halved; when one half came out too small to be a mix it joined the other, and the one group asked for its own halves without end: every request for the mixes failed (`RecursionError`), and none were made ahead. A group being halved no longer halves itself, and one that can't be told apart is cut in two down its middle, so the mixes asked for are still made.
+**The mixes are made again when one kind of music can't be told apart (0.67.2).** With more mixes asked for than the listening falls into, the biggest group of songs is halved; when one half came out too small to be a mix it joined the other, and the one group asked for its own halves without end: every request for the mixes failed (`RecursionError`), and none were made ahead. A group being halved no longer halves itself, and one that can't be told apart is cut in two down its middle, so the mixes asked for are still made.
 
 **Mix settings on a page of their own (0.63.0).** The settings left the foot of the Mixes page: **Mix settings**, at
 its top, opens their own page (laid out anew in 0.89, above). Nothing about the settings themselves or
@@ -199,7 +199,7 @@ asks gets the same mixes with the same names. And the AI's names are no longer r
 (it's asked not to, which is enough): that left a whole morning's mixes with their own names. When it gives none that
 can be used, the log says so.
 
-**Models that think, and Hetzner (0.71 and 0.72, the owner, 2 Dec).** Some models think before they answer (GLM,
+**Models that think, and Hetzner (0.71 and 0.72).** Some models think before they answer (GLM,
 Qwen, Kolibri): with room only for a short answer, all of it went on thinking and no names came. *Other* services are
 asked not to think, both ways there are (`reasoning_effort: low`, which Hetzner reads, and `chat_template_kwargs` with
 `enable_thinking` off, which vLLM and the like read); one that refuses that is asked again without it. Thinking a model
@@ -313,6 +313,10 @@ can't tell: there, or whenever the port is open to the internet, set a password.
 its listens to a ListenBrainz server can send them here, each listener with a token of their own (Listening ›
 Settings › Other apps). That brings in Navidrome, Jellyfin with its ListenBrainz add-on, and through Pano Scrobbler
 on Android, Spotify, Apple Music and any other app on the phone. See [Scrobbling from other apps (ListenBrainz)](#scrobbling-from-other-apps-listenbrainz).
+
+**Calmer page changes (1.1.1).** Moving between the page's sections asked Siansa Beats for the same answer twice
+each time; now once. Voice and mood, Loudness and Mixes no longer jump down as they fill in: their room is kept, or
+their cards show once they're filled.
 
 **Your genre tags count again (0.103.0).** The genres in the Siansa app went by the sound alone, and it got some
 wrong: hip-hop as K-pop, Christian rap as Horrorcore, a pop song as House. Now a song with genre tags keeps them, and
@@ -1032,12 +1036,12 @@ for Siansa's genre list (Search › Genres), genre pages and genre radios:
   same 400 styles, so the genre pages read the same. The model runs on the GPU when there is one (through the
   PyTorch Beat This! uses), else on the CPU (ONNX Runtime, `STYLE_THREADS`, 2 by default); `BEATS_DEVICE=cpu`
   keeps both on the CPU. On a GPU with tensor cores (an RTX, any card of compute capability 7 or more) it hears in
-  half precision (0.41, the owner, 13 Nov: an RTX 3050 took 1.7 s a song in full precision), two songs in one pass
+  half precision (0.41: an RTX 3050 took 1.7 s a song in full precision), two songs in one pass
   where the card's memory allows (a pass that runs out of memory is the last one of two: one a pass from then on,
   said once in Activity; 0.42.2, the 3050's 6 GB), while the next songs download and decode in the background;
   older cards and the CPU hear in full precision, one at a time (`STYLE_PRECISION`). Half precision that strays from the CPU's scores on the first song goes back to
   full precision by itself. EffNet is at home among electronic
-  releases and can misread a clean, sparse production (a country ballad as Dance-pop, the owner, 13 Nov); `GET
+  releases and can misread a clean, sparse production (a country ballad as Dance-pop); `GET
   /api/v1/songs/families?ids=` (0.38) shows, for up to ten songs, how CLAP hears their genre family from the vector
   kept for the search by words, and what their styles would be weighed by that — a look, nothing kept, until it has
   proved itself. On the first real song the GPU's scores
@@ -1165,7 +1169,7 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   waiting for their beats is a quick one: about a day and a half for 45,000 songs on a small GPU, where 0.78 took three.
 - **An update is gentle** (0.77): results an update doesn't change are only marked, not worked out again (0.75's end
   grids changed only songs without a grid of their own), and those worked out again rest a moment after each song,
-  so the app's questions are answered meanwhile (after 0.75, the owner's DJ mixes took 30 s to start while 47,000
+  so the app's questions are answered meanwhile (after 0.75, DJ mixes took 30 s to start while 47,000
   songs were worked out again).
 - **Breakdowns and drops** (0.49.0): a song's page lists where Beats found the bass dropping out (a breakdown) and
   coming back (a drop), as the app gets them, each with how much the bass falls or rises (10 dB or more is clear,

@@ -1,5 +1,4 @@
-"""0.85: covers for the mixes, drawn here. The owner, 7 Dec: "having beats generate cover art for the mixes it makes…
-basic but modern images", "I'd also want AI to help with the covers". The AI answers with a design in JSON; only what
+"""0.85: covers for the mixes, drawn here: basic but modern, the AI helping with their look. The AI answers with a design in JSON; only what
 :func:`beats.cover.clean` keeps of it is ever drawn."""
 
 from unittest import mock
@@ -212,8 +211,7 @@ def picture(colour, size=300, mark=None):
 
 @unittest.skipIf(Image is None, "Pillow isn't here")
 class FromTheMixesOwnArt(unittest.TestCase):
-    """0.87, the owner, 7 Dec: "can AI and beats use cover or artist art also to make really great looking and unique
-    covers?… I want them made on beats and Siansa fetches"."""
+    """0.87: unique covers made here from cover and artist art, which the app fetches."""
 
     def art(self, covers=("#123A6B", "#B8322A", "#1E7A4C"), artist="#5A2A82"):
         load = cover.cover_art.load
@@ -330,7 +328,7 @@ class AMixesPictures(test_mixes.Library):
 
 @unittest.skipIf(Image is None, "Pillow isn't here")
 class AStyleForEachMix(test_mixes.Library):
-    """0.88, the owner, 7 Dec: "I would like to be able to choose 1 picture style from beats per card", with the one
+    """0.88: one picture style for each card, with the one
     asked for each mix that's always there: Rediscover slices, On repeat an artist collage of ten, Your sound albums
     and artists, Deep cuts a black and white mosaic, New for you a cover burst."""
 
@@ -350,8 +348,7 @@ class AStyleForEachMix(test_mixes.Library):
         self.assertEqual(set(told["options"]) - {"auto"}, set(cover.cover_art.STYLES))
 
     def test_each_group_of_mixes_has_a_style_or_a_mix_of_all(self):
-        """0.89, the owner, 7 Dec: "setting the cover type in beats would be the best option… "For now" and "Made for
-        you" and "Your Sound" mixes get its own cover design when selected or a mix of all"."""
+        """0.89: For now, Made for you and Your sound each get the design chosen for them, or a mix of all."""
         from beats import mix_settings
         styles = cover.cover_art.STYLES
         chosen = mix_settings.defaults()
@@ -400,7 +397,7 @@ class AStyleForEachMix(test_mixes.Library):
         self.assertEqual(now, list(cover.cover_art.STYLES[:len(now)]))
 
     def test_a_cover_asked_for_again_is_given_without_reading_its_pictures_again(self):
-        """0.89.1 (the owner, 7 Dec: "flicking through mixes times is really slow"): each ask for a cover fetched and
+        """0.89.1: each ask for a cover fetched and
         read the mix's pictures before finding it already drawn, a second or more for each of a page's covers."""
         self.play("rock", "2026-11-10 06:30")
         answer = self.make()
@@ -416,8 +413,7 @@ class AStyleForEachMix(test_mixes.Library):
         self.assertLessEqual(len(asked), 2)
 
     def test_covers_are_kept_in_the_data_folder_and_drawn_ahead_for_the_mixes_of_now(self):
-        """0.90 (the owner, 7 Dec: "the covers flash and need to reload really often… are they not cached? I think it
-        should be its own job to cache them"; "only build the current time of day covers not all ten")."""
+        """0.90: covers are kept, drawn as a job of their own, and only for the time of day shown, not all ten."""
         import tempfile
         from beats import mixes as mixes_module
 
@@ -474,7 +470,7 @@ class AStyleForEachMix(test_mixes.Library):
         self.assertEqual({m["id"]: m["cover"] for sh in after["shelves"] for m in sh["mixes"]}, {m["id"]: m["cover"] for sh in before["shelves"] for m in sh["mixes"]})
 
     def test_every_style_has_a_small_picture_to_choose_it_by(self):
-        """0.89, the owner: "maybe a small placeholder image for each choice so users know what they are choosing"."""
+        """0.89: a small picture for each choice, so it's clear what each one looks like."""
         made = cover.samples()
         self.assertEqual(set(made), set(cover.cover_art.STYLES))
         self.assertEqual(len(set(made.values())), len(made))  # no two styles look the same

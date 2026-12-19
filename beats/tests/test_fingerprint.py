@@ -128,7 +128,7 @@ class StoreTest(unittest.TestCase):
 
 
 class LoudnessApartFromEndsTest(unittest.TestCase):
-    """0.78.2 (the owner, 4 Dec: "why is loudness and keys being done again?"): a song measured before its ends were
+    """0.78.2: a song measured before its ends were
     has its loudness and key all the same; only its ends are still due."""
 
     def test_measured_at_all_counts_apart_from_its_ends(self):

@@ -1,7 +1,5 @@
-"""Devices with a key of their own (0.96, 0.97; the owner, 11 Dec 2026: "scanning it, automatically adds the tv app to
-beats… needs to be secure though and only work from LAN", then "make sure adding the devices over network is 100%
-secure… a device added via api key should also show as a connected device in beats and have an option to revoke
-access").
+"""Devices with a key of their own (0.96, 0.97): a TV scans a code and is added, from the LAN only and securely; every device added with a key is
+listed as connected, and its access can be taken away.
 
 A Siansa TV shows a QR code, and the phone app has a button, that open ``/add-tv`` here with a claim code and the
 device's **public** key (an EC P-256 point the device made for this one code; its private half never leaves it). Signed
@@ -13,8 +11,8 @@ the device's private key, and only the device itself can confirm. The device and
 check number, worked out from the public key, so a request changed on the way doesn't match. A key its device hasn't
 confirmed within ten minutes is removed again.
 
-A phone already added may add a TV itself, with its own key (0.98; the owner, 12 Dec 2026: Siansa Beats should connect
-"automatically" when the TV is set up from the phone): the phone scanned the TV's code and got the TV's claim code and
+A phone already added may add a TV itself, with its own key (0.98: Siansa Beats connects by itself when the TV is
+set up from the phone): the phone scanned the TV's code and got the TV's claim code and
 public key sealed by the TV, so it vouches for that TV. Only a phone's key can, only for a TV, only from the home
 network; the TV is listed as added by that phone, and its key lasts only as long as the phone's: removing the phone
 removes the TVs it added (Gitar's review of #242: a phone's key mustn't make keys that outlive it). An app's key, a

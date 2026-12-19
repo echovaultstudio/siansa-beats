@@ -24,7 +24,7 @@ header { position: sticky; top: 0; z-index: 6; background: color-mix(in srgb, va
   backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: var(--header-h); padding: 0 16px; }
 h1 { font-size: 1.125rem; margin: 0; letter-spacing: -0.01em; }
-h1 b { color: var(--amber); font-weight: 800; }  /* the wordmark (0.42, the owner, 13 Nov): only the S in amber */
+h1 b { color: var(--amber); font-weight: 800; }  /* the wordmark (0.42): only the S in amber */
 h1 { font-weight: 700; }
 h1 a { color: inherit; text-decoration: none; }
 h1 .version { font-size: 0.75rem; font-weight: 500; color: var(--faint); margin-left: 8px; letter-spacing: 0; }
@@ -35,7 +35,7 @@ h4 .sub { text-transform: none; letter-spacing: 0; }
 .pill { border: 1px solid var(--line-strong); border-radius: 999px; padding: 2px 12px; font-size: 0.8125rem; color: var(--muted); white-space: nowrap; }
 .pill.ok::before, .pill.bad::before, .pill.wait::before { content: "●"; margin-right: 8px; }
 .pill.ok::before { color: var(--ok); } .pill.bad::before { color: var(--bad); } .pill.wait::before { color: var(--warn); }
-/* The connections in one button and its menu (the owner, 10 Nov: the row of them made the page too wide). */
+/* The connections in one button and its menu (the row of them made the page too wide). */
 .status { position: relative; margin-left: auto; flex: 0 0 auto; }
 .status-button { gap: 8px; padding: 8px 12px; font-size: 0.875rem; color: var(--muted); max-width: 46vw; }
 .status-button .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -56,7 +56,7 @@ h4 .sub { text-transform: none; letter-spacing: 0; }
 .status-foot button { border: 0; background: none; padding: 0; color: var(--amber-text); font-size: inherit; text-decoration: underline; border-radius: 4px; }
 .status-foot { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px 4px; font-size: 0.8125rem; color: var(--faint); border-top: 1px solid var(--line); margin-top: 4px; }
 
-/* The page: a side menu of three groups (the owner, 10 Nov: "easily navigable and structured"), one page at a time. */
+/* The page: a side menu of three groups, one page at a time. */
 .shell { display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); max-width: 1440px; margin: 0 auto; }
 .nav { position: sticky; top: var(--header-h); align-self: start; height: calc(100vh - var(--header-h)); overflow-y: auto;
   padding: 16px 12px 32px; border-right: 1px solid var(--line); }
@@ -72,7 +72,7 @@ main > section { display: none; }
 main > section.on { display: grid; gap: 16px; }
 .page-head { margin-bottom: 4px; } .page-head .sub { max-width: 72ch; }
 .page-name, .scrim, .nav-close { display: none; }
-/* On a wide screen the menu folds away behind the same ☰ (0.42, the owner, 13 Nov), remembered; the page takes the room. */
+/* On a wide screen the menu folds away behind the same ☰ (0.42), remembered; the page takes the room. */
 .menu-button { display: inline-flex; border: 0; padding: 8px 12px; font-size: 1.125rem; line-height: 1; border-radius: 12px; background: transparent; color: var(--muted); }
 .menu-button:hover { background: var(--raised-2); color: var(--text); }
 @media (min-width: 901px) {
@@ -80,7 +80,7 @@ main > section.on { display: grid; gap: 16px; }
   body.nav-folded .nav { display: none; }
 }
 @media (max-width: 900px) {
-  /* On a phone the menu is a drawer behind a menu button (the owner, 10 Nov: the row of tabs was hard to use). */
+  /* On a phone the menu is a drawer behind a menu button (the row of tabs was hard to use). */
   .shell { grid-template-columns: minmax(0, 1fr); }
   .bar { flex-wrap: nowrap; gap: 12px; padding: 0 8px 0 4px; }
   .menu-button { padding: 12px; font-size: 1.375rem; }
@@ -88,7 +88,7 @@ main > section.on { display: grid; gap: 16px; }
   .page-name::before { content: "·"; margin-right: 8px; color: var(--faint); }
   h1 { white-space: nowrap; }
   /* As tall as the screen and scrolling inside: the desktop's align-self: start made it as tall as its links, so on a
-     phone the last ones (Log, Setup) were below the screen and out of reach (the owner, 11 Nov). */
+     phone the last ones (Log, Setup) were below the screen and out of reach. */
   .nav { position: fixed; z-index: 30; top: 0; left: 0; bottom: 0; width: min(300px, 84vw); align-self: auto;
     height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding: 12px 12px 24px;
     background: var(--raised); border-right: 1px solid var(--line); transform: translateX(-102%); transition: transform 0.22s ease;

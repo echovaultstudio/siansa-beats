@@ -87,14 +87,15 @@ def cover(artist, album):
 
 
 def small(data, side=200):
-    """A picture at the size the page's lists show it, as an address that holds it (``data:``)."""
+    """A picture at the size the page's lists show it, as an address that holds it (``data:``). WebP: the pictures are
+    most of what the demo's visitors download, and WebP holds them in about two thirds of a JPEG's bytes."""
     import base64
 
     from PIL import Image
 
     out = io.BytesIO()
-    Image.open(io.BytesIO(data)).resize((side, side), Image.LANCZOS).save(out, "JPEG", quality=78)
-    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+    Image.open(io.BytesIO(data)).convert("RGB").resize((side, side), Image.LANCZOS).save(out, "WEBP", quality=72, method=6)
+    return "data:image/webp;base64," + base64.b64encode(out.getvalue()).decode()
 
 
 def artist(name):

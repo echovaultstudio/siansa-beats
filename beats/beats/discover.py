@@ -1,6 +1,5 @@
-"""Discover, worked out here from a listener's own listening (0.91; the owner, 8 Dec: "with the goal of keeping Siansa
-lightweight, the compute for discovery should happen on Beats… fetch this data on regular schedules and using the
-listening data it has. So artists I have listened to more show up more in discovery for that month").
+"""Discover, worked out here from a listener's own listening (0.91): the work is done here so the app stays light,
+fetched on a schedule from the listening kept here, so the artists listened to most show up most that month.
 
 Once a night, for each listener whose app asked for Discover lately (or who asked here, on Listening), this works out:
 

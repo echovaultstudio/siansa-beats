@@ -51,7 +51,7 @@ class BackupsTest(unittest.TestCase):
             self.assertEqual(f.read(), data)
 
     def test_what_isnt_locked_is_never_kept(self):
-        # The owner, 14 Dec 2026: "the backup would be protected by a password". A backup as the app saves it to a
+        # A backup is protected by a password. A backup as the app saves it to a
         # file has the music server's address in it, and with keys in it their passwords.
         for data in (b'{"app":"siansa","prefs":{}}' + b" " * 100, b"SIANSA-BACKUP\x02" + b"x" * 100, backups.MAGIC, b""):
             path = self.file(data)

@@ -54,7 +54,7 @@ function drawMixes(d) {
   const any = d.shelves.some((s) => s.mixes.length);
   $("mx-none").hidden = any;
   $("mx-none-text").textContent = d.songs ? "Not enough music sounds alike yet to make a mix." : "No song's sound is known yet. Mixes come once Sound has analysed your music.";
-  // Covers wait for the AI's names (0.90, the owner: "the covers flash and need to reload really often"): a cover
+  // Covers wait for the AI's names (0.90): a cover
   // shown before them was drawn, loaded, then replaced by the one with its name and style. A plain tile until then.
   mx.plain = !!d.naming && (mx.tries || 0) < 3;
   const shelves = d.shelves.filter((s) => s.mixes.length).map((s) => `<div class="card mx-shelf"><h3>${esc(s.key !== "now" ? s.title : mx.part ? `For the ${d.said}` : "For now")}</h3>` +
@@ -102,8 +102,8 @@ $("mx-parts").addEventListener("click", (e) => {
 $("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; void refreshMixes(); } });
 $("mx-user").addEventListener("change", () => { mx.user = $("mx-user").value; void refreshMixes(); });
 $("mx-back").addEventListener("click", () => { location.hash = "#mixes"; });
-// Mix settings (0.63): a page of its own. 0.89 (the owner, 7 Dec: "a lot more user-friendly and easy to understand…
-// easy to navigate and set things, even on small mobile screens"): topics as tabs, each a few cards; a card is a mix
+// Mix settings (0.63): a page of its own. 0.89 (easier to find and set,
+// on small phone screens too): topics as tabs, each a few cards; a card is a mix
 // (with its switch) or a part of what every mix shares, and its settings are plain rows always in view. Drawn from
 // what Siansa Beats says each setting is, so a new one shows by itself (under More) until it's given a place here.
 var MX_PARTS = [
@@ -201,7 +201,7 @@ function mxCovers(x, v) {
 function mxSettingRow(x, v) {
   const id = `mxs-${x.name}`, [words, say] = MX_WORDS[x.name] || [x.label];
   const text = (tag, more = "") => `<${tag} class="mx-row-text"${more}><b>${esc(words)}</b>${say ? `<span class="note">${esc(say)}</span>` : ""}</${tag}>`;
-  // A slider (0.86, the owner: "a slider or scheduler"): 0 is each part of the day, then by 6 hours up to a week.
+  // A slider (0.86): 0 is each part of the day, then by 6 hours up to a week.
   if (x.name === "renew_hours") return `<div class="mx-row wide"><label class="mx-row-text" for="${id}"><b>${esc(words)}</b><span class="note" id="${id}-said">${esc(renewWords(v))}</span></label>` +
     `<input type="range" id="${id}" data-set="${x.name}" min="${x.low}" max="${x.high}" step="6" value="${v}" aria-describedby="${id}-said"></div>`;
   if (x.kind === "on") return `<label class="mx-row" for="${id}">${text("span")}<input type="checkbox" class="mx-switch" id="${id}" data-set="${x.name}" ${v ? "checked" : ""}></label>`;

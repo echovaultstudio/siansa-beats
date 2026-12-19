@@ -1,6 +1,6 @@
 """How energetic a song is, as a listener means it (0.35): its arousal, from Essentia's emoMusic model.
 
-Until 0.35 a song's energy was AudioMuse-AI's: how loud its frames are. The owner's trial (12 Nov: 164 songs, five
+Until 0.35 a song's energy was AudioMuse-AI's: how loud its frames are. A trial on a real library (12 Nov: 164 songs, five
 measures side by side, judged by ear) showed loudness says little about energy: a bass-heavy, slow song mastered loud
 came out above hard drum and bass, and once every song is on one scale nearly all of them are within a quarter of each
 other. Of the measures tried, emoMusic's arousal matched his ear on five songs of six where it and loudness disagreed
@@ -28,7 +28,7 @@ _log = log.get("drive")
 MODEL = "emomusic-msd-musicnn-2"
 FILE = MODEL + ".onnx"
 AROUSAL = 1  # the model answers (valence, arousal)
-VALENCE = 0  # how positive the song feels (0.51, the owner: kept too, for vibes), about 1 (dark) to 9 (bright)
+VALENCE = 0  # how positive the song feels (0.51: kept too, for vibes), about 1 (dark) to 9 (bright)
 BATCH = 2000
 
 

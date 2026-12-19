@@ -113,7 +113,7 @@ class DownloadCapTest(Base):
 
 class StartAnalysisTest(Service):
     def test_start_analysis_checks_everything_then_reads_the_ticked_libraries(self):
-        """0.40 (the owner, 13 Nov): one button. The checks come back as a list; with none failed the libraries are
+        """0.40: one button. The checks come back as a list; with none failed the libraries are
         chosen and read for new songs in the background; the report is kept for the page."""
         models = os.path.join(self.tmp, "models")
         self.start(style=FakeStyle(models))
@@ -247,7 +247,7 @@ class LibraryTasksTest(Service):
         self.assertEqual(db.skips("emby"), {})
 
     def test_each_kinds_total_follows_what_the_libraries_get(self):
-        """The owner, 16 Nov: a library that gets loudness only (DJ mixes) was missing from Loudness's total (which
+        """16 Nov: a library that gets loudness only (DJ mixes) was missing from Loudness's total (which
         was the songs with beats) and counted in Sound's (which was every song)."""
         from beats import loudness
         from beats.store import Store
@@ -346,7 +346,7 @@ class CleanTest(Service):
         self.assertIn("Cleaned the database: 2 songs removed", " ".join(e["message"] for e in self.call("/api/status")["events"]))
 
     def test_a_library_left_out_of_fingerprints_has_its_fingerprints_cleared_and_keeps_its_songs(self):
-        """0.78.4 (the owner, 4 Dec: a library of DJ mixes): a library can be left out of Fingerprints; Clean database clears
+        """0.78.4 (a library of DJ mixes): a library can be left out of Fingerprints; Clean database clears
         the fingerprints it already has, and nothing else."""
         import numpy as np
         from beats import fingerprint as fp
@@ -376,7 +376,7 @@ class CleanTest(Service):
         self.assertIn("what 1 songs had of analyses they're left out of cleared", " ".join(e["message"] for e in self.call("/api/status")["events"]))
 
     def test_a_library_kept_for_its_loudness_alone_has_the_rest_cleared_and_keeps_its_loudness(self):
-        """0.78.5 (the owner, 4 Dec): a library of DJ mixes ticked with Loudness alone; Clean database clears its sound and
+        """0.78.5: a library of DJ mixes ticked with Loudness alone; Clean database clears its sound and
         genres, task by task, and its loudness stays."""
         for song in self.fake.songs:
             song["library"] = "2" if song["id"] in ("t96w",) else "1"
@@ -401,8 +401,8 @@ class CleanTest(Service):
         self.assertEqual(store.measure("t96w"), loud_before)  # its loudness stays
         self.assertEqual(store._rows("SELECT COUNT(*) AS n FROM results WHERE song_id='t96w'")[0]["n"], 0)
         self.assertIn("t96w", [s["id"] for s in self.call("/api/songs")])
-        # 0.89.1 (the owner, 7 Dec: "always asks me to delete all djmixes even though loudness is activated under that
-        # library"): what only clears leftovers says so, apart from songs that go; one song cleared of several
+        # 0.89.1 (it read as deleting a whole library of DJ mixes kept for their
+        # loudness): what only clears leftovers says so, apart from songs that go; one song cleared of several
         # analyses counts once; and once cleared, nothing of it is offered again.
         self.assertTrue(all(g.get("clears") for g in look["groups"] if g["id"].startswith("data:")))
         self.assertFalse(any(g.get("clears") for g in look["groups"] if not g["id"].startswith("data:")))
@@ -446,7 +446,7 @@ class CleanTest(Service):
 
 
 class CleanKeepsTheDatabaseWholeTest(Service):
-    """0.82 (the owner, 6 Dec: "make sure it keeps data integrity with the right checks"): checked before, a copy that
+    """0.82: checked before, a copy that
     was opened and counted, no job on a song that goes, checked after."""
 
     def ready(self):

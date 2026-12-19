@@ -182,7 +182,7 @@ class SoundTest(Base):
         self.assertEqual(self.sound.similar_artists(artist="flo")[1][0]["artist"] in ("Cy", "Di", "Ed", "Gus", "Ana", "Bo"), True)
 
     def test_similar_albums_and_artists_are_found_among_the_servers_own(self):
-        # The owner, 14 Nov: an album on the Kids login was answered with the main login's albums.
+        # 14 Nov: an album on the Kids login was answered with the main login's albums.
         on_emby = ("t1", "t2", "j1", "j2", "h1")
         self.store.link_songs("emby", "lib", [{**{k: s[k] for k in s if k not in ("vector", "other")}, "id": "e-" + s["id"]}
                                               for s in LIBRARY if s["id"] in on_emby])
@@ -351,7 +351,7 @@ class AnswersTest(Service):
         self.assertEqual([s["item_id"] for s in like], ["t122", "t96w"])
         self.assertEqual(like[0]["author"], "House Test")
         feats = self.call(f"{am}/api/sync?ids=t122,t140,bad&include_embeddings=false")["tracks"]
-        # The tempo is Beat This!'s (the owner, 11 Nov).
+        # The tempo is Beat This!'s.
         self.assertEqual([(t["id"], t["tempo"], t["tempo_source"], t["other_features"]) for t in feats],
                          [("t122", 122.0, "beat_this", "danceable:0.7,happy:0.4"),
                           ("t140", 140.0, "beat_this", "danceable:0.7,happy:0.4")])
@@ -495,8 +495,7 @@ class AnswersTest(Service):
         self.assertEqual(self.call("/api/status")["sound"]["sources"], {"audiomuse": 0, "beats": 2, "failed": 1})
 
     def test_sound_again_keeps_every_songs_sound_until_its_heard_again(self):
-        """0.46 (the owner: "I'd hate to think that pressing any of those would wipe what's already analysed"):
-        Sound again marks the songs; nothing is forgotten, and a song that can't be heard again keeps its sound."""
+        """0.46: Sound again marks the songs; nothing is forgotten, and a song that can't be heard again keeps its sound."""
         self.hearer, self.words = FakeHearer(), FakeWords()
         self.start()
         self.call("/api/libraries", "POST", {"ids": ["1"]})

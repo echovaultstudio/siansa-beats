@@ -19,7 +19,7 @@ async function refreshLog(force) {
   logAfter = logLines[logLines.length - 1].n;
   drawLog();
 }
-// The analysis log on the Overview (0.82; 0.88.1, the owner: "just the analysis log when analysis is actually running"):
+// The analysis log on the Overview (0.82; 0.88.1):
 // not there, and not asked for, when nothing is analysed or the analysis has said nothing lately.
 async function refreshNowLog() {
   if (document.hidden || currentView !== "overview" || !analysing()) return;
@@ -31,8 +31,8 @@ async function refreshNowLog() {
   box.scrollTop = box.scrollHeight;
 }
 setInterval(refreshNowLog, 3000); void refreshNowLog();
-// Debug details (0.100.1, the owner, 13 Dec 2026: "move log severity settings into maintenance, so we are not logging
-// debug in production"): switched under Settings › Maintenance, where it isn't ticked in passing; the log only says
+// Debug details (0.100.1: so debug isn't logged in production by
+// accident): switched under Settings › Maintenance, where it isn't ticked in passing; the log only says
 // whether they're on.
 function drawLogLevel(level) {
   const on = level === "debug";
@@ -59,7 +59,7 @@ document.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click
 setInterval(refreshLog, 3000);
 
 
-// Where a listener's listens are from (the owner, 14 Nov: two listeners called max): the music servers whose login
+// Where a listener's listens are from (two listeners called max): the music servers whose login
 // has that very name, else what brought the listens in (a file, Last.fm, the app).
 const SOURCE_NAMES = {siansa: "the app", opensubsonic: "another app", lastfm: "Last.fm", listenbrainz: "ListenBrainz", scrobbler: "the ListenBrainz address", koito: "Koito", maloja: "Maloja"};
 function listenerFrom(u) {

@@ -1,4 +1,4 @@
-"""What was listened to, and when (0.29, the owner, 11 Nov: Siansa Beats keeps the listening history itself, so no
+"""What was listened to, and when (0.29: Siansa Beats keeps the listening history itself, so no
 other history service is needed beside it).
 
 - **Listens** come from the Siansa app as they happen ("Scrobble to Siansa Beats"), and from files: an export of
@@ -502,7 +502,7 @@ class Listens:
         self._marked = 0  # counts the changes to what's sent on to Last.fm
         self._people = self._sent = None
         # How long a listener's listens stay in memory after the numbers were last asked for, in minutes (0: let
-        # go at once, -1: kept always). The owner, 15 Nov: "I don't want Beats to hog a ton of RAM for caching".
+        # go at once, -1: kept always). Siansa Beats is kept light on memory.
         self.memory_minutes = self._minutes(store.setting("listening_memory_minutes"), MEMORY_MINUTES)
         self._used = self.now()
         self._join_names()
@@ -713,7 +713,7 @@ class Listens:
 
     def add_skips(self, user, rows, server=None):
         """Keeps ``rows`` (``{"id" (a server's id for the song), "at", "heard" (seconds of it heard)}``) as songs
-        ``user`` left before they counted as a listen (0.64, the owner, 22 Nov: "skips need to be registered"):
+        ``user`` left before they counted as a listen (0.64):
         ``{"kept", "known", "skipped"}``; ``known``: already here, ``skipped``: without a date, or a song not here.
         Only what the mixes need is kept: which song and when, not what it was called."""
         user = self.who(user)
@@ -805,7 +805,7 @@ class Listens:
             if (self.relay_state.get(user) or {}).get("playing"):
                 self.relay_state.pop(user, None)
         except LastFmError as e:
-            # Said on the page's Last.fm line too, not only in the detailed log (the owner, 11 Nov).
+            # Said on the page's Last.fm line too, not only in the detailed log.
             self.relay_state[user] = {"error": f"Last.fm wasn't told what's playing: {e}", "at": self.now(), "playing": True}
             _log.warning("Last.fm wasn't told what %s is playing: %s", user or "the listener", e)
 
@@ -815,7 +815,7 @@ class Listens:
 
     def rename(self, old, new):
         """Makes ``old``'s listens ``new``'s (a history brought in without a name, then the app's listens under the
-        music server's user name: the owner, 11 Nov). A listen both have is kept once; sending on to Last.fm moves
+        music server's user name). A listen both have is kept once; sending on to Last.fm moves
         too unless ``new`` has its own. How many listens moved."""
         old, new = str(old or "").strip(), str(new or "").strip()
         if old == new:
@@ -1014,7 +1014,7 @@ class Listens:
     def summary(self, user, year=None, month=None, tz_name=None, most=25):
         """Everything the page shows of ``user``'s listening in a month, a year or all time; kept until a listen is
         added. Numbers that take long to work out (a long history: :data:`SLOW_SUMMARY`) are given at once even when
-        a new listen has made them old (0.42.3, the owner, 13 Nov: the page took seconds to open with 69,000 listens
+        a new listen has made them old (0.42.3: the page took seconds to open with 69,000 listens
         while songs were analysed), and worked out again in the background for the next time; quick ones are worked
         out again there and then. What's playing and the latest listens are always the present ones. After a change
         that isn't a listen or two (a history brought in, listens removed or renamed) nothing old is given."""
@@ -1126,8 +1126,7 @@ class Listens:
                         "per_day": round(len(rows) / len(days), 1) if days else 0},
             "all": {"listens": len(book.ats), "first": book.ats[0] if book.ats else None,
                     "last": book.ats[-1] if book.ats else None},
-            # 0.59 (the owner, 19 Nov: "more graph representations of different listening data, similar to how lastfm
-            # does it"): the period before, to compare with; what was played by genre and by decade, of the songs here
+            # 0.59 (more charts of the listening): the period before, to compare with; what was played by genre and by decade, of the songs here
             # whose genre and year Siansa Beats knows; and the share of listens that went to artists new in it.
             "previous": self._previous(book, year, month, tz_name),
             "genres": genre_counts(rows, styles_of),
@@ -1175,8 +1174,8 @@ class Listens:
         return self._facts[1], self._facts[2]
 
     def profile(self, user, tz_name=None, artists=8):
-        """How ``user`` listens, over all their history (0.59, the owner, 19 Nov: "My Listening Profile - graphs and
-        data around how the user listens to music, times, discovery, new artists"); kept until a listen is added,
+        """How ``user`` listens, over all their history (0.59: charts of how and when they listen, what's
+        new to them and which artists); kept until a listen is added,
         like :meth:`summary`."""
         user = self.who(user)
         self.library()
@@ -1334,7 +1333,7 @@ class Listens:
 
     def _keys(self, user):
         saved = self._relays().get(user)
-        # Switched off (0.92, the owner: "kids should also have a separate toggle in beats to not send to lastfm"):
+        # Switched off (0.92):
         # nothing of theirs goes, not what's playing, a heart or a listen.
         if not saved or saved.get("paused") or self.vault is None:
             return None

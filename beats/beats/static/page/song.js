@@ -101,7 +101,7 @@ function drawBeatView() {
   g.clearRect(0, 0, w, h);
   if (!detail) return;
   const [beats, downs, other, phrases] = shownBeats();
-  g.fillStyle = css("--mark");  // the owner's marks, under the beats
+  g.fillStyle = css("--mark");  // the marks made by ear, under the beats
   for (const m of detail.marks || []) if (m.seconds >= t0 && m.seconds <= t0 + span) { g.fillRect(x(m.seconds) - 3, 0, 6, h); }
   g.font = "11px " + css("--mono");
   for (const s of sectionsFound()) {  // the breakdowns and drops Beats found, with their name along the top
@@ -142,7 +142,7 @@ function drawCurve() {
   line(detail.tag_bpm, css("--ok"), 0, dur, [6, 4]);
   g.fillStyle = css("--ok");  // the phrase starts, as ticks along the top
   for (const t of (detail.grid && detail.grid.phrases) || []) g.fillRect(x(t) - 1, 10, 2, 8);
-  g.fillStyle = css("--mark");  // the owner's marks, along the bottom
+  g.fillStyle = css("--mark");  // the marks made by ear, along the bottom
   for (const m of detail.marks || []) g.fillRect(x(m.seconds) - 2, h - 28, 4, 10);
   for (const s of sectionsFound()) { g.fillStyle = css(s.kind === "drop" ? "--drop" : "--cut"); g.fillRect(x(s.ms / 1000) - 2, h - 40, 4, 10); }
   if (pts.length) { g.strokeStyle = css("--amber"); g.lineWidth = 2; g.beginPath(); pts.forEach(([t, v], i) => i ? g.lineTo(x(t), y(v)) : g.moveTo(x(t), y(v))); g.stroke(); }
@@ -181,7 +181,7 @@ function phraseText(g) {
   }[g.phrase_source] || (every ? `${every[0].toUpperCase()}${every.slice(1)}` : "–");
 }
 
-// ---- section marks: where the owner hears a section start, to check the phrases against ----
+// ---- section marks: where a section is heard to start, to check the phrases against ----
 // Each mark is kept where it was tapped; it's shown at the bar it's nearest the start of (a tap comes a little late).
 function markBar(t) {
   const [, downs, , phrases] = shownBeats();
@@ -204,7 +204,7 @@ function drawMarks() {
   }).join("") : `<span class="hint">Tap <b>Section starts here</b> (or press M) on every drop, breakdown and big change you hear.</span>`;
   drawSections();
 }
-// ---- the breakdowns and drops Beats found (0.49.0), against the owner's marks ----
+// ---- the breakdowns and drops Beats found (0.49.0), against the marks made by ear ----
 function sectionsFound() { return (detail && detail.sections && detail.sections.found) || []; }
 // A breakdown or drop and a mark agree within a bar of each other (a tap comes a little late, and may be a bar off).
 function sectionsAgree(found, marks, barS) {

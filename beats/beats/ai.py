@@ -1,13 +1,11 @@
-"""An AI service to name the mixes (0.54, the owner, 17 Nov: "the AI settings services on Beats for all AI providers
-which Siansa has in the app").
+"""An AI service to name the mixes (0.54): the same AI providers the Siansa app offers.
 
 The same providers as the Siansa app (its ``AiProvider``): OpenRouter, OpenAI, Anthropic, Google Gemini, Mistral,
 Groq, Ollama, or any other with an OpenAI-style API. Each is asked the same way, a chat completion at
 ``<address>/chat/completions`` with the key as a bearer token, as the app does. Set on the page (Setup): the key is
 kept encrypted (:mod:`beats.vault`), never shown again, never logged.
 
-What it's for: a mix's name, and (0.57, the owner, 18 Nov: "make the update in beats to name the playlists and send them
-to the phone when required from the phone") the app's plans: a playlist's title, its search for the sound, a line for
+What it's for: a mix's name, and (0.57: named here and sent to the phone when it asks) the app's plans: a playlist's title, its search for the sound, a line for
 the listener and the sound words to steer by, for a vibe, Today's mix, Flow's words and the mood radios
 (:meth:`Ai.plan`, ``POST /api/v1/plan``). The app then needs no AI service of its own. Without it (or when it fails) a mix keeps the name its sound gives
 (:func:`beats.mixes.Mixes._name`), so nothing waits on it. Only a mix's description is sent: its genres, its energy
@@ -41,7 +39,7 @@ PROVIDERS = {
               "Any other service with an OpenAI-style API, like Hetzner (https://inference.hetzner.com/v1), LM Studio, LocalAI or "
               "vLLM: its address, a key if it asks for one, and a model's id (Test lists them)."),
 }
-# Other services' models may think before they answer (GLM, Qwen, Kolibri): asked not to (0.71, the owner's Hetzner,
+# Other services' models may think before they answer (GLM, Qwen, Kolibri): asked not to (0.71, a Hetzner model,
 # 2 Dec: every token of the answer went on thinking and no names came). Both ways are sent (0.72): the OpenAI one,
 # reasoning_effort, which Hetzner reads (GLM 5.3 Flash doesn't think at "low", the lowest GLM takes), and the template's,
 # which vLLM and the like read. A service ignores what it doesn't know; one that refuses it is asked again without.
@@ -338,11 +336,10 @@ class Ai:
         return {mix_id: design for mix_id, design in designs.items() if design}
 
     def name_mixes(self, described, taken=()):
-        """Names for mixes, and a short line on what's in each (0.55, the owner: "briefly describe its contents, very
-        short and snappy"), from ``described`` (``[{"id", "genres", "energy", "mood", "artists", "tags"}]``):
+        """Names for mixes, and a short line on what's in each (0.55: brief and plain), from ``described`` (``[{"id", "genres", "energy", "mood", "artists", "tags"}]``):
         ``{id: {"name", "about"}}`` of those it named well (``about`` may be missing); the rest keep their own.
         Nothing when it isn't set up or fails. ``taken`` are names the listener's other mixes already have, which none
-        of these may take (0.60.5, the owner: "the mixes are often named the same")."""
+        of these may take (0.60.5)."""
         if not described or not self.ready:
             return {}
         lines = "\n".join(json.dumps({k: d.get(k) for k in ("id", "genres", "energy", "mood", "artists", "tags", "moment") if d.get(k) is not None},
@@ -363,7 +360,7 @@ class Ai:
             user += "\nNames the listener's playlists have now or had lately, so use none of them or anything close: " + \
                 ", ".join(sorted(set(taken)))
         try:
-            # Room for every mix's name and line (0.72.1, the owner's report of 2 Dec: twelve mixes' names were cut off
+            # Room for every mix's name and line (0.72.1, a report of 2 Dec: twelve mixes' names were cut off
             # at 400 tokens, so none could be read and the mixes were named only at the second asking).
             text = self.complete(system, user, room=ROOM_START + ROOM_A_MIX * len(described))
         except AiError as e:

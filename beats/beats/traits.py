@@ -1,6 +1,6 @@
 """What a song is like, by Essentia's small trained models (0.51): sung or not, whose voice, its moods, danceable.
 
-The owner (16 Nov): vibes and the search by words should find vocal songs, a woman's or a man's voice and the feeling
+Vibes and the search by words should find vocal songs, a woman's or a man's voice and the feeling
 behind them, and a DJ blend shouldn't lay one singer over another. Beats had a song's feelings already, as
 AudioMuse-AI makes them (``other``: how near the song's CLAP vector sits to a word); these are Essentia's models trained
 for each trait, on listeners' own labels.

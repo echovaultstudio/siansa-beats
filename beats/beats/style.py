@@ -34,7 +34,7 @@ LABELS_FILE = "discogs-effnet-bs64-1.json"
 
 
 class Spec:
-    """One of the style models (0.39, the owner, 13 Nov: a choice of model in Setup). Both take the same mel bands
+    """One of the style models (0.39: a choice of model in Setup). Both take the same mel bands
     (:func:`mel`) and give the same 400 Discogs styles, so a genre page reads the same whichever heard the songs;
     they differ in the patch they hear at once, how many patches of a song, and whether the bands are normalised
     first (MAEST's are: its mean and twice its standard deviation, from its own code)."""
@@ -43,8 +43,8 @@ class Spec:
         self.id, self.name, self.file, self.labels_file = id, name, file, labels_file
         self.patch, self.hop, self.most, self.znorm = patch, hop, most, znorm
         self.blurb, self.cost = blurb, cost
-        # Its benefit and its risk in a line each (0.58, the owner, 18 Nov: chosen at setup "with benefits and risk
-        # briefly explained for both").
+        # Its benefit and its risk in a line each (0.58: chosen at setup, each with its benefit
+        # and risk said briefly).
         self.good, self.risk = good, risk
 
     def available(self, models_dir):
@@ -167,7 +167,7 @@ class StyleModel:
         self.threads = threads
         self.requested = device  # BEATS_DEVICE: auto, cpu, cuda, cuda:N
         self.device = None  # where it runs once loaded: "cuda", "cuda:1" or "cpu"
-        # STYLE_PRECISION (0.41, the owner, 13 Nov): "auto" hears in half precision on a GPU with tensor cores (an
+        # STYLE_PRECISION (0.41): "auto" hears in half precision on a GPU with tensor cores (an
         # RTX, any card of compute capability 7 or more), full precision elsewhere; "fp16" and "fp32" insist.
         self.requested_precision = (precision or "auto").strip().lower()
         self.half = False  # hearing in half precision now (fp16 autocast on the GPU)
@@ -180,7 +180,7 @@ class StyleModel:
         self._output = None
         self.load_seconds = None
         self.problem = None
-        # The GPU checked against ONNX Runtime on the first real song (0.37.1, the owner, 12 Nov: a country album's
+        # The GPU checked against ONNX Runtime on the first real song (0.37.1: a country album's
         # songs scored 0.7 as electro house): {"diff", "ok"} once done; a GPU that disagrees is dropped for the CPU.
         self.checked = None
 
@@ -374,7 +374,7 @@ class StyleModel:
         return 1 if self._torch is None or self._one_at_a_time else SONGS_AT_ONCE_GPU
 
     def one_at_a_time(self, why):
-        """From now on one song a pass (0.42.2, the owner, 13 Nov: an RTX 3050 with 6 GB ran out of memory on every
+        """From now on one song a pass (0.42.2: an RTX 3050 with 6 GB ran out of memory on every
         pass of two, and each try cost more than it saved). True the first time, when it's worth saying."""
         if self._one_at_a_time:
             return False

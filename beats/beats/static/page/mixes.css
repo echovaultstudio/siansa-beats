@@ -19,3 +19,5 @@ a.ar-album:hover > b { color: var(--amber-text); }
 .mx-songs .own { font-size: 0.75rem; color: var(--faint); white-space: nowrap; }
 .mx-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 @media (max-width: 700px) { .mx-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+/* The time-of-day buttons' room is kept while the mixes load, so the shelves don't jump down when they come. */
+#mx-parts:empty { min-height: 50px; }
