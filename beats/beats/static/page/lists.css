@@ -23,6 +23,8 @@
 .what { font-size: 1rem; font-weight: 600; }
 .step { color: var(--muted); font-size: 0.875rem; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+/* Room kept for the tiles until the service answers, so the cards under them don't jump down as they fill in. */
+.tiles:empty { min-height: 130px; }
 @media (max-width: 600px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .tile { padding: 12px; } .tile .v { font-size: 1.375rem; }

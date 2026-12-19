@@ -329,8 +329,9 @@
     <section data-view="voice">
       <div class="page-head"><h2>Voice and mood</h2><p class="sub">Who sings each song and how it feels, read from its sound. Tap a line for its songs.</p></div>
       <div class="card" id="v-off" hidden><p class="sub">This image has no voice and mood models, so there's nothing to show here.</p></div>
-      <div class="tiles" id="v-tiles"></div>
-      <div class="grid2" id="v-cards">
+      <!-- Hidden until the first answer, then shown together, filled: the cards don't grow under the reader's eyes. -->
+      <div class="tiles" id="v-tiles" hidden></div>
+      <div class="grid2" id="v-cards" hidden>
         <div class="card">
           <h3>Voice</h3>
           <div class="split" id="v-split" aria-hidden="true"></div>
