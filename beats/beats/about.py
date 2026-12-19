@@ -1,11 +1,11 @@
-"""A genre's short description, with a little of its history: the opening of its Wikipedia article (the owner, 10 Nov),
+"""A genre's short description, with a little of its history: the opening of its Wikipedia article,
 for the app's genre page.
 
 Looked up once and kept (``about:<genre>`` in the settings table): a timed cache. A description is looked up again
 after :data:`AGAIN_FOUND`, a genre Wikipedia has nothing on after :data:`AGAIN_MISSING`, and one Wikipedia couldn't be
 asked about (no internet, a slow answer) after :data:`AGAIN_FAILED`: a failure isn't taken for "nothing on it".
 
-:class:`Keeper` fetches every genre's description in the background (the owner, 10 Nov: some genre pages waited ages
+:class:`Keeper` fetches every genre's description in the background (some genre pages waited ages
 for theirs), so the app's genre page has it at once; :meth:`Keeper.answer` never holds an answer up for long. The text is Wikipedia's (CC BY-SA): the answer names it and links the article, and the
 app shows both. Only the genre's name leaves the service.
 """

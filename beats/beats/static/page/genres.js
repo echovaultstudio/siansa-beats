@@ -18,7 +18,7 @@ function genreChips(list) {
 }
 let genresShownAt = 0;
 // The last answer, kept in this browser: the card shows it at once and is updated when the new one comes, so it's
-// never blank while Siansa Beats is busy (the owner's phone waited ~10 s, 10 Nov).
+// never blank while Siansa Beats is busy (a phone waited ~10 s, 10 Nov).
 const genresKey = () => "beats-genres" + (server ? "-" + server : "");
 function keptGenres() { try { return JSON.parse(localStorage.getItem(genresKey()) || "null"); } catch (e) { return null; } }
 async function refreshGenres(force) {

@@ -1,5 +1,4 @@
-"""0.84: Browse. The owner, 7 Dec: "I don't want a crazy long list… search from a-z or manual search for artist songs
-or albums". Artists and albums are grouped by the service, by a letter or a search, a page at a time."""
+"""0.84: Browse, not one long list: A to Z or a search for artists, songs or albums. Artists and albums are grouped by the service, by a letter or a search, a page at a time."""
 
 import os
 import re
@@ -55,7 +54,7 @@ class BrowseTest(unittest.TestCase):
         self.assertEqual(self.store.browse("artists", "c")["letters"], ["#", "A", "C"])
 
     def test_a_page_of_the_whole_list_is_the_same_as_reading_it(self):
-        """0.101.2, the owner's log, 13 Dec 2026: the artist list took 2.2 s at each opening on 47,562 songs (every
+        """0.101.2: the artist list took 2.2 s at each opening on 47,562 songs (every
         song read three times). The whole list is now read once and kept; a page of it must be what was given."""
         with self.store._write():  # names whose first letter SQLite and Python turn to capitals differently
             for n, artist in enumerate(("ırmak", "ſtrange", "étoile", "zed", "Zed Two", "_under", "ßeta")):

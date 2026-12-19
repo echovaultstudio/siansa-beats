@@ -33,7 +33,7 @@
       <label for="server">Music server</label>
       <select id="server" title="The pages show this server's songs"></select>
     </div>
-    <!-- Eight entries (0.83, the owner: "organise and clean up", "less confusion"): what the app reads is one page
+    <!-- Eight entries (0.83: tidied, less confusing): what the app reads is one page
          with tabs, Setup is Settings in tabs, and Activity holds the log, the bad blends and the debug report. -->
     <div class="group">
       <div class="group-name">Analysis</div>
@@ -73,10 +73,10 @@
           <div class="step" id="now-step"></div>
         </div>
         <div class="controls"><button class="primary" id="start-now" title="Checks the server, the libraries, the database, the disk and the models, then reads your libraries for new songs and analyses what's missing. Nothing already analysed is done again">Start analysis</button><button id="pause">Pause</button></div>
-        <!-- One bar for what's being worked on (0.60.3, the owner: what is working and what stage it is at), the card's width. -->
+        <!-- One bar for what's being worked on (0.60.3: what is working and what stage it is at), the card's width. -->
         <div class="now-bar" id="now-bar" hidden><div class="meter" aria-hidden="true"><span class="done" id="now-meter"></span></div><div class="sub" id="now-count"></div></div>
-        <!-- Start analysis here too (0.82, the owner): its checks are shown as they're made, then fold into one line;
-             under them the analysis' own log lines, only while something is analysed (0.88.1, the owner, 7 Dec). -->
+        <!-- Start analysis here too (0.82): its checks are shown as they're made, then fold into one line;
+             under them the analysis' own log lines, only while something is analysed (0.88.1). -->
         <ul class="checks now-more" id="now-checks" aria-label="What was checked" hidden></ul>
         <div class="sub now-more" id="now-note" role="status" hidden></div>
         <div class="now-more" id="now-log-box" hidden>
@@ -153,7 +153,7 @@
       </div>
       <div class="card">
         <div class="tools">
-          <!-- Browse (0.84, the owner: "I don't want a crazy long list"): by artist, album or song, a letter or a search,
+          <!-- Browse (0.84): by artist, album or song, a letter or a search,
                25 at a time. "Songs" before: every song in one table. -->
           <input type="search" class="grow" id="search" placeholder="Search artists" aria-label="Search">
           <div class="seg" role="group" aria-label="Look for">
@@ -294,10 +294,10 @@
       </div>
     </section>
 
-    <!-- Mix settings (0.63, the owner: "mix settings shouldn't be hidden at the bottom of the page"; "their own page
-         and be 100% organised and not bloated and easy to understand"): a page of its own (#mixsettings), every choice
-         the mixes make by themselves, for the listener shown on Mixes. 0.89 (the owner, 7 Dec: "a lot more
-         user-friendly and easy to understand… even on small mobile screens"): five topics as tabs
+    <!-- Mix settings (0.63: not hidden at the foot of Mixes, organised and
+         easy to follow): a page of its own (#mixsettings), every choice
+         the mixes make by themselves, for the listener shown on Mixes. 0.89 (easier to use and
+         to follow, on small phone screens too): five topics as tabs
          (#mixsettings=covers), each a few cards of plain rows that are always in view, saved as they're changed.
          The app's Settings › Connections › Siansa Beats › Mixes changes the same (/api/v1/mixes/settings). -->
     <section data-view="mixsettings">
@@ -308,7 +308,7 @@
       <div id="mx-set-groups" class="mx-set"></div>
       <div class="mx-set-bar">
         <span class="sub" id="mx-set-note" role="status"></span>
-        <!-- The mixes made again now, picked anew, not only at the next ask (0.60.4, the owner). -->
+        <!-- The mixes made again now, picked anew, not only at the next ask (0.60.4). -->
         <button type="button" class="btn primary" id="mx-again" title="Makes the listener's mixes again now, a new pick from the same songs">Make the mixes again</button>
       </div>
       <div class="controls mx-set-foot">
@@ -411,8 +411,7 @@
             <h2 id="tm-label">Listening</h2>
             <p class="sub" id="tm-sub" role="status">Loading…</p>
           </div>
-          <!-- Listening's settings, behind a cog in the heading (0.91.2, the owner, 9 Dec: "put a cog symbol in header for
-               settings"): five tabs wrapped onto two lines on a phone; four fit on one. -->
+          <!-- Listening's settings, behind a cog in the heading (0.91.2): five tabs wrapped onto two lines on a phone; four fit on one. -->
           <button type="button" class="tm-cog" id="tm-cog" aria-label="Listening settings" title="Listening settings" aria-pressed="false">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.35a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
           </button>
@@ -424,7 +423,7 @@
       </div>
       <div class="card tm-now" id="tm-now" hidden><div id="tm-now-what"></div></div>
       <div class="banner warn tm-join" id="tm-join" hidden><span id="tm-join-text"></span><button type="button" class="primary" id="tm-join-go"></button></div>
-      <!-- Three ways to look (0.59, the owner, 19 Nov): this month, how you listen over all your history, and any month
+      <!-- Three ways to look (0.59): this month, how you listen over all your history, and any month
            or year of it; then what Listening is set up with. One at a time, so a phone never scrolls through all of it. -->
       <div class="tm-tabs" role="tablist" aria-label="Part of your listening">
         <button type="button" role="tab" data-tab="month" aria-selected="true">This month</button>
@@ -434,7 +433,7 @@
       </div>
       <div class="card tm-empty" id="tm-empty" hidden></div>
 
-      <!-- Discover (0.91, the owner, 8 Dec: "the compute for discovery should happen on Beats under your listening"):
+      <!-- Discover (0.91):
            music this listener doesn't have yet, worked out once a night from what they play, most of all this month. -->
       <div class="tm-panel" data-tab="discover" hidden>
         <div class="card dv-top">
@@ -726,7 +725,7 @@
       <div class="card" data-part="analysis" data-fold="open" id="vocals-card">
         <h3>Vocals for DJ blends</h3>
         <p class="sub">Beats pulls the voice out of the first and last 1½ minutes of each song and marks, bar by bar, where someone sings. Siansa's DJ blends use it so two vocals are never heard at the same time. Without it, DJ blends still work: they just don't know where the singing is.</p>
-        <!-- Optional (0.61, the owner, 20 Nov: "with clear warning that it takes much longer"): off until switched on. -->
+        <!-- Optional (0.61): off until switched on. -->
         <label class="toggle"><input type="checkbox" id="vocals-on"> Find vocals</label>
         <p class="note warn" id="vocals-warning">Slow. Pulling the voice out takes much longer than the rest of the analysis, most of all without a GPU: for a big library it can take days. It only starts a song when nothing else is being analysed, but a song added meanwhile is analysed alongside it, more slowly. Leave it off if you don't use DJ blends.<span id="vocals-times"></span></p>
         <div id="vocals-more" hidden>

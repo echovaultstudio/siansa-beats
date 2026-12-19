@@ -1,5 +1,4 @@
-"""Covers and artists' pictures for the listening page (0.30, the owner, 11 Nov: "covers and artist images just like
-Koito does").
+"""Covers and artists' pictures for the listening page (0.30): covers and artist pictures, as a scrobbling dashboard shows them.
 
 Nothing is fetched from the internet: a picture is the music server's own (the cover the app shows; the artist's
 picture the server keeps), asked through the song it belongs to. So there's one for whatever is in the library, and a
@@ -29,7 +28,7 @@ KINDS = ("cover", "artist")
 NONE_FOR = 30 * 60  # seconds "the server has none" is believed: a photo it's still fetching comes soon after
 INDEX_AT_MOST_EVERY = 60  # seconds: the index of songs by artist and album is not made again sooner than this
 MOST_BYTES = 8 * 1024 * 1024  # a still picture is never bigger than this
-MOST_ANIMATED = 256 * 1024 * 1024  # an animated cover may be (the owner's library has one of 130 MB): only its first frame is kept
+MOST_ANIMATED = 256 * 1024 * 1024  # an animated cover may be (a real library has one of 130 MB): only its first frame is kept
 
 
 def stills(data, sizes=SIZES, always=False):

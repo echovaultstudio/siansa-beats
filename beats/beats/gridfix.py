@@ -1,4 +1,4 @@
-"""Grid fixes from the app's grid check (0.80, the owner, 5 Dec).
+"""Grid fixes from the app's grid check (0.80).
 
 During a DJ blend the app listens to each song's kicks and measures how far they land off the beat grid it was sent
 (its ``GridCheck``). A grid more than :data:`OFF_MS` off over at least :data:`MIN_KICKS` kicks is reported here, for

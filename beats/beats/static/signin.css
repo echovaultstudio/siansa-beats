@@ -1,4 +1,4 @@
-/* The sign-in page (0.43, the owner, 13 Nov): shown instead of the browser's own password box when the page has a
+/* The sign-in page (0.43): shown instead of the browser's own password box when the page has a
    password. The page's own colours and scale (page.html). */
 :root {
   --page: #000000; --raised: #0B0F13; --raised-2: #121820; --text: #EEF2F5; --muted: #AFC2D3; --faint: #7F93A4;

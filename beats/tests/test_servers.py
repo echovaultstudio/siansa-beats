@@ -72,7 +72,7 @@ class ClientTest(Base):
         self.assertEqual(navidrome.picture("t140", "cover", 300), (PICTURE + b"mf-t140", "image/png"))
         self.assertEqual(navidrome.picture("t140", "artist", 300), (PICTURE + b"ar-artist-of-t140", "image/png"))
         # An artist's photo Navidrome hasn't fetched yet: asked about first (getArtistInfo2), so it's there at once
-        # (the owner, 11 Nov: artists with photos showed none).
+        # (artists with photos showed none).
         self.fake.artist_photos = {"artist-of-t122": None}
         self.assertEqual(navidrome.picture("t122", "artist", 300), (PICTURE + b"ar-artist-of-t122", "image/jpeg"))
         # Still the stand-in after asking: the photo's own address, which Navidrome gave.
@@ -365,7 +365,7 @@ class ServersTest(Service):
         self.assertEqual(len([p for p, _ in self.fake.requests if "search3" in p]), before)  # Navidrome not read again
 
     def test_emby_as_it_is_found_at_home(self):
-        """What made a real Emby fail (the owner, 11 Nov): the address as the browser shows it, Emby behind /emby only,
+        """What made a real Emby fail: the address as the browser shows it, Emby behind /emby only,
         a user without a password, the other kind chosen, nothing at that port. Each is either taken or said plainly,
         in the answer and in the log."""
         self.start()
@@ -392,7 +392,7 @@ class ServersTest(Service):
         # What did answer is said (0.24.2): which address, how, and how its answer starts.
         self.assertIn(f"What answered: {self.fake.url}/System/Info/Public: HTTP ", why)
         self.assertIn(f"; {self.fake.url}/emby/System/Info/Public: HTTP ", why)
-        # An Emby that lets in local addresses only (the owner's, 11 Nov): Siansa Beats' container isn't one to it.
+        # An Emby that lets in local addresses only (a real one, 11 Nov): Siansa Beats' container isn't one to it.
         emby.forbids = True
         code, why = refused({**fields, "url": emby.url})
         emby.forbids = False
@@ -501,8 +501,8 @@ class StoreLinksTest(unittest.TestCase):
 
 
 class KeysTest(Service):
-    """0.100: a Navidrome that offers API keys (0.65 and newer) is signed in to with one and nothing else. The owner,
-    13 Dec 2026: "api forced if server offers it"."""
+    """0.100: a Navidrome that offers API keys (0.65 and newer) is signed in to with one and nothing else. The key is
+    always used where the server offers one."""
 
     KEY = "nds_0123456789abcdefghijkl"
 

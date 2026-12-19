@@ -174,7 +174,7 @@ class History(unittest.TestCase):
         self.assertEqual(self.listens.summary("max", 2026, 3, "Europe/Helsinki")["totals"]["listens"], 2)
 
     def test_numbers_that_take_long_are_given_at_once_and_worked_out_again_behind(self):
-        """0.42.3 (the owner, 13 Nov: Listening took seconds to open with 69,000 listens): a long history's numbers
+        """0.42.3 (Listening took seconds to open with 69,000 listens): a long history's numbers
         are given old, at once, when a listen has been added, and are new the next time; what's just been listened
         to is always there; a history brought in or removed is never shown with old numbers."""
         self.listens.add("max", [self.row("2026-03-05T20:00:00", "Moby", "Porcelain")])
@@ -201,7 +201,7 @@ class History(unittest.TestCase):
         self.assertEqual(self.listens.summary("max", 2026, 3, zone)["totals"]["listens"], 0)
 
     def test_listens_without_a_name_become_the_apps_listeners(self):
-        # The owner's: Koito's export brought in without a name, then the app scrobbling as "max".
+        # A real case: Koito's export brought in without a name, then the app scrobbling as "max".
         self.listens.add("", [self.row("2026-11-01T10:00:00"), self.row("2026-11-02T10:00:00")], source="koito")
         self.listens.add("max", [self.row("2026-11-02T10:00:00")])
         self.listens.connect_lastfm("", "key", "shh", "max", "right")
@@ -320,7 +320,7 @@ class History(unittest.TestCase):
         self.assertEqual(self.listens.lastfm_status("max")["waiting"], 0)
 
     def test_each_listener_has_their_own_switch_for_last_fm(self):
-        """0.92, the owner: "kids should also have a separate toggle in beats to not send to lastfm"."""
+        """0.92: each listener has their own switch for not sending to Last.fm."""
         self.connect()
         self.listens.add("max", [self.row("2026-11-11T10:00:00")])
         self.assertTrue(self.listens.pause_lastfm("max", True))
@@ -614,7 +614,7 @@ class Pictures(Service):
         self.assertEqual(len([p for p, q in self.fake.requests if p.endswith("getCoverArt")]), before)
 
     def test_of_a_huge_animated_cover_only_the_first_frame_is_fetched(self):
-        """0.101, the owner's log, 13 Dec 2026: covers of 37, 120 and 139 MB, "its first frame is shown", and pictures
+        """0.101: covers of 37, 120 and 139 MB, of which only the first frame is shown, and pictures
         that took 5 to 8 seconds. Navidrome gives an animated WebP or PNG whole whatever size is asked; the frame
         shown stands at its start, so the download stops there."""
         import io
@@ -727,8 +727,7 @@ class Fresh(unittest.TestCase):
 
 
 class Graphs(Fresh):
-    """0.59 (the owner, 19 Nov: "more graph representations of different listening data, similar to how lastfm does
-    it"): a month beside the one before, what was played by genre and decade, and the listening profile."""
+    """0.59 (more charts of the listening): a month beside the one before, what was played by genre and decade, and the listening profile."""
 
     def setUp(self):
         super().setUp()
@@ -802,7 +801,7 @@ class Graphs(Fresh):
 
 
 class EveryArtistOfASong(Fresh):
-    """0.47: a listen of "A feat. B" counts for A and for B, as the song's tags have them (the owner, 15 Nov:
+    """0.47: a listen of "A feat. B" counts for A and for B, as the song's tags have them (15 Nov:
     "Fred V & Grafix feat. Amy J Pryce" was an artist of its own on Listening)."""
 
     LINE = "Fred V & Grafix feat. Amy J Pryce"

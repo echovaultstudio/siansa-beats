@@ -267,7 +267,7 @@
     if (/^media-src/.test(e.violatedDirective || "") && window.banner) window.banner("Songs can't be played in the demo on this website yet.");
   });
 
-  // ---- the line that says what this is, and the way out (the owner, 25 Nov: "no easy way on mobile or web to exit") ----
+  // ---- the line that says what this is, and the way out ----
   // Always there: hiding the note folds it to a small "Exit demo" in the corner, never takes the way out away.
   document.addEventListener("DOMContentLoaded", () => {
     // Back to where the demo was opened from on the website, else to the Siansa Beats page.

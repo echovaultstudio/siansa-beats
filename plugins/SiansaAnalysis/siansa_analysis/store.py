@@ -476,7 +476,7 @@ def songs_to_measure(db, limit, beats=False, fill=False):
     if beats:
         # Songs that failed come back once their wait is over; songs waiting their first try come first.
         # Also songs measured before 0.5.0 looked for where the beat stops: asked-for ones always, the rest only with
-        # Measure all on (``fill``), when the owner chose to have the whole library done.
+        # Measure all on (``fill``), when the whole library is chosen to be done.
         missing = f"NOT (COALESCE(p.beats, '{{}}'::jsonb) ? '{UNTIL_KEY}')"
         where = f"""p.status='ready' AND p.analyzer_version = %s
                 AND (p.beats_version <> %s OR ({missing} AND {"TRUE" if fill else "w.item_id IS NOT NULL"}))

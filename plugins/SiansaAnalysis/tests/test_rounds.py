@@ -21,7 +21,7 @@ class RoundStatusTest(unittest.TestCase):
         self.assertFalse(attention)
 
     def test_between_rounds_says_when_the_next_starts(self):
-        # The owner's case: a round of 12 minutes finished at 16:56:56; the next is due at about 17:00.
+        # A real case: a round of 12 minutes finished at 16:56:56; the next is due at about 17:00.
         tick = {"started_at": at(13.5), "finished_at": at(1.5)}
         line, attention = status.round_status({"status": "idle"}, {}, tick, {"enabled": True}, None, NOW, 12)
         self.assertEqual(line, "Between rounds: the next one starts in about 2 minutes.")

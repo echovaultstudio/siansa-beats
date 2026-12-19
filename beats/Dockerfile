@@ -59,7 +59,7 @@ RUN printf 'beat-this==1.1.0 --hash=sha256:3f2b2d1e027c6dac380bf80c71555e3c28a40
 
 # The checkpoints: final0 (the full model, the default) and small0 (smaller and faster, a little less exact).
 # They're asked of this repository's own release first (a copy kept by .github/workflows/models.yml), then of the
-# authors' host: a build stopped whenever that host didn't answer (the owner, 14 Nov). Either way the file must be
+# authors' host: a build stopped whenever that host didn't answer. Either way the file must be
 # the one expected (its SHA-256), and must load.
 ARG CHECKPOINTS="final0 small0"
 ARG CHECKPOINT_SHA256="final0=8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331 small0=6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b"

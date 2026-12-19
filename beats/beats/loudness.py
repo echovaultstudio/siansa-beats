@@ -1,6 +1,6 @@
 """A song's loudness (ITU-R BS.1770 / EBU R128) and how it starts and ends, from its audio: what Siansa levels the
 volume and shapes its fades on. The same measure as the Siansa plugin's (``siansa_analysis.loudness`` and ``ramps``),
-moved into Siansa Beats so the app needs only one service (the owner, 10 Nov).
+moved into Siansa Beats so the app needs only one service.
 
 The song is decoded a second time with ffmpeg, to stereo 48 kHz on a pipe a second at a time (a whole song in memory
 at 48 kHz would be ~100 MB), K-weighted and cut into 100 ms chunks. From the chunks come:

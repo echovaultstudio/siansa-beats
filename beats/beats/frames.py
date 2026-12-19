@@ -1,6 +1,6 @@
 """An animated picture's first frame, without the rest of it (0.101).
 
-A cover can be an animated picture of a hundred megabytes and more (the owner's library has one of 139 MB), and
+A cover can be an animated picture of a hundred megabytes and more (a real library has one of 139 MB), and
 Navidrome gives an animated WebP or PNG as it is, whatever size is asked for. Only its first frame is ever shown here,
 and that frame stands at the start of the file. So the download stops once the first frame is in: :func:`first` reads
 just far enough, and gives the frame back as a still picture of its own (the 139 MB aren't fetched, held in memory or

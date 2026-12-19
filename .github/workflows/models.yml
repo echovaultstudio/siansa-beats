@@ -1,4 +1,4 @@
-# Keeps a copy of the Beat This! checkpoints with this repository's releases (the owner, 14 Nov): the image build
+# Keeps a copy of the Beat This! checkpoints with this repository's releases: the image build
 # downloaded them from the university's host each time, and stopped whenever that host didn't answer. They're taken
 # out of the image already published (the same files), and the Dockerfile asks here first.
 #

@@ -1,6 +1,5 @@
 """0.99: the pages' styles and scripts are files of their own (beats/web.py), sent under names a browser can keep, and
-each page comes with rules for the browser. The owner, 12 Dec 2026: "split the files, but make sure what you are doing
-has best security practices in mind"."""
+each page comes with rules for the browser. The files were split with security in mind."""
 
 import http.client
 import os

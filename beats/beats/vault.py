@@ -1,4 +1,4 @@
-"""How Siansa Beats keeps secrets (0.24.0, the owner, 11 Nov: connections are made on the page, and no password is
+"""How Siansa Beats keeps secrets (0.24.0: connections are made on the page, and no password is
 kept as plain text or in the container's YAML).
 
 Two kinds of secret, kept two ways:

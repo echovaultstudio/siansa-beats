@@ -1,5 +1,5 @@
 """The same song on two music servers (or for two users of one), found without hearing it: so a song analysed from
-Navidrome isn't analysed again when Emby or Jellyfin serve the same file (the owner, 10 Nov; AudioMuse-AI's way since
+Navidrome isn't analysed again when Emby or Jellyfin serve the same file (AudioMuse-AI's way since
 its 3.0: "analysed only once and mapped to both").
 
 A server's item is matched to a song already here by, in turn:

@@ -1,4 +1,4 @@
-"""A second opinion on a song's genre, by CLAP (0.38, the owner, 13 Nov): the Discogs style model read a country album's
+"""A second opinion on a song's genre, by CLAP (0.38): the Discogs style model read a country album's
 piano ballads as Dance-pop and Electro House at 0.7, on the right file, with the spectrogram Essentia would make and
 the GPU agreeing with the CPU. The model is at home among electronic releases and misreads clean, sparse productions.
 
@@ -7,7 +7,7 @@ words) is to "country music", "electronic dance music", "rock music"… Each Dis
 families (``Electronic---Electro House``), so a song's styles can be weighed by how much CLAP hears the family.
 
 This module only *looks*, for now: :func:`family_scores` gives the families' scores for one vector, and
-:func:`gated` what the song's styles would be, scaled by them. Nothing is kept until the owner has seen it on real
+:func:`gated` what the song's styles would be, scaled by them. Nothing is kept until it has been checked on real
 songs (``/api/v1/songs/families``).
 """
 

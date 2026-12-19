@@ -48,8 +48,8 @@ async function refreshVocals() {
     (v.alone ? ". Only vocals: the rest of the analysis waits" : "") +
     (v.last_seconds ? ` (the last took ${v.last_seconds} s)` : "") + ".";
 }
-// What's being worked on now, in the Overview's Now card (0.60.3, the owner: "one progress bar in the overview panel
-// that shows if something is working, what is working and what stage it is at"): the kind of analysis and how far it
+// What's being worked on now, in the Overview's Now card (0.60.3: one bar that shows whether something is
+// working, what and how far along): the kind of analysis and how far it
 // is, the song and its step. The first that's running, in the order they take turns.
 function nowWork(s, total, queued) {
   const c = s.counts || {}, st = s.styles || {}, l = s.loudness || {}, so = s.sound || {}, tr = s.traits || {}, v = s.vocals || {};
@@ -68,8 +68,8 @@ function nowWork(s, total, queued) {
   if (st.current) return {kind: "Genres", what: who(st.current), step: "hearing its styles", done: st.done || 0, total: st.total || 0};
   if (tr.available && (tr.total || 0) > (tr.scored || 0)) return {kind: "Voice and mood", what: "Scoring songs", step: "from the sound already heard", done: tr.scored || 0, total: tr.total || 0};
   const vDone = (v.separated || 0) + (v.none || 0), vAll = vDone + (v.waiting || 0) + (v.failed || 0);
-  // Not while it's switched off (0.61.4), nor while every song left is one it can't do yet (0.61.1, the owner:
-  // "looking for song even though it's done").
+  // Not while it's switched off (0.61.4), nor while every song left is one it can't do yet (0.61.1: done songs
+  // were still reported as being looked for).
   if (v.available && (v.working || v.alone || (v.on && (v.waiting || 0) > (v.stuck || 0) && v.state !== "all done"))) {
     const what = v.working ? who(v.working) : v.alone ? "Only vocals" : "Vocals";
     const step = v.working ? `${v.working.step || "finding its vocals"} for ${fmt(v.working.for_seconds, 0)} s` :
@@ -104,7 +104,7 @@ function drawNow(s, total, queued) {
     $("now-count").textContent = `${w.kind}: ${num(w.done)} of ${num(w.total)}`;
   }
 }
-// Only vocals (0.60.2, the owner: "no way to start only it"): shown while songs wait for their vocals; pressed again,
+// Only vocals (0.60.2): shown while songs wait for their vocals; pressed again,
 // it stops and the rest carries on.
 function drawVocalsAlone(v) {
   document.querySelectorAll("[data-vocals-alone]").forEach((b) => {
@@ -158,7 +158,7 @@ async function drawStyleModels() {
   $("style-choices").querySelectorAll("input").forEach((input) => input.addEventListener("change", () => chooseStyleModel(input.value)));
 }
 /**
- * What a change of genre model means, asked before it's made (0.58, the owner, 18 Nov: whether old values are kept, what
+ * What a change of genre model means, asked before it's made (0.58: whether old values are kept, what
  * no longer works while it listens and after, and a warning when switching halfway through). Null: nothing to ask (no
  * song heard yet: the first choice at setup).
  */
@@ -235,7 +235,7 @@ function lastUsed(when, by) {
 async function drawDevices() {
   let r;
   try { r = await api("api/devices"); } catch (e) { return; }
-  // One line each (0.101.3, the owner, 13 Dec 2026: "all on one line and an i symbol or similar for more info"): the
+  // One line each (0.101.3): the
   // name and Remove. What it is, when it was added and last used opens under the name, as the page's other details do.
   const rows = r.devices.map((d) =>
     `<li><div class="who"><details><summary><b>${esc(d.name)}</b></summary>

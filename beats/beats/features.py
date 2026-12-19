@@ -63,8 +63,8 @@ END_WINDOW = 0.5  # seconds at each end
 
 def full_volume_ends(hop, frames):
     """True when the song is at full volume in its first and last half second (no fade in or out, no silence):
-    a track cut from a mixed CD, where each starts and ends in the middle of the DJ's mix. Every other song in the
-    owner's library fades in or out somewhere."""
+    a track cut from a mixed CD, where each starts and ends in the middle of the DJ's mix. Every other song in a
+    real library fades in or out somewhere."""
     import math
     import statistics
 

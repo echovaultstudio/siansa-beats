@@ -178,7 +178,7 @@ jobs:
 
       # Built with the last build's layers (kept in the registry as buildcache-<variant>): a layer that didn't change
       # is the very same one, so an update downloads only the layers that did (the Beats code: megabytes, not the
-      # gigabytes of torch and the models). The owner, 15 Nov: TrueNAS pulled the whole image at every update.
+      # gigabytes of torch and the models). TrueNAS pulled the whole image at every update.
       - name: Build
         env:
           CACHE: ${{ env.IMAGE }}:buildcache-${{ matrix.variant }}
