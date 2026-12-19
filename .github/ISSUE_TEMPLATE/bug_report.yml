@@ -1,0 +1,93 @@
+name: Bug report
+description: Something in Siansa Beats doesn't work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make Siansa Beats better. If the problem is in the Siansa app itself, report it in [the app's repository](https://github.com/echovaultstudio/siansa/issues/new/choose) instead.
+
+        **This page is public.** Don't post passwords, API keys, tokens or your servers' addresses. Write `my-server` instead.
+  - type: input
+    id: version
+    attributes:
+      label: Siansa Beats version
+      description: On its page, or in the first lines of `docker logs siansa-beats`.
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: run
+    attributes:
+      label: How do you run it?
+      options:
+        - Docker Compose
+        - Docker Compose with an NVIDIA GPU
+        - TrueNAS
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: The machine
+      description: Operating system, CPU or GPU, and memory.
+      placeholder: "Debian 13, Ryzen 5 5600, 16 GB, no GPU"
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Your music server
+      options: ["Navidrome", "Emby", "Jellyfin"]
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      multiple: true
+      options:
+        - Setting it up or starting it
+        - Analysing songs
+        - Mixes and recommendations
+        - Its page (the web page)
+        - The Siansa app talking to it
+        - Backups of the apps
+        - Listening history and scrobbles
+        - The Navidrome plugin
+        - The AudioMuse-AI plugin (SiansaAnalysis)
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you see instead? A screenshot of its page helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. On its page, open ...
+        2. Press ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "`docker logs --tail 200 siansa-beats`. Paste the part around the problem, with your servers' addresses replaced by `my-server`."
+      render: shell
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed passwords, keys, tokens and my servers' addresses from this report.
+          required: true
+        - label: I looked for an open issue about the same problem.
