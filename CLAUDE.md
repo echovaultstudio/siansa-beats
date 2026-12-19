@@ -3,8 +3,9 @@
 The companion service of the Siansa app. The app's repository is `echovaultstudio/siansa`; its `CLAUDE.md` holds the
 shared rules (branches, the running list). Three parts, each with its own tests and version:
 
-- `beats/` (the Python service): each test file runs on its own, `cd beats && python3 -P tests/test_<name>.py`, and
-  CI runs the ones listed in `.github/workflows/beats.yml` (add a new test file there). Version in
+- `beats/` (the Python service): each test file runs on its own, `cd beats && python3 -P tests/test_<name>.py`.
+  `cd beats && python3 -P tests/run_all.py` runs every `tests/test_*.py` (add `--coverage` to measure which code they
+  reach), and CI runs it that way, so a new test file runs in CI without being listed anywhere. Version in
   `beats/beats/__init__.py`, notes in `beats/README.md`.
 - `plugins/SiansaAnalysis/` (the plugin for AudioMuse-AI): `cd plugins/SiansaAnalysis && python3 -m unittest discover
   -s tests`. Version in `plugin.json` (newest first) and `siansa_analysis/web.py`'s `VERSION`, kept equal.
