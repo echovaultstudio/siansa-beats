@@ -22,22 +22,29 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BEATS = os.path.dirname(HERE)
 
 
-def run(name, coverage):
+def run(name, coverage, seconds_allowed):
     command = [sys.executable, "-P"]
     if coverage:
         command += ["-m", "coverage", "run", "--parallel-mode", "--source=beats"]
     command.append(os.path.join("tests", name))
     environment = dict(os.environ, PYTHONPATH=BEATS + os.pathsep + os.environ.get("PYTHONPATH", ""))
     started = time.monotonic()
-    done = subprocess.run(command, cwd=BEATS, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True)
-    return name, done.returncode, time.monotonic() - started, done.stdout
+    # A file that hangs is stopped and counted as failed, so the others' results and the coverage report still come.
+    try:
+        done = subprocess.run(command, cwd=BEATS, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, timeout=seconds_allowed)
+        code, output = done.returncode, done.stdout
+    except subprocess.TimeoutExpired as stopped:
+        partial = stopped.stdout.decode(errors="replace") if isinstance(stopped.stdout, bytes) else stopped.stdout
+        code, output = 1, f"Stopped: still running after {seconds_allowed} s.\n{partial or ''}"
+    return name, code, time.monotonic() - started, output
 
 
 def main():
     parser = argparse.ArgumentParser(description="Run every Siansa Beats test file.")
     parser.add_argument("only", nargs="*", help="run only the files whose name holds one of these words")
     parser.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1), help="files run at once")
+    parser.add_argument("--timeout", type=int, default=300, help="seconds one file may take before it's stopped")
     parser.add_argument("--coverage", action="store_true", help="measure which code the tests reach")
     arguments = parser.parse_args()
 
@@ -49,7 +56,9 @@ def main():
 
     failed = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, arguments.jobs)) as pool:
-        for name, code, seconds, output in pool.map(lambda n: run(n, arguments.coverage), names):
+        running = [pool.submit(run, n, arguments.coverage, arguments.timeout) for n in names]
+        for finished in concurrent.futures.as_completed(running):
+            name, code, seconds, output = finished.result()
             print(f"{'ok  ' if code == 0 else 'FAIL'} {seconds:6.1f}s  {name}", flush=True)
             if code != 0:
                 failed.append((name, output))
