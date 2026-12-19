@@ -66,7 +66,7 @@ class TheDemo(unittest.TestCase):
         first, again = pictures.cover("Halden Vale", "Low Sun"), pictures.cover("Halden Vale", "Low Sun")
         self.assertEqual(first, again)
         self.assertNotEqual(first, pictures.cover("Halden Vale", "Glass Rivers"))
-        self.assertTrue(pictures.small(pictures.artist("Halden Vale"), 120).startswith("data:image/jpeg;base64,"))
+        self.assertTrue(pictures.small(pictures.artist("Halden Vale"), 120).startswith("data:image/webp;base64,"))
 
     def test_an_answers_key_leaves_out_what_the_page_adds_of_its_own(self):
         self.assertEqual(build.key_of("/api/listens?tz=Europe%2FLondon&year=2026&user=demo&month=3&server=main"),
