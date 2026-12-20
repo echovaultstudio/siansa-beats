@@ -1,4 +1,4 @@
-/* Add a TV (0.96, the owner, 11 Dec 2026): a Siansa TV's QR code opens this page, so the TV gets a key of its own
+/* Add a TV (0.96): a Siansa TV's QR code opens this page, so the TV gets a key of its own
    without typing. The sign-in page's look (signin.html). */
 :root {
   --page: #000000; --raised: #0B0F13; --raised-2: #121820; --text: #EEF2F5; --muted: #AFC2D3; --faint: #7F93A4;

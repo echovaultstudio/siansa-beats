@@ -1,4 +1,4 @@
-"""How a song sounds, heard here (0.27, the owner, 11 Nov: "Beats running its own analysis"): the two vectors and the
+"""How a song sounds, heard here (0.27): the two vectors and the
 moods AudioMuse-AI gave each song, made by Siansa Beats itself, so a new song needs no AudioMuse-AI.
 
 It's AudioMuse-AI's own recipe with AudioMuse-AI's own models, step for step, so a song heard here lands where

@@ -54,7 +54,7 @@ STYLE_REPORT_EVERY = 500  # the agreement with the tags is worked out again afte
 SONGS_AT_ONCE_MOST = 2  # the most songs a pass may hold (beats.style.SONGS_AT_ONCE_GPU): this many fetched ahead, twice
 
 
-# Songs longer than this aren't analysed, in minutes. 0: no limit, the default (the owner, 6 Dec: every song is analysed
+# Songs longer than this aren't analysed, in minutes. 0: no limit, the default (every song is analysed
 # unless the user sets a limit); BEATS_MAX_MINUTES sets one.
 MOST_MINUTES = 0
 
@@ -439,7 +439,7 @@ class Worker:
         """Works out again, from their saved beats, the results of an older Siansa Beats (no model needed). Results
         an update didn't change are only marked (:data:`beats.grid.UNCHANGED_FOR`), and each song worked out is
         followed by a short rest (:data:`REGRID_REST`): it's plain Python, and without the rest it held up every answer
-        to the app while it ran (the owner's DJ mixes took 30 s to start after 0.75, 3 Dec)."""
+        to the app while it ran (DJ mixes took 30 s to start after 0.75, 3 Dec)."""
         kept = self.store.mark_unchanged(grid.UNCHANGED_FOR, grid.ANALYSIS_VERSION)
         if kept:
             self.store.event(f"{kept} songs come out the same after the update: kept as they are")
@@ -594,7 +594,7 @@ class Worker:
 
     def _style_loop(self):
         """Gives the songs analysed before the style model their styles while the queue is empty: the next songs are
-        fetched and decoded while the model hears these (0.41, the owner, 13 Nov), and a GPU hears a few at once."""
+        fetched and decoded while the model hears these (0.41), and a GPU hears a few at once."""
         done_since_report = 0
         while not self._stop.wait(2.0):
             if self.style is None or not self.style.available or self.paused or self.held:
@@ -775,8 +775,8 @@ class Worker:
         """Gives songs analysed before what they still lack (their loudness and ends, their map, their sound), one song
         at a time, while nothing else is being done (new songs get all of it on the way).
 
-        One job where there were three (0.81, the owner, 6 Dec: "each job sees what fields are missing and only starts
-        if something is missing"): what's kept of a song says what it lacks, and the song is downloaded once for all of
+        One job where there were three (0.81: each job looks at what's missing and starts only
+        if something is): what's kept of a song says what it lacks, and the song is downloaded once for all of
         it. Before, the loudness, the maps and the sound each had a loop that got the song for itself, and two had to be
         kept off the same song. What's measured, and how, is as before: each part is made by the function that made
         it."""

@@ -1,4 +1,4 @@
-"""The round Siansa Beats icon (the owner, 16 Nov): "Siansa Beats" in the middle of a black circle, between the
+"""The round Siansa Beats icon: "Siansa Beats" in the middle of a black circle, between the
 same echo arcs as the Siansa app's icon (its docs/brand/icon_gen.py: radius, width, the 44° ends and their frost).
 
 The letters are the square icon's before it (0.47.1), read from the SVG given:

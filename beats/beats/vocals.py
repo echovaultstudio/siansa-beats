@@ -1,5 +1,5 @@
-"""Where a song's vocals are, bar by bar, at each end (0.60, the owner, 19 Nov: "combat vocals clashing on dj mix or
-changes. It should be that 2 vocal tracks can be mixed but not where both vocals can be heard").
+"""Where a song's vocals are, bar by bar, at each end (0.60): so two vocal songs can be blended in a DJ mix
+without both voices heard at once.
 
 The voice is pulled out of the music with Hybrid Demucs (Défossez 2021; Meta's weights, MIT, as torchaudio publishes
 them: ``HDEMUCS_HIGH_MUSDB_PLUS``, trained on MUSDB-HQ and 150 songs more), which splits a song into drums, bass,
@@ -54,7 +54,7 @@ BAR_SUNG = 0.25  # a bar is sung when this share of it is
 
 COUNTS_SECONDS = 10
 ONLY_SUNG_SETTING = "vocals_only_sung"
-# Whether vocals are found at all (0.61, the owner, 20 Nov: "optional … with clear warning that it takes much longer"):
+# Whether vocals are found at all (0.61):
 # off until switched on under Setup, also where some were found before; what's found stays in use either way.
 ON_SETTING = "vocals_on"
 TIMED_SONGS = 100  # the latest songs whose times say how long one takes on this machine
@@ -283,17 +283,17 @@ class Vocals:
         self.last_seconds = None
         self.last_work = time.time()
         self._counts = None  # (when, the counts): kept a few seconds
-        # Only vocals (0.60.2, the owner: "no way to start only it"): the rest of the analysis is paused and the vocals
+        # Only vocals (0.60.2): the rest of the analysis is paused and the vocals
         # are found without waiting for it; ``done_alone()`` is called when no song is left, to carry on with the rest.
         self.alone = False
         self.done_alone = lambda: None
-        # What it's doing now, for the page (0.60.3, the owner: "one progress bar … what is working and what stage"),
+        # What it's doing now, for the page (0.60.3),
         # and how many songs at the head of the list it has stepped past: songs that can't be done yet (no beats, no
         # voice score) would otherwise be asked for every round ahead of all the others.
         self.state = "starting"
         self._past = 0
-        # Songs a whole round over the list couldn't do, none done between (0.61.1, the owner: "beats will report
-        # looking for song even though it's done"): the page counts them apart, and it rests longer before looking again.
+        # Songs a whole round over the list couldn't do, none done between (0.61.1: songs that were done were still
+        # reported as being looked for): the page counts them apart, and it rests longer before looking again.
         self._moved = 0
         self.stuck = 0
         self._stop = threading.Event()
@@ -421,7 +421,7 @@ class Vocals:
             return "waiting"
         if found is False:
             # Its beats are found but have no steady bars to mark (0.60.3): kept as failed, or it would be asked for again
-            # every round, ahead of every other song, and the vocals of the rest never found (the owner, 19 Nov: 9 of
+            # every round, ahead of every other song, and the vocals of the rest never found (9 of
             # 46,770, nothing being separated).
             _log.info("%s – %s: no steady bars to mark its vocals on", song.get("artist"), song.get("title"))
             self.store.save_vocals(song_id, "failed", None, VERSION, error="No steady bars to mark the vocals on")

@@ -151,7 +151,7 @@ BAR_MIN_VOTES = 3  # …from at least this many downbeats on the grid
 
 
 def bar_sure(share, votes, source="model"):
-    """Whether a grid's bars are known (0.79, the owner, 1 Dec, from AudioMuse-AI 3.7.6's smart fade, which names a
+    """Whether a grid's bars are known (0.79, from AudioMuse-AI 3.7.6's smart fade, which names a
     bar position only when 75 % of its downbeats agree): the model's downbeats agree on one beat of the bar
     (:data:`BAR_SURE` of at least :data:`BAR_MIN_VOTES`), or the sound's changes say where the bars start
     (``source`` ``"both"`` or ``"changes"``). The most voted beat was taken whatever its share: a song whose
@@ -375,7 +375,7 @@ def with_sound(steady, levels):
 
     The phrases (``phrase_source``): a dance track is made in 8-bar blocks from its first bar, so they're every 8
     bars from bar 1 (``"bar 1"``), unless the sound says clearly that they start 4 bars later or run 16 bars
-    (``"sound"``): the owner's marks (21 of 22 on bar 1 + 8k where the bars were clear) and the songs where the
+    (``"sound"``): marks made by ear (21 of 22 on bar 1 + 8k where the bars were clear) and the songs where the
     sound was sure (61 of 78 on bar 1, 9 more 4 bars later) both say so. A track from a mixed CD (``from_mix``:
     full volume at both ends, cut wherever the DJ put the track marker) has no bar 1 to count from: its phrases
     come from the sound or there are none (``"mix: sound"``, ``"mix: none"``)."""

@@ -50,7 +50,7 @@ class PageScriptTest(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stderr)
 
     def test_the_menu_and_the_pages_match_and_nothing_old_is_said(self):
-        """0.43 (the owner, 13 Nov: pages still spoke of things since removed): every menu entry has its page and the
+        """0.43 (pages still spoke of things since removed): every menu entry has its page and the
         script knows it; and the page says nothing of AudioMuse-AI or a plugin, which Siansa Beats no longer has."""
         page = web.whole("page")
         menu = re.findall(r'<a href="#(\w+)" data-view="(\w+)"', page)
@@ -83,7 +83,7 @@ class PageScriptTest(unittest.TestCase):
 
 class ListeningTabsTest(unittest.TestCase):
     def test_four_tabs_on_one_line_and_settings_behind_the_cog(self):
-        """0.91.2 (the owner, 9 Dec: "fix the nav bar… put a cog symbol in header for settings"): Listening's tabs are
+        """0.91.2: Listening's tabs are
         four, as its one-line grid has four columns, and its settings open from the cog in the heading."""
         page = web.whole("page")
         tabs = page[page.index('<div class="tm-tabs"'):page.index('<div class="card tm-empty"')]
@@ -99,8 +99,7 @@ class ListeningTabsTest(unittest.TestCase):
 
 class PageDownloadsTest(unittest.TestCase):
     def test_mix_settings_have_a_page_of_their_own_with_a_place_for_every_setting(self):
-        """0.63 (the owner, 22 Nov: "mix settings shouldn't be hidden at the bottom of the page"; "their own page and be
-        100% organised"): the settings are a page, opened from the top of Mixes, and every setting Siansa Beats has is
+        """0.63 (not hidden at the foot of Mixes, and organised): the settings are a page, opened from the top of Mixes, and every setting Siansa Beats has is
         placed on one of its cards, once, so none is left under More. 0.89 (7 Dec: "a lot more user-friendly… even on
         small mobile screens"): five topics as tabs, each of the three groups of mixes with a card for its covers."""
         from beats import mix_settings
@@ -121,7 +120,7 @@ class PageDownloadsTest(unittest.TestCase):
         self.assertEqual(set(mix_settings.SETTINGS) - set(re.findall(r"(\w+): \[", words)), {"now", "daily"})  # those two are their card's name
 
     def test_downloads_are_plain_links(self):
-        """0.50.2 (the owner, 16 Nov: "it should just stream the download until completion"): every Download button is
+        """0.50.2: every Download button is
         a plain link the browser downloads as it comes, as Beats streams it; the page doesn't fetch it whole first."""
         page = web.whole("page")
         links = re.findall(r'<a [^>]*href="([^"]+)"[^>]*\bdownload\b', page)
@@ -131,8 +130,7 @@ class PageDownloadsTest(unittest.TestCase):
 
 
 class DebugSwitchTest(unittest.TestCase):
-    """0.100.1 (the owner, 13 Dec 2026: "move log severity settings into maintenance, so we are not logging debug in
-    production"): the switch is a card of Settings › Maintenance, and the log's toolbar only says whether it's on."""
+    """0.100.1 (so debug isn't logged in production by accident): the switch is a card of Settings › Maintenance, and the log's toolbar only says whether it's on."""
 
     def test_the_switch_is_under_maintenance_and_not_in_the_log(self):
         page = web.whole("page")
@@ -147,9 +145,8 @@ class DebugSwitchTest(unittest.TestCase):
 
 
 class DevicesListTest(unittest.TestCase):
-    """0.101.3 (the owner, 13 Dec 2026, with a picture of Settings › Access on a phone, each device three lines of
-    grey text with its Remove in the middle: "tidy up this. So it's all on one line and an i symbol or similar for
-    more info"): a device is its name and Remove; the rest opens under the name."""
+    """0.101.3 (on a phone each device was three lines of grey text with its Remove in the middle; now one line, the
+    rest behind a tap): a device is its name and Remove; the rest opens under the name."""
 
     def test_a_device_is_one_line_with_its_details_folded_under_the_name(self):
         page = web.whole("page")

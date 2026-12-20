@@ -165,7 +165,7 @@ class SteadyGridTest(unittest.TestCase):
         self.assertLess(steady["bar_share"], 1.0)
 
     def test_bars_are_known_when_the_downbeats_agree_or_the_sound_says(self):
-        """0.79 (the owner, 1 Dec): the most voted beat was taken whatever its share."""
+        """0.79: the most voted beat was taken whatever its share."""
         self.assertTrue(grid.bar_sure(0.75, 3))
         self.assertFalse(grid.bar_sure(0.74, 40))
         self.assertFalse(grid.bar_sure(1.0, 2))  # too few downbeats to say
@@ -267,7 +267,7 @@ def drifting(start_bpm, end_bpm, seconds, quantum=0.02, jitter=0.004, seed=3, st
 
 class FollowingGridTest(unittest.TestCase):
     """Tracks off mixed CDs: steady as a drum machine, but the DJ rode the pitch (a fifth of the electronic songs
-    had no grid before 0.15.0, with Rojo, Symbols and Fiyaa from the owner's bad blends among them)."""
+    had no grid before 0.15.0, with Rojo, Symbols and Fiyaa from real bad blends among them)."""
 
     def test_a_creeping_tempo_gets_a_grid_that_follows_it(self):
         beats = drifting(123.4, 124.0, 300)

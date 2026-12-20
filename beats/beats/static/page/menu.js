@@ -147,7 +147,13 @@ function showView(view, keepHash) {
     $("page-name").textContent = "Listening · " + (ar.name || "Artist");
   }
 }
+// Going back or forward to another address fires popstate and then hashchange, and both handlers route: the second
+// call for the same address straight after the first is let go, so each page asks the service once.
+let lastRoute = {hash: null, at: 0};
 function route() {
+  const now = performance.now();
+  if (location.hash === lastRoute.hash && now - lastRoute.at < 150) return;
+  lastRoute = {hash: location.hash, at: now};
   const a = location.hash.match(/^#artist=(.+)$/);
   if (a) { showView("artist", true); void openArtist(decodeURIComponent(a[1])); return; }
   const t = location.hash.match(/^#mixsettings=(\w+)$/);

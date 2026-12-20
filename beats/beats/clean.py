@@ -1,4 +1,4 @@
-"""Cleaning the database (0.40, the owner, 13 Nov; "Tidy up" until 0.82): what's here that needn't be, looked for first and shown, then
+"""Cleaning the database (0.40; "Tidy up" until 0.82): what's here that needn't be, looked for first and shown, then
 removed only as shown.
 
 ``preview(server)`` asks the server for every ticked library right now and finds, as groups: songs the server no
@@ -84,12 +84,12 @@ class Cleaner:
                                       detail="Nothing says which server or library these are from, so they're never "
                                              "read again and never updated."))
         # What songs still have of an analysis their libraries now leave them out of (0.78.4 fingerprints, 0.78.5 every
-        # one; the owner, 4 Dec: a library of DJ mixes keeps its loudness, the rest goes).
+        # one; a library of DJ mixes keeps its loudness, the rest goes).
         for task, name in LEFT_OUT_NAMES.items():
             songs = app.store.data_left_out(task)
             if songs:
                 # ``clears``: only that analysis's results go, never a song (0.89.1: the page says so, apart from songs
-                # that go; the owner read it as "asks me to delete all djmixes").
+                # that go, so it doesn't read as deleting a whole library).
                 groups.append(dict(self._group(f"data:{task}", f"Left out of {name}", self._named_songs(songs),
                                                detail=f"No song is removed. Their libraries leave them out of {name} now: only "
                                                       f"what {name} found in them goes, everything else found in them stays."),

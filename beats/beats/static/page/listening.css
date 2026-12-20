@@ -4,8 +4,7 @@
 /* The time's most played artist, faint behind its name. */
 .tm-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--face, none) center 22% / cover no-repeat; opacity: 0.34;
   -webkit-mask-image: linear-gradient(to left, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); mask-image: linear-gradient(to left, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); }
-/* Mixes' heading is its own (0.89.1, the owner: "it should be unique to itself, maybe a colour gradient for different
-   days"): no picture, two colours for the day of the week, a different pair each day. */
+/* Mixes' heading is its own (0.89.1): no picture, two colours for the day of the week, a different pair each day. */
 .mx-hero { background: radial-gradient(120% 150% at 0% 0%, color-mix(in srgb, var(--day-a, var(--amber)) 38%, transparent), transparent 62%),
   radial-gradient(110% 150% at 100% 100%, color-mix(in srgb, var(--day-b, var(--amber)) 30%, transparent), transparent 62%), var(--raised); }
 .mx-hero::before { content: none; }
@@ -137,8 +136,7 @@
   .tm-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .tm-tiles .tile { padding: 12px; } .tm-tiles .tile .v { font-size: 1.125rem; } .tm-tiles .tile .s { display: none; }
 }
-/* Listening (0.59, the owner, 19 Nov: "more graph representations… similar to how lastfm does it", "more colours",
-   "images are too big on mobile"): eight colours, checked for colour blindness in both themes and always used in this
+/* Listening (0.59: more charts and colours, smaller pictures on a phone): eight colours, checked for colour blindness in both themes and always used in this
    order; a kind of number keeps its colour across the page (artists green, albums gold, songs pink, time orange). */
 :root { --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500; --c5: #d55181; --c6: #0ca30c; --c7: #9085e9; --c8: #e66767; }
 @media (prefers-color-scheme: light) {

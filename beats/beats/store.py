@@ -11,7 +11,7 @@ Tables:
 - ``events``: what the service did, for the page's activity list;
 - ``measures``: each song's loudness, fade ramps and key (:mod:`beats.loudness`, :mod:`beats.key`), for the app's
   volume levelling, fades and blends in key (``error`` when it couldn't be measured);
-- ``bad_blends``: song changes the owner marked as bad in Siansa Dev, with how the app blended them;
+- ``bad_blends``: song changes marked as bad in Siansa Dev, with how the app blended them;
 - ``settings``: what the page chose (the libraries to analyse, the music servers added there), kept across restarts;
 - ``links``: each music server's own id for a song (``server``, ``item_id``) and the library it's in there. A song two
   servers have is one row of ``songs``, analysed once, with a link from each (:mod:`beats.match`, 0.23.0).
@@ -99,12 +99,12 @@ CREATE TABLE IF NOT EXISTS links (
     server TEXT, item_id TEXT, song_id TEXT, folder TEXT, PRIMARY KEY (server, item_id)
 );
 -- The sound of each song as AudioMuse-AI's models hear it (0.25): pulled from AudioMuse-AI, later made here.
--- Never its tempo (the owner, 11 Nov): a song's tempo is Beat This!'s alone, in results.
+-- Never its tempo: a song's tempo is Beat This!'s alone, in results.
 CREATE TABLE IF NOT EXISTS sound (
     song_id TEXT PRIMARY KEY, musicnn BLOB, clap BLOB, key TEXT, scale TEXT, moods TEXT, other TEXT,
     energy REAL, album_artist TEXT, year INTEGER, fp TEXT, source TEXT, at REAL
 );
--- What a library is left out of (0.40, the owner, 13 Nov): a library of two-hour mixes needs its loudness, not its
+-- What a library is left out of (0.40): a library of two-hour mixes needs its loudness, not its
 -- beats. A song is left out of a task only when every library it's in leaves it out.
 -- Where each song's vocals are at its ends (0.60, beats.vocals): how ("separated", "none": instrumental by the voice
 -- model, "failed"), and the bar-snapped summary the app blends by (JSON).
@@ -957,7 +957,7 @@ class Store:
 
     def setting(self, key, default=None):
         """What's kept under ``key``. Answered from memory while nothing was written to the database since it was
-        read (0.101.1, the owner's log, 13 Dec 2026: GET /api/status took 1.2 s each time, "the rest 1.0 s": every
+        read (0.101.1: GET /api/status took 1.2 s each time, "the rest 1.0 s": every
         request reads a handful of settings, and each read waited its turn for a database reader behind the counts
         over all songs). Its text is kept, not the value: each ask has its own."""
         version = None if getattr(self._writing, "depth", 0) else self._version()
@@ -1392,8 +1392,8 @@ class Store:
                            f"WHERE COALESCE(j.state, '') != 'failed' AND NOT {skipped('loudness', 's.id')}{of}", value)[0]["n"]
         return {**{k: row[k] or 0 for k in ("measured", "whole", "failed", "waiting")}, "total": total}
 
-    # Browse (0.84, the owner, 7 Dec: "I don't want a crazy long list… search from a-z or manual search for artist
-    # songs or albums"): a name as it's grouped and matched, and the letter it's filed under.
+    # Browse (0.84: not one long list, but A to Z or a search for
+    # artists, songs or albums): a name as it's grouped and matched, and the letter it's filed under.
     NAMED = "COALESCE(NULLIF(TRIM({}), ''), '')"
 
     @staticmethod
@@ -1448,7 +1448,7 @@ class Store:
 
     def browse_all(self, kind, server=None):
         """Every artist or album (``kind``) of ``server``, by name, as :meth:`browse` counts them: the whole list in
-        one read, for :meth:`browse_page` to take a page from (0.101.2, the owner's log, 13 Dec 2026: the artist
+        one read, for :meth:`browse_page` to take a page from (0.101.2: the artist
         list took 2.2 s at each opening; :meth:`browse` reads every song three times, for the letters, the total and
         the page)."""
         albums = kind == "albums"
@@ -1544,7 +1544,7 @@ class Store:
             out.setdefault(r.pop("song_id"), []).append(r)
         return out
 
-    # ---- marks: where the owner heard a section start, to check the phrases against ----
+    # ---- marks: where a section was heard to start, to check the phrases against ----
 
     def add_mark(self, song_id, seconds):
         with self._write():
@@ -1630,7 +1630,7 @@ class Store:
             return self.db.execute("DELETE FROM bad_blends WHERE id=?", (blend_id,)).rowcount > 0
 
     def clear_bad_blends(self):
-        """Takes every bad blend away (the owner, 12 Nov: a fresh start for the next day's testing); how many went."""
+        """Takes every bad blend away (a fresh start for the next day's testing); how many went."""
         with self._write():
             return self.db.execute("DELETE FROM bad_blends").rowcount
 

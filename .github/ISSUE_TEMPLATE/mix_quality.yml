@@ -1,0 +1,53 @@
+name: A mix or analysis sounds wrong
+description: A song's tempo, key, mood or genre is off, or a mix plays songs that don't belong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Name the songs as artist and title. Don't upload the music itself.
+  - type: input
+    id: version
+    attributes:
+      label: Siansa Beats version
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: what
+    attributes:
+      label: What's off?
+      multiple: true
+      options:
+        - Tempo (BPM)
+        - Key
+        - Mood or energy
+        - Genre or grouping
+        - Loudness
+        - A mix has songs that don't fit
+        - Blends between songs (DJ mixes)
+        - Recommendations or new finds
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: songs
+    attributes:
+      label: Which songs or which mix?
+      description: Artist and title of each song, and the mix's name if it's about a mix.
+      placeholder: |
+        - Artist – Title: shown as 70 BPM, it's about 140
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What would be right?
+      description: What you hear, or what another tool says.
+    validations:
+      required: true
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: Does it analyse on a GPU?
+      options: ["Yes, an NVIDIA GPU", "No, the CPU", "Not sure"]

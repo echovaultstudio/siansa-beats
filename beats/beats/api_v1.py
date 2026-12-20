@@ -1,5 +1,5 @@
 """Siansa Beats' API for the Siansa app, version 1 (``/api/v1/…``): what the app asked the Siansa Beats (dev) plugin for
-until 0.20, answered by Siansa Beats itself (the owner, 10 Nov: Beats is its own product, the plugin stays for those who
+until 0.20, answered by Siansa Beats itself (Beats is its own product, the plugin stays for those who
 want it). Its layout only grows: a field is never renamed or dropped within v1, so an older app keeps working. Anything
 that would break that is v2, next to v1. The full description is ``openapi.json`` (``GET /api/v1/openapi.json``).
 
@@ -66,7 +66,7 @@ def capabilities(app, server=None):
     """What this Siansa Beats can answer and how far it is (for ``server``'s songs): the app decides from it what to
     offer (a DJ mix needs beat grids; the genres need the style model)."""
     server = server or app.servers.default_id
-    # The library's numbers, kept (0.58.1, the owner's debug report of 18 Nov: this answer took 3 to 6.5 s, 83 times in
+    # The library's numbers, kept (0.58.1, a debug report of 18 Nov: this answer took 3 to 6.5 s, 83 times in
     # nine hours, counting 47,000 songs several times over while songs were analysed): worked out again at most every
     # 30 s or when the database changed, never holding the answer up more than half a second. What's set up (the AI,
     # the text model, the mixes' settings) is read as it is.
@@ -454,7 +454,7 @@ def post(handler, path, body, server=None):
 
 # ---- what songs sound like (0.25) ----
 
-# Siansa Beats' own paths for what songs sound like (0.44, the owner, 13 Nov), under SOUND. Each takes the same
+# Siansa Beats' own paths for what songs sound like (0.44), under SOUND. Each takes the same
 # parameters and gives the same answer as the older path beside it, which apps from before 0.44 still ask under
 # AUDIOMUSE (kept until no released app asks there).
 SOUND = "/api/v1/sound"
@@ -513,7 +513,7 @@ def similar_here(app, kind, asked, server):
 def features(app, ids, server):
     """The analysis of the songs ``ids`` as AudioMuse-AI's ``/api/sync`` gives it, without the vectors.
 
-    ``tempo`` is always Beat This!'s (the owner, 11 Nov: AudioMuse-AI's is never used, and isn't kept), null for a
+    ``tempo`` is always Beat This!'s (AudioMuse-AI's is never used, and isn't kept), null for a
     song not analysed here yet. ``key`` and ``scale`` are this service's own measure where there is one, AudioMuse-AI's
     otherwise; moods, genres and energy are AudioMuse-AI's, or made here as AudioMuse-AI makes them
     (``energy_source`` says which, for the energy)."""

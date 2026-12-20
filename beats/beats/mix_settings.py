@@ -1,6 +1,5 @@
-"""What goes into a listener's mixes, as they choose it (0.56; the owner, 17 Nov: "a settings page so the user can
-adjust what should be contained or left out from the mixes. Make settings or toggles for everything that is currently
-automatically chosen").
+"""What goes into a listener's mixes, as they choose it (0.56): a settings page with a switch or a choice for
+everything that was chosen for them before.
 
 Every choice :mod:`beats.mixes` used to make by itself is here, with what it was as its default, so a listener who
 changes nothing gets the mixes they had. Kept per listener in the store's settings (``mix_settings:<listener>``),
@@ -27,12 +26,12 @@ SETTINGS = {
     "repeat": (True, "on", None, None, "More of you: On repeat"),
     "rediscover": (True, "on", None, None, "More of you: Rediscover"),
     "new": (True, "on", None, None, "More of you: New for you"),
-    # 0.68 (the owner, 1 Dec).
+    # 0.68.
     "sound": (True, "on", None, None, "More of you: Your sound, the songs nearest the sound of what you play most"),
-    # 0.65 (the owner, 26 Nov).
+    # 0.65.
     "deep": (True, "on", None, None, "More of you: Deep cuts, songs you haven't played from albums you love"),
     "forgotten": (True, "on", None, None, "More of you: Forgotten artists, artists you played a lot and not lately"),
-    # Where they go on Home (0.62, the owner: "I don't like the idea of always separating More of you and Made for you";
+    # Where they go on Home (0.62: More of you and Made for you needn't always be apart;
     # "allow choosing how many cards it sends to Siansa").
     "together": (False, "on", None, None, "All in one row on Home, in For now's place: For now's first, then Made for you's, then More of you's"),
     "together_count": (6, "number", 1, 20, "How many cards that one row has, at most"),
@@ -52,13 +51,12 @@ SETTINGS = {
     "half_life": (120, "number", 14, 730, "Listening counts half after … days"),
     "repeat_days": (30, "number", 7, 90, "On repeat looks back … days"),
     "forgotten_days": (180, "number", 30, 730, "Rediscover: not played for … days"),
-    # How often new ones come (0.86, the owner, 7 Dec: "a slider or scheduler for the mixes, I feel they can be made
-    # too frequently… ideally they get made when I listen"). Both off: at each part of the day, as before.
+    # How often new ones come (0.86: a slider, so they aren't made too often, or made
+    # when there's listening). Both off: at each part of the day, as before.
     "renew_hours": (0, "number", 0, 168, "New mixes at most every … hours (0: at each part of the day)"),
     "renew_listening": (False, "on", None, None, "New mixes only when you come back to listening after a break"),
-    # Their covers' styles, chosen here (0.88, the owner, 7 Dec: "I would like to be able to choose 1 picture style from
-    # beats per card"; 0.89: "setting the cover type in beats would be the best option… "For now" and "Made for you" and
-    # "Your Sound" mixes get its own cover design when selected or a mix of all"). One for each group: "auto" is the
+    # Their covers' styles, chosen here (0.88: one picture style for each card; 0.89: For now,
+    # Made for you and Your sound each get the design chosen for them, or a mix of all). One for each group: "auto" is the
     # AI's choice, or Siansa Beats' own; "mix" a different style for each of its mixes; "own" (More of you) what each
     # of its mixes says below. A choice's third field is what can be chosen.
     "cover_now": ("auto", "choice", COVER_GROUP, None, "For now's covers"),

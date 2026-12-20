@@ -146,7 +146,7 @@ class TheService(unittest.TestCase):
 
 
 class Thinking(unittest.TestCase):
-    """Models that think before they answer (the owner's Hetzner, 2 Dec: it answered, but no names came)."""
+    """Models that think before they answer (it answered, but no names came)."""
 
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -185,14 +185,14 @@ class Thinking(unittest.TestCase):
         self.assertEqual((got["provider"], got["address"]), ("OTHER", "https://inference.hetzner.com/v1"))
 
     def test_a_model_name_hetzner_doesnt_have_is_said_plainly(self):
-        # The owner, 2 Dec: "GLM 5.3 Flash" (the console's name) got "inference error: Unauthorized - unauthorized".
+        # 2 Dec: "GLM 5.3 Flash" (the console's name) got "inference error: Unauthorized - unauthorized".
         self.fake.fail = urllib.error.HTTPError("u", 401, "Unauthorized", {}, io.BytesIO(b'{"error": {"message": "inference error: Unauthorized - unauthorized"}}'))
         self.ai.save(on=True, provider="OTHER", address="https://inference.hetzner.com/v1", model="GLM 5.3 Flash", key="hit_token")
         with self.assertRaisesRegex(A.AiError, 'token works, but not the model "GLM 5.3 Flash": use its id, like zai-org/GLM-5.3-Flash'):
             self.ai.complete("sys", "hi")
 
     def test_many_mixes_get_room_for_all_their_names(self):
-        # The owner's report, 2 Dec: twelve mixes' names were cut off at 400 tokens and none could be read.
+        # A report of 2 Dec: twelve mixes' names were cut off at 400 tokens and none could be read.
         self.fake.reply = "{}"
         self.ai.save(on=True, provider="OPENAI", model="gpt-4.1-mini", key="sk")
         self.ai.name_mixes([{"id": f"m{i}", "genres": ["Folk"]} for i in range(12)])

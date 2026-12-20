@@ -1,6 +1,5 @@
-"""Backups of the Siansa apps, kept here (0.102; the owner, 14 Dec 2026: "add siansa beats as a backup location for the
-phone and TV app. Everything would be back up, settings, layout, etc.", "the backup would be protected by a password",
-"Tv should have its own backup option and backup can be restored on any phone").
+"""Backups of the Siansa apps, kept here (0.102): everything of the phone and TV apps (settings,
+layout and the rest), protected by a password; the TV has its own backups, and a phone's can be restored on any phone.
 
 A backup is locked on the device with the listener's backup password before it leaves it, so what's kept here can't be
 read here: not the settings, and not the passwords and keys of the music servers inside it. Siansa Beats takes only a

@@ -1,4 +1,4 @@
-"""Music found by describing it in words (0.26, the owner, 11 Nov): "chill relaxed mellow grooves", the mood radios,
+"""Music found by describing it in words (0.26): "chill relaxed mellow grooves", the mood radios,
 the vibes and their sliders. Until now AudioMuse-AI did this; Siansa Beats does it the same way, with the same models,
 so the words land among the songs exactly as they did there.
 

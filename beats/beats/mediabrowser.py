@@ -1,4 +1,4 @@
-"""Emby and Jellyfin, read only: their music libraries, the songs in them and their audio (0.23.0, the owner, 10 Nov).
+"""Emby and Jellyfin, read only: their music libraries, the songs in them and their audio (0.23.0).
 
 Jellyfin forked from Emby and kept most of its API, so one class does both, as the Siansa app's own does:
 
@@ -170,7 +170,7 @@ class MediaBrowser:
             if problem and not str(problem).startswith(("/", "That address")):
                 raise problem  # nothing answers there at all: said as it is
             if any(": HTTP 403" in t for t in tried):
-                # The server itself turns this container away before any sign-in (the owner's Emby, 11 Nov: the app
+                # The server itself turns this container away before any sign-in (the app
                 # on the same network got in, Siansa Beats got "Forbidden" for a page that needs no login).
                 raise ServerError(
                     f"{self.label} answers at {self.url} but refuses Siansa Beats (HTTP 403, before any sign-in). "

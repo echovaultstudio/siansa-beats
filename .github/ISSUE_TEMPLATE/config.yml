@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: The Siansa app
+    url: https://github.com/echovaultstudio/siansa/issues/new/choose
+    about: Problems or ideas for the app itself (phone, TV, car).
+  - name: Something private
+    url: https://siansa.app
+    about: For anything private, write to help@siansa.app. Please don't put it in a public issue.

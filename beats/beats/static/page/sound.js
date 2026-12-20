@@ -58,7 +58,7 @@ function drawVoice(v) {
 }
 setInterval(refreshVoice, 10000);
 
-// One line's songs: the first 50, then 50 more at a time (the owner, 16 Nov), in the order chosen.
+// One line's songs: the first 50, then 50 more at a time, in the order chosen.
 const TRAIT_STEP = 50;
 const trait = {line: null, order: "most", rows: [], songs: 0, asked: 0};
 const TRAIT_NOTES = {

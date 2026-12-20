@@ -45,7 +45,7 @@ class TheClockAndTheSun(unittest.TestCase):
         self.assertEqual(M._coordinates("-3327-07040"), (-33.45, -70.67))
 
     def test_helsinki_in_november_is_dark_at_twenty_to_seven(self):
-        """The owner's morning (17 Nov): "sunshine mixes at 6:40 am, it's winter and dark outside"."""
+        """A winter morning (17 Nov): no sunny mixes at 6:40 when it's still dark outside."""
         sun = M.daylight(60.17, 24.97, NOW, TZ)
         self.assertEqual(sun["light"], "dark")
         self.assertTrue("08:10" <= sun["sunrise"] <= "08:30", sun)  # the almanac: 08:20
@@ -78,7 +78,7 @@ class Groups(unittest.TestCase):
         self.assertEqual([sorted(map(int, g)) for g in M.groups(vectors, weights, 2)], [sorted(map(int, g)) for g in found])
 
     def test_asked_for_so_many_they_are_not_joined_to_fewer(self):
-        # 0.60.6, the owner: "I said make 6 mixes but I still only see 4".
+        # 0.60.6: six mixes asked for, only four made.
         rng = np.random.default_rng(2)
         a = np.zeros(200, np.float32)
         a[0] = 1
@@ -88,7 +88,7 @@ class Groups(unittest.TestCase):
         self.assertEqual(len(M.groups(vectors, weights, 6, least=6)), 6)  # but six asked for: six
 
     def test_a_group_that_cant_be_told_apart_is_still_halved(self):
-        """0.67.2 (the owner, 30 Nov: "Beats just crashed making the mixes again"): one song apart from many that are
+        """0.67.2: one song apart from many that are
         the same is too small to be a mix, so it joined the rest, and the one group asked for its own halves without
         end: RecursionError on every request. It's cut in two down its middle."""
         same = np.tile(M.unit(np.array([[1.0, 0.0, 0.0]])), (11, 1))
@@ -150,8 +150,7 @@ class Library(unittest.TestCase):
 
 class TheMixes(Library):
     def test_all_in_one_row_when_the_listener_wants_them_together(self):
-        """0.62, the owner, 22 Nov: "allow choosing how many cards it sends to Siansa… I don't like the idea of always
-        separating More of you and Made for you"."""
+        """0.62: how many cards go to the app, and More of you and Made for you needn't always be apart."""
         shelves = [{"key": "now", "title": "Your evening", "note": "n", "mixes": [{"id": "now-1"}, {"id": "now-2"}]},
                    {"key": "daily", "title": "Made for you", "note": "", "mixes": [{"id": "daily-1"}, {"id": "daily-2"}]},
                    {"key": "more", "title": "More of you", "note": "", "mixes": [{"id": "repeat"}, {"id": "new"}]}]
@@ -165,8 +164,7 @@ class TheMixes(Library):
         self.assertEqual(M.one_row([], chosen | {"together": True}), [])
 
     def test_a_mix_of_genres_isnt_named_for_one(self):
-        """0.61.5, the owner, 22 Nov: "it's ok for songs not in the same genre to be in a mix. That's the point. But it
-        shouldn't be named after the genre if it's a mix of songs" ("Clear-sky Drum n Bass" with hip hop and house)."""
+        """0.61.5: a mix may hold several genres, but then it isn't named after one ("Clear-sky Drum n Bass" with hip hop and house)."""
         def hears(song, genre):
             self.store.db.execute("INSERT OR REPLACE INTO genres VALUES (?, 'sound', ?, 0.9)", (song, genre))
         self.make()  # reads the sound into memory
@@ -186,7 +184,7 @@ class TheMixes(Library):
         self.assertEqual(M.Mixes._name(self.mixes._like(mixed), set(), set(), ["Clear-sky"], 0), "Clear-sky Drum n Bass")
 
     def test_asks_with_and_without_the_weather_get_the_same_mixes(self):
-        """0.61.3, the owner: "Siansa Beats and the Siansa app not showing the same playlist" (the app said the weather,
+        """0.61.3: Siansa Beats and the app showed different mixes (the app said the weather,
         the page didn't, and each got its own set). The weather the app said last names the set whoever asks."""
         rainy = self.make(weather="rain")
         page = self.make()
@@ -259,7 +257,7 @@ class TheMixes(Library):
         self.assertNotEqual(ids(first), ids(self.make()))
 
     def test_made_again_by_hand_is_a_new_pick_and_a_new_day_starts_afresh(self):
-        """0.60.4, the owner: a button to make the mixes again after changing how they're made."""
+        """0.60.4: a button to make the mixes again after changing how they're made."""
         self.play("rock", "2026-11-10 06:30")
         songs = lambda got: [[s["id"] for s in m["songs"]] for sh in got["shelves"] for m in sh["mixes"]]  # noqa: E731
         first = self.make()
@@ -304,7 +302,7 @@ class TheMixes(Library):
             self.assertEqual(len(shelf["mixes"]), len({m["name"] for m in shelf["mixes"]}))
 
     def test_skipped_songs_stay_out_of_the_new_ones_and_count_for_less(self):
-        """0.64, the owner, 22 Nov: "skips need to be registered by Beats"; a song left early came back in New for you."""
+        """0.64: skips are kept by Siansa Beats; a song left early came back in New for you."""
         self.play("rock", "2026-11-10 06:30", times=1)
         new = lambda: {s["id"] for s in {m["id"]: m for m in self.make()["shelves"][-1]["mixes"]}["new"]["songs"]}  # noqa: E731
         before = new()
@@ -336,7 +334,7 @@ class TheMixes(Library):
         self.assertEqual(self.listens.skip_count(), 1)
 
     def test_songs_played_in_the_leave_out_days_are_in_no_mix_but_on_repeat(self):
-        """0.64.1, the owner, 24 Nov: "Colours was last played yesterday and is in a mix today"."""
+        """0.64.1: a song played the day before was in a mix."""
         self.play("rock", "2026-09-01 06:30", songs=range(26))
         self.play("rock", "2026-11-15 06:30", songs=range(6))  # six of them again, two days ago
         lately = {f"rock{n}" for n in range(6)}
@@ -372,7 +370,7 @@ class TheMixes(Library):
         self.assertEqual(self.mixes.listeners(), ["max"])
 
     def test_no_two_mixes_shown_together_share_a_name(self):
-        # 0.60.5, the owner: "the mixes are often named the same".
+        # 0.60.5: mixes were often named the same.
         class Namer:
             ready, asked = True, []
 
@@ -578,7 +576,7 @@ class TheMixes(Library):
         self.assertEqual(self.mixes.ahead(default_tz=TZ), 1)  # now and ten minutes on are both the afternoon
 
     def test_each_servers_mixes_are_kept_apart_with_their_own_songs(self):
-        """0.91.3, the owner: "Beats is using kids library to make covers for user max". Max's mixes made ahead from
+        """0.91.3: covers for one listener were made from another login's library. Max's mixes made ahead from
         another server's library had the same keys as his own, so his cover was drawn from the other library's songs."""
         self.store.db.execute("DELETE FROM links")
         for kind, server in (("piano", "kids"), ("rock", "main"), ("techno", "main")):
@@ -619,7 +617,7 @@ class TheMixes(Library):
         self.assertEqual(sorted(set(made)), [("max", "one"), ("max", "two")])
 
     def test_the_other_times_of_day_are_made_before_the_page_looks(self):
-        """0.101, the owner, 13 Dec 2026: "the mixes page on beats is still really sluggish". Each time of day the
+        """0.101: the Mixes page was slow. Each time of day the
         page looked at was made on the spot; now every one is there before it looks."""
         self.play("rock", "2026-11-10 06:30")
         self.play("piano", "2026-11-10 20:30")
@@ -688,8 +686,7 @@ class TheMixes(Library):
 
 
 class TheNames(unittest.TestCase):
-    """0.61, the owner: "the naming is way too generic, hushed appears many times"; a mix of everything "as long as
-    it's suitable, taking weather, location, season etc into consideration"."""
+    """0.61: names were too much alike; a mix of everything that suits, with the weather, the place and the season."""
 
     def like(self, energy=0.3, mood=0.2, genre="Alternative Rock", artists=("Loathe", "Spiritbox")):
         return {"energy": energy, "mood": mood, "genres": [genre], "tags": [], "artists": list(artists)}
@@ -705,7 +702,7 @@ class TheNames(unittest.TestCase):
         self.assertEqual(moment[:3], ["Rainy", "After-dark", "Friday-night"])
         names = [M.Mixes._name(self.like(genre=g, artists=a), taken, used, moment, n)
                  for n, (g, a) in enumerate([("Folk", ("Vaya Con Dios",)), ("Metalcore", ("Loathe", "Spiritbox")), ("Drum n Bass", ("Pendulum", "Sub Focus"))])]
-        # Never who's in it (0.61.2, the owner: "we have artist radios for that job").
+        # Never who's in it (0.61.2).
         self.assertEqual(names, ["Rainy Folk", "Hushed Metalcore", "After-dark Drum n Bass"])
         self.assertFalse(any("Pendulum" in n or "Loathe" in n for n in names))
 
@@ -721,7 +718,7 @@ class TheNames(unittest.TestCase):
 
 
 class YourSound(unittest.TestCase):
-    """Your sound's other mixes (0.65, the owner, 26 Nov): Deep cuts, Forgotten artists, Your energy and Smooth run.
+    """Your sound's other mixes (0.65): Deep cuts, Forgotten artists, Your energy and Smooth run.
     Six albums of ten rock songs by six artists, each song with a tempo, a key, an energy and traits."""
 
     def setUp(self):
@@ -793,7 +790,7 @@ class YourSound(unittest.TestCase):
         self.assertEqual({s["artist"] for s in mix["songs"]}, {"Artist 2", "Artist 4", "Artist 5"})
         # Their most played, and one they never played.
         self.assertTrue(any(s["own"] for s in mix["songs"]) and any(not s["own"] for s in mix["songs"]))
-        # The artists themselves, for the app to show (the owner, 26 Nov), each with a song of theirs in the mix.
+        # The artists themselves, for the app to show, each with a song of theirs in the mix.
         people = mix["people"]
         self.assertEqual({p["name"] for p in people}, {"Artist 2", "Artist 4", "Artist 5"})
         self.assertTrue(all(p["plays"] >= M.ARTIST_PLAYS and p["last"] > 0 for p in people))
@@ -802,7 +799,7 @@ class YourSound(unittest.TestCase):
         self.assertEqual([p["plays"] for p in people], sorted((p["plays"] for p in people), reverse=True))
 
     def test_your_sound_is_a_mix_of_what_is_played_most_and_what_sounds_nearest(self):
-        """0.68 (the owner, 1 Dec: "add your sound mix to siansa beats More of you its not even there")."""
+        """0.68."""
         for album in (0, 1, 2):
             self.play(album, range(6), "2026-09-01 20:00", times=3)
         mix = self.more()["sound"]
@@ -824,7 +821,7 @@ class YourSound(unittest.TestCase):
         self.assertFalse({"deep", "forgotten", "sound"} & set(self.more()))
 
     def test_your_energy_and_smooth_runs_are_gone(self):
-        """Taken out (the owner, 27 Nov): no Your energy, no Smooth run, no shape; their old settings are let be."""
+        """Taken out: no Your energy, no Smooth run, no shape; their old settings are let be."""
         for album in range(6):
             self.play(album, range(10), "2026-10-01 20:00", times=2)
         self.mixes.set_settings("max", {"energy": True, "smooth": True, "smooth_count": 4})
