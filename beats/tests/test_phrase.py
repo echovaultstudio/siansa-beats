@@ -127,7 +127,7 @@ class PhraseTest(unittest.TestCase):
         self.check(174, 4)
 
     def test_an_odd_lead_in_keeps_the_phrases_on_bar_1(self):
-        # Dance tracks are made in 8-bar blocks from bar 1 (the owner's marks: 21 of 22): sections heard 2 or 3
+        # Dance tracks are made in 8-bar blocks from bar 1 (21 of 22): sections heard 2 or 3
         # bars in are taken as fills, not a shift.
         for lead in (2, 3):
             beats = grid_beats(140, 180)
@@ -181,7 +181,7 @@ class PhraseTest(unittest.TestCase):
         self.assertTrue(any("Bars moved" in t for _, t in notes), notes)  # the model voted for beat 2
 
     def test_drum_and_bass_read_at_half_speed_stays_as_heard(self):
-        # The model heard every other beat, as it did on three drum and bass songs of the owner's: the grid stays at
+        # The model heard every other beat, as it did on three real drum and bass songs: the grid stays at
         # 87 (genre tags aren't used), and the app counts it at 174 itself.
         half = grid_beats(87, 180)
         result = grid.analyse(half, half[::4], 180.0, song_levels(174, 180, SECTIONS, lead_bars=4))

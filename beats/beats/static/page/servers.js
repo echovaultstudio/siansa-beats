@@ -111,7 +111,7 @@ $("server-form").addEventListener("submit", async (e) => {
 });
 
 // ---- the connections, in one button and its menu ----
-// [state, name, detail]: "ok", "off" (not in use, nothing to do: the owner, 13 Nov), "wait" (works, but worth a look)
+// [state, name, detail]: "ok", "off" (not in use, nothing to do), "wait" (works, but worth a look)
 // or "bad" (doesn't work).
 function statusRows(s) {
   const cn = s.connections || {};

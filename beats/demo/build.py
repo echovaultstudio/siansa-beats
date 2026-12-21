@@ -9,7 +9,9 @@ it that answers from those (demo/shim.js). So the demo is always the page of thi
     python3 demo/build.py --serve [port]          the made-up service itself, to look at (default 8091)
 """
 
+import base64
 import datetime
+import io
 import json
 import os
 import random
@@ -540,6 +542,14 @@ def build(out, name="beats-demo"):
         answers, details = record(base, app, songs)
         # The page's pictures: each album's cover and each artist's picture, small, by the name the shim asks with.
         answers["pictures"] = {name: pictures.small(data) for name, data in fake.demo_pictures.items()}
+        # Each cover style's small picture (Mix settings), as WebP too, at the size the service drew it.
+        from PIL import Image
+
+        samples = answers.get("api/mixes/cover-samples", {}).get("samples", {})
+        for style, address in samples.items():
+            drawn = base64.b64decode(address.split(",", 1)[1])
+            with Image.open(io.BytesIO(drawn)) as image:
+                samples[style] = pictures.small(drawn, image.width)
         answers["api/discover"] = discover()
         fresh = app.vocals.status(fresh=True)
         return write(out, tidy(answers, {k: fresh[k] for k in ("separated", "none", "failed", "waiting")}, fake.url), details, at, name)

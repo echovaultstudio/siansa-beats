@@ -1,4 +1,4 @@
-"""What songs sound like, and what's found from it (0.25, the owner, 11 Nov: Siansa Beats as Siansa's only companion):
+"""What songs sound like, and what's found from it (0.25: Siansa Beats as Siansa's only companion):
 songs like a song, a path from one song to another, a blend of songs, moods, "your sound", similar albums and artists.
 
 Every song has a vector from AudioMuse-AI's first model (MusiCNN, 200 numbers) that says how it sounds: two songs sound
@@ -374,7 +374,7 @@ class Sound:
     def _grouped(self, server=None):
         """The albums and artists of ``server``'s songs (of every song without one). Each server has its own: the
         albums like one of a server's are found among that server's, not among every server's and then thinned out
-        (the owner, 14 Nov: a children's album on the Kids login was answered with the main login's albums, and
+        (a children's album on the Kids login was answered with the main login's albums, and
         with few or none once those were left out)."""
         self._load()
         if server not in self._albums:

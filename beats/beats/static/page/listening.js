@@ -646,8 +646,8 @@ function tmTab(tab) {
 document.querySelectorAll(".tm-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => { tmTab(b.dataset.tab); window.scrollTo({top: 0}); }));
 // The cog opens Listening's settings, and pressed again goes back to the part it was opened from.
 $("tm-cog").addEventListener("click", () => { tmTab(tm.tab === "settings" ? (tm.before || "month") : "settings"); window.scrollTo({top: 0}); });
-// Settings › Listeners: who has a history here, and joining two that are one person's (the owner, 15 Nov: "max"
-// from a file and "Max" from the app, both theirs).
+// Settings › Listeners: who has a history here, and joining two that are one person's (such as "max" from a file
+// and "Max" from the app, both one person).
 function drawPeople(users) {
   const name = (u) => u.user || "(no name)";
   $("tm-people").innerHTML = users.map((u, i) => `<li><div class="t"><b>${esc(name(u))}</b><span>${num(u.listens)} ${u.listens === 1 ? "listen" : "listens"}${esc(listenerFrom(u))}` +
@@ -719,8 +719,8 @@ async function refreshListening() {
     }
     drawShown();
   } catch (e) { $("tm-sub").textContent = e.message; }
-  // Kept up to date while it's on screen: what's playing and the last listens change with every song (the owner,
-  // 11 Nov: the page still showed the song from when it was opened). The numbers are kept ready, so this is cheap.
+  // Kept up to date while it's on screen: what's playing and the last listens change with every song (11 Nov:
+  // the page still showed the song from when it was opened). The numbers are kept ready, so this is cheap.
   if (currentView === "listening" && !document.hidden) tm.refresh = setTimeout(refreshListening, 15000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && currentView === "listening") void refreshListening(); });

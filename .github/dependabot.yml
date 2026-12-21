@@ -17,3 +17,8 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    # The image's Python is chosen by hand: the model stages need the Python their pinned TensorFlow and torch wheels
+    # exist for, so a new minor version (3.11 to 3.15) can't build. Patch releases and the base image's fixes still come.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

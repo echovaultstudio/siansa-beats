@@ -12,6 +12,8 @@ the page's password and the app's key; none of their secrets is kept as plain te
     LOG_LEVEL (info | debug)                             how much the log says at start (the page can change it)
     BEATS_SECRET_KEY                                     optional: the key the kept secrets are encrypted with, to keep
                                                          it out of the data folder (else a key file there)
+    BEATS_DB_COPIES (3)                                  the daily copies of the database kept in the data folder's
+                                                         db-copies (0: none are made)
     BEATS_RESET_ACCESS (yes)                             takes the page's password and the app's key away at the start:
                                                          the way back in when the password is forgotten
 
@@ -69,7 +71,7 @@ id or name: the default server's without it.
     GET  /api/grids?ids=a,b           each song's beat grid at both ends, as the Siansa app reads the plugin's
     GET  /api/export.json             the songs' beats and sound levels, to tune the grid and phrases on (?find=
                                       and ?show= as the table, every song without them; the CSV takes them too)
-    POST /api/songs/<id>/marks        {"seconds": 67.4}: the owner heard a section start there
+    POST /api/songs/<id>/marks        {"seconds": 67.4}: a section was heard to start there
     DELETE /api/songs/<id>/marks/<n>  takes a mark away
     POST /api/songs/<id>/analyse      analyse it again
     POST /api/libraries {"ids"}       analyse these libraries (and no others); read them now, and every 6 hours
@@ -194,17 +196,22 @@ class Config:
         self.log_level = env.get("LOG_LEVEL", "info")
         # Siansa Beats as an OpenSubsonic server for other apps (0.70, beats.rest): on unless switched off.
         self.opensubsonic = env.get("BEATS_OPENSUBSONIC", "on").strip().lower() not in ("0", "false", "no", "off")
+        # The daily copies of the database kept in the data folder (1.2.0, beats.copies); 0 makes none.
+        try:
+            self.db_copies = max(0, int(env.get("BEATS_DB_COPIES", "") or 3))
+        except ValueError:
+            self.db_copies = 3
 
 
 class Kept:
-    """A value worked out now and then and handed out at once (the owner's phone waited ~10 s for the genres while songs
+    """A value worked out now and then and handed out at once (a phone waited ~10 s for the genres while songs
     were being analysed, 10 Nov). The first ask works it out. Once ``changes()`` says the data changed, or it's older
     than ``seconds``, it's worked out again in a thread, waiting at most ``WAIT`` for it: a quiet database answers in
     time, so the answer is fresh; a busy one doesn't hold the page up, and the last answer is handed out meanwhile."""
 
     WAIT = 0.5
     # A changed answer that took SLOW seconds or more to work out isn't worked out again sooner than SPARE times
-    # what it took, SPARED seconds at most (0.101.1, the owner's log, 13 Dec 2026: GET /api/status 1.2 s at every
+    # what it took, SPARED seconds at most (0.101.1: GET /api/status 1.2 s at every
     # ask). On a big library a count over all songs takes a second or so, and anything written anywhere set all of
     # them off again at each ask, two seconds apart: the database's readers were never free. A quicker one is
     # worked out at every change, as before.
@@ -214,7 +221,7 @@ class Kept:
     _room = threading.BoundedSemaphore(2)
 
     # While set for a thread (:meth:`hurried`), its asks don't wait at all: the Overview's status asks seven kept
-    # answers one after the other, and waiting up to WAIT on each kept the page ~3.5 s (the owner, 28 Nov).
+    # answers one after the other, and waiting up to WAIT on each kept the page ~3.5 s.
     _hurry = threading.local()
 
     @classmethod
@@ -267,7 +274,7 @@ class Kept:
                 Kept._hurry.started.append(self)
             else:
                 # Waited for only when it could be there in time and there's something new to wait for (0.101.2,
-                # the owner's log: Genres took 1.5 s to open, half a second each for answers that take 0.8 and 3.5 s
+                # a real log: Genres took 1.5 s to open, half a second each for answers that take 0.8 and 3.5 s
                 # to work out, and whose data hadn't changed: they had only got old).
                 self.refresh(wait=self.WAIT if changed and self.took <= self.WAIT else 0.0)
         return self.value
@@ -312,7 +319,7 @@ def _remove(path):
         pass
 
 
-# What can be analysed again by itself (0.45, the owner, 14 Nov), as the page names it.
+# What can be analysed again by itself (0.45), as the page names it.
 AGAIN = {"beats": "Beats", "loudness": "Loudness and key", "sound": "Sound", "genres": "Genres", "vocals": "Vocals"}
 
 
@@ -410,6 +417,10 @@ class App:
         self.discover = Discover(self.store, self.listens)
         self.requests = Requests()  # the request log (0.95)
         self._discover_nightly()
+        from .copies import Copies
+
+        self.copies = Copies(self.store, keep=config.db_copies)  # a copy of the database once a day (1.2.0)
+        self._copies_daily()
         self.listens.warm(self.default_listener(), self._listening_zone)
         self.cleaner = Cleaner(self)  # cleaning the database (0.40): looked at first, removed as shown
         self.style_switch = None  # {"model", "model_name", "phase", "since", "songs", "doubted"} while a switch runs
@@ -580,6 +591,18 @@ class App:
                 time.sleep(600)
         threading.Thread(target=loop, name="discover-nightly", daemon=True).start()
 
+    def _copies_daily(self):
+        """Every ten minutes: a copy of the database is made when the newest is a day old (1.2.0, beats.copies)."""
+        def loop():
+            time.sleep(300)  # after the start's own work
+            while True:
+                try:
+                    self.copies.tick()
+                except Exception:  # noqa: BLE001 - tried again in ten minutes
+                    _log.exception("The database wasn't copied")
+                time.sleep(600)
+        threading.Thread(target=loop, name="db-copies", daemon=True).start()
+
     def mix_settings_of(self, user=None):
         """What goes into ``user``'s mixes (0.56): ``{"user", "settings": {name: value}, "described": [{"name", "kind",
         "default", "low", "high", "label"}], "keep_days"}``."""
@@ -649,7 +672,7 @@ class App:
         """Once: what the container's settings said until 0.24 (``BEATS_PASSWORD``, ``BEATS_API_KEY``) goes into the
         data folder, hashed, and isn't read again. ``BEATS_RESET_ACCESS`` takes the page's password and the app's key
         away: the way back in. The connection to AudioMuse-AI that was kept until 0.43 is forgotten, its token with
-        it (the owner, 13 Nov: Siansa Beats does all of that work itself)."""
+        it (Siansa Beats does all of that work itself)."""
         c, store = self.config, self.store
         if c.reset_access and store.setting("access"):
             store.set_setting("access", {})
@@ -707,7 +730,7 @@ class App:
         (``PermissionError``), whichever way it tries."""
         now = time.time()
         # A lock of its own (0.101.1): the check takes some 40 ms by design, and under the lock every kept answer is
-        # found by, each wrong password held all of them up (the owner's log: one every six seconds from a plugin).
+        # found by, each wrong password held all of them up (one every six seconds from a plugin).
         with self._tries_lock:
             tries = self._sign_in_tries
             recent = [t for t in tries.get(address, []) if now - t < SIGN_IN_WITHIN]
@@ -997,7 +1020,7 @@ class App:
                 # "the rest 1.0 s" for it).
                 parts[name] = parts.get(name, 0.0) + time.monotonic() - started
 
-        # The queue's and the fingerprints' counts are kept too (0.93.2, the owner's log: GET /api/status took 2-4 s, with
+        # The queue's and the fingerprints' counts are kept too (0.93.2: GET /api/status took 2-4 s, with
         # "queue 0.2s, fingerprints 0.6s" on every ask): worked out behind the answer, as the others are.
         def kept_parts():
             return (timed("queue", lambda: self.kept("queue-counts", server, self.store.counts, 10, lambda: self.store.writes).get()),
@@ -1015,8 +1038,8 @@ class App:
                     timed("vocal counts", self.vocal_counts))
 
         # The kept numbers that changed are worked out again together, waiting at most Kept.WAIT for them all, not
-        # each in turn (the owner, 28 Nov: the Overview took ~3.5 s, half a second for each of seven).
-        # Waited for 0.2 s at most (0.93.3, the owner's log: still 2-3 s, "settle 0.5s" each time): a quiet database
+        # each in turn (the Overview took ~3.5 s, half a second for each of seven).
+        # Waited for 0.2 s at most (0.93.3: still 2-3 s, "settle 0.5s" each time): a quiet database
         # answers in that, so the numbers are fresh; a busy one's are in the next answer, two seconds later.
         with Kept.hurried() as started:
             kept_parts()
@@ -1053,7 +1076,7 @@ class App:
             "loudness": {**measured,
                          "measuring": dict(worker.measuring) if worker.measuring else None},
             "regridding": dict(worker.regridding) if worker.regridding else None,
-            # Each end's neural fingerprint (0.78): the Overview's own bar for it (the owner, 4 Dec).
+            # Each end's neural fingerprint (0.78): the Overview's own bar for it.
             "fingerprints": self.fingerprint_status(map_counts),
             "reading": dict(worker.reading) if worker.reading else None,
             "sound": sound,
@@ -1146,7 +1169,7 @@ class App:
         from . import style as style_module
 
         spec = getattr(self.style, "spec", None)
-        # Kept ready (0.101.2, the owner's log: 1.0 s at each opening of the page, three counts over every song).
+        # Kept ready (0.101.2: 1.0 s at each opening of the page, three counts over every song).
         counts = self.kept("style-counts-all", None, lambda _: self.store.style_counts(), 30, lambda: self.store.genre_changes).get()
         doubted = self.kept("doubted-styles", None, lambda _: self.store.doubted_styles(), 30, lambda: self.store.genre_changes).get()
         # Chosen at setup, or in use already (an install from before 0.58 that heard songs): Get started's step is done.
@@ -1158,7 +1181,7 @@ class App:
                 "models": [m.summary(self.config.models_dir) for m in style_module.MODELS.values()]}
 
     def start_analysis(self, ids, server=None, skips=None):
-        """Start analysis (0.40, the owner, 13 Nov): every check first (:mod:`beats.checks`), then, when none failed,
+        """Start analysis (0.40): every check first (:mod:`beats.checks`), then, when none failed,
         the ticked libraries are the ones to analyse and are read for new songs in the background. The report, with
         ``reading`` (whether a read started) and ``queued_before``."""
         server = server or self.servers.default_id
@@ -1184,7 +1207,7 @@ class App:
         return report
 
     def choose_style_model(self, model_id):
-        """Switches the style model (0.39, the owner, 13 Nov): the other one is let go, the choice kept, and every
+        """Switches the style model (0.39): the other one is let go, the choice kept, and every
         song's styles are doubted (still used) and heard again with the new model. How many songs that is."""
         from . import style as style_module
 
@@ -1203,7 +1226,7 @@ class App:
         self.worker.style = self.style
         self.worker._style_check_said = False
         self.store.set_setting("style_model", spec.id)
-        # Marking 46,000 songs takes the database half a minute (the owner, 13 Nov): done in a thread, shown as
+        # Marking 46,000 songs takes the database half a minute: done in a thread, shown as
         # ``style_switch`` in the status meanwhile, so the page answers at once and says what's going on.
         self.style_switch = {"model": spec.id, "model_name": spec.name, "phase": "marking", "since": time.time(),
                              "songs": self.store.style_counts().get("done", 0)}
@@ -1273,13 +1296,13 @@ class App:
 
     def vocal_counts(self):
         """The vocals' counts (:meth:`beats.vocals.Vocals.counts`), kept: for the Overview, and for the settings'
-        vocals box (0.101.3, the owner's log, 13 Dec 2026: GET /api/vocals 0.3 to 0.4 s, four times as the page
+        vocals box (0.101.3: GET /api/vocals 0.3 to 0.4 s, four times as the page
         opened; it counted afresh at each ask)."""
         return self.kept("vocal-counts", None, lambda _: self.vocals.counts(), 30, lambda: self.store.writes).get()
 
     def libraries(self, server=None):
         """A server's libraries for the page (:meth:`beats.worker.Worker.libraries`), their song counts kept (0.101.3,
-        the owner's log, 13 Dec 2026: GET /api/libraries 0.5 s at each ask, twice as the page opens). Which are
+        a real log, 13 Dec 2026: GET /api/libraries 0.5 s at each ask, twice as the page opens). Which are
         chosen and what each is left out of is read at each ask, as before."""
         server = server or self.servers.default_id
         counts = self.kept("folder-counts", server, lambda _: self.store.folder_counts(server), 300,
@@ -1289,7 +1312,7 @@ class App:
     def browse(self, kind, letter=None, find=None, look=False, artist=None, server=None, limit=25, offset=0):
         """The artists or albums for Browse (:meth:`beats.store.Store.browse`). With nothing searched for and no
         artist asked (the page's first look, a letter, a next page) it's a page of the whole list, kept ready
-        (0.101.2, the owner's log, 13 Dec 2026: 2.2 s at each opening on 47,562 songs); a search or an artist's
+        (0.101.2: 2.2 s at each opening on 47,562 songs); a search or an artist's
         albums is read from the database as before.
 
         How fresh: the list is read again when anything was written. A quick one is waited for, so a change shows at
@@ -2133,8 +2156,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "grids": [{"track_id": i, **found[here[i]]} for i in ids if here.get(i) in found],
                                    "missing": [i for i in ids if here.get(i) not in found]})
             if path == "/api/export.json":
-                # Streamed, a song at a time (0.50.2, the owner, 16 Nov: "it should just stream the download until
-                # completion"): every song's beats and levels came to a file too big to make before the first byte, so
+                # Streamed, a song at a time (0.50.2: a download through a proxy failed):
+                # every song's beats and levels came to a file too big to make before the first byte, so
                 # a proxy in front gave up waiting (a small error page, saved as "export.html").
                 return self._stream(app.export_chunks(find, show, server), "application/json",
                                     {"Content-Disposition": 'attachment; filename="siansa-beats-data.json"'})
@@ -2684,7 +2707,7 @@ def main():
             started = time.monotonic()
             app.status()
             app.genre_list()
-            # And what else the page asks for as it opens (0.101.2, the owner's log: the artist list 2.2 s, the style
+            # And what else the page asks for as it opens (0.101.2: the artist list 2.2 s, the style
             # models 1.0 s, the cover samples 1.1 s at the first look).
             app.browse("artists")
             app.browse("albums")

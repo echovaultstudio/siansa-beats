@@ -203,7 +203,7 @@ class Finder(unittest.TestCase):
         self.assertEqual(sorted(self.store.without_vocals(V.VERSION)), ["instr", "sung", "unscored"])  # the failed one too
 
     def test_only_vocals_runs_while_the_rest_waits_and_hands_back_when_done(self):
-        """0.60.2, the owner: "no way to start only it"."""
+        """0.60.2: the vocals can be started by themselves."""
         rest_busy = [True]
         handed_back = []
         self.finder.busy = lambda: rest_busy[0] and not self.finder.alone
@@ -220,7 +220,7 @@ class Finder(unittest.TestCase):
         self.assertFalse(self.finder.alone)
 
     def test_songs_that_cant_be_done_yet_are_stepped_past(self):
-        """0.60.3, the owner, 19 Nov: nothing was separated. Songs at the head of the list that can't be done yet (their
+        """0.60.3: nothing was separated. Songs at the head of the list that can't be done yet (their
         beats not known here) no longer hold up the ones after them; the list starts from the top again at its end."""
         for i in range(25):
             self.store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', 9)", (f"new{i}",))
@@ -237,7 +237,7 @@ class Finder(unittest.TestCase):
         self.assertEqual(self.finder.status()["stepped_past"], 0)  # from the top again next time
 
     def test_it_is_off_until_switched_on(self):
-        """0.61, the owner, 20 Nov: optional, with a warning that it's slow; off until switched on, also where vocals
+        """0.61: optional, with a warning that it's slow; off until switched on, also where vocals
         were found before (those stay in use)."""
         self.store.db.execute("DELETE FROM settings WHERE key = ?", (V.ON_SETTING,))
         self.store.db.commit()
@@ -274,7 +274,7 @@ class Finder(unittest.TestCase):
         self.assertEqual((status["vocal_seconds"], status["analysis_seconds"]), (40.0, 6.0))
 
     def test_when_only_songs_it_cant_do_are_left_it_is_done(self):
-        """0.61.1, the owner, 21 Nov: "beats will report looking for song even though its done" (46 to go that never
+        """0.61.1: songs that were done were still reported as being looked for (46 to go that never
         go). A whole round over the list with none done: all done, those counted apart, and a longer rest."""
         while self.finder.turn() not in (60, V.STUCK_REST):
             pass
@@ -310,7 +310,7 @@ class Finder(unittest.TestCase):
         self.assertEqual(self.finder.one("sung"), "waiting")
 
     def test_a_song_with_its_beats_but_no_steady_bars_is_not_asked_for_again_and_again(self):
-        """0.60.3, the owner, 19 Nov: 9 of 46,770 and nothing separated: songs without steady bars, newest first, were
+        """0.60.3: 9 of 46,770 and nothing separated: songs without steady bars, newest first, were
         asked for every round ahead of all the others."""
         self.finder.grid = lambda song_id: False if song_id == "sung" else self.grid(song_id)
         self.assertEqual(self.finder.one("sung"), "failed")

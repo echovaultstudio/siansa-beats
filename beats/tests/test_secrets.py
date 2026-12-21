@@ -234,7 +234,7 @@ class SecretsTest(Service):
         self.assertEqual(e.exception.code, 401)
 
     def test_a_connection_to_audiomuse_kept_before_is_forgotten(self):
-        """0.43 (the owner, 13 Nov): Siansa Beats does that work itself. The address and the token kept by an earlier
+        """0.43: Siansa Beats does that work itself. The address and the token kept by an earlier
         version go from the data folder at the next start, said once in Activity; nothing asks for them again."""
         self.start()
         self.app.store.set_setting("audiomuse", {"url": self.fake.url, "token": self.app.vault.seal(TOKEN)})

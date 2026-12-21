@@ -1,4 +1,4 @@
-"""The checks Start analysis runs first (0.40, the owner, 13 Nov): the server, the libraries, the database, the disk,
+"""The checks Start analysis runs first (0.40): the server, the libraries, the database, the disk,
 the models and the page's own safety, each said in a line, before a single song is read.
 
 A check is ``ok``, ``warn`` (analysis goes ahead; the line says what to look at) or ``fail`` (it doesn't start: the

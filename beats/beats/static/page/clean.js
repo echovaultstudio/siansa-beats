@@ -7,8 +7,8 @@ $("clean-look").addEventListener("click", async () => {
   try {
     cleanOffer = await api("api/clean/preview");
     const g = cleanOffer.groups, songs = g.filter((x) => !x.clears).reduce((a, x) => a + x.count, 0), clears = g.some((x) => x.clears && x.count);
-    // A library left out of some analyses has only what's left over of them cleared: never said as songs going (0.89.1,
-    // the owner: "always asks me to delete all djmixes even though loudness is activated under that library").
+    // A library left out of some analyses has only what's left over of them cleared: never said as songs going (0.89.1:
+    // it read as deleting a whole library of DJ mixes kept for their loudness).
     $("clean-note").textContent = !g.length ? "No library is ticked." : !cleanOffer.total ? "Nothing to clean: every song here is on the server, in a ticked library, and analysed."
       : [songs ? `${num(songs)} songs could go.` : "No song has to go.", clears ? "Some songs have leftovers of analyses their library is left out of: those can be cleared, the songs stay." : "", "Tick what should, then go on."].filter(Boolean).join(" ");
     $("clean-groups").hidden = !cleanOffer.total;

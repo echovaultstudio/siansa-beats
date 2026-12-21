@@ -3,7 +3,7 @@ function tile(href, k, v, of, s, meter) {
   const bar = meter ? `<div class="meter">${meter.map(([cls, n]) => `<span class="${cls}" style="width:${of ? 100 * n / of : 0}%"></span>`).join("")}</div>` : "";
   return `<a class="tile" href="${href}"><div class="k">${esc(k)}</div><div class="v">${v}${of != null ? ` <small>of ${num(of)}</small>` : ""}</div><div class="s">${s}</div>${bar}</a>`;
 }
-// What each thing is for, and what works it out (the owner, 14 Nov: "say what model is used to measure it").
+// What each thing is for, and what works it out.
 function kindsOf(s) {
   const c = s.counts || {}, total = (c.songs || 0) - (c.skipped || 0), done = c.done || 0, failed = c.failed || 0;
   const waiting = (c.queued || 0) + BUSY.reduce((n, k) => n + (c[k] || 0), 0);
@@ -42,7 +42,7 @@ function kindsOf(s) {
       by: tr.available ? "<b>Essentia's trained models</b>" : "<b>None</b>: this image has no voice and mood models",
       done: tr.scored || 0, total: tr.available ? tr.total || 0 : null, failed: 0, busy: 0,
       now: (tr.total || 0) > (tr.scored || 0) ? "scoring songs now" : "", left: Math.max(0, (tr.total || 0) - (tr.scored || 0)), off: !tr.available},
-    // 0.60.2 (the owner, 19 Nov: not on the Overview): of the songs with their beats found, how many have their vocals
+    // 0.60.2 (not on the Overview): of the songs with their beats found, how many have their vocals
     // found (separated, or instrumental by the voice model). It runs when the rest is done, or alone with Only vocals.
     {id: "vocals", href: "#analysis", name: "Vocals", what: "Where someone sings, bar by bar, at each end of a song: so DJ blends never lay two voices over each other.",
       by: vo.available ? `<b>Hybrid Demucs</b>${where}` : "<b>None</b>: this image has no vocal separation model",
@@ -55,7 +55,7 @@ function kindsOf(s) {
       // Waiting for the rest: it only runs when nothing else is analysed, unless Only vocals.
       // Waiting for the rest, as the finder says (0.60.3), not guessed from the other counts.
       waits: !vo.working && (vo.waiting || 0) > 0 && vo.state === "waits for the rest of the analysis"},
-    // 0.78.1 (the owner, 4 Dec: under Libraries but not on the Overview): each song's map, a fingerprint every few
+    // 0.78.1 (under Libraries but not on the Overview): each song's map, a fingerprint every few
     // seconds with its loudness and percussion, for where DJ mixes meet. Made when nothing else is being worked out.
     {id: "fingerprints", href: "#libraries", name: "Fingerprints", what: "How each song sounds every few seconds, with its loudness and percussion: so DJ mixes join songs where they sound alike.",
       by: fp.available ? `<b>Neural music fingerprint</b> (Araz, Serra and Bogdanov, 2025) on the ${esc(fp.device === "cuda" ? "GPU" : "CPU")}` : `<b>None</b>: ${esc(fp.problem || "this image has no fingerprint model")}`,
@@ -71,7 +71,7 @@ const AGAIN_ASK = {
   sound: "Hear the sound of every song again? For a big library that takes many hours. The sound known now stays in use until each song is heard.",
   vocals: "Find the vocals of every song again? On a CPU that takes days for a big library. The vocals known now stay in use until each song is done.",
 };
-// A new install's way in (the owner, 14 Nov: setting up must be plain): shown until a music server is added and a
+// A new install's way in (setting up must be plain): shown until a music server is added and a
 // library is switched on, each step with where to do it and a tick once it's done.
 function drawStart(s) {
   const server = !!(s.servers && s.servers.length), libs = ((s.libraries || {}).chosen || []).length > 0;
@@ -84,7 +84,7 @@ function drawStart(s) {
   $("start-steps").innerHTML = [
     step(server, "Add your music server", server ? "Done." : 'Under <a href="#setup">Settings › Servers</a>: its address, user name and password, as you sign in to Siansa. Navidrome, Emby and Jellyfin work.'),
     step(picked, "Choose the genre model", picked ? "Done." : 'Under <a href="#analysis">Settings › Analysis</a>: Discogs-EffNet is quick on any machine; MAEST is more accurate but slow without a GPU. Each says what it\'s good at and what to watch out for.'),
-    // Optional (0.61, the owner, 20 Nov): done once switched on or off; it doesn't keep this card up.
+    // Optional (0.61): done once switched on or off; it doesn't keep this card up.
     step(!!(vx && (vx.chosen || !vx.available)), "Find vocals? (optional, slow)", vx && !vx.available ? "Not in this image." :
       vx && vx.chosen ? (vx.on ? "Switched on." : "Left off.") :
       'Under <a href="#analysis">Settings › Analysis</a>: so DJ blends never lay two voices over each other. <b style="display:inline">It takes much longer than the rest of the analysis</b>, most of all without a GPU. Leave it off if you don\'t use DJ blends.'),
@@ -104,7 +104,7 @@ function drawTiles(s) {
       <div class="foot"><span>${state}${k.stuck ? ` · ${num(k.stuck)} can't be done yet` : ""}${k.failed ? ` · ${num(k.failed)} failed` : ""}</span></div></div>`;
   }).join("");
 }
-// One kind of analysis again for every song: under Libraries › Start over (0.46, the owner: not a tap away on the
+// One kind of analysis again for every song: under Libraries › Start over (0.46: not a tap away on the
 // Overview), each asked about first.
 $("again-buttons").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-again]");

@@ -112,7 +112,7 @@ func ask(path string, query url.Values, out any) error {
 var errNotKnown = errors.New("Siansa Beats doesn't know this one yet")
 
 // said writes one line to Navidrome's log: what was asked of Siansa Beats and how many came back, or why none did
-// (the owner, 2 Dec: with nothing in the log there was no telling whether Navidrome asked at all).
+// (with nothing in the log there was no telling whether Navidrome asked at all).
 func said(what string, found int, err error) {
 	switch {
 	case err == nil:

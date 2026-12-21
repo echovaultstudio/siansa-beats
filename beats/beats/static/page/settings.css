@@ -1,5 +1,4 @@
-/* Mix settings (0.89, the owner: "a lot more user-friendly and easy to understand… easy to navigate and set things,
-   even on small mobile screens"): five topics as tabs, each a few cards of plain rows, every control a finger wide. */
+/* Mix settings (0.89: easier to find and set, on small phone screens too): five topics as tabs, each a few cards of plain rows, every control a finger wide. */
 .mx-tabs { position: sticky; top: var(--header-h); z-index: 4; max-width: 44rem; background: var(--page); }
 .mx-card { background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 4px 16px; min-width: 0; }
 .mx-card-head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }

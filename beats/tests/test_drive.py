@@ -75,7 +75,7 @@ class Scored(unittest.TestCase):
 
 class OldEnergies(unittest.TestCase):
     def test_a_library_is_on_the_old_scale_or_todays_by_its_middle(self):
-        self.assertTrue(drive.old_scale([0.17, 0.27, 0.29, 0.31, 0.33]))  # the owner's taken-over songs
+        self.assertTrue(drive.old_scale([0.17, 0.27, 0.29, 0.31, 0.33]))  # songs taken over from a real library
         self.assertFalse(drive.old_scale([0.61, 0.71, 0.74, 0.78, 0.84]))  # heard today's way
         self.assertFalse(drive.old_scale([]))
         self.assertFalse(drive.old_scale([None, 0]))

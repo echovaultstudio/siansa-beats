@@ -1,4 +1,4 @@
-"""The music servers Siansa Beats reads (0.23.0, the owner, 10 Nov): Navidrome, Emby and Jellyfin, several of them,
+"""The music servers Siansa Beats reads (0.23.0): Navidrome, Emby and Jellyfin, several of them,
 and several users of one (each sees the libraries that user may).
 
 All are added on the page (Setup › Music servers) and kept in the data folder. No password is kept as plain text
@@ -7,7 +7,7 @@ Jellyfin's aren't kept at all, only the encrypted sign-in token the server gave.
 in a report.
 
 A Navidrome that offers API keys (0.65 and newer; any OpenSubsonic server that says ``apiKeyAuthentication``) is
-signed in to with a key and with nothing else (0.100, the owner, 13 Dec 2026: "api forced if server offers it"): a
+signed in to with a key and with nothing else (0.100): a
 password typed for it is refused with where to make the key. The key is kept encrypted, as the password was. A
 server added by password before, and still on it, goes on working, and says on the page that it could change.
 

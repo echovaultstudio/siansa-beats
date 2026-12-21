@@ -1,6 +1,5 @@
-"""Mixes made for a listener from their own listening (0.53, the owner, 17 Nov: "sunshine mixes in Finland at 6:40 am,
-it's winter and dark outside"; can Siansa Beats "have its own algorithm to generate better mixes according to when you
-listen, what you listen to and how you listen").
+"""Mixes made for a listener from their own listening (0.53): no sunny mixes when it's dark outside, and mixes
+made here from when, what and how the listener listens.
 
 The app's mixes for the time of day were a fixed list by the clock. These are made from what Siansa Beats keeps:
 
@@ -34,12 +33,11 @@ which songs were left before they counted, and they count against a song (:data:
 their description only ("Velvet Undertow"); the names are kept for the day and the mix shows its sound's name until
 they come, so nothing waits on the AI. On repeat, Rediscover and New for you keep their names.
 
-**What's in it** (0.55, the owner, 17 Nov: under a mix, "briefly describe its contents using the AI model, very
-short and snappy"): each mix has ``about``, a line on its sound ("Wiry guitars and restless drums") from the AI with its
+**What's in it** (0.55: a brief line under a mix, from the AI model): each mix has ``about``, a line on its sound ("Wiry guitars and restless drums") from the AI with its
 name, else from its sound ("Calm ambient, mostly instrumental"). ``why`` (the artists it's like) stays for the mix's
 own page.
 
-**Kept** (0.55, the owner: a mix played from Home should still play days later, from the recent plays): every mix
+**Kept** (0.55: a mix played from Home should still play days later, from the recent plays): every mix
 given out is kept, its songs and its words, for :data:`KEEP_DAYS` days (set on the page, 1 to :data:`KEEP_MOST`), by
 its ``key``, which no other mix has: the day, and for the mixes of now the part of the week too.
 
@@ -101,15 +99,14 @@ SUITS = {"early": 0.3, "morning": 0.5, "afternoon": 0.6, "evening": 0.5, "night"
 DARK_SUITS = -0.12  # in the dark, a little calmer still
 # A group's name: its energy (rows: low, middle, high) and its valence (columns: dark, middle, bright).
 NAMES = (("Hushed", "Calm", "Gentle"), ("Moody", "Easy", "Warm"), ("Driving", "Lively", "Upbeat"))
-# More words for each, so a page doesn't say "Hushed" four times (0.61, the owner: "the naming is way too generic,
-# hushed appears many times"): a mix takes the first its page hasn't used yet.
+# More words for each, so a page doesn't say "Hushed" four times (0.61: names were too much alike): a mix takes the first its page hasn't used yet.
 MORE_NAMES = (
     (("Hushed", "Shadowed", "Smoky", "Brooding"), ("Calm", "Soft", "Unhurried", "Still"), ("Gentle", "Tender", "Airy", "Glowing")),
     (("Moody", "Restless", "Dusky", "Low-lit"), ("Easy", "Steady", "Laid-back", "Rolling"), ("Warm", "Breezy", "Golden", "Bright")),
     (("Driving", "Heavy", "Relentless", "Fierce"), ("Lively", "Punchy", "Charged", "Kinetic"), ("Upbeat", "Euphoric", "Bouncy", "Sparkling")),
 )
-# What it's like right now, for the names of the mixes of now (0.61, the owner: "taking weather, location, season etc
-# into consideration"): those are made again when the part of the day, the light or the weather changes, so a name
+# What it's like right now, for the names of the mixes of now (0.61: the weather, the place and the season count):
+# those are made again when the part of the day, the light or the weather changes, so a name
 # can say it. The mixes made for all day never do.
 WEATHER = {"rain": "Rainy", "snow": "Snowy", "storm": "Stormy", "fog": "Foggy", "cloudy": "Grey-sky", "clear": "Clear-sky",
            "hot": "Heatwave", "cold": "Frosty"}
@@ -130,7 +127,7 @@ KEEP_SETTING = "mixes_keep_days"
 ABOUT = {"repeat": "Your most played, lately", "rediscover": "Old favourites, back again", "new": "Fresh finds near your taste",
          "sound": "The sound of what you play most",
          "deep": "Unplayed songs from albums you love", "forgotten": "Artists you used to play a lot"}
-# Your sound's other mixes (0.65, the owner, 26 Nov: Deep cuts, Forgotten artists).
+# Your sound's other mixes (0.65: Deep cuts, Forgotten artists).
 SOUND_OF = 150  # Your sound's middle is that of this many songs, the most listened to
 LOVED_TRACKS = 3  # an album is loved with this many of its songs played…
 LOVED_PLAYS = 6  # …this many times in all
@@ -373,8 +370,8 @@ def groups(vectors, weights, k, rounds=12, least=1, halve=True):
     # Still fewer than asked for (a group too small to be a mix joined another): the biggest is halved, while it has
     # songs enough for two.
     # Not when this is itself the halving (``halve``): a half too small to be a mix joins the other, leaving the one
-    # group that was to be halved, which then asked for its own halves without end (0.67.2, the owner, 30 Nov: "Beats
-    # just crashed making the mixes again", RecursionError). Such a group is cut in two down its middle instead.
+    # group that was to be halved, which then asked for its own halves without end (0.67.2, 30 Nov: a
+    # RecursionError). Such a group is cut in two down its middle instead.
     while halve and len(out) < least:
         biggest = max(range(len(out)), key=lambda g: len(out[g]))
         rows = out[biggest]
@@ -398,7 +395,7 @@ class Mixes:
         self._names = {}  # (listener, day, mix id, its songs) -> the AI's name for it
         self._designs = {}  # the same -> the AI's design for its cover (0.85)
         self._weather = {}  # listener -> the last weather word the app said (0.61.3)
-        # Made again by hand (0.60.4, the owner: a button to make the mixes again after changing how they're made):
+        # Made again by hand (0.60.4: a button to make the mixes again after changing how they're made):
         # listener -> (the day, how many times), so the same day's mixes are picked anew; a new day starts afresh.
         self._again = {}
         self._naming = set()  # what's being named now
@@ -441,8 +438,8 @@ class Mixes:
                 if len(self.looked) > 50:
                     self.looked.clear()
                 self.looked[user] = (tz, lat, lon, server, size)
-        # A look at another time than now (the page's) never waits for the AI's names (0.89.1, the owner: "flicking
-        # through mixes times is really slow", six to nine seconds each): the answer says they're on their way.
+        # A look at another time than now (the page's) never waits for the AI's names (0.89.1: going
+        # through the times of day took six to nine seconds each): the answer says they're on their way.
         kept, light = self._made(user, tz, made_for, server, lat, lon, part, days, size, weather, wait_names=part not in SUITS)
         answer = self._answer(user, at, made_for, tz, kept)
         if part is None and days is None:  # the mixes of now: their covers drawn before they're asked for
@@ -572,8 +569,8 @@ class Mixes:
         design = {**cover.plain(key), **(cover.clean(found[0].get("cover")) or {})}  # kept before 0.87: a style for its art, too
         size = min(cover.SIZES, key=lambda s: abs(s - int(size)))
         name = found[0]["name"] if named else None
-        # Drawn once for a mix, its look and its size (0.89.1), and kept in the data folder (0.90, the owner: "the
-        # covers flash and need to reload really often… are they not cached?"): a restart draws none again, and a
+        # Drawn once for a mix, its look and its size (0.89.1), and kept in the data folder (0.90: covers
+        # flashed as they were drawn again and again): a restart draws none again, and a
         # cover asked for again is a file read. Other pictures on the music server show in the next mixes.
         token = (user, key, cover.version(design, name), size, tuple(found[0]["songs"][:self.ART_SONGS_MOST]))
         with self._lock:
@@ -616,7 +613,7 @@ class Mixes:
         return self._last_art[1]
 
     def covers_ahead(self, user, answer, sizes=COVERS_AHEAD):
-        """Draws the covers of ``answer``'s mixes in the background (0.90, the owner: "it should be its own job"), in
+        """Draws the covers of ``answer``'s mixes in the background (0.90), in
         the sizes the page and the Siansa app ask for (``sizes``: each with whether its name is on it), so they're
         there before anyone looks. Not while the AI is still naming them: a cover drawn then would be drawn again."""
         keys = tuple(m["key"] for shelf in answer["shelves"] for m in shelf["mixes"])
@@ -678,8 +675,8 @@ class Mixes:
         # The listener's own size, from the page or the app's settings; the app's ask only when they set none.
         size = max(A_FEW, min(100, int(chosen["size"] if chosen["size"] != mix_settings.SETTINGS["size"][0] else size)))
         self.sound._load()
-        # The weather names the mixes of now but never makes another set of them (0.61.3, the owner: "Siansa Beats and
-        # the Siansa app not showing the same playlist": the app's asks with the weather and its page's without got
+        # The weather names the mixes of now but never makes another set of them (0.61.3: Siansa Beats
+        # and the app showed different mixes: the app's asks with the weather and its page's without got
         # two sets). The last word the app said is kept, so a set made by anyone's ask is named the same way.
         if weather in WEATHER:
             self._weather[user] = weather
@@ -700,13 +697,13 @@ class Mixes:
                 self._kept[key] = kept
             _log.info("Mixes for %s, %s on %s: %d made from %s in %.1fs", user or "nobody", said(slot_part), slot_days,
                       sum(len(s["mixes"]) for s in kept["shelves"]), kept["basis"], time.monotonic() - started)
-        # Which server's songs they're of (0.91.3, the owner: "Beats is using kids library to make covers for user max"):
+        # Which server's songs they're of (0.91.3):
         # mixes made ahead from another server's library had the same keys, so one server's mix was kept and its
         # cover drawn under another's name.
         kept = {**kept, "server": server}
         if self.ai is not None and self.ai.ready and chosen["ai_names"]:
             # Waited for a little (0.61.2): the first answer had the mixes' own names, the AI's only the next time
-            # the app asked (the owner saw "Hushed Folk" beside the AI's "Kinetic Luster").
+            # the app asked ("Hushed Folk" was seen beside the AI's "Kinetic Luster").
             naming = self._name_soon(user, ordinal, kept)
             if naming is not None and wait_names:
                 naming.join(AI_WAIT)
@@ -726,8 +723,8 @@ class Mixes:
         styles = self.settings(user)
         shelves = []
         day = datetime.date.fromordinal(kept["day"]).isoformat()
-        # No two mixes the listener sees together share a name (0.60.5, the owner: "the mixes are often named the
-        # same"): the fixed ones keep theirs, an AI name already used gives way to the mix's own name from its sound,
+        # No two mixes the listener sees together share a name (0.60.5: mixes were often named
+        # the same): the fixed ones keep theirs, an AI name already used gives way to the mix's own name from its sound,
         # and that, if it's taken too, gets a number.
         seen = {m["name"].casefold() for shelf in kept["shelves"] for m in shelf["mixes"] if not m.get("signature")}
         for shelf in kept["shelves"]:
@@ -908,7 +905,7 @@ class Mixes:
                               "energy": _word(m["energy"], ("calm", "steady", "high-energy")),
                               "mood": _word(m["mood"], ("dark", "even", "bright")), "moment": m.get("moment")} for m in wanted]
                 # The names its mixes have had in the last two weeks and the fixed ones, so the AI gives none of them
-                # again (0.61.2, the owner: unique names).
+                # again (0.61.2: unique names).
                 with self._lock:
                     given = [n["name"] for (u, d, _, _), n in self._names.items() if u == user and day - NAMES_REMEMBERED <= d <= day and n.get("name")]
                 fixed = [m["name"] for shelf in kept["shelves"] for m in shelf["mixes"] if not m.get("signature")]
@@ -992,7 +989,7 @@ class Mixes:
 
     def looks_ahead(self, default_tz=None, servers=(None,), rest=0.5, listener=None):
         """Makes the mixes of every other time of day, on weekdays and at the weekend, for the page's look at them
-        (0.101, the owner: "the mixes page on beats is still really sluggish": each time of day looked at was made on
+        (0.101: the Mixes page was slow, as each time of day looked at was made on
         the spot, one to four seconds, and its names and covers came up to twenty seconds later). For each listener
         whose other times the page has looked at, the way it asked; before any look, for ``listener`` (the one the
         page shows first; else the one with most listens) the way the page asks first. How many sets were made fresh.
@@ -1065,7 +1062,7 @@ class Mixes:
         "count": {row: listens}, "recent": {row: listens in the last REPEAT_DAYS days}, "listens": how many,
         "skipped": {row: how much it was skipped}}``.
 
-        Skips (0.64, the owner, 22 Nov: "skips need to be registered"): a skip weighs 1 on the day and fades as a listen
+        Skips (0.64): a skip weighs 1 on the day and fades as a listen
         does (half after ``half_life`` days). Each whole skip halves what the song's listens weigh, so a song skipped
         as often as it's played sinks, and one skipped once in a hundred listens hardly moves."""
         chosen = chosen or mix_settings.defaults()
@@ -1153,8 +1150,8 @@ class Mixes:
                 for g in [g for g in tags.get(song_id, ()) if g["source"] == "tag"][:1]:
                     tally[g["label"]] = tally.get(g["label"], 0.0) + weight
         genres = [name for name, _ in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0]))][:3]
-        # How much of it is in its first genre (0.61.5, the owner: "it's ok for songs not in the same genre to be in a
-        # mix. That's the point. But it shouldn't be named after the genre if it's a mix of songs").
+        # How much of it is in its first genre (0.61.5: a mix may hold several genres,
+        # but then it isn't named after one).
         sure = round(tally[genres[0]] / sum(tally.values()), 3) if genres else 0.0
         tags = []
         traits = self.traits.of(ids) if self.traits is not None else {}
@@ -1190,7 +1187,7 @@ class Mixes:
         sound = []
         if like["energy"] is not None:
             sound = list(MORE_NAMES[band(like["energy"])][1 if like["mood"] is None else band(like["mood"])])
-        # Never who's in it (0.61.2, the owner: "unique names without artists. We have artist radios for that job").
+        # Never who's in it (0.61.2).
         ways = ["moment", "sound"] if moment else ["sound"]
         ways = ways[turn % len(ways):] + ways[:turn % len(ways)]
         name = None
@@ -1295,7 +1292,7 @@ class Mixes:
         return self._by[1], self._by[2]
 
     def _your_sound(self, chosen, played, at, server, size, seed, taken, used, out, passed, before):
-        """Your sound's other mixes (0.65, the owner, 26 Nov): Deep cuts and Forgotten artists, each when it's switched on
+        """Your sound's other mixes (0.65): Deep cuts and Forgotten artists, each when it's switched on
         and there are songs enough. ``before``: More of you's mixes made already, whose songs these leave out."""
         mask = self.sound._mask(server)
         ok = lambda row: (mask is None or mask[row]) and not out(row)  # noqa: E731
@@ -1348,7 +1345,7 @@ class Mixes:
             if len(picked) >= A_FEW:
                 mix = self._mix("forgotten", [(row, mine[row]) for row, _ in picked], "Artists you played a lot, and not for a long while.", taken,
                                 name="Forgotten artists", used=used)
-                # The artists themselves (0.66, the owner, 26 Nov: "show actual artists instead of tracks"), most played
+                # The artists themselves (0.66), most played
                 # first: the app shows them as artists, each opening on its own page, and Play plays the mix.
                 mix["people"] = self._people([row for row, _ in picked], plays, last)
                 mixes.append(mix)
@@ -1401,8 +1398,8 @@ class Mixes:
         mark = f"|again {again}" if again else ""
         seed = lambda what: random.Random(int(hashlib.sha256(f"{user}|{ordinal}|{what}{mark}".encode()).hexdigest()[:12], 16))  # noqa: E731
         stale = {row for row, when in played["last"].items() if at - when < chosen["fresh_days"] * 86400}
-        # Left out of For now and Made for you altogether (0.64.1, the owner, 24 Nov: "Colours was last played
-        # yesterday and is in a mix today"): they were only kept from a mix's new songs, and came back as one of the
+        # Left out of For now and Made for you altogether (0.64.1, 24 Nov: a song played the day
+        # before was in a mix): they were only kept from a mix's new songs, and came back as one of the
         # listener's own. Only a mix that would come out short takes some. On repeat is what's played lately: it keeps them.
         lately = {row: played["last"][row] for row in stale}
         # A song skipped lately doesn't come back as a find around the listener's own (0.64): not as one of a mix's
@@ -1439,7 +1436,7 @@ class Mixes:
             found = [(sample[members], ones[members], *self._middle(sample[members], ones[members]))
                      for members in groups(self.sound.matrix[sample], ones, max(6, chosen["now_count"]))] if len(sample) >= A_FEW else []
         else:
-            # As many as asked for (0.60.6, the owner: "I said make 6 mixes but I still only see 4"): it looked for 4.
+            # As many as asked for (0.60.6): it looked for 4.
             k = min(max(4, chosen["now_count"]), max(1, len(weights) // GROUP))
             found = self._grouped(weights, 150, k, least=min(chosen["now_count"], k, len(weights) // KIND))
         suits = (SUITS[part] if chosen["time_of_day"] else 0.5) + (DARK_SUITS if sun and sun["light"] == "dark" else 0.0)
@@ -1508,7 +1505,7 @@ class Mixes:
             picked = self.sound._pick([(row, 0.0) for row, _ in fresh], size, per_artist=per_artist)
             if len(picked) >= A_FEW:
                 mixes.append(self._mix("new", [(row, False) for row, _ in picked], "Never played by you, and close to what you play.", taken, name="New for you"))
-        # Your sound (0.68, the owner, 1 Dec: "add your sound mix to siansa beats More of you its not even there"): one
+        # Your sound (0.68): one
         # mix around the middle of all the listener's listening, the heaviest SOUND_OF songs of it: some of those, and
         # the songs that sound nearest them. Made for you is that listening apart, by kind; this is all of it as one.
         if chosen["sound"] and len(everything) >= A_FEW:

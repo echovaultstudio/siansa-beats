@@ -181,7 +181,7 @@ class MelTest(unittest.TestCase):
 
 
 class PrecisionAndPassesTest(unittest.TestCase):
-    """Half precision and several songs in one pass (0.41, the owner, 13 Nov): what's chosen, and that a pass gives
+    """Half precision and several songs in one pass (0.41): what's chosen, and that a pass gives
     each song what hearing it alone would, with the CPU fallbacks still in place. No GPU on the runner: the model's
     scoring is stood in for."""
 

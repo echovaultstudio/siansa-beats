@@ -335,7 +335,7 @@ class StoreTest(unittest.TestCase):
         self.assertTrue(self.store().setting("library"))
 
     def test_a_setting_is_answered_from_memory_until_something_is_written(self):
-        """0.101.1, the owner's log, 13 Dec 2026: GET /api/status took 1.2 s at every ask, "the rest 1.0 s". Every
+        """0.101.1: GET /api/status took 1.2 s at every ask, "the rest 1.0 s". Every
         request reads a handful of settings, and each read waited for a database reader behind the slow counts."""
         import sqlite3
 
@@ -507,7 +507,7 @@ class ServiceTest(Service):
         self.assertEqual(self.call("/api/analyse-all", "POST")["queued"], 4)
         self.wait_done()
 
-        # One thing again by itself (0.45, the owner, 14 Nov): beats queue every song; loudness and key are measured
+        # One thing again by itself (0.45): beats queue every song; loudness and key are measured
         # again while what's known stays in use; a paused service starts again, as it was just asked to work.
         self.assertEqual(self.call("/api/analyse-again", "POST", {"what": "beats"}), {"what": "beats", "songs": 4})
         self.wait_done()
@@ -571,7 +571,7 @@ class ServiceTest(Service):
         self.assertIsNone(self.call("/api/status")["regridding"])
 
     def test_the_pages_counts_are_kept_while_nothing_is_written(self):
-        """0.35.1: counting 45,000 sounds took over a second every few seconds on the owner's server."""
+        """0.35.1: counting 45,000 sounds took over a second every few seconds on a real server."""
         self.start()
         self.call("/api/libraries", "POST", {"ids": ["1"]})
         self.wait_done()
@@ -700,8 +700,7 @@ class ServiceTest(Service):
         self.assertNotIn(TOKEN, json.dumps(data))
 
     def test_the_data_is_streamed_as_it_is_made(self):
-        """0.50.2 (the owner, 16 Nov: Download data failed through a proxy; "it should just stream the download until
-        completion"): the export goes out in chunks as it's made, not gzipped, as one whole JSON file; HEAD sends none."""
+        """0.50.2 (Download data failed through a proxy): the export goes out in chunks as it's made, not gzipped, as one whole JSON file; HEAD sends none."""
         self.start()
         self.call("/api/libraries", "POST", {"ids": ["1"]})
         self.wait_done()
@@ -782,7 +781,7 @@ class ServiceTest(Service):
             self.assertEqual(caught.exception.code, 400, wrong)
 
     def test_capabilities_keep_the_librarys_numbers(self):
-        """0.58.1: the owner's debug report, capabilities took 3 to 6.5 s counting the library each time. Asked again
+        """0.58.1: a debug report, capabilities took 3 to 6.5 s counting the library each time. Asked again
         with nothing changed, it counts nothing again."""
         self.start()
         real, asked = self.app.store.counts, []
@@ -1003,7 +1002,7 @@ class ServiceTest(Service):
         self.assertEqual(self.call("/api/v1/genre/about?name=Surf")["status"], "failed")
         made = self.call("/api/v1/bad-blends", "POST", {"from_id": "t140", "to_id": "t122", "technique": "echo out"})
         self.assertEqual(self.call("/api/bad-blends")[0]["id"], made["id"])
-        # Clear all (the owner, 12 Nov): a fresh start for the next day's testing.
+        # Clear all: a fresh start for the next day's testing.
         self.call("/api/v1/bad-blends", "POST", {"from_id": "t122", "to_id": "t140", "technique": "quick swap"})
         self.assertEqual(self.call("/api/bad-blends", "DELETE")["removed"], 2)
         self.assertEqual(self.call("/api/bad-blends"), [])
@@ -1047,7 +1046,7 @@ class ServiceTest(Service):
         return b64(os.urandom(16)), private, b64(public)
 
     def test_a_tv_added_from_its_qr_code_gets_a_key_of_its_own(self):
-        # 0.96, 0.97: the owner, 11 Dec 2026: "make sure adding the devices over network is 100% secure".
+        # 0.96, 0.97: adding devices over the network is secure.
         from beats.devices import open_sealed
 
         self.start(password="s3cret")
@@ -1100,7 +1099,7 @@ class ServiceTest(Service):
         self.assertEqual(caught.exception.code, 401)
 
     def test_a_phone_adds_the_tv_it_set_up(self):
-        # 0.98: the owner, 12 Dec 2026: Siansa Beats connects "automatically" when the TV is set up from the phone.
+        # 0.98: Siansa Beats connects by itself when the TV is set up from the phone.
         from beats.devices import open_sealed
 
         self.start(password="s3cret", api_key="k3y")
@@ -1385,7 +1384,7 @@ class ServiceTest(Service):
         self.assertEqual(set(self.call("/api/genre?name=Trance")["ids"]), {"t140", "t96w"})
 
     def test_on_a_gpu_songs_analysed_before_are_heard_two_at_a_time(self):
-        """0.41 (the owner, 13 Nov): a GPU hears the waiting songs in passes of two, the next ones fetched meanwhile;
+        """0.41: a GPU hears the waiting songs in passes of two, the next ones fetched meanwhile;
         each song still gets its own styles, and a pass that fails is heard one by one. A pass that runs out of the
         GPU's memory (0.42.2) is the last pass of two: one a pass from then on, said once in Activity."""
         class Gpu(FakeStyle):
@@ -1424,7 +1423,7 @@ class ServiceTest(Service):
         self.assertEqual(self.call("/api/genre?name=" + urllib.parse.quote("Deep House"))["ids"], ["t122"])
 
     def test_a_gpu_that_disagrees_is_let_go_and_every_song_is_heard_again(self):
-        """0.37.1 (the owner, 12 Nov: a country album scored 0.7 as electro house): the model checks the GPU's scores
+        """0.37.1 (a country album scored 0.7 as electro house): the model checks the GPU's scores
         against the CPU's on the first real song; when they differ, the songs' styles are doubted, kept in use, and
         each is heard again on the CPU, which replaces them."""
         style = FakeStyle(os.path.join(self.tmp, "models"))
@@ -1459,7 +1458,7 @@ class ServiceTest(Service):
         self.assertGreater(again["songs"]["t140"]["file"]["seconds"], 0)
 
     def test_the_style_model_can_be_changed_in_setup_and_every_song_is_heard_again(self):
-        """0.39 (the owner, 13 Nov): Discogs-EffNet or MAEST, chosen on the page; the choice is kept, the songs'
+        """0.39: Discogs-EffNet or MAEST, chosen on the page; the choice is kept, the songs'
         styles are doubted (still used) and heard again with the new model; one not in the image can't be chosen."""
 
         models = os.path.join(self.tmp, "models")
@@ -1600,7 +1599,7 @@ class ServiceTest(Service):
         self.assertIn(b"<title>Siansa Beats</title>", page)
 
     def test_the_status_is_quick_while_the_counts_are_slow(self):
-        """0.101.1, the owner's log, 13 Dec 2026 (47,562 songs, a 2.5 GB database): GET /api/status 1.2 s at every ask,
+        """0.101.1, a real log, 13 Dec 2026 (47,562 songs, a 2.5 GB database): GET /api/status 1.2 s at every ask,
         "settle 0.2 s, the rest 1.0 s". The counts over all songs held the database's readers, and the status's own
         small reads waited their turn behind them."""
         import threading
@@ -1635,7 +1634,7 @@ class ServiceTest(Service):
         # The first asks may wait the 0.2 s for counts not yet known to be slow; after that there's no wait at all.
         self.assertLess(max(took), 0.6, took)
         self.assertLess(max(took[3:]), 0.15, took)
-        # A wrong password (the owner's log: one every six seconds from a plugin) is checked outside the lock every
+        # A wrong password (one every six seconds from a plugin) is checked outside the lock every
         # kept answer is found by.
         check, held = app.vault.check_password, []
 
@@ -1649,7 +1648,7 @@ class ServiceTest(Service):
         self.assertEqual(held, [None])  # the lock was free
 
     def test_the_artist_list_is_kept_ready_and_follows_the_songs(self):
-        """0.101.2, the owner's log, 13 Dec 2026: GET /api/browse?kind=artists took 2.2 s at each opening."""
+        """0.101.2: GET /api/browse?kind=artists took 2.2 s at each opening."""
         self.start()
         self.call("/api/libraries", "POST", {"ids": ["1"]})
         self.wait_done()
@@ -1676,8 +1675,8 @@ class ServiceTest(Service):
             store.db.execute("UPDATE songs SET artist='Zeta Nine' WHERE id='t140'")
         self.assertIn("Zeta Nine", [r["name"] for r in self.call("/api/browse?kind=artists")["rows"]])
         self.assertEqual(read, ["artists"])
-        # On a big library the list takes seconds to read, and anything written anywhere marks it as changed (on the
-        # owner's, something is every five seconds). So a slow list isn't waited for: the look has the last list at
+        # On a big library the list takes seconds to read, and anything written anywhere marks it as changed (on a real
+        # one, something is every five seconds). So a slow list isn't waited for: the look has the last list at
         # once, and a later look, once it's read, the new one (Gitar's review of #253: said plainly, and tested).
         from beats.server import Kept
 
@@ -1709,7 +1708,7 @@ class ServiceTest(Service):
         self.assertIn("Xenon Seven", names())  # a later look has it
 
     def test_the_library_list_and_the_vocals_box_dont_count_at_every_ask(self):
-        """0.101.3, the owner's log, 13 Dec 2026 (47,562 songs): GET /api/libraries 0.5 s at each ask, twice as the
+        """0.101.3, a real log, 13 Dec 2026 (47,562 songs): GET /api/libraries 0.5 s at each ask, twice as the
         page opens; GET /api/vocals 0.3 to 0.4 s, four times in three seconds. Each counted over every song anew."""
         self.start()
         self.call("/api/libraries", "POST", {"ids": ["1"]})
@@ -1743,7 +1742,7 @@ class ServiceTest(Service):
         self.assertIn("vocals", counted)
 
     def test_a_browser_signs_in_on_a_page_of_its_own(self):
-        """0.43 (the owner, 13 Nov): with a password set, opening the page gives the sign-in page; the right password
+        """0.43: with a password set, opening the page gives the sign-in page; the right password
         gives a session in a cookie scripts can't read; signing out, a changed password and the reset from Docker end
         it; a few wrong tries and the address must wait."""
         from beats import reset
@@ -1972,8 +1971,8 @@ class KeptTest(unittest.TestCase):
         self.assertEqual(kept.get(), 2)
 
     def test_a_hurried_ask_doesnt_wait_at_all(self):
-        """The Overview's status asks many kept answers in a row: hurried, a stale one comes back at once (the owner,
-        28 Nov: the page took ~3.5 s), and the fresh one is there for the next ask."""
+        """The Overview's status asks many kept answers in a row: hurried, a stale one comes back at once (28 Nov:
+        the page took ~3.5 s), and the fresh one is there for the next ask."""
         import threading
 
         from beats.server import Kept
@@ -2030,7 +2029,7 @@ class KeptTest(unittest.TestCase):
         gate.set()
 
     def test_a_slow_answer_isnt_worked_out_again_at_every_change(self):
-        """0.101.1, the owner's log, 13 Dec 2026: on 47,562 songs the counts take a second or so, anything written
+        """0.101.1: on 47,562 songs the counts take a second or so, anything written
         set all of them off again at each ask of the status, and the database's readers were never free."""
         from beats.server import Kept
 
@@ -2076,7 +2075,7 @@ class KeptTest(unittest.TestCase):
         kept._done.wait(5)
 
     def test_an_answer_that_cant_be_there_in_time_isnt_waited_for(self):
-        """0.101.2, the owner's log, 13 Dec 2026: Genres took 1.5 s to open: half a second's wait each for answers
+        """0.101.2: Genres took 1.5 s to open: half a second's wait each for answers
         that take 0.8 s and 3.5 s to work out, whose data hadn't changed (they had only got old)."""
         from beats.server import Kept
 
