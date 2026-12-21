@@ -74,7 +74,7 @@ class Copies:
             os.makedirs(folder, exist_ok=True)
             self._sweep()
             size = sum(os.path.getsize(store.path + x) for x in ("", "-wal") if os.path.exists(store.path + x))
-            if shutil.disk_usage(folder).free < size + ROOM_SPARE:
+            if not self._room(size):
                 return self._failed(f"not enough room for {size / 1e6:,.0f} MB")
             source = sqlite3.connect(f"file:{urllib.parse.quote(store.path)}?mode=ro", uri=True)
             try:
@@ -99,6 +99,18 @@ class Copies:
             except OSError:
                 pass
             return self._failed(str(e) or e.__class__.__name__)
+
+    def _room(self, size):
+        """Whether the disk has room for one more copy of ``size`` bytes. The new copy is written beside the kept ones
+        before the oldest goes, so a disk sized for exactly :attr:`keep` copies would never take another: when room is
+        short and the full number is kept, the oldest make way first, never the last one."""
+        need = size + ROOM_SPARE
+        if shutil.disk_usage(self.folder).free >= need:
+            return True
+        kept = self.kept()
+        while len(kept) > 1 and len(kept) >= self.keep and shutil.disk_usage(self.folder).free < need:
+            os.remove(os.path.join(self.folder, kept.pop()["name"]))
+        return shutil.disk_usage(self.folder).free >= need
 
     def _failed(self, why):
         self.store.event(f"No copy of the database was made: {why}", "warn")

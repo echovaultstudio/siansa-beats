@@ -1257,7 +1257,8 @@ app needs no key there), and goes when the password is removed.
 
 Once a day Siansa Beats copies `beats.db` into `db-copies` in the data folder, as `beats-2026-12-21.db`. SQLite checks
 each copy before it's kept; a copy that fails its check is thrown away and the ones before stay. The newest three are
-kept (`BEATS_DB_COPIES` changes how many; `0` makes none), so allow room for that many times the database's size.
+kept (`BEATS_DB_COPIES` changes how many; `0` makes none), so allow room for that many times the database's size, and ideally one more: a new copy is written before the
+oldest goes. When the disk is too full for that, the oldest copies make way first (never the last one).
 Activity says when a copy was made, and why when one couldn't be (no room on the disk, say).
 
 The copies sit on the same disk as the database. They protect against a damaged database or a mistake, not against

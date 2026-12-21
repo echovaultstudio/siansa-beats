@@ -94,6 +94,32 @@ class CopiesTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.copies.folder), [])
         self.assertEqual(self.store.events()[0]["level"], "warn")
 
+    def test_short_of_room_with_the_full_number_kept_the_oldest_makes_way_first(self):
+        names = []
+        for _ in range(2):
+            names.append(self.copies.tick()[0])
+            self.clock.at += DAY
+        real = shutil.disk_usage
+        folder = self.copies.folder
+
+        def usage(path):  # room for a copy only once one of the two kept is gone
+            n = len([f for f in os.listdir(folder) if f.endswith(".db")])
+            return real(path)._replace(free=10**12 if n < 2 else 1000)
+
+        with mock.patch.object(copies_module.shutil, "disk_usage", side_effect=usage):
+            name, why = self.copies.make()
+        self.assertIsNone(why)
+        self.assertEqual([c["name"] for c in self.copies.kept()], [name, names[1]])
+
+    def test_short_of_room_the_last_copy_is_never_removed(self):
+        first = self.copies.tick()[0]
+        self.clock.at += DAY
+        usage = shutil.disk_usage(self.tmp)
+        with mock.patch.object(copies_module.shutil, "disk_usage", return_value=usage._replace(free=1000)):
+            name, why = Copies(self.store, keep=1, now=self.clock).make()
+        self.assertIsNone(name)
+        self.assertEqual([c["name"] for c in self.copies.kept()], [first])
+
     def test_a_copy_that_fails_its_check_is_removed_and_the_ones_before_stay(self):
         first = self.copies.tick()[0]
         self.clock.at += DAY
