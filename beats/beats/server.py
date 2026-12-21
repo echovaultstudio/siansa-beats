@@ -124,7 +124,7 @@ from . import log
 from . import memory as memory_module
 from . import traits as traits_module
 
-from .app import SESSION_SECONDS, SIGN_IN_TRIES, SIGN_IN_WITHIN, App, Config, Kept  # noqa: F401 - the names tests and tools import from here
+from .app import SESSION_SECONDS, SIGN_IN_TRIES, SIGN_IN_WITHIN, SURE, App, Config, Kept, _round  # noqa: F401 - every name that could be imported from here before the split still can
 
 _log = log.get("server")
 
