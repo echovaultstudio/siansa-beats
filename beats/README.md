@@ -1253,6 +1253,19 @@ again, and the app keeps its key.
 A key for the app needs the page to have a password (without one the page is open to your home network only, and the
 app needs no key there), and goes when the password is removed.
 
+### Reaching it from outside your home
+
+Siansa Beats is made for a home network. Its web server is Python's own: simple and fine at home, but not built to
+face the internet by itself, and it speaks plain HTTP, so the page's password and the apps' keys cross the network
+unencrypted. To reach it from elsewhere, use one of these, and don't open its port (8090) on the router:
+
+- **A VPN into your home** (WireGuard, Tailscale): nothing is open to the internet, and Siansa Beats sees you as at home.
+- **A reverse proxy with HTTPS** in front of it (Caddy, Traefik, nginx): only the proxy is reachable from outside, and
+  it encrypts everything. Have it pass on `X-Forwarded-For`, so Siansa Beats can tell requests from the internet from
+  those at home, and set a password on the page first (Settings › Access).
+
+Either way, set a password: without one, Siansa Beats answers only your home network.
+
 ### Copies of the database
 
 Once a day Siansa Beats copies `beats.db` into `db-copies` in the data folder, as `beats-2026-12-21.db`. SQLite checks
