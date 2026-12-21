@@ -27,12 +27,19 @@ The web pages (`beats/beats/static/`) follow the design set shared with the app,
   `deploy/beats-readme-shots.py`) and the READMEs' words up to date on `main`, and changes nothing under `beats/beats/`.
 - Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
   README for anything a user would notice.
-- **Read Gitar's review in full before merging, every time.** That is its comment on the pull request (it's updated as commits come) and
-  every inline comment it leaves, each one opened, not only the headline. Its check turning green doesn't mean it
-  approved: the comment says **Approved**, **Approved with suggestions** or **Changes requested**. Fix each finding on
-  the branch, or answer it on the pull request saying why not. A pull request is ready to merge (by the owner, or by
-  you where the owner lets you) only when its comment on the latest commit says **Approved**, or every finding is
-  fixed or answered, those under **Approved with suggestions** included. A finding in code already merged gets fixed
-  in a new pull request.
+- **Read the review bot's review in full before merging, every time.** An AI review bot reviews every pull request:
+  Cubic now (Gitar or CodeRabbit at other times; follow whichever is installed). Cubic reviews each new pull request
+  and each new push by itself. Read its summary and every inline comment, each one opened, not only the headline,
+  nitpicks and suggestions included. A green check doesn't mean it approved. Fix each finding on the branch, or
+  answer it on the pull request saying why not; never resolve or dismiss a finding without a fix or an answer.
+- **Only the latest commit counts.** A fix can bring a new problem, so after each push of fixes, wait for the bot's
+  review of that new commit and deal with it the same way. If it hasn't reviewed the latest commit, ask the installed bot with a
+  comment: Cubic `@cubic-dev-ai review` (full) or `@cubic-dev-ai incremental review` (changes since its last review),
+  CodeRabbit `@coderabbitai review`, Gitar the command its own comment gives. A pull request is ready to merge (by the owner, or by you where the owner lets you) only when the bot's review of the
+  latest commit has no open findings: each one fixed or answered. Findings dealt with on an older commit don't make a
+  newer one clean. A finding in code already merged gets fixed in a new pull request.
+- **At most three review rounds for small findings.** When, after three rounds of fixes, the bot still finds only
+  nitpicks (wording, style, naming, small refactors), stop: list what's left in the pull request comment and leave
+  the call to the owner. Bugs, security findings and failed checks are never left this way: they always get fixed.
 - Add every change to the running list, issue 69 in `echovaultstudio/siansa-dev`, under today's date (**Siansa Beats**).
 - The repository is public: never commit secrets, tokens or addresses of anyone's servers.
