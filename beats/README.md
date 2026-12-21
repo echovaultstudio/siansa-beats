@@ -15,7 +15,7 @@ what songs sound like: the [app's API](#the-apps-api-v1). It needs no other serv
 |---|---|
 | **Reads** | The libraries chosen on its page (all of them, or leaving some out, as compilations) of Navidrome, Emby and Jellyfin, several of them and several users of one: each song's original file, BPM tag and genre. A song two servers have is analysed once. |
 | **Finds** | Every beat and downbeat (Beat This!, the `final0` model, on the CPU or an NVIDIA GPU), and from them the tempo of the whole song and of each end (the first and last 30 seconds), how steady it is, the beats a bar and the first downbeat. Each song's loudness (EBU R128) and how it fades in and out, and its key. |
-| **Keeps** | `/data/beats.db` (SQLite) in the container's volume. Each song is downloaded to `/data` while it's read, then deleted. |
+| **Keeps** | `/data/beats.db` (SQLite) in the container's volume. A copy of it is made every day into `/data/db-copies` ([Copies of the database](#copies-of-the-database)). Each song is downloaded to `/data` while it's read, then deleted. |
 | **Shows** | A page at port 8090: what it's doing, a table of every song with what the readings say together, and a page per song with its beats, a player with clicks on the beats, and its tempo along the song. |
 
 ## Set it up
@@ -313,6 +313,10 @@ can't tell: there, or whenever the port is open to the internet, set a password.
 its listens to a ListenBrainz server can send them here, each listener with a token of their own (Listening ›
 Settings › Other apps). That brings in Navidrome, Jellyfin with its ListenBrainz add-on, and through Pano Scrobbler
 on Android, Spotify, Apple Music and any other app on the phone. See [Scrobbling from other apps (ListenBrainz)](#scrobbling-from-other-apps-listenbrainz).
+
+**A copy of the database every day (1.2.0).** Your listens, the mixes' history and everything analysed live in one
+file, `beats.db`. Siansa Beats now makes a copy of it once a day into `db-copies` in the data folder, checks the copy,
+and keeps the newest three. Nothing waits while it's made. See [Copies of the database](#copies-of-the-database).
 
 **Calmer page changes (1.1.1).** Moving between the page's sections asked Siansa Beats for the same answer twice
 each time; now once. Voice and mood, Loudness and Mixes no longer jump down as they fill in: their room is kept, or
@@ -1214,6 +1218,7 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 | `BEATS_MEMORY` | `4g` | (`docker-compose.yml`) The most memory the container may hold. |
 | `BEATS_CPUS` | `4` | (docker-compose) The cores the container may use. |
 | `BEATS_OPENSUBSONIC` | `on` | `off`: Siansa Beats doesn't answer as an OpenSubsonic server ([Other apps](#other-apps-siansa-beats-as-an-opensubsonic-server)). |
+| `BEATS_DB_COPIES` | `3` | The daily copies of the database kept in the data folder's `db-copies` ([Copies of the database](#copies-of-the-database)). `0`: none are made. |
 | `BEATS_SECRET_KEY` | empty | The key the kept secrets are encrypted with, to keep it out of the data folder. Without it, a key file (`secret.key`) is made there. Changing it means entering the servers' passwords again. |
 | `BEATS_RESET_ACCESS` | empty | `yes`: takes the page's password and the app's key away at the start, when the password is forgotten. Take it off again afterwards. Simpler, and without a restart: `docker exec siansa-beats python -m beats.reset` (below). |
 
@@ -1247,6 +1252,23 @@ again, and the app keeps its key.
 
 A key for the app needs the page to have a password (without one the page is open to your home network only, and the
 app needs no key there), and goes when the password is removed.
+
+### Copies of the database
+
+Once a day Siansa Beats copies `beats.db` into `db-copies` in the data folder, as `beats-2026-12-21.db`. SQLite checks
+each copy before it's kept; a copy that fails its check is thrown away and the ones before stay. The newest three are
+kept (`BEATS_DB_COPIES` changes how many; `0` makes none), so allow room for that many times the database's size.
+Activity says when a copy was made, and why when one couldn't be (no room on the disk, say).
+
+The copies sit on the same disk as the database. They protect against a damaged database or a mistake, not against
+losing the disk: for that, back up the data folder (or just `db-copies`) somewhere else.
+
+To go back to a copy:
+
+1. Stop the container.
+2. In the data folder, put the copy in the database's place: copy `db-copies/beats-2026-12-21.db` over `beats.db`,
+   and delete `beats.db-wal` and `beats.db-shm` if they're there.
+3. Start the container. What happened after that copy was made (listens, new analyses) isn't in it.
 
 ### A forgotten password
 

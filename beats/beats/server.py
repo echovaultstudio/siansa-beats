@@ -12,6 +12,8 @@ the page's password and the app's key; none of their secrets is kept as plain te
     LOG_LEVEL (info | debug)                             how much the log says at start (the page can change it)
     BEATS_SECRET_KEY                                     optional: the key the kept secrets are encrypted with, to keep
                                                          it out of the data folder (else a key file there)
+    BEATS_DB_COPIES (3)                                  the daily copies of the database kept in the data folder's
+                                                         db-copies (0: none are made)
     BEATS_RESET_ACCESS (yes)                             takes the page's password and the app's key away at the start:
                                                          the way back in when the password is forgotten
 
@@ -194,6 +196,11 @@ class Config:
         self.log_level = env.get("LOG_LEVEL", "info")
         # Siansa Beats as an OpenSubsonic server for other apps (0.70, beats.rest): on unless switched off.
         self.opensubsonic = env.get("BEATS_OPENSUBSONIC", "on").strip().lower() not in ("0", "false", "no", "off")
+        # The daily copies of the database kept in the data folder (1.2.0, beats.copies); 0 makes none.
+        try:
+            self.db_copies = max(0, int(env.get("BEATS_DB_COPIES", "") or 3))
+        except ValueError:
+            self.db_copies = 3
 
 
 class Kept:
@@ -410,6 +417,10 @@ class App:
         self.discover = Discover(self.store, self.listens)
         self.requests = Requests()  # the request log (0.95)
         self._discover_nightly()
+        from .copies import Copies
+
+        self.copies = Copies(self.store, keep=config.db_copies)  # a copy of the database once a day (1.2.0)
+        self._copies_daily()
         self.listens.warm(self.default_listener(), self._listening_zone)
         self.cleaner = Cleaner(self)  # cleaning the database (0.40): looked at first, removed as shown
         self.style_switch = None  # {"model", "model_name", "phase", "since", "songs", "doubted"} while a switch runs
@@ -579,6 +590,18 @@ class App:
                     _log.exception("Discover wasn't worked out")
                 time.sleep(600)
         threading.Thread(target=loop, name="discover-nightly", daemon=True).start()
+
+    def _copies_daily(self):
+        """Every ten minutes: a copy of the database is made when the newest is a day old (1.2.0, beats.copies)."""
+        def loop():
+            time.sleep(300)  # after the start's own work
+            while True:
+                try:
+                    self.copies.tick()
+                except Exception:  # noqa: BLE001 - tried again in ten minutes
+                    _log.exception("The database wasn't copied")
+                time.sleep(600)
+        threading.Thread(target=loop, name="db-copies", daemon=True).start()
 
     def mix_settings_of(self, user=None):
         """What goes into ``user``'s mixes (0.56): ``{"user", "settings": {name: value}, "described": [{"name", "kind",
