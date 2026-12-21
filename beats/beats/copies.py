@@ -103,7 +103,8 @@ class Copies:
     def _room(self, size):
         """Whether the disk has room for one more copy of ``size`` bytes. The new copy is written beside the kept ones
         before the oldest goes, so a disk sized for exactly :attr:`keep` copies would never take another: when room is
-        short and the full number is kept, the oldest make way first, never the last one."""
+        short and the full number is kept, the oldest make way first, never the last one. That happens before the new
+        copy is written and checked, so a copy that then fails doesn't bring the removed one back."""
         need = size + ROOM_SPARE
         if shutil.disk_usage(self.folder).free >= need:
             return True
