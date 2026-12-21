@@ -28,11 +28,11 @@ The web pages (`beats/beats/static/`) follow the design set shared with the app,
 - Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
   README for anything a user would notice.
 - **Read every review bot's review in full before merging, every time.** The repository has one or more AI review
-  bots on pull requests (CodeRabbit now, Gemini Code Assist or Gitar at other times; whichever are installed). Each
+  bots on pull requests (Gemini Code Assist now, Gitar or CodeRabbit at other times; whichever are installed). Each
   posts a summary or review comment on the pull request (updated as commits come) and inline comments: open and read
   each one, not only the headline, nitpicks and suggestions included. A green check doesn't mean the bot approved.
-  When a bot hasn't reviewed the latest commit yet, wait for it; for CodeRabbit, ask with a comment
-  `@coderabbitai review`, for Gemini `/gemini review`. Fix each finding on the branch, or answer it on the pull
+  When a bot hasn't reviewed the latest commit yet, wait for it, or ask with a comment: for Gemini
+  `/gemini review`, for CodeRabbit `@coderabbitai review`. Fix each finding on the branch, or answer it on the pull
   request saying why not; never resolve or dismiss a finding without a fix or an answer. A pull request is ready to
   merge (by the owner, or by you where the owner lets you) only when every bot's findings on the latest commit are fixed or
   answered. A finding in code already merged gets fixed in a new pull request.
