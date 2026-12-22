@@ -68,7 +68,7 @@ function mixTile(m) {
   const energy = m.energy === null ? "" : `<span class="mx-meter" title="Energy, against your library">Energy<span class="meter"><span class="done" style="width:${Math.round(m.energy * 100)}%"></span></span></span>`;
   // Its own cover, drawn by Siansa Beats (0.85). 0.90: on a plain tile it fades onto, not over its first song's cover
   // (two pictures one after the other was half of the flashing); that one only for a mix without a cover. Without
-  // its name on it: that's under it (1.3).
+  // its name on it: that's under it (1.4).
   const pic = m.cover ? `<span class="art mx-cover-tile">${mx.plain ? "" : `<img loading="lazy" decoding="async" alt="" src="${esc(m.cover)}&amp;size=300&amp;name=0"${first.id ? ` data-else="${esc(artUrl("cover", first.id, 300))}"` : ""} data-in data-miss="else">`}</span>`
     : art("cover", first.id, m.name, 300, "", first.artist);
   return `<a class="ar-album" href="#mixes=${esc(m.id)}">${pic}<b>${esc(m.name)}</b>` +
@@ -101,7 +101,7 @@ $("mx-parts").addEventListener("click", (e) => {
   void refreshMixes();
 });
 $("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; void refreshMixes(); } });
-$("mx-user").addEventListener("change", () => { mx.user = $("mx-user").value; void refreshMixes(); });
+$("mx-user").addEventListener("change", () => { pickListener($("mx-user").value); void refreshMixes(); });
 $("mx-back").addEventListener("click", () => { location.hash = "#mixes"; });
 // Mix settings (0.63): a page of its own. 0.89 (easier to find and set,
 // on small phone screens too): topics as tabs, each a few cards; a card is a mix
@@ -154,10 +154,16 @@ function mxTuned(line, d, by) {
   const same = (a, b) => Array.isArray(a) ? a.length === b.length && a.every((x, i) => x === b[i]) : a === b;
   return [line.on, ...line.more].filter((n) => by[n]).some((n) => !same(d.settings[n], by[n].default));
 }
+// Another listener was picked: an edit is sent for the listener the settings were read for, so they're read again, and a
+// first tap on Everything back was for the other one.
+function dropMixSettings() { mxSettings = null; mxResetAsked = 0; }
 async function loadMixSettings() {
-  const user = mx.data ? mx.data.user : "";
-  try { mxSettings = await api(`api/mixes/settings?user=${encodeURIComponent(user || "")}`); }
+  const user = mx.data ? mx.data.user : "", picked = mx.user;
+  let got;
+  try { got = await api(`api/mixes/settings?user=${encodeURIComponent(user || "")}`); }
   catch (e) { $("mx-set-note").textContent = e.message; return; }
+  if (picked !== mx.user) return;  // another listener was picked meanwhile: theirs are asked for
+  mxSettings = got;
   drawMixSettings();
 }
 // How often new mixes come, in words: "at most every 6 hours", "at most once a day", "at most every 3 days".
@@ -251,8 +257,10 @@ $("mx-set-reset").addEventListener("click", async () => {
 async function saveMixSettings(changes) {
   $("mx-set-note").textContent = "Saving…";
   try {
-    mxSettings = await api("api/mixes/settings", {method: "POST", body: JSON.stringify({user: mxSettings.user, settings: changes})});
+    const user = mxSettings.user, got = await api("api/mixes/settings", {method: "POST", body: JSON.stringify({user, settings: changes})});
     mx.seen.clear();
+    if (!mxSettings || mxSettings.user !== user) return;  // saved, and another listener is shown by now
+    mxSettings = got;
     drawMixSettings();
     $("mx-set-note").textContent = "Saved. Shows in your next mixes.";
     void refreshMixes();

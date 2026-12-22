@@ -85,7 +85,7 @@ FAMILIAR = 0.4  # the share of a mix that's the listener's own songs of that gro
 FRESH_DAYS = 45  # the songs around them weren't played for this long
 PER_ARTIST = 2
 # The covers drawn ahead for the mixes of now (0.90): for the page and the Siansa app, with
-# the name on them (1.3) and without.
+# the name on them (1.4) and without.
 COVERS_AHEAD = ((300, True), (300, False), (640, True), (640, False))
 COVERS_LOOKED = ((300, False),)  # of another time's mixes, made for the page's look (0.101): the one size it shows
 REPEAT_DAYS = 30
@@ -530,12 +530,12 @@ class Mixes:
         """The cover of ``user``'s kept mix ``key`` as JPEG bytes, ``size`` a side (one of :data:`beats.cover.SIZES`);
         None when no such mix is kept, or without Pillow. Drawn once for each look and size. Without its name on
         it when not ``named`` (0.86.1), for where the name stands beside it; ``colours`` as :func:`beats.cover.colour`
-        reads them (1.3); ``tiny`` for one shown small (1.3)."""
+        reads them (1.4); ``tiny`` for one shown small (1.4)."""
         found = self.kept(user, key)
         if not found:
             return None
         design = found[0].get("cover") or {}
-        if design.get("look") not in cover.LOOKS:  # kept before 1.3, with a style of its own
+        if design.get("look") not in cover.LOOKS:  # kept before 1.4, with a style of its own
             design = {"look": cover.look_of(None, key), "songs": found[0]["songs"][:cover.SONGS]}
         size = min(cover.SIZES, key=lambda s: abs(s - int(size)))
         name = found[0]["name"] if named else None
@@ -712,7 +712,7 @@ class Mixes:
                     seen.add(name.casefold())
                 mixes.append({k: v for k, v in m.items() if k != "signature"} |
                              {"sound_name": m["name"], "sound_about": m["about"], "key": key, "name": name, "about": about, "named": named,
-                              # Its cover: its group's look, from its own songs' pictures (1.3).
+                              # Its cover: its group's look, from its own songs' pictures (1.4).
                               "design": cover.design(cover.look_of(shelf["key"], m["id"]), m["songs"]), "covered": "beats",
                               "cover_named": bool(cover.said(name))})
             shelves.append(dict(shelf, mixes=mixes))

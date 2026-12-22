@@ -1,4 +1,4 @@
-"""1.3: a cover for each mix, drawn from its own songs' pictures in the look of its group, in the pictures' own colours or
+"""1.4: a cover for each mix, drawn from its own songs' pictures in the look of its group, in the pictures' own colours or
 in ones asked for, with its name on it or without."""
 
 import io
@@ -167,7 +167,7 @@ class TheCoversAddress(test_checks.Service):
         mixes = self.app.mixes
         key = "2026-12-07-daily 1"
         with mixes.store._write():
-            # Kept before 1.3, with a style of its own: drawn in the look of its group.
+            # Kept before 1.4, with a style of its own: drawn in the look of its group.
             mixes.store.db.execute("INSERT INTO kept_mixes (user, key, name, about, why, songs, made, cover) VALUES ('', ?, ?, '', '', '[]', ?, ?)",
                                    (key, "Velvet Undertow", mixes.now(), json.dumps({"style": "halftone", "hero": "artist", "inks": ["#112233"]})))
         if Image is not None:

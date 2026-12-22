@@ -60,11 +60,14 @@ class PageScriptTest(unittest.TestCase):
         self.assertEqual({b for _, b in menu} - sections, set())
         self.assertEqual(sections, views)
         # 0.83: eight entries. Your music, Settings and Activity hold the rest as tabs, and every tab opens something.
-        self.assertEqual([b for _, b in menu], ["overview", "libraries", "songs", "listening", "mixes", "loudness", "setup", "activity"])
+        # 1.3: the Portal is one of them, with Your Sound and the Time Machine as its tabs; Mixes opens from it.
+        self.assertEqual([b for _, b in menu], ["overview", "libraries", "songs", "portal", "listening", "loudness", "setup", "activity"])
         tabs = re.findall(r'\["(\w+)", "[^"]+"\]', page[page.index("const FAMILIES"):page.index("const TAB_OF")])
         parts = {x.split(":")[0].strip() for x in re.search(r"const SETUP_TABS = \{(.*?)\}", page).group(1).split(",")}
         self.assertEqual(set(tabs) - sections - parts, set())
-        self.assertEqual({"loudness", "keys", "genres", "voice", "similar", "blends", "report", "activity", "setup"} - set(tabs), set())
+        self.assertEqual({"portal", "machine", "loudness", "keys", "genres", "voice", "similar", "blends", "report", "activity", "setup"} - set(tabs), set())
+        portal = page[page.index('<section data-view="portal">'):page.index('<section data-view="portalmix">')]
+        self.assertIn('href="#mixes"', portal)  # Mixes left the menu: it opens from the Portal's daily mixes
         # Every part of Settings has a card, and every card a part; what was doubled is said once.
         self.assertEqual(set(re.findall(r'data-part="(\w+)"', page)), {"servers", "analysis", "ai", "access", "connect", "maintenance"})
         self.assertEqual(page.count("<button data-vocals-alone"), 1)  # under Settings only
@@ -82,13 +85,16 @@ class PageScriptTest(unittest.TestCase):
 
 
 class ListeningTabsTest(unittest.TestCase):
-    def test_four_tabs_on_one_line_and_settings_behind_the_cog(self):
-        """0.91.2: Listening's tabs are
-        four, as its one-line grid has four columns, and its settings open from the cog in the heading."""
+    def test_three_tabs_on_one_line_and_settings_behind_the_cog(self):
+        """0.91.2: Listening's tabs fit one line, as many as its grid has columns, and its settings open from the cog in
+        the heading. 1.3: three of them, the Time Machine being a part of the Portal with a page of its own."""
         page = web.whole("page")
         tabs = page[page.index('<div class="tm-tabs"'):page.index('<div class="card tm-empty"')]
-        self.assertEqual(re.findall(r'data-tab="(\w+)"', tabs), ["month", "profile", "machine", "discover"])
-        self.assertNotIn("repeat(5", "".join(re.findall(r"\.tm-tabs \{[^}]*\}", page)))
+        self.assertEqual(re.findall(r'data-tab="(\w+)"', tabs), ["month", "profile", "discover"])
+        self.assertNotIn("repeat(4", "".join(re.findall(r"\.tm-tabs \{[^}]*\}", page)))
+        machine = page[page.index('<section data-view="machine">'):page.index('<section data-view="listening">')]
+        self.assertIn('id="tm-years"', machine)
+        self.assertNotIn('data-tab="machine"', page)
         hero = page[page.index('<div class="tm-hero">'):page.index('<div class="tm-tabs"')]
         self.assertIn('id="tm-cog"', hero)
         self.assertIn('aria-label="Listening settings"', hero)

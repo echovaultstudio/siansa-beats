@@ -1,4 +1,4 @@
-"""Covers for the mixes, drawn here from each mix's own pictures (0.85, 1.3): one look for each group of mixes.
+"""Covers for the mixes, drawn here from each mix's own pictures (0.85, 1.4): one look for each group of mixes.
 
 - ``slices`` (For now): up to three of its albums' covers, cut side by side on a slant.
 - ``portrait`` (Made for you): the picture of the artist it has most of, running into the mix's colour.
@@ -40,7 +40,7 @@ RICH = 1.6  # the picked colour, made this much stronger
 
 
 def look_of(shelf, mix_id=""):
-    """The look of a group of mixes (``now``, ``daily`` or ``more``); for a mix kept before 1.3, by its id."""
+    """The look of a group of mixes (``now``, ``daily`` or ``more``); for a mix kept before 1.4, by its id."""
     if shelf in SHELVES:
         return SHELVES[shelf]
     return "slices" if "now-" in mix_id else "portrait" if "daily-" in mix_id else "circle"
@@ -226,7 +226,7 @@ def _portrait(covers, artists, three, ground, top):
     # The mix's colour washes in from the bottom left; the face stays as it is.
     a, g = np.asarray(img, np.float32), np.asarray(ground, np.float32)
     y, x = np.mgrid[0:N, 0:N].astype(np.float32) / N
-    k = (np.clip((y + (1 - x) * 0.25 - 0.45) / 0.75, 0, 1) ** 1.3 * (0.6 if top else 0.8))[..., None]
+    k = (np.clip((y + (1 - x) * 0.25 - 0.45) / 0.75, 0, 1) ** 1.4 * (0.6 if top else 0.8))[..., None]
     img = Image.fromarray(np.clip(a * (1 - k) + np.clip(g * 1.25, 0, 255) * (0.55 + 0.9 * a.mean(2, keepdims=True) / 255) * k, 0, 255).astype(np.uint8))
     return _fade(img, ground, top - 0.22, min(top + 0.05, 1 - up / N - 0.01)) if top else img
 

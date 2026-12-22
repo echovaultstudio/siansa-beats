@@ -314,13 +314,27 @@ its listens to a ListenBrainz server can send them here, each listener with a to
 Settings › Other apps). That brings in Navidrome, Jellyfin with its ListenBrainz add-on, and through Pano Scrobbler
 on Android, Spotify, Apple Music and any other app on the phone. See [Scrobbling from other apps (ListenBrainz)](#scrobbling-from-other-apps-listenbrainz).
 
+**The Portal (1.3.0).** A new page, first under Your listening, with two parts. **Your Sound** shows what a stretch
+of your listening is made of (the last 90 days, the last year, or all of it) as things to play: your daily mixes; your
+**sides**, the few kinds of music you play most, each with its share of your plays, its tempo and when you mostly play
+it; a **sound map** of your most played songs, the ones that sound alike together, with where all of it sits and where
+the last 30 days do; **where you're heading** (the last 30 days against the stretch before them: tempo, energy and
+mood) with **Next steps**, a mix one step further that way, mostly of songs you've played little; **then and now**
+(this month beside the same month a year ago); **forgotten favourites**; **your times** (the parts of the week you
+listen in most); and **play from your charts** (your most played genres, each as a mix of it nearest your own sound).
+Every mix opens its songs, is new each day, and is kept and given a cover as the mixes are. The **Time Machine** is the
+Portal's second part: it was a part of Listening, and works as before. Mixes left the menu and opens from the top
+of the Portal (All mixes and their settings). The Siansa app reads the same from
+`GET /api/v1/portal?user=&tz=&range=&at=&size=` (`features.portal` in the capabilities; `range` is `90`, `year` or
+`all`): `beats/portal.py`.
+
 **A copy of the database every day (1.2.0).** Your listens, the mixes' history and everything analysed live in one
 file, `beats.db`. Siansa Beats now makes a copy of it once a day into `db-copies` in the data folder, checks the copy,
 and keeps the newest three. Nothing waits while it's made. See [Copies of the database](#copies-of-the-database).
 
-**One look for each group of mixes (1.3.0).** Mix covers are drawn anew, from the mix's own pictures: **For now** as
+**One look for each group of mixes (1.4.0).** Mix covers are drawn anew, from the mix's own pictures: **For now** as
 three of its albums' covers cut side by side, **Made for you** as the picture of the artist it has most of, running
-into a colour, and **Your sound** as its artists in discs, the first one big in the middle. The colour is picked from
+into a colour, and **Your sound**, and the Portal's mixes, as their artists in discs, the first one big in the middle. The colour is picked from
 the pictures; a black and white one leaves it to the next with a colour. A cover can have the mix's name on it in
 large letters, always on plain colour (Latin, Greek and Cyrillic letters; other names go without). There's nothing to
 set any more: the **Covers** tab of Mix settings, with its nine cover styles and **Designed by AI**, is gone, and the
@@ -499,7 +513,7 @@ longer shows Listening's artist picture: it has two colours of its own, a differ
 say) the leftovers of the other analyses are listed under *Leftovers to clear (no song is removed)*, and the button
 says **Clear leftovers**.
 
-**Mix settings made easy, and a cover style for each group (0.89; the cover styles until 1.3).** Mixes › **Mix settings** is now five tabs,
+**Mix settings made easy, and a cover style for each group (0.89; the cover styles until 1.4).** Mixes › **Mix settings** is now five tabs,
 *Mixes*, *Covers*, *Songs*, *Timing* and *Siansa app*, each a few cards whose settings are always in view: a switch, a
 number with − and + a finger wide, a slider. Nothing has to be opened first, each change is saved as it's made, a
 changed card has its own **Reset**, and **Make the mixes again** stays at the foot of the screen. It's made for a small
@@ -511,7 +525,7 @@ each. A cover choice changes the picture only: the songs of the mix stay. The on
 For now's and Made for you's now. The small pictures are drawn by Siansa Beats from made-up art
 (`GET /api/mixes/cover-samples`).
 
-**A cover style for each mix (0.88, until 1.3).** Under Mixes › Settings › **Covers** each mix that's always there has its own
+**A cover style for each mix (0.88, until 1.4).** Under Mixes › Settings › **Covers** each mix that's always there has its own
 style, and every other mix shares one. Four styles came with it: **Artist collage** (up to ten artists' pictures as
 overlapping discs), **Albums and artists** (albums as tilted cards, artists as discs, on colour and lines), **Black
 and white mosaic** (covers in black and white with one tile of colour) and **Cover burst** (covers flying out from
@@ -520,7 +534,7 @@ albums and artists, Deep cuts the mosaic, New for you the burst; Forgotten artis
 for the mix" (the AI's choice, or Siansa Beats' own). A style made of many pictures asks the music server for more
 of the mix's songs (up to 40) the first time.
 
-**Covers from the mix's own art (0.87, drawn otherwise since 1.3).** A mix's cover is now made from its own pictures: up to four different
+**Covers from the mix's own art (0.87, drawn otherwise since 1.4).** A mix's cover is now made from its own pictures: up to four different
 covers of its first songs' albums and its first artist's picture, as your music server has them (fetched once and
 kept in the data folder, as for Listening), in colours read from those pictures. Five styles: **duotone** (one picture
 in two inks), **collage** (three covers overlapped on bold colour), **backdrop** (a cover on its own blur),
@@ -531,7 +545,7 @@ the style, whether the artist or a cover leads, and inks of its own if it wants 
 for the mix here. A mix whose songs have no pictures, or whose server is away, gets the plain shapes cover described
 next; mixes kept before 0.87 get a style too.
 
-**Covers for the mixes (0.85, drawn otherwise since 1.3).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
+**Covers for the mixes (0.85, drawn otherwise since 1.4).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
 a few plain shapes (circles, rings, bars, waves, lines, triangles), with the mix's name across the bottom. There's no
 image model: drawing one takes well under a second on any machine, with no GPU and nothing to download. The design
 comes from the AI set up under Settings › AI when there is one (asked once for the mixes it just named, with each
@@ -1269,6 +1283,27 @@ again, and the app keeps its key.
 
 A key for the app needs the page to have a password (without one the page is open to your home network only, and the
 app needs no key there), and goes when the password is removed.
+
+### Reaching it from outside your home
+
+Siansa Beats is made for a home network. Its web server is Python's own: simple and fine at home, but not built to
+face the internet by itself, and it speaks plain HTTP, so the page's password and the apps' keys cross the network
+unencrypted. To reach it from elsewhere, use one of these, and don't open its port (8090) on the router:
+
+- **A VPN into your home** (WireGuard, Tailscale): nothing is open to the internet. With a VPN that gives you an
+  address of your home network (WireGuard set up that way), Siansa Beats sees you as at home. Tailscale's own
+  addresses (`100.64.0.0/10`) don't count as home: set a password, and add a TV or phone (its QR code or **Add this
+  phone**) while on the home network itself.
+- **A reverse proxy with HTTPS** in front of it (Caddy, Traefik, nginx): only the proxy is reachable from outside, and
+  it encrypts everything. Have it pass on `X-Forwarded-For`, so Siansa Beats can tell requests from the internet from
+  those at home, and set a password on the page first (Settings › Access).
+
+Either way, set a password: without one, the page and its API answer only your home network. The page's password
+doesn't cover these, which have rules of their own:
+
+- `/api/health` (the version, the beat model's name and whether it's loaded) answers anyone.
+- `/apis/listenbrainz/`, for other apps' listens, says what it is to anyone and takes listens with a listener's token.
+- The OpenSubsonic side (`/rest/`) asks for a login of your music server on every call.
 
 ### Copies of the database
 
