@@ -36,8 +36,8 @@ jobs:
       # -P (not -I) below: the tests need the user site, where numpy and scipy are installed.
       - name: numpy, for the style model's input and the loudness
         run: |
-          python3 -m pip install --only-binary :all: --break-system-packages --user numpy==1.26.4 cryptography==43.0.3 \
-            || python3 -m pip install --only-binary :all: --user numpy==1.26.4 cryptography==43.0.3
+          python3 -m pip install --only-binary :all: --break-system-packages --user numpy==1.26.4 cryptography==51.0.1 \
+            || python3 -m pip install --only-binary :all: --user numpy==1.26.4 cryptography==51.0.1
       - name: Tempo, bars and the comparison
         run: cd beats && python3 -P tests/test_grid.py
       - name: Bars, phrases, where the beat locks in, and each end's sound
@@ -82,7 +82,7 @@ jobs:
         run: cd beats && python3 -P tests/test_memory.py
       - name: The listening history (0.29), its exports and Last.fm
         run: |
-          python3 -m pip install --quiet --only-binary :all: --break-system-packages --user pillow==11.3.0 || python3 -m pip install --quiet --only-binary :all: --user pillow==11.3.0
+          python3 -m pip install --quiet --only-binary :all: --break-system-packages --user pillow==13.0.0 || python3 -m pip install --quiet --only-binary :all: --user pillow==13.0.0
           cd beats && python3 -P tests/test_listens.py && python3 -P tests/test_listenbrainz.py
       - name: The page's script parses
         run: cd beats && python3 -P tests/test_page_script.py
@@ -125,7 +125,7 @@ jobs:
           python-version: "3.12"
       - name: numpy and ffmpeg (for making the test library)
         run: |
-          python3 -m pip install --quiet --only-binary :all: --break-system-packages --user numpy==1.26.4 imageio-ffmpeg==0.6.0 cryptography==43.0.3
+          python3 -m pip install --quiet --only-binary :all: --break-system-packages --user numpy==1.26.4 imageio-ffmpeg==0.6.0 cryptography==51.0.1
           echo "FFMPEG=$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" >> "$GITHUB_ENV"
       - name: Start Navidrome, Emby and Jellyfin with the test library
         env:
