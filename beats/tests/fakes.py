@@ -172,12 +172,17 @@ class FakeServer:
                 albums = sorted({(str(s.get("library", "1")), s.get("album", "Test")) for s in songs})
                 if method == "getAlbumList2":
                     start, size = int(q.get("offset", 0)), int(q.get("size", 10))
+                    if q.get("type") == "frequent":  # the albums with plays, the most played first
+                        plays = {a: sum(fake.played.get(s["id"], 0) for s in songs
+                                        if (str(s.get("library", "1")), s.get("album", "Test")) == a) for a in albums}
+                        albums = sorted((a for a in albums if plays[a]), key=lambda a: -plays[a])
                     return self.subsonic({"albumList2": {"album": [{"id": f"al-{lib}-{a}", "name": a}
                                                                    for lib, a in albums[start:start + size]]}})
                 if method == "getAlbum":
                     lib, _, name = q.get("id", "").removeprefix("al-").partition("-")
                     return self.subsonic({"album": {"id": q.get("id"), "song": [
-                        entry(s) for s in fake.songs
+                        {**entry(s), **({"playCount": fake.played[s["id"]]} if s["id"] in fake.played else {})}
+                        for s in fake.songs
                         if s.get("album", "Test") == name and str(s.get("library", "1")) == lib]}})
                 if method == "getSong":
                     if q.get("id") not in by_id:

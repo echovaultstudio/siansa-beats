@@ -158,6 +158,7 @@
     if (path === "api/discover") return ok(discoverDemo());
     if (path === "api/mixes" && !q.get("part") && mixesTurn) return ok(covered(answers["mixes:again"][(mixesTurn - 1) % answers["mixes:again"].length]));
     if (path === "api/mixes" && key in answers) return ok(covered(answers[key]));
+    if (path === "api/portal" && key in answers) return ok(covered(answers[key]));
     if (path === "api/voice/songs") {
       const whole = answers[`api/voice/songs?limit=1000&line=${q.get("line")}&offset=0&order=${q.get("order")}`];
       if (!whole) return miss(key);

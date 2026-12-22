@@ -259,6 +259,13 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 return self._json(app.ai.settings())
             if path == "/api/mixes/settings":  # what goes into a listener's mixes (0.56): ?user=
                 return self._json(app.mix_settings_of((query.get("user") or [None])[0]))
+            if path == "/api/portal":  # the page's Portal (1.3): ?user=&tz=&range=
+                from . import portal as portal_module
+
+                stretch = (query.get("range") or [None])[0]
+                if stretch and stretch not in portal_module.RANGES:
+                    return self._error(HTTPStatus.BAD_REQUEST, "range: " + ", ".join(portal_module.RANGES))
+                return self._json(app.portal_for((query.get("user") or [None])[0], (query.get("tz") or [None])[0], None, server, stretch))
             if path == "/api/mixes":  # the page's Mixes (0.53): ?user=&tz=&part=&days=
                 return self._json(app.mixes_for((query.get("user") or [None])[0], (query.get("tz") or [None])[0], None, server,
                                                 part=(query.get("part") or [None])[0], days=(query.get("days") or [None])[0]))

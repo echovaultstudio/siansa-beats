@@ -270,6 +270,9 @@ class App:
 
         self.ai = Ai(self.store, self.vault)  # names the mixes (0.54), with the AI service set on the page
         self.mixes = Mixes(self.store, self.sound, self.listens, self.traits, self.arousal, ai=self.ai)
+        from .portal import Portal
+
+        self.portal = Portal(self.mixes, self.config.model)  # a stretch of the listening as things to play (1.3)
         self.rest = rest.Rest(self)  # the OpenSubsonic side (0.70)
         from .listenbrainz import ListenBrainz
 
@@ -505,6 +508,17 @@ class App:
                                  lat, lon, part, days, size or mixes_module.SIZE, weather)
         return {"listeners": self.mixes.listeners(), "parts": [{"key": key, "said": name, "hours": mixes_module.hours(key)}
                                                                for key, name, _, _ in mixes_module.PARTS], **answer}
+
+    def portal_for(self, user=None, tz=None, at=None, server=None, stretch=None, size=None):
+        """``user``'s Portal (:meth:`beats.portal.Portal.make`; the listener Listening shows first without one) from
+        ``server``'s songs, on the clock of ``tz`` (the one Listening last used without one). With ``"listeners"``:
+        who one can be made for, and ``"ranges"``: the stretches there are."""
+        from . import portal as portal_module
+
+        answer = self.portal.make(user or self.default_listener(), tz or self._listening_zone, at,
+                                  self.only(server or self.servers.default_id), stretch or portal_module.DEFAULT_RANGE,
+                                  size or mixes_module.SIZE)
+        return {"listeners": self.mixes.listeners(), "ranges": list(portal_module.RANGES), **answer}
 
     def sound_status(self, server=None):
         """How much of ``server``'s music has its sound here."""

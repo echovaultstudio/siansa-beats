@@ -1865,6 +1865,84 @@
         }
       }
     },
+    "/api/v1/portal": {
+      "get": {
+        "summary": "The Portal (1.3): a stretch of a listener's listening as things to play",
+        "description": "What the listener's listening of a stretch (the last 90 days, the last year, or all of it) is made of: its sides (the kinds of music played most, each a mix), where it's heading (the last 30 days against the stretch before them, with Next steps, a mix one step further), then and now (this month beside the same month a year earlier), forgotten favourites, the parts of the week listened in most, the genres played most, and a map of the songs played most. Every mix is kept as /api/v1/mixes' are (its key, its cover). The same all day; with too little listening the lists are empty.",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "description": "The listener (the music server's user name the app scrobbles as)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "description": "The listener's time zone (IANA name)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "description": "The stretch looked at",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "90",
+                "year",
+                "all"
+              ],
+              "default": "90"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "The moment it's made for, seconds since 1970 (now without one)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Songs in a mix",
+            "schema": {
+              "type": "integer",
+              "minimum": 8,
+              "maximum": 100,
+              "default": 40
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Portal, each song by the named server's id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Portal"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something was missing or wrong: {\"error\": why}"
+          },
+          "401": {
+            "description": "The password or API key is needed"
+          }
+        }
+      }
+    },
     "/api/v1/mixes": {
       "get": {
         "summary": "Mixes made for a listener from their own listening: by when they listen, what they listen to and the light outside",
@@ -3011,6 +3089,292 @@
                     "type": "number"
                   }
                 }
+              }
+            }
+          }
+        }
+      },
+      "Portal": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "user": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer"
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "range": {
+            "type": "string",
+            "enum": [
+              "90",
+              "year",
+              "all"
+            ]
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The stretch in days; null for all"
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "listens": {
+            "type": "integer"
+          },
+          "songs": {
+            "type": "integer"
+          },
+          "sides": {
+            "type": "array",
+            "description": "The kinds of music played most in the stretch, the most played first",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Mix"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "share": {
+                      "type": "number",
+                      "description": "Its share of the plays, 0 to 1"
+                    },
+                    "tempo": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Its middle tempo, beats a minute"
+                    },
+                    "when": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The part of the week it's mostly played in",
+                      "properties": {
+                        "part": {
+                          "type": "string"
+                        },
+                        "days": {
+                          "type": "string"
+                        },
+                        "said": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "heading": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The last 30 days against the stretch before them",
+            "properties": {
+              "said": {
+                "type": "string",
+                "description": "The move in words: \"Faster, darker\"; \"Steady\" for none"
+              },
+              "tempo": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "description": "Before, then after; null where not known"
+              },
+              "energy": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "description": "Before, then after; null where not known"
+              },
+              "mood": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "description": "Before, then after; null where not known"
+              },
+              "mix": {
+                "$ref": "#/components/schemas/Mix"
+              }
+            }
+          },
+          "then_now": {
+            "type": "array",
+            "description": "Two months, the earlier first; empty without two",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "year": {
+                  "type": "integer"
+                },
+                "month": {
+                  "type": "integer"
+                },
+                "tempo": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "energy": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "mood": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "mix": {
+                  "$ref": "#/components/schemas/Mix"
+                }
+              }
+            }
+          },
+          "forgotten": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mix"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Songs played often and not for a long time"
+          },
+          "times": {
+            "type": "array",
+            "description": "The parts of the week listened in most, the busiest first",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string"
+                },
+                "days": {
+                  "type": "string"
+                },
+                "said": {
+                  "type": "string"
+                },
+                "hours": {
+                  "type": "string"
+                },
+                "share": {
+                  "type": "number"
+                },
+                "mix": {
+                  "$ref": "#/components/schemas/Mix"
+                }
+              }
+            }
+          },
+          "charts": {
+            "type": "array",
+            "description": "The genres played most, each as a mix of it nearest the listener's sound",
+            "items": {
+              "type": "object",
+              "properties": {
+                "genre": {
+                  "type": "string"
+                },
+                "share": {
+                  "type": "number"
+                },
+                "mix": {
+                  "$ref": "#/components/schemas/Mix"
+                }
+              }
+            }
+          },
+          "map": {
+            "type": "object",
+            "description": "The songs played most, flat on a page (0 to 1 each way)",
+            "properties": {
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "side": {
+                      "type": "integer",
+                      "description": "Which of sides it's in, from 0; -1 for none"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "all": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number"
+                },
+                "description": "Where the stretch's listening sits"
+              },
+              "now": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number"
+                },
+                "description": "Where the last 30 days' sits"
               }
             }
           }
