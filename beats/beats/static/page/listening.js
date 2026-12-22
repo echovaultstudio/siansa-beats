@@ -774,7 +774,7 @@ $("tm-memory").addEventListener("change", async () => {
 // One listener for Listening, both parts of the Portal and the mixes: picked on any of them, it's theirs on all.
 function pickListener(user) {
   tm.user = pt.user = mx.user = user;
-  tm.year = tm.month = null; tm.picked = false; pt.data = mx.data = null;
+  tm.year = tm.month = null; tm.picked = false; pt.data = mx.data = mxSettings = null;  // the settings too: an edit is sent for the listener they were read for
   $("tm-import-user").value = user;
 }
 for (const id of ["tm-user", "lt-user"]) $(id).addEventListener("change", () => { pickListener($(id).value); void refreshListening(); });

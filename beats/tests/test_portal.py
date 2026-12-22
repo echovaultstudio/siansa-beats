@@ -4,6 +4,7 @@ forgotten favourites, the times of the week, the charts and a map."""
 import os
 import sys
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -162,6 +163,26 @@ class ThePortal(Library):
         after = self.portal.make("max", TZ, stretch="all")["sides"]
         share = lambda sides: next(s["share"] for s in sides if self.kinds_of(s) == {"rock"})  # noqa: E731
         self.assertLess(share(after), share(before))
+
+    def test_songs_past_the_map_count_to_the_side_they_sound_like(self):
+        self.listened()
+        with mock.patch.object(P, "MAP_SONGS", 45):  # half of the 90 songs played
+            made = self.portal.make("max", TZ, stretch="all")
+        self.assertEqual(len(made["map"]["points"]), 45)
+        self.assertAlmostEqual(sum(s["share"] for s in made["sides"]), 1.0, places=2)
+        self.assertEqual([s["share"] for s in made["sides"]], sorted((s["share"] for s in made["sides"]), reverse=True))
+
+    def test_a_skipped_song_isnt_a_find_of_then_and_now(self):
+        self.listened()
+        self.play("rock", "2025-11-12 19:00", times=2)  # a month a year ago to compare with
+        first = self.portal.make("max", TZ, stretch="all")["then_now"]
+        finds = [s["id"] for x in first for s in x["mix"]["songs"] if not s["own"]]
+        self.assertTrue(first)
+        for song in finds[:3]:
+            self.listens.add_skips("max", [{"id": song, "at": at("2026-11-16 19:00")}] * 4)
+        again = self.portal.make("max", TZ, stretch="all")["then_now"]
+        left = {s["id"] for x in again for s in x["mix"]["songs"] if not s["own"]}
+        self.assertFalse(left & set(finds[:3]))
 
     def test_a_stretch_with_nothing_earlier_tells_no_move(self):
         self.play("techno", "2025-11-10 21:00", times=4)  # long before the 90 days

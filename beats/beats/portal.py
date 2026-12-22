@@ -257,19 +257,28 @@ class Portal:
         if len(window) >= mixes_module.ENOUGH:
             k = min(SIDES, len(window) // mixes_module.GROUP)
             found = mixes._grouped(window, MAP_SONGS, k, least=min(2, k, len(window) // mixes_module.KIND))
-            total = max(1e-9, sum(window.values()))  # every play of the stretch, those of songs off the map too
-            for n, (own, own_w, centre, reach) in enumerate(found):
+            # Every song of the stretch counts to a side, not only those the sides are found from: the rest go to the side
+            # they sound most like, so the shares are of all the plays.
+            whole = [set(map(int, own)) for own, _, _, _ in found]
+            rest = np.array(sorted(set(window) - set().union(*whole)), int)
+            if len(rest) and found:
+                nearest = np.argmax(self.sound.matrix[rest] @ np.array([centre for _, _, centre, _ in found]).T, axis=1)
+                for row, n in zip(rest, nearest):
+                    whole[int(n)].add(int(row))
+            plays = [sum(window[row] for row in rows) for rows in whole]
+            total = max(1e-9, sum(window.values()))
+            for n in sorted(range(len(found)), key=lambda n: (-plays[n], n)):  # the most played first
+                (own, own_w, centre, reach), members = found[n], whole[n]
                 picked = fill(centre, list(map(int, own)), stale, server, size, seed(f"side-{n}"), reach=reach)
                 if len(picked) < mixes_module.A_FEW:
                     continue
                 like = mixes._like(own[:60], own_w[:60])
                 side = mixes._mix(f"side-{len(answer['sides']) + 1}", picked, "Like " + mixes_module._and(like["artists"]) + "." if like["artists"] else "",
                                   taken, like=like, used=used, turn=n + 1)
-                members = set(map(int, own))
                 slots = {slot: sum(w for row, w in rows.items() if row in members) for slot, rows in tally["slots"].items()}
                 when = max(slots, key=lambda slot: (slots[slot], slot)) if any(slots.values()) else None
                 x, y = place(centre)
-                side.update(share=round(float(own_w.sum()) / total, 3), tempo=self._tempo(own, own_w), x=x, y=y,
+                side.update(share=round(plays[n] / total, 3), tempo=self._tempo(own, own_w), x=x, y=y,
                             when=when and {"part": when[0], "days": when[1], "said": slot_name(*when)})
                 for row in members:
                     side_of[row] = len(answer["sides"])
@@ -315,7 +324,7 @@ class Portal:
                 continue
             rows, w = self._top(weights, mixes_module.SOUND_OF)
             centre, reach = mixes._middle(rows, w)
-            picked = fill(centre, list(map(int, rows)), set(), server, size, seed(which), familiar=0.7, reach=reach, lately={})
+            picked = fill(centre, list(map(int, rows)), passed, server, size, seed(which), familiar=0.7, reach=reach, lately={})
             if len(picked) < mixes_module.A_FEW:
                 continue
             like = mixes._like(rows, w)

@@ -164,9 +164,12 @@ function mxTuned(line, d, by) {
   return [line.on, ...line.more].filter((n) => by[n]).some((n) => !same(d.settings[n], by[n].default));
 }
 async function loadMixSettings() {
-  const user = mx.data ? mx.data.user : "";
-  try { mxSettings = await api(`api/mixes/settings?user=${encodeURIComponent(user || "")}`); }
+  const user = mx.data ? mx.data.user : "", picked = mx.user;
+  let got;
+  try { got = await api(`api/mixes/settings?user=${encodeURIComponent(user || "")}`); }
   catch (e) { $("mx-set-note").textContent = e.message; return; }
+  if (picked !== mx.user) return;  // another listener was picked meanwhile: theirs are asked for
+  mxSettings = got;
   drawMixSettings();
   if (!mxSamples) {  // the small pictures of each style, once; the choices are named without them
     try { mxSamples = (await api("api/mixes/cover-samples")).samples || {}; drawMixSettings(); } catch (e) { mxSamples = {}; }
