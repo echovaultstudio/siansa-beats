@@ -28,18 +28,21 @@ The web pages (`beats/beats/static/`) follow the design set shared with the app,
   `deploy/beats-readme-shots.py`) and the READMEs' words up to date on `main`, and changes nothing under `beats/beats/`.
 - Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
   README for anything a user would notice.
-- **Read the review bot's review in full before merging, every time.** An AI review bot reviews every pull request:
-  Cubic now (Gitar or CodeRabbit at other times; follow whichever is installed). Cubic reviews each new pull request
-  and each new push by itself. Read its summary and every inline comment, each one opened, not only the headline,
-  nitpicks and suggestions included. A green check doesn't mean it approved. Fix each finding on the branch, or
-  answer it on the pull request saying why not; never resolve or dismiss a finding without a fix or an answer.
-- **Only the latest commit counts.** A fix can bring a new problem, so after each push of fixes, wait for the bot's
-  review of that new commit and deal with it the same way. If it hasn't reviewed the latest commit, ask the installed bot with a
-  comment: Cubic `@cubic-dev-ai review` (full) or `@cubic-dev-ai incremental review` (changes since its last review),
-  CodeRabbit `@coderabbitai review`, Gitar the command its own comment gives. A pull request is ready to merge (by the owner, or by you where the owner lets you) only when the bot's review of the
-  latest commit has no open findings: each one fixed or answered. Findings dealt with on an older commit don't make a
-  newer one clean. A finding in code already merged gets fixed in a new pull request.
-- **At most three review rounds for small findings.** When, after three rounds of fixes, the bot still finds only
+- **Read every AI review in full before merging, every time, whichever bot wrote it.** The review bots change from time
+  to time; this rule doesn't. Look at the pull request itself for who reviewed it (its reviews, inline comments,
+  conversation comments and checks), not at a name in this file, and when several bots are installed, read them all.
+  Read each summary and every inline comment, each one opened, not only the headline, nitpicks and suggestions
+  included. A green check or a high score doesn't mean it approved. Fix each finding on the branch, or answer it on the
+  pull request saying why not; never resolve or dismiss a finding without a fix or an answer.
+- **Only the latest commit counts.** A fix can bring a new problem, so after each push of fixes, wait for the review of
+  that new commit and deal with it the same way. When no bot has reviewed the latest commit, ask an installed one with
+  the command its own comment or its documentation gives (Greptile `@greptileai review`, Cubic `@cubic-dev-ai review`,
+  CodeRabbit `@coderabbitai review`). A review that was skipped, failed or stopped at the bot's limit is no review: ask
+  another installed bot, else leave the pull request open and tell the owner. A merge of `dev` into the branch that
+  needed no change by hand needs no new review. A pull request is ready to merge (by the owner, or by you where the owner
+  lets you) only when the latest commit's reviews have no open findings: each one fixed or answered. Findings dealt with
+  on an older commit don't make a newer one clean. A finding in code already merged gets fixed in a new pull request.
+- **At most three review rounds for small findings.** When, after three rounds of fixes, the bots still find only
   nitpicks (wording, style, naming, small refactors), stop: list what's left in the pull request comment and leave
   the call to the owner. Bugs, security findings and failed checks are never left this way: they always get fixed.
 - Add every change to the running list, issue 69 in `echovaultstudio/siansa-dev`, under today's date (**Siansa Beats**).
