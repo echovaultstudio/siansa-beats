@@ -1513,7 +1513,7 @@ class ServiceTest(Service):
         self.call("/api/genres/rules", "POST", {"tags": False})  # the sound alone: t96w is tagged Pop
         self.assertEqual(set(self.call("/api/genre?name=Trance")["ids"]), {"t140", "t96w"})  # still there meanwhile
         # The switch is shown while it runs (0.40.1): marking, then hearing, then gone when every song is heard.
-        end = time.time() + 20
+        end = time.time() + 90  # done in a second or two alone; with every test file at once and coverage, far longer
         seen = set()
         while time.time() < end:
             styles = self.call("/api/status")["styles"]
