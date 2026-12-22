@@ -23,9 +23,9 @@ STATIC = os.path.join(HERE, "static")
 PAGES = {
     "page": {
         "css": ["page/base.css", "page/listening.css", "page/lists.css", "page/settings.css", "page/scale.css",
-                "page/mixes.css", "page/voice.css"],
+                "page/mixes.css", "page/portal.css", "page/voice.css"],
         "js": ["page/core.js", "page/browse.js", "page/libraries.js", "page/song.js", "page/clean.js", "page/work.js",
-               "page/servers.js", "page/menu.js", "page/mixes.js", "page/listening.js", "page/genres.js", "page/log.js",
+               "page/servers.js", "page/menu.js", "page/mixes.js", "page/portal.js", "page/listening.js", "page/genres.js", "page/log.js",
                "page/overview.js", "page/setup.js", "page/loudness.js", "page/sound.js", "page/similar.js"],
     },
     "signin": {"css": ["signin.css"], "js": ["signin.js"]},
