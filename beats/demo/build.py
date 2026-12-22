@@ -9,9 +9,7 @@ it that answers from those (demo/shim.js). So the demo is always the page of thi
     python3 demo/build.py --serve [port]          the made-up service itself, to look at (default 8091)
 """
 
-import base64
 import datetime
-import io
 import json
 import os
 import random
@@ -321,7 +319,7 @@ def record(base, app, songs):
         return value
 
     for path in ("/api/status", "/api/libraries", "/api/bad-blends", "/api/analysis/checks", "/api/clean/preview", "/api/mixes/settings",
-                 "/api/mixes/cover-samples", "/api/ai", "/api/listens/import", "/api/genres", "/api/genres/rules", "/api/vocals", "/api/beats/follow", "/api/style/models", "/api/loudness", "/api/voice",
+                 "/api/ai", "/api/listens/import", "/api/genres", "/api/genres/rules", "/api/vocals", "/api/beats/follow", "/api/style/models", "/api/loudness", "/api/voice",
                  "/api/servers", "/api/devices", "/api/backups", "/api/v1/capabilities", "/api/log?after=0&limit=1000"):
         keep(path)
     # The table: every song once, and which of them each of the page's filters shows.
@@ -366,7 +364,7 @@ def record(base, app, songs):
             if isinstance(cover, str) and cover.startswith("api/mixes/cover/"):
                 if cover not in drawn:
                     try:
-                        picture = pictures.small(call(base, "/" + cover + "&size=300", raw=True)[1], 240)
+                        picture = pictures.small(call(base, "/" + cover + "&size=300&name=0", raw=True)[1], 240)
                         if picture not in kept:
                             kept.append(picture)
                         drawn[cover] = f"demo-cover:{kept.index(picture)}"
@@ -501,7 +499,7 @@ def write(out, answers, details, at, name="beats-demo"):
 ADDRESSES = {
     # answered from what the made-up service said
     "answered": {"api/status", "api/libraries", "api/bad-blends", "api/analysis/checks", "api/clean/preview", "api/mixes/settings",
-                 "api/mixes/cover-samples", "api/ai", "api/listens/import", "api/genres", "api/genres/rules", "api/vocals", "api/beats/follow", "api/style/models", "api/loudness", "api/voice",
+                 "api/ai", "api/listens/import", "api/genres", "api/genres/rules", "api/vocals", "api/beats/follow", "api/style/models", "api/loudness", "api/voice",
                  "api/servers", "api/log", "api/songs", "api/songs/", "api/browse", "api/listens", "api/listens/profile", "api/listens/artist",
                  "api/mixes", "api/voice/songs", "api/v1/similar/", "api/devices", "api/backups"},
     # made in the browser: pictures drawn, a sound for each song
@@ -542,14 +540,6 @@ def build(out, name="beats-demo"):
         answers, details = record(base, app, songs)
         # The page's pictures: each album's cover and each artist's picture, small, by the name the shim asks with.
         answers["pictures"] = {name: pictures.small(data) for name, data in fake.demo_pictures.items()}
-        # Each cover style's small picture (Mix settings), as WebP too, at the size the service drew it.
-        from PIL import Image
-
-        samples = answers.get("api/mixes/cover-samples", {}).get("samples", {})
-        for style, address in samples.items():
-            drawn = base64.b64decode(address.split(",", 1)[1])
-            with Image.open(io.BytesIO(drawn)) as image:
-                samples[style] = pictures.small(drawn, image.width)
         answers["api/discover"] = discover()
         fresh = app.vocals.status(fresh=True)
         return write(out, tidy(answers, {k: fresh[k] for k in ("separated", "none", "failed", "waiting")}, fake.url), details, at, name)

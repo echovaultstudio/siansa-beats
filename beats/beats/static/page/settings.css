@@ -20,21 +20,6 @@
 .mx-step input { width: 2.6em; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
 .mx-step input::-webkit-inner-spin-button, .mx-step input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .mx-unit { flex: none; padding-right: 4px; font-size: 0.8125rem; color: var(--faint); }
-.mx-covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; padding: 0 0 12px; margin: 0 -4px; }
-.mx-cover { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 4px 4px 8px; border-radius: 12px; border: 2px solid transparent; background: none;
-  font-size: 0.75rem; line-height: 1.25; text-align: center; color: var(--muted); }
-.mx-cover:hover { border-color: var(--line-strong); }
-.mx-cover-pic { display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--raised-2); color: var(--amber-text); place-items: center; }
-.mx-cover-pic > img { grid-column: 1 / -1; width: 100%; height: 100%; object-fit: cover; display: block; }
-.mx-cover-pic.quad > img { grid-column: auto; }
-.mx-cover-pic > svg { grid-column: 1 / -1; width: 55%; height: 55%; }
-.mx-cover[aria-checked=true] { border-color: var(--amber); color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--amber) 12%, transparent); }
-.mx-own { border-top: 1px solid var(--line); }
-.mx-own summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; list-style: none; cursor: pointer; font-size: 0.9375rem; border-radius: 8px; }
-.mx-own summary::-webkit-details-marker { display: none; }
-.mx-own summary .mx-cover-pic { flex: none; width: 40px; }
-.mx-own summary::after { content: "›"; flex: none; width: 32px; text-align: center; color: var(--faint); font-size: 1.125rem; transition: transform 0.15s ease; }
-.mx-own[open] summary::after { transform: rotate(90deg); color: var(--amber-text); }
 .mx-set-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; max-width: 44rem; margin-top: 16px;
   padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--page) 92%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
 .mx-set-bar .sub { flex: 1 1 0; min-width: 0; margin: 0; font-size: 0.8125rem; line-height: 1.3; }
@@ -45,7 +30,7 @@
 .mx-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--faint); transition: left 0.15s; }
 .mx-switch:checked { background: var(--amber); border-color: var(--amber); }
 .mx-switch:checked::after { left: 20px; background: var(--on-amber); }
-.mx-switch:focus-visible, .mx-cover:focus-visible, .mx-own summary:focus-visible, #devices summary:focus-visible, #backups summary:focus-visible, .mx-step :focus-visible, .mx-reset:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.mx-switch:focus-visible, #devices summary:focus-visible, #backups summary:focus-visible, .mx-step :focus-visible, .mx-reset:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .mx-set-foot { margin-top: 16px; max-width: 44rem; }
 .banner { border: 1px solid var(--bad); color: var(--bad); border-radius: 12px; padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; }
 .banner[hidden], .btn[hidden] { display: none; }
@@ -82,7 +67,7 @@ code { font-family: var(--mono); font-size: 0.8125rem; background: var(--raised-
 .servers .who .sub { overflow-wrap: anywhere; }
 .servers .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 /* The devices with access (0.101.3): one line each, the name and Remove; what it is and when it was used open under
-   the name, with the marker the mixes' own rows have (.mx-own). A long name is cut short while closed. */
+   the name, with a marker. A long name is cut short while closed. */
 #devices li, #backups li { flex-wrap: nowrap; align-items: flex-start; }
 #devices .who, #backups .who { flex: 1 1 0; }
 #devices summary, #backups summary { display: flex; align-items: center; min-height: 40px; list-style: none; border-radius: 8px; }

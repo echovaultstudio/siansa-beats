@@ -132,7 +132,6 @@ from .store import Store
 from .vault import Vault
 from .subsonic import ServerError, SubsonicError
 from .worker import Worker
-from . import cover as cover_module
 from . import genres as genres_module
 from . import log
 from . import memory as memory_module
@@ -2016,14 +2015,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/mixes":  # the page's Mixes (0.53): ?user=&tz=&part=&days=
                 return self._json(app.mixes_for((query.get("user") or [None])[0], (query.get("tz") or [None])[0], None, server,
                                                 part=(query.get("part") or [None])[0], days=(query.get("days") or [None])[0]))
-            if path == "/api/mixes/cover-samples":  # each cover style shown small, for the page to choose from (0.89)
-                return self._json({"samples": {style: "data:image/jpeg;base64," + base64.b64encode(drawn).decode()
-                                               for style, drawn in cover_module.samples().items() if drawn}})
             m = re.fullmatch(r"/api/mixes/cover/([^/]+)", path)
-            if m:  # a kept mix's cover, drawn here (0.85): ?user=&size=&name=0 (without its name); v= only tells one look from the next
+            if m:  # a kept mix's cover, drawn here (0.85): ?user=&size=&name=0 (without its name)&colour= (1.3); v= only tells one look from the next
                 size = (query.get("size") or ["300"])[0]
                 drawn = app.mixes.cover((query.get("user") or [None])[0] or app.default_listener(), urllib.parse.unquote(m[1]),
-                                        int(size) if size.isdigit() else 300, named=(query.get("name") or ["1"])[0] != "0")
+                                        int(size) if size.isdigit() else 300, named=(query.get("name") or ["1"])[0] != "0",
+                                        colours=(query.get("colour") or [""])[0])
                 if drawn is None:
                     return self._send(HTTPStatus.NOT_FOUND, b"", "text/plain", {"Cache-Control": "private, max-age=600"})
                 return self._send(HTTPStatus.OK, drawn, "image/jpeg", {"Cache-Control": "private, max-age=604800"})
@@ -2708,11 +2705,10 @@ def main():
             app.status()
             app.genre_list()
             # And what else the page asks for as it opens (0.101.2: the artist list 2.2 s, the style
-            # models 1.0 s, the cover samples 1.1 s at the first look).
+            # models 1.0 s at the first look).
             app.browse("artists")
             app.browse("albums")
             app.style_models()
-            cover_module.samples()
             app.libraries()
             _log.info("The page's numbers are ready (%.1fs)", time.monotonic() - started)
         except Exception:

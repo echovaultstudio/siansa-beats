@@ -3100,15 +3100,18 @@
           },
           "cover": {
             "type": "string",
-            "description": "Where its cover is (0.85), from Siansa Beats' address: a square JPEG drawn here. Add size=96, 300 or 640, and name=0 for it without the mix's name (0.86.1). It changes (its v) when the cover does"
+            "description": "Where its cover is (0.85), from Siansa Beats' address: a square JPEG drawn here. Add size=96, 300 or 640, name=0 for it without the mix's name (0.86.1), and colour=glow for all of its pictures' colours, or colour=rrggbb or rrggbb-rrggbb for one or two of your own (1.3). It changes (its v) when the cover does"
           },
           "covered": {
             "type": "string",
             "enum": [
-              "ai",
               "beats"
             ],
-            "description": "Who designed the cover (0.85): the AI service, or Siansa Beats from the mix's energy and mood"
+            "description": "Who drew the cover: Siansa Beats, always, since 1.3"
+          },
+          "cover_named": {
+            "type": "boolean",
+            "description": "Whether the cover can have the mix's name on it (1.3): false for a name with letters its font doesn't have, whose cover is without it. Not there before 1.3"
           },
           "about": {
             "type": "string",
