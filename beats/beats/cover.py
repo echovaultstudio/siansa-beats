@@ -233,7 +233,7 @@ def _portrait(covers, artists, three, ground, top):
     # The mix's colour washes in from the bottom left; the face stays as it is.
     a, g = np.asarray(img, np.float32), np.asarray(ground, np.float32)
     y, x = np.mgrid[0:N, 0:N].astype(np.float32) / N
-    k = (np.clip((y + (1 - x) * 0.25 - 0.45) / 0.75, 0, 1) ** 1.4 * (0.6 if top else 0.8))[..., None]
+    k = (np.clip((y + (1 - x) * 0.25 - 0.45) / 0.75, 0, 1) ** 1.3 * (0.6 if top else 0.8))[..., None]
     img = Image.fromarray(np.clip(a * (1 - k) + np.clip(g * 1.25, 0, 255) * (0.55 + 0.9 * a.mean(2, keepdims=True) / 255) * k, 0, 255).astype(np.uint8))
     return _fade(img, ground, top - 0.22, min(top + 0.05, 1 - up / N - 0.01)) if top else img
 
@@ -255,6 +255,11 @@ def _circle(covers, artists, three, ground, top, small=False):
     from PIL import Image
     people = list(artists) + (list(covers) if len(artists) < 3 else [])
     places = DISC_ALONE if small else DISCS_NAMED if top else DISCS
+    if top:  # over a name of three lines the discs are smaller, so the words stay clear of them
+        (_, middle, wide), room = places[0], top - 0.02
+        if middle + wide / 2 > room:
+            fit = min(1, (room - 0.03) / wide)
+            places = tuple((x, room - wide * fit / 2, w * fit) for x, _, w in places)
     img, ring = ground.copy(), round(N * 0.014)
     for person, (x, y, wide) in reversed(list(zip(people, places))):  # the one in the middle over the others
         side = round(N * wide)

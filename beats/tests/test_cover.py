@@ -153,6 +153,19 @@ class FromTheMixesOwnPictures(unittest.TestCase):
         for long in (lines, cover.written("Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft")[0]):
             self.assertTrue(long[-1].endswith("…"), long)
 
+    def test_the_words_stay_clear_of_the_artists(self):
+        """However many lines a name takes, there's only the ground behind it."""
+        white, seen = pictures((), ("#FFFFFF",) * 3), set()
+        for name in ("On repeat", "Forgotten artists", "Monday Darkroom Rollers", "Extraordinary Transcendental Interpretations"):
+            lines, points = cover.written(name)
+            seen.add(len(lines))
+            top = round(640 * (1 - 0.066) - len(lines) * points * 1.02)
+            with mock.patch.object(cover, "written", return_value=([""] * len(lines), points)):  # as it's drawn, without the letters
+                got = opened(cover.draw({"look": "circle"}, name, 640, art=white)).convert("RGB")
+            for x in range(0, 640, 20):
+                self.assertLess(cover.luminance(got.getpixel((x, top))), 0.25, (name, x))
+        self.assertEqual(seen, {1, 2, 3})
+
     def test_the_smallest_circle_shows_its_first_artist_alone(self):
         many = pictures((), ("#B8322A", "#1E7A4C", "#123A6B", "#D9A21B", "#0E5E6F"))
         alone = {**many, "artists": many["artists"][:1]}
