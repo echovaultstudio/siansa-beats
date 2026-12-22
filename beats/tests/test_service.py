@@ -808,6 +808,26 @@ class ServiceTest(Service):
                 self.call("/api/v1/blend-pick", "POST", body)
             self.assertEqual(caught.exception.code, code, body)
 
+    def test_the_portal_for_the_page_and_the_app(self):
+        """1.3: a stretch of a listener's listening as things to play. The stand-in's songs have no sound, so there is
+        nothing to make yet: the answer says so in its own shape, and what's asked wrong is refused."""
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.assertEqual(self.call("/api/v1/capabilities")["features"]["portal"], {"available": False, "ranges": ["90", "year", "all"]})
+        page = self.call("/api/portal?tz=Europe/Helsinki")
+        self.assertEqual((page["range"], page["days"], page["ranges"], page["listeners"]), ("90", 90, ["90", "year", "all"], []))
+        app = self.call("/api/v1/portal?user=max&tz=Europe/Helsinki&range=all&at=1794890400")
+        self.assertEqual((app["schema_version"], app["user"], app["range"], app["days"]), (1, "max", "all", None))
+        self.assertEqual((app["sides"], app["heading"], app["then_now"], app["forgotten"], app["times"], app["charts"]), ([], None, [], None, [], []))
+        self.assertEqual(app["map"], {"points": [], "all": None, "now": None})
+        self.assertNotIn("listeners", app)
+        for wrong in ("/api/v1/portal?range=week", "/api/v1/portal?at=soon", "/api/v1/portal?size=many", "/api/portal?range=week"):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call(wrong)
+            self.assertEqual(caught.exception.code, 400, wrong)
+        self.assertIn("/api/v1/portal", self.call("/api/v1/openapi.json")["paths"])
+
     def test_mixes_for_the_page_and_the_app(self):
         """0.53: mixes made from a listener's own listening. The stand-in's songs have no sound, so there are none to
         make yet: the answer says so in its own shape, and what's asked wrong is refused."""

@@ -314,6 +314,20 @@ its listens to a ListenBrainz server can send them here, each listener with a to
 Settings › Other apps). That brings in Navidrome, Jellyfin with its ListenBrainz add-on, and through Pano Scrobbler
 on Android, Spotify, Apple Music and any other app on the phone. See [Scrobbling from other apps (ListenBrainz)](#scrobbling-from-other-apps-listenbrainz).
 
+**The Portal (1.3.0).** A new page, first under Your listening, with two parts. **Your Sound** shows what a stretch
+of your listening is made of (the last 90 days, the last year, or all of it) as things to play: your daily mixes; your
+**sides**, the few kinds of music you play most, each with its share of your plays, its tempo and when you mostly play
+it; a **sound map** of your most played songs, the ones that sound alike together, with where all of it sits and where
+the last 30 days do; **where you're heading** (the last 30 days against the stretch before them: tempo, energy and
+mood) with **Next steps**, a mix one step further that way, mostly of songs you've played little; **then and now**
+(this month beside the same month a year ago); **forgotten favourites**; **your times** (the parts of the week you
+listen in most); and **play from your charts** (your most played genres, each as a mix of it nearest your own sound).
+Every mix opens its songs, is new each day, and is kept and given a cover as the mixes are. The **Time Machine** is the
+Portal's second part: it was a part of Listening, and works as before. Mixes left the menu and opens from the top
+of the Portal (All mixes and their settings). The Siansa app reads the same from
+`GET /api/v1/portal?user=&tz=&range=&at=&size=` (`features.portal` in the capabilities; `range` is `90`, `year` or
+`all`): `beats/portal.py`.
+
 **A copy of the database every day (1.2.0).** Your listens, the mixes' history and everything analysed live in one
 file, `beats.db`. Siansa Beats now makes a copy of it once a day into `db-copies` in the data folder, checks the copy,
 and keeps the newest three. Nothing waits while it's made. See [Copies of the database](#copies-of-the-database).
