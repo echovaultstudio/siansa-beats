@@ -318,6 +318,11 @@ on Android, Spotify, Apple Music and any other app on the phone. See [Scrobbling
 file, `beats.db`. Siansa Beats now makes a copy of it once a day into `db-copies` in the data folder, checks the copy,
 and keeps the newest three. Nothing waits while it's made. See [Copies of the database](#copies-of-the-database).
 
+**Your sound works with an API key (1.1.2).** Signed in to Navidrome with an API key, Siansa Beats couldn't read your
+most played songs, so Siansa's Sonic fingerprint, and the mixes made from the sound of what you play most, failed with
+"Navidrome's own API takes a password, not an API key". It now finds them on the 60 albums you play most, which a key
+can read. Nothing to set up again: the same key works.
+
 **Calmer page changes (1.1.1).** Moving between the page's sections asked Siansa Beats for the same answer twice
 each time; now once. Voice and mood, Loudness and Mixes no longer jump down as they fill in: their room is kept, or
 their cards show once they're filled.
