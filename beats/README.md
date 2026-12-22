@@ -322,9 +322,9 @@ the last 30 days do; **where you're heading** (the last 30 days against the stre
 mood) with **Next steps**, a mix one step further that way, mostly of songs you've played little; **then and now**
 (this month beside the same month a year ago); **forgotten favourites**; **your times** (the parts of the week you
 listen in most); and **play from your charts** (your most played genres, each as a mix of it nearest your own sound).
-Every one opens its songs, is new each day, and is kept and given a cover as the mixes are. The **Time Machine** is the
-Portal's second part: it was a part of Listening, and works as before. Mixes left the menu and opens from the Portal's
-daily mixes (All mixes and their settings). The Siansa app reads the same from
+Every mix opens its songs, is new each day, and is kept and given a cover as the mixes are. The **Time Machine** is the
+Portal's second part: it was a part of Listening, and works as before. Mixes left the menu and opens from the top
+of the Portal (All mixes and their settings). The Siansa app reads the same from
 `GET /api/v1/portal?user=&tz=&range=&at=&size=` (`features.portal` in the capabilities; `range` is `90`, `year` or
 `all`): `beats/portal.py`.
 

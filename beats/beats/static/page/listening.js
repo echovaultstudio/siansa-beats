@@ -522,7 +522,7 @@ async function openArtist(name) {
     tile("Songs", num(t.songs), "different ones") + tile("Albums", num(t.albums), "") +
     tile("Busiest year", String(d.busiest_year.year), `${num(d.busiest_year.listens)} plays`) + tile("Days", num(t.days), "with them");
   tmBars("ar-years", d.years.map((y) => ({label: String(y.year), short: d.years.length > 10 && y.year % 2 ? "" : String(y.year), listens: y.listens, year: y.year})),
-    (p) => { tmGo(p.year, null); location.hash = "#listening"; });
+    (p) => tmGo(p.year, null));
   tmBars("ar-hours", d.hours.map((n, h) => ({label: `${String(h).padStart(2, "0")}:00`, short: h % 6 ? "" : String(h), listens: n})));
   const peak = d.hours.indexOf(Math.max(...d.hours));
   $("ar-hours-note").textContent = `Mostly around ${String(peak).padStart(2, "0")}:00. First heard ${when(d.first.at)} (${d.first.title}); last ${tmAgo(d.last.at)} (${d.last.title}).`;
@@ -557,8 +557,8 @@ function drawCommon(d) {
       catch (e) { banner(e.message); }
     };
   }
-  $("tm-who").hidden = users.length < 2;
-  $("tm-user").innerHTML = users.map((u) => `<option value="${esc(u.user)}"${u.user === d.user ? " selected" : ""}>${esc(u.user || "(no name)")}${listenerFrom(u)} · ${num(u.listens)}</option>`).join("");
+  $("tm-who").hidden = $("lt-who").hidden = users.length < 2;
+  $("tm-user").innerHTML = $("lt-user").innerHTML = users.map((u) => `<option value="${esc(u.user)}"${u.user === d.user ? " selected" : ""}>${esc(u.user || "(no name)")}${listenerFrom(u)} · ${num(u.listens)}</option>`).join("");
   $("tm-user-names").innerHTML = users.map((u) => `<option value="${esc(u.user)}"></option>`).join("");
   if (!$("tm-import-user").value) $("tm-import-user").value = d.user || (users.find((u) => u.user) || {}).user || (playing.find((p) => p.user) || {}).user || "";
   $("tm-recent-card").hidden = !(d.recent || []).length;
@@ -731,9 +731,9 @@ async function refreshListening() {
     $("lt-empty").hidden = false; $("lt-stats").hidden = $("lt-body").hidden = true;
     $("lt-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Listening's cog.";
   }
-  if (currentView === "listening" && !document.hidden) tm.refresh = setTimeout(refreshListening, 15000);
+  if ((currentView === "listening" || currentView === "machine") && !document.hidden) tm.refresh = setTimeout(refreshListening, 15000);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && currentView === "listening") void refreshListening(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && (currentView === "listening" || currentView === "machine")) void refreshListening(); });
 // ---- Listening › Discover (0.91) ----
 tm.dvPart = "artists";
 const DV_KIND = {album: "Album", ep: "EP", single: "Single", compile: "Compilation"};
@@ -771,7 +771,13 @@ $("tm-memory").addEventListener("change", async () => {
   try { await api("api/listens/memory", {method: "POST", body: JSON.stringify({minutes: +$("tm-memory").value})}); void refreshListening(); }
   catch (e) { banner(e.message); }
 });
-$("tm-user").addEventListener("change", () => { tm.user = $("tm-user").value; tm.year = tm.month = null; tm.picked = false; $("tm-import-user").value = tm.user; void refreshListening(); });
+// One listener for Listening, both parts of the Portal and the mixes: picked on any of them, it's theirs on all.
+function pickListener(user) {
+  tm.user = pt.user = mx.user = user;
+  tm.year = tm.month = null; tm.picked = false; pt.data = mx.data = null;
+  $("tm-import-user").value = user;
+}
+for (const id of ["tm-user", "lt-user"]) $(id).addEventListener("change", () => { pickListener($(id).value); void refreshListening(); });
 $("tm-import").addEventListener("submit", async (e) => {
   e.preventDefault();
   const file = $("tm-file").files[0];

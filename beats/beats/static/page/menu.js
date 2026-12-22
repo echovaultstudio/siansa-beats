@@ -134,7 +134,7 @@ function showView(view, keepHash) {
     $("page-name").textContent = "Portal · " + (pt.open || "Mix");
     document.title = `${pt.open || "Mix"} · Siansa Beats`;
   }
-  if (view === "mixes") { void refreshMixes(); document.querySelector('.nav [data-view="portal"]')?.setAttribute("aria-current", "page"); }
+  if (view === "mixes") { void refreshMixes(); document.title = "Mixes · Siansa Beats"; document.querySelector('.nav [data-view="portal"]')?.setAttribute("aria-current", "page"); }
   if (section === "setup") { void refreshAi(); void refreshVocals(); void refreshFollow(); }
   if (view === "mix") {  // part of Mixes: its menu entry stays marked
     document.querySelector('.nav [data-view="portal"]')?.setAttribute("aria-current", "page");
@@ -164,8 +164,8 @@ function route() {
   if (a) { showView("artist", true); void openArtist(decodeURIComponent(a[1])); return; }
   const t = location.hash.match(/^#mixsettings=(\w+)$/);
   if (t) { mxTab = t[1]; showView("mixsettings", true); if (mxSettings) drawMixSettings(); return; }
-  const o = location.hash.match(/^#portal=([\w-]+)$/);
-  if (o) { void openPortalMix(o[1]); return; }
+  const o = location.hash.match(/^#portal=(.+)$/);
+  if (o) { void openPortalMix(decodeURIComponent(o[1])); return; }
   const x = location.hash.match(/^#mixes=([\w-]+)$/);
   if (x) { void openMix(x[1]); return; }
   const v = location.hash.match(/^#voice=(\w+)$/);

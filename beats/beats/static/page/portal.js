@@ -37,7 +37,7 @@ function ptTile(m, line) {
   const first = m.songs[0] || {};
   const pic = m.cover ? `<span class="art mx-cover-tile"><img loading="lazy" decoding="async" alt="" src="${esc(m.cover)}&amp;size=300"${first.id ? ` data-else="${esc(artUrl("cover", first.id, 300))}"` : ""} data-in data-miss="else"></span>`
     : art("cover", first.id, m.name, 300, "", first.artist);
-  return `<a class="ar-album" href="#portal=${esc(m.id)}">${pic}<b>${esc(m.name)}</b><span class="why">${esc(line || m.about || `${m.songs.length} songs`)}</span></a>`;
+  return `<a class="ar-album" href="#portal=${encodeURIComponent(m.id)}">${pic}<b>${esc(m.name)}</b><span class="why">${esc(line || m.about || `${m.songs.length} songs`)}</span></a>`;
 }
 function ptMoved(pair, unit, digits) {
   const [before, after] = pair;
@@ -50,7 +50,7 @@ function drawPortal(d) {
   $("pt-who").hidden = users.length < 2;
   $("pt-user").innerHTML = users.map((u) => `<option value="${esc(u)}"${u === d.user ? " selected" : ""}>${esc(u || "No name")}</option>`).join("");
   $("pt-ranges").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === d.range)));
-  const any = d.sides.length || d.heading || d.forgotten || d.times.length || d.charts.length || pt.daily.length;
+  const any = d.sides.length || d.heading || d.forgotten || d.times.length || d.charts.length || d.then_now.length || d.map.points.length >= 3 || pt.daily.length;
   $("pt-sub").textContent = any ? `Mixes made from ${PT_RANGE_SAID[d.range]}, new each day. The Siansa app shows them under Portal.` : "";
   $("pt-empty").hidden = !!any;
   $("pt-empty").textContent = !d.songs ? "No song's sound is known yet. The Portal comes once your music is analysed." :
@@ -58,7 +58,8 @@ function drawPortal(d) {
     "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Listening's cog.";
   $("pt-body").hidden = !any;
   // Drawn again only when something of it changed: the same answer leaves every picture where it is.
-  const key = JSON.stringify([d.user, d.range, ptMixes(d).map((m) => [m.key, m.name]), pt.daily.map((m) => [m.key, m.name])]);
+  // Everything shown counts, the numbers too; not the hour it was asked at.
+  const key = JSON.stringify([{...d, at: 0}, pt.daily.map((m) => [m.key, m.name])]);
   if (key === pt.shown) return;
   pt.shown = key;
   $("pt-daily-card").hidden = !pt.daily.length;
@@ -88,7 +89,7 @@ function drawPortal(d) {
   const most = Math.max(...d.charts.map((c) => c.share), 0.0001);
   $("pt-charts").innerHTML = d.charts.map((c, i) => `<li style="--c: ${ptColour(i)}"><span class="g">${esc(c.genre)}</span>` +
     `<span class="meter" aria-hidden="true"><span class="done" style="width:${Math.round(c.share / most * 100)}%"></span></span>` +
-    `<span class="n">${ptShare(c.share)}</span><a class="btn" href="#portal=${esc(c.mix.id)}">Open mix</a></li>`).join("");
+    `<span class="n">${ptShare(c.share)}</span><a class="btn" href="#portal=${encodeURIComponent(c.mix.id)}">Open mix</a></li>`).join("");
 }
 // The songs played most as dots, each in its side's colour, with where all the stretch's listening sits (a ring) and
 // where the last days' do (a filled dot), a dashed line from one to the other.
@@ -133,5 +134,5 @@ $("pt-ranges").addEventListener("click", (e) => {
   $("pt-sub").textContent = "Loading…";
   void refreshPortal();
 });
-$("pt-user").addEventListener("change", () => { pt.user = $("pt-user").value; void refreshPortal(); });
+$("pt-user").addEventListener("change", () => { pickListener($("pt-user").value); void refreshPortal(); });
 $("pt-back").addEventListener("click", () => { location.hash = "#portal"; });

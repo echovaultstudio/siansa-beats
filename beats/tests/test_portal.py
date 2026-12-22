@@ -156,13 +156,17 @@ class ThePortal(Library):
 
     def test_a_song_skipped_weighs_less(self):
         self.listened()
-        before = self.portal.make("max", TZ, stretch="90")["sides"][0]
+        before = self.portal.make("max", TZ, stretch="all")["sides"]
         self.listens.add_skips("max", [{"id": "rock0", "at": at("2026-11-16 19:00")}] * 4)
-        self.clock[0] = NOW + 60
-        self.mixes._kept.clear(), self.portal._kept.clear()
-        after = self.portal.make("max", TZ, stretch="90")["sides"][0]
-        self.assertIn("rock0", [s["id"] for s in before["songs"]] + ["rock0"])
-        self.assertNotIn("rock0", [s["id"] for s in after["songs"] if not s["own"]])
+        self.clock[0] = NOW + 60  # the same day: the skips alone make it again
+        after = self.portal.make("max", TZ, stretch="all")["sides"]
+        share = lambda sides: next(s["share"] for s in sides if self.kinds_of(s) == {"rock"})  # noqa: E731
+        self.assertLess(share(after), share(before))
+
+    def test_a_stretch_with_nothing_earlier_tells_no_move(self):
+        self.play("techno", "2025-11-10 21:00", times=4)  # long before the 90 days
+        self.play("rock", "2026-10-26 19:00", times=3)
+        self.assertIsNone(self.portal.make("max", TZ, stretch="90")["heading"])
 
 
 if __name__ == "__main__":

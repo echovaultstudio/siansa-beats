@@ -279,6 +279,8 @@ def get(handler, path, query, server=None):
             at, size = (int(arg(n)) if arg(n) else None for n in ("at", "size"))
         except ValueError:
             return handler._error(HTTPStatus.BAD_REQUEST, "at (seconds since 1970) and size are numbers") or True
+        if at is not None and not 0 <= at <= 4102444800:  # 1970 to 2100: what a clock can read
+            return handler._error(HTTPStatus.BAD_REQUEST, "at: seconds since 1970, up to the year 2100") or True
         if arg("range") and arg("range") not in portal_module.RANGES:
             return handler._error(HTTPStatus.BAD_REQUEST, "range: " + ", ".join(portal_module.RANGES)) or True
         made = app.portal_for(arg("user"), arg("tz") or None, at, server, arg("range") or None, size)

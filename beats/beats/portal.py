@@ -134,7 +134,7 @@ class Portal:
             near[row] = near.get(row, 0.0) + 1.0
         for row, weight in skipped.items():
             less = 0.5 ** weight
-            for into in (window, lately, before, *slots.values()):
+            for into in (window, lately, before, *slots.values(), *months.values()):
                 if row in into:
                     into[row] *= less
         return {"window": window, "lately": lately, "before": before, "slots": slots, "months": months, "count": count, "last": last}
@@ -180,7 +180,7 @@ class Portal:
         self.sound._load()
         local = self.listens._local(tz)
         ordinal = local(at)[5]
-        key = (user, tz, server, ordinal, stretch, size, self.mixes._grown(user), mix_settings.signature(chosen))
+        key = (user, tz, server, ordinal, stretch, size, self.mixes._grown(user), self.listens.skip_count(user) if chosen["skips"] else 0, mix_settings.signature(chosen))
         with self._lock:
             kept = self._kept.get(key)
         if kept is None:
@@ -257,7 +257,7 @@ class Portal:
         if len(window) >= mixes_module.ENOUGH:
             k = min(SIDES, len(window) // mixes_module.GROUP)
             found = mixes._grouped(window, MAP_SONGS, k, least=min(2, k, len(window) // mixes_module.KIND))
-            total = max(1e-9, sum(float(w.sum()) for _, w, _, _ in found))
+            total = max(1e-9, sum(window.values()))  # every play of the stretch, those of songs off the map too
             for n, (own, own_w, centre, reach) in enumerate(found):
                 picked = fill(centre, list(map(int, own)), stale, server, size, seed(f"side-{n}"), reach=reach)
                 if len(picked) < mixes_module.A_FEW:
@@ -278,7 +278,7 @@ class Portal:
                                    for row, (x, y) in zip(map_rows, points)]
 
         # Heading: the last days against the stretch before them, and a mix one step further.
-        lately, before = tally["lately"], tally["before"] or {row: n for row, n in tally["count"].items() if row not in tally["lately"]}
+        lately, before = tally["lately"], tally["before"]  # with nothing earlier in the stretch, there's no move to tell
         middle_of = lambda weights: mixes._middle(*self._top(weights, mixes_module.SOUND_OF))[0]  # noqa: E731
         answer["map"]["all"] = list(place(middle_of(window)))
         if len(lately) >= mixes_module.A_FEW:
@@ -319,8 +319,9 @@ class Portal:
             if len(picked) < mixes_module.A_FEW:
                 continue
             like = mixes._like(rows, w)
-            label = f"{MONTHS[ym[1] - 1]} {ym[0]}"
-            mix = mixes._mix(which, picked, f"What you played in {label}, and more like it.", taken, name=label, like=like)
+            # A month just begun has too little in it yet: the last days stand for now, and are called that.
+            label = f"{MONTHS[ym[1] - 1]} {ym[0]}" if which == "then" or ym in months else f"The last {LATELY} days"
+            mix = mixes._mix(which, picked, f"What you played in {label[0].lower() + label[1:] if label.startswith('The') else label}, and more like it.", taken, name=label, like=like)
             answer["then_now"].append({"label": label, "year": ym[0], "month": ym[1], "tempo": self._tempo(rows, w),
                                        "energy": like["energy"], "mood": like["mood"], "mix": mix})
         if len(answer["then_now"]) < 2:  # one alone compares nothing

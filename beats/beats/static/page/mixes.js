@@ -100,7 +100,7 @@ $("mx-parts").addEventListener("click", (e) => {
   void refreshMixes();
 });
 $("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; void refreshMixes(); } });
-$("mx-user").addEventListener("change", () => { mx.user = $("mx-user").value; void refreshMixes(); });
+$("mx-user").addEventListener("change", () => { pickListener($("mx-user").value); void refreshMixes(); });
 $("mx-back").addEventListener("click", () => { location.hash = "#mixes"; });
 // Mix settings (0.63): a page of its own. 0.89 (easier to find and set,
 // on small phone screens too): topics as tabs, each a few cards; a card is a mix
