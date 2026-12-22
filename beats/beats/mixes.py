@@ -526,11 +526,11 @@ class Mixes:
                   " and ".join(filter(None, [f"at most every {hours} h" if hours else "", "back after a break" if listening else ""])))
         return at
 
-    def cover(self, user, key, size=300, named=True, colours=""):
+    def cover(self, user, key, size=300, named=True, colours="", tiny=False):
         """The cover of ``user``'s kept mix ``key`` as JPEG bytes, ``size`` a side (one of :data:`beats.cover.SIZES`);
         None when no such mix is kept, or without Pillow. Drawn once for each look and size. Without its name on
         it when not ``named`` (0.86.1), for where the name stands beside it; ``colours`` as :func:`beats.cover.colour`
-        reads them (1.3)."""
+        reads them (1.3); ``tiny`` for one shown small (1.3)."""
         found = self.kept(user, key)
         if not found:
             return None
@@ -543,7 +543,7 @@ class Mixes:
         # Drawn once for a mix, its look and its size (0.89.1), and kept in the data folder (0.90: covers
         # flashed as they were drawn again and again): a restart draws none again, and a
         # cover asked for again is a file read. Other pictures on the music server show in the next mixes.
-        token = (user, key, cover.version(design, name), size, colours)
+        token = (user, key, cover.version(design, name), size, colours, tiny)
         with self._lock:
             drawn = self._drawn.get(token)
         if drawn is not None:
@@ -559,7 +559,7 @@ class Mixes:
                 except OSError:
                     drawn = None
             if drawn is None:
-                drawn = cover.draw(design, name, size, art=self._art_once(design["songs"], design["look"]), colours=colours)
+                drawn = cover.draw(design, name, size, art=self._art_once(design["songs"], design["look"]), colours=colours, tiny=tiny)
                 if drawn and path:
                     try:
                         os.makedirs(self.cover_dir, exist_ok=True)

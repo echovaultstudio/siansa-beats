@@ -3100,7 +3100,7 @@
           },
           "cover": {
             "type": "string",
-            "description": "Where its cover is (0.85), from Siansa Beats' address: a square JPEG drawn here. Add size=96, 300 or 640, name=0 for it without the mix's name (0.86.1), and colour=glow for all of its pictures' colours, or colour=rrggbb or rrggbb-rrggbb for one or two of your own (1.3). It changes (its v) when the cover does"
+            "description": "Where its cover is (0.85), from Siansa Beats' address: a square JPEG drawn here. Add size=96, 300 or 640, name=0 for it without the mix's name (0.86.1), and colour=glow for all of its pictures' colours, or colour=rrggbb or rrggbb-rrggbb for one or two of your own (1.3). tiny=1 is for a picture shown small, whatever its pixels: a circle of artists is then its first one alone (1.3). It changes (its v) when the cover does"
           },
           "covered": {
             "type": "string",

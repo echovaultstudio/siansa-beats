@@ -154,6 +154,8 @@ class FromTheMixesOwnPictures(unittest.TestCase):
         alone = {**many, "artists": many["artists"][:1]}
         small, one = (cover.draw({"look": "circle"}, None, 96, art=a) for a in (many, alone))
         self.assertEqual(small, one)
+        # And at any size where it's shown small.
+        self.assertEqual(*(cover.draw({"look": "circle"}, None, 300, art=a, tiny=True) for a in (many, alone)))
         self.assertNotEqual(*(cover.draw({"look": "circle"}, None, 300, art=a) for a in (many, alone)))
 
 

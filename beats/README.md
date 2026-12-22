@@ -326,7 +326,7 @@ large letters, always on plain colour (Latin, Greek and Cyrillic letters; other 
 set any more: the **Covers** tab of Mix settings, with its nine cover styles and **Designed by AI**, is gone, and the
 AI is no longer asked for covers. What was chosen there is left alone and does nothing. For apps:
 `api/mixes/cover/<key>` takes `name=0` as before and now `colour=glow` (all of the pictures' colours) or
-`colour=rrggbb-rrggbb` (one or two colours of your own), and each mix says `cover_named`, whether its cover can have
+`colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
 **Your sound works with an API key (1.1.2).** Signed in to Navidrome with an API key, Siansa Beats couldn't read your

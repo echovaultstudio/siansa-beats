@@ -2016,11 +2016,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.mixes_for((query.get("user") or [None])[0], (query.get("tz") or [None])[0], None, server,
                                                 part=(query.get("part") or [None])[0], days=(query.get("days") or [None])[0]))
             m = re.fullmatch(r"/api/mixes/cover/([^/]+)", path)
-            if m:  # a kept mix's cover, drawn here (0.85): ?user=&size=&name=0 (without its name)&colour= (1.3); v= only tells one look from the next
+            if m:  # a kept mix's cover, drawn here (0.85): ?user=&size=&name=0 (without its name)&colour=&tiny=1 (1.3); v= only tells one look from the next
                 size = (query.get("size") or ["300"])[0]
                 drawn = app.mixes.cover((query.get("user") or [None])[0] or app.default_listener(), urllib.parse.unquote(m[1]),
                                         int(size) if size.isdigit() else 300, named=(query.get("name") or ["1"])[0] != "0",
-                                        colours=(query.get("colour") or [""])[0])
+                                        colours=(query.get("colour") or [""])[0], tiny=(query.get("tiny") or ["0"])[0] == "1")
                 if drawn is None:
                     return self._send(HTTPStatus.NOT_FOUND, b"", "text/plain", {"Cache-Control": "private, max-age=600"})
                 return self._send(HTTPStatus.OK, drawn, "image/jpeg", {"Cache-Control": "private, max-age=604800"})

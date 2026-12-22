@@ -27,7 +27,7 @@ SHELVES = {"now": "slices", "daily": "portrait", "more": "circle"}  # each group
 NEEDS = {"slices": (3, 1), "portrait": (2, 1), "circle": (2, 5)}  # how many (covers, artists' pictures) each is drawn from
 SONGS = 14  # of a mix, asked for their pictures
 SIZES = (96, 300, 640)
-SMALL = 96  # this small, a circle of artists shows its first one alone
+SMALL = 96  # this small (or shown small), a circle of artists shows its first one alone
 DRAWN = 2  # to change by one when the drawing changes: a cover kept from before is drawn again
 N = 640  # a picture is brought to this size, and a cover drawn at it
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "roboto-extrabold.ttf")
@@ -307,10 +307,10 @@ def written(name):
     return [name], 44
 
 
-def draw(how, name=None, size=640, art=None, colours=""):
+def draw(how, name=None, size=640, art=None, colours="", tiny=False):
     """The cover as JPEG bytes, ``size`` pixels a side: drawn as ``how`` says (:func:`design`) from ``art``
-    (``{"covers": [images], "artists": [images]}``, :func:`load`), in ``colours`` (:func:`colour`). None without
-    Pillow."""
+    (``{"covers": [images], "artists": [images]}``, :func:`load`), in ``colours`` (:func:`colour`); ``tiny`` for
+    one shown small, whatever its size in pixels. None without Pillow."""
     try:
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
@@ -327,7 +327,7 @@ def draw(how, name=None, size=640, art=None, colours=""):
     if not leads:
         cover = ground
     elif look == "circle":
-        cover = _circle(covers, artists, three, ground, top, small=size <= SMALL and not top)
+        cover = _circle(covers, artists, three, ground, top, small=(tiny or size <= SMALL) and not top)
     else:
         cover = (_slices if look == "slices" else _portrait)(covers, artists, three, ground, top)
     if lines:
