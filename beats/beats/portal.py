@@ -216,7 +216,7 @@ class Portal:
             m.pop("signature", None)
             m["key"] = f"{day}-portal-{kept['range']}-{m['id']}" + (f"@{server}" if server else "")
             m["named"], m["covered"] = "sound", "beats"
-            m["design"] = cover.plain(m["key"], m.get("energy"), m.get("mood"))
+            m["design"], m["cover_named"] = cover.design(cover.SHELVES["more"], m["songs"]), bool(cover.said(m["name"]))
         self.mixes._keep(user, {"shelves": [{"mixes": found}]})
         for m in found:
             design = m.pop("design")

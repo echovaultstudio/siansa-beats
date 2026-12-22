@@ -332,6 +332,17 @@ of the Portal (All mixes and their settings). The Siansa app reads the same from
 file, `beats.db`. Siansa Beats now makes a copy of it once a day into `db-copies` in the data folder, checks the copy,
 and keeps the newest three. Nothing waits while it's made. See [Copies of the database](#copies-of-the-database).
 
+**One look for each group of mixes (1.4.0).** Mix covers are drawn anew, from the mix's own pictures: **For now** as
+three of its albums' covers cut side by side, **Made for you** as the picture of the artist it has most of, running
+into a colour, and **Your sound**, and the Portal's mixes, as their artists in discs, the first one big in the middle. The colour is picked from
+the pictures; a black and white one leaves it to the next with a colour. A cover can have the mix's name on it in
+large letters, always on plain colour (Latin, Greek and Cyrillic letters; other names go without). There's nothing to
+set any more: the **Covers** tab of Mix settings, with its nine cover styles and **Designed by AI**, is gone, and the
+AI is no longer asked for covers. What was chosen there is left alone and does nothing. For apps:
+`api/mixes/cover/<key>` takes `name=0` as before and now `colour=glow` (all of the pictures' colours) or
+`colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
+its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
+
 **Your sound works with an API key (1.1.2).** Signed in to Navidrome with an API key, Siansa Beats couldn't read your
 most played songs, so Siansa's Sonic fingerprint, and the mixes made from the sound of what you play most, failed with
 "Navidrome's own API takes a password, not an API key". It now finds them on the 60 albums you play most, which a key
@@ -502,7 +513,7 @@ longer shows Listening's artist picture: it has two colours of its own, a differ
 say) the leftovers of the other analyses are listed under *Leftovers to clear (no song is removed)*, and the button
 says **Clear leftovers**.
 
-**Mix settings made easy, and a cover style for each group (0.89).** Mixes › **Mix settings** is now five tabs,
+**Mix settings made easy, and a cover style for each group (0.89; the cover styles until 1.4).** Mixes › **Mix settings** is now five tabs,
 *Mixes*, *Covers*, *Songs*, *Timing* and *Siansa app*, each a few cards whose settings are always in view: a switch, a
 number with − and + a finger wide, a slider. Nothing has to be opened first, each change is saved as it's made, a
 changed card has its own **Reset**, and **Make the mixes again** stays at the foot of the screen. It's made for a small
@@ -514,7 +525,7 @@ each. A cover choice changes the picture only: the songs of the mix stay. The on
 For now's and Made for you's now. The small pictures are drawn by Siansa Beats from made-up art
 (`GET /api/mixes/cover-samples`).
 
-**A cover style for each mix (0.88).** Under Mixes › Settings › **Covers** each mix that's always there has its own
+**A cover style for each mix (0.88, until 1.4).** Under Mixes › Settings › **Covers** each mix that's always there has its own
 style, and every other mix shares one. Four styles came with it: **Artist collage** (up to ten artists' pictures as
 overlapping discs), **Albums and artists** (albums as tilted cards, artists as discs, on colour and lines), **Black
 and white mosaic** (covers in black and white with one tile of colour) and **Cover burst** (covers flying out from
@@ -523,7 +534,7 @@ albums and artists, Deep cuts the mosaic, New for you the burst; Forgotten artis
 for the mix" (the AI's choice, or Siansa Beats' own). A style made of many pictures asks the music server for more
 of the mix's songs (up to 40) the first time.
 
-**Covers from the mix's own art (0.87).** A mix's cover is now made from its own pictures: up to four different
+**Covers from the mix's own art (0.87, drawn otherwise since 1.4).** A mix's cover is now made from its own pictures: up to four different
 covers of its first songs' albums and its first artist's picture, as your music server has them (fetched once and
 kept in the data folder, as for Listening), in colours read from those pictures. Five styles: **duotone** (one picture
 in two inks), **collage** (three covers overlapped on bold colour), **backdrop** (a cover on its own blur),
@@ -534,7 +545,7 @@ the style, whether the artist or a cover leads, and inks of its own if it wants 
 for the mix here. A mix whose songs have no pictures, or whose server is away, gets the plain shapes cover described
 next; mixes kept before 0.87 get a style too.
 
-**Covers for the mixes (0.85).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
+**Covers for the mixes (0.85, drawn otherwise since 1.4).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
 a few plain shapes (circles, rings, bars, waves, lines, triangles), with the mix's name across the bottom. There's no
 image model: drawing one takes well under a second on any machine, with no GPU and nothing to download. The design
 comes from the AI set up under Settings › AI when there is one (asked once for the mixes it just named, with each
@@ -1411,6 +1422,8 @@ Siansa Beats is built on other people's work, each under its own licence:
   (`beats/sound_concepts.json`) and the way they're used come from NeptuneHub's
   [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI), under AGPL-3.0 as this repository. Siansa Beats runs
   them itself and is not affiliated with that project.
+- **The letters on the mix covers:** Roboto by The Roboto Project Authors, cut down to the letters used
+  (`beats/fonts`), under the SIL Open Font License 1.1.
 - **Where the vocals are:** Hybrid Demucs by Alexandre Défossez (Meta, 2021), the weights torchaudio publishes as
   `HDEMUCS_HIGH_MUSDB_PLUS` (trained on MUSDB-HQ and 150 more songs), MIT licence.
 - **Genre descriptions:** Wikipedia (CC BY-SA), named and linked wherever one is shown.

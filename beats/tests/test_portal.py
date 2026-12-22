@@ -74,6 +74,7 @@ class ThePortal(Library):
             self.assertTrue(0 <= side["x"] <= 1 and 0 <= side["y"] <= 1)
             self.assertTrue(side["key"].endswith("-portal-all-" + side["id"]))
             self.assertIn("api/mixes/cover/", side["cover"])
+            self.assertTrue(side["cover_named"])
         self.assertAlmostEqual(sum(s["share"] for s in sides), 1.0, places=2)
         self.assertEqual(sides[0]["share"], max(s["share"] for s in sides))  # the most played first
         piano = next(s for s in sides if self.kinds_of(s) == {"piano"})

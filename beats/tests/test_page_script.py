@@ -119,9 +119,7 @@ class PageDownloadsTest(unittest.TestCase):
         for names in re.findall(r"more: \[(.*?)\]", parts):
             placed += re.findall(r'"(\w+)"', names)
         self.assertEqual(sorted(placed), sorted(mix_settings.SETTINGS))
-        self.assertEqual(re.findall(r'^  \["([^"]+)"', parts, re.M), ["Mixes", "Covers", "Songs", "Timing", "Siansa app"])
-        covers = parts[parts.index('["Covers"'):parts.index('["Songs"')]
-        self.assertEqual(re.findall(r'more: \["(cover_\w+)"', covers), ["cover_now", "cover_daily", "cover_more"])
+        self.assertEqual(re.findall(r'^  \["([^"]+)"', parts, re.M), ["Mixes", "Songs", "Timing", "Siansa app"])
         words = page[page.index("var MX_WORDS"):page.index("var MX_UNITS")]
         self.assertEqual(set(mix_settings.SETTINGS) - set(re.findall(r"(\w+): \[", words)), {"now", "daily"})  # those two are their card's name
 

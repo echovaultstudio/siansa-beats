@@ -67,8 +67,9 @@ function mixTile(m) {
   const first = m.songs[0] || {};
   const energy = m.energy === null ? "" : `<span class="mx-meter" title="Energy, against your library">Energy<span class="meter"><span class="done" style="width:${Math.round(m.energy * 100)}%"></span></span></span>`;
   // Its own cover, drawn by Siansa Beats (0.85). 0.90: on a plain tile it fades onto, not over its first song's cover
-  // (two pictures one after the other was half of the flashing); that one only for a mix without a cover.
-  const pic = m.cover ? `<span class="art mx-cover-tile">${mx.plain ? "" : `<img loading="lazy" decoding="async" alt="" src="${esc(m.cover)}&amp;size=300"${first.id ? ` data-else="${esc(artUrl("cover", first.id, 300))}"` : ""} data-in data-miss="else">`}</span>`
+  // (two pictures one after the other was half of the flashing); that one only for a mix without a cover. Without
+  // its name on it: that's under it (1.4).
+  const pic = m.cover ? `<span class="art mx-cover-tile">${mx.plain ? "" : `<img loading="lazy" decoding="async" alt="" src="${esc(m.cover)}&amp;size=300&amp;name=0"${first.id ? ` data-else="${esc(artUrl("cover", first.id, 300))}"` : ""} data-in data-miss="else">`}</span>`
     : art("cover", first.id, m.name, 300, "", first.artist);
   return `<a class="ar-album" href="#mixes=${esc(m.id)}">${pic}<b>${esc(m.name)}</b>` +
     `<span class="why">${esc(m.about || m.why || `${m.songs.length} songs`)}</span>${energy}</a>`;
@@ -112,12 +113,6 @@ var MX_PARTS = [
     {key: "daily", name: "Made for you", say: "The kinds of music you play most", on: "daily", more: ["daily_count"]},
     {key: "yours", name: "Your sound", say: "From your own listening", more: ["repeat", "rediscover", "new", "sound", "deep", "forgotten", "repeat_days", "forgotten_days"]},
   ]],
-  ["Covers", "The picture each mix gets. Tap one to choose it.", [
-    {key: "c-now", name: "For now", more: ["cover_now"]},
-    {key: "c-daily", name: "Made for you", more: ["cover_daily"]},
-    {key: "c-more", name: "Your sound", more: ["cover_more", "cover_repeat", "cover_rediscover", "cover_new", "cover_sound", "cover_deep", "cover_forgotten"]},
-    {key: "c-ai", name: "Automatic covers", say: "Who picks when a cover is set to Automatic", more: ["ai_covers"]},
-  ]],
   ["Songs", "What goes into every mix.", [
     {key: "in", name: "What's in a mix", more: ["size", "familiar", "per_artist"]},
     {key: "out", name: "Leave out", more: ["fresh_days", "leave_genres", "leave_artists"]},
@@ -143,9 +138,7 @@ var MX_WORDS = {now_count: ["How many"], daily_count: ["How many"],
   daylight: ["Daylight", "Calmer when it's dark outside"], season: ["Season", "This time of year counts more"], skips: ["Skips", "Songs you skip count for less"],
   half_life: ["Older listening fades", "A play counts half after this long"],
   together: ["All in one row", "One row on Home, not a row for each group"], together_count: ["Cards in that row, at most"],
-  ai_names: ["Names from AI", "Off: Siansa Beats' own names"], ai_covers: ["Designed by AI", "Off: Siansa Beats picks the style itself"],
-  cover_repeat: ["On repeat"], cover_rediscover: ["Rediscover"], cover_sound: ["Your sound"], cover_deep: ["Deep cuts"],
-  cover_new: ["New for you"], cover_forgotten: ["Forgotten artists"], cover_now: ["For now"], cover_daily: ["Made for you"], cover_more: ["Your sound"],
+  ai_names: ["Names from AI", "Off: Siansa Beats' own names"],
   renew_hours: ["New mixes"], renew_listening: ["Only when you come back", "New mixes wait until you listen again after a break"]};
 // What a number counts, said after it.
 var MX_UNITS = {now_count: "mixes", daily_count: "mixes", repeat_days: "days", forgotten_days: "days", size: "songs", familiar: "%", per_artist: "songs",
@@ -153,9 +146,7 @@ var MX_UNITS = {now_count: "mixes", daily_count: "mixes", repeat_days: "days", f
 // A row that shows only while a switch is on.
 var MX_NEEDS = {together_count: "together"};
 var mxSettings = null;  // var: read by refreshMixes, which may run before this line
-var mxOpen = new Set();  // the mixes whose own covers are open on the page
-var mxTab = "mixes";  // the topic shown (#mixsettings=covers)
-var mxSamples = null;  // each cover style shown small: {style: picture}
+var mxTab = "mixes";  // the topic shown (#mixsettings=songs)
 function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
 function mxTabKey(title) { return title.toLowerCase().replace(/\W+/g, ""); }
 // Whether any of a card's settings isn't as it comes.
@@ -174,24 +165,6 @@ async function loadMixSettings() {
   if (picked !== mx.user) return;  // another listener was picked meanwhile: theirs are asked for
   mxSettings = got;
   drawMixSettings();
-  if (!mxSamples) {  // the small pictures of each style, once; the choices are named without them
-    try { mxSamples = (await api("api/mixes/cover-samples")).samples || {}; } catch (e) { mxSamples = {}; }
-    if (mxSettings) drawMixSettings();  // gone when another listener was picked meanwhile: drawn with theirs
-  }
-}
-// A cover's styles, in words (0.88); 0.89: a group's can also be a mix of all, and Your sound's each their own.
-const COVER_WORDS = {auto: "Automatic", mix: "A mix of all", own: "Each its own", duotone: "Duotone", collage: "Collage of covers", backdrop: "Blurred backdrop", halftone: "Halftone", slices: "Slices",
-  artists: "Artist collage", mixed: "Albums and artists", mono: "Black and white mosaic", burst: "Cover burst"};
-const COVER_SAYS = {auto: "Picked to fit each mix", mix: "A different style for each mix", own: "Choose for each mix below"};
-// The small picture of a choice: the style drawn by Siansa Beats, four of them for a mix of all, a sign for the rest.
-function mxCoverPic(choice) {
-  const got = mxSamples || {};
-  if (got[choice]) return `<span class="mx-cover-pic"><img alt="" src="${got[choice]}"></span>`;
-  if (choice === "mix" && got.duotone) return `<span class="mx-cover-pic quad">${["artists", "slices", "burst", "duotone"].map((n) => `<img alt="" src="${got[n] || got.duotone}">`).join("")}</span>`;
-  const sign = choice === "own" ? '<path d="M8 10h10v10H8zM24 13h16v4H24zM8 28h10v10H8zM24 31h16v4H24z" fill="currentColor"/>'
-    : choice === "mix" ? '<path d="M8 8h14v14H8zM26 8h14v14H26zM8 26h14v14H8zM26 26h14v14H26z" fill="currentColor"/>'
-    : choice === "auto" ? '<path d="M24 5l4.5 14.5L43 24l-14.5 4.5L24 43l-4.5-14.5L5 24l14.5-4.5z" fill="currentColor"/>' : "";
-  return `<span class="mx-cover-pic">${sign ? `<svg viewBox="0 0 48 48" aria-hidden="true">${sign}</svg>` : ""}</span>`;
 }
 // How often new mixes come, in words: "at most every 6 hours", "at most once a day", "at most every 3 days".
 function renewWords(hours) {
@@ -199,12 +172,6 @@ function renewWords(hours) {
 }
 // How far one tap of − or + takes a number: by one for a short range, by more for a long one.
 function mxStep(x) { const range = x.high - x.low; return range <= 20 ? 1 : range <= 180 ? 5 : 30; }
-// The choices of a cover as pictures to tap, the chosen one marked.
-function mxCovers(x, v) {
-  return `<div class="mx-covers" role="radiogroup" aria-label="${esc((MX_WORDS[x.name] || [x.label])[0])}: cover">` + x.options.map((o) =>
-    `<button type="button" class="mx-cover" role="radio" id="mxs-${x.name}-${o}" aria-checked="${o === v}" data-pick="${x.name}" data-value="${o}"${COVER_SAYS[o] ? ` title="${esc(COVER_SAYS[o])}"` : ""}>` +
-    `${mxCoverPic(o)}<span>${esc(COVER_WORDS[o] || o)}</span></button>`).join("") + `</div>`;
-}
 function mxSettingRow(x, v) {
   const id = `mxs-${x.name}`, [words, say] = MX_WORDS[x.name] || [x.label];
   const text = (tag, more = "") => `<${tag} class="mx-row-text"${more}><b>${esc(words)}</b>${say ? `<span class="note">${esc(say)}</span>` : ""}</${tag}>`;
@@ -212,8 +179,6 @@ function mxSettingRow(x, v) {
   if (x.name === "renew_hours") return `<div class="mx-row wide"><label class="mx-row-text" for="${id}"><b>${esc(words)}</b><span class="note" id="${id}-said">${esc(renewWords(v))}</span></label>` +
     `<input type="range" id="${id}" data-set="${x.name}" min="${x.low}" max="${x.high}" step="6" value="${v}" aria-describedby="${id}-said"></div>`;
   if (x.kind === "on") return `<label class="mx-row" for="${id}">${text("span")}<input type="checkbox" class="mx-switch" id="${id}" data-set="${x.name}" ${v ? "checked" : ""}></label>`;
-  // One of a few (0.88: a mix's cover style): pictures to pick from; a mix of Your sound opens its own under its line.
-  if (x.kind === "choice") return `<details class="mx-own" data-own="${x.name}"${mxOpen.has(x.name) ? " open" : ""}><summary id="${id}">${mxCoverPic(v)}<span class="mx-row-text"><b>${esc(words)}</b><span class="note">${esc(COVER_WORDS[v] || v)}</span></span></summary>${mxCovers(x, v)}</details>`;
   // A number: − and + a finger wide, and the number itself can be typed.
   if (x.kind === "number") return `<div class="mx-row">${text("label", ` for="${id}"`)}<span class="mx-step"><button type="button" data-step="-1" data-for="${x.name}" aria-label="Less: ${esc(words)}"${v <= x.low ? " disabled" : ""}>−</button>` +
     `<input type="number" inputmode="numeric" id="${id}" data-set="${x.name}" min="${x.low}" max="${x.high}" value="${v}">${MX_UNITS[x.name] ? `<span class="mx-unit">${esc(MX_UNITS[x.name])}</span>` : ""}<button type="button" data-step="1" data-for="${x.name}" aria-label="More: ${esc(words)}"${v >= x.high ? " disabled" : ""}>+</button></span></div>`;
@@ -235,13 +200,9 @@ function drawMixSettings() {
   const [, sub, lines] = part;
   $("mx-set-groups").innerHTML = (sub ? `<p class="sub">${esc(sub)}</p>` : "") + lines.filter((l) => (l.on && by[l.on]) || l.more.some((n) => by[n])).map((l) => {
     const v = d.settings, tuned = mxTuned(l, d, by), off = l.on && by[l.on] && !v[l.on];
-    let more = l.more.filter((n) => by[n] && (!MX_NEEDS[n] || v[MX_NEEDS[n]]));
-    let body, say = l.say || "";
-    const group = more.find((n) => /^cover_(now|daily|more)$/.test(n));
-    if (group) {  // a group's covers: its choice as pictures, and each mix's own under it where that's the choice
-      say = COVER_SAYS[v[group]] || COVER_WORDS[v[group]] || "";
-      body = mxCovers(by[group], v[group]) + (v[group] === "own" ? more.filter((n) => n !== group).map((n) => mxSettingRow(by[n], v[n])).join("") : "");
-    } else body = more.map((n) => mxSettingRow(by[n], v[n])).join("") + (l.keep ? MX_KEEP : "");
+    const more = l.more.filter((n) => by[n] && (!MX_NEEDS[n] || v[MX_NEEDS[n]]));
+    const say = l.say || "";
+    const body = more.map((n) => mxSettingRow(by[n], v[n])).join("") + (l.keep ? MX_KEEP : "");
     return `<div class="mx-card${off ? " off" : ""}" data-line="${l.key}"><div class="mx-card-head"><span class="mx-row-text"><h3>${esc(l.name)}</h3>${say ? `<span class="note">${esc(say)}</span>` : ""}</span>` +
       (tuned ? `<button type="button" class="mx-reset" data-auto="${l.key}" aria-label="${esc(l.name)}: back to how it came">Reset</button>` : "") +
       (l.on && by[l.on] ? `<input type="checkbox" class="mx-switch" id="mxs-${l.on}" data-set="${l.on}" aria-label="${esc(l.name)}" ${v[l.on] ? "checked" : ""}>` : "") +
@@ -259,11 +220,9 @@ var MX_KEEP = `<label class="mx-row" for="mx-keep"><span class="mx-row-text"><b>
   [1, 3, 7, 14, 30, 90].map((n) => `<option value="${n}">${n} day${n === 1 ? "" : "s"}</option>`).join("") + `</select></label>`;
 $("mx-set-groups").addEventListener("click", (e) => {
   if (!mxSettings) return;
-  const pick = e.target.closest("[data-pick]"), step = e.target.closest("[data-step]"), auto = e.target.closest("[data-auto]");
+  const step = e.target.closest("[data-step]"), auto = e.target.closest("[data-auto]");
   const by = Object.fromEntries(mxSettings.described.map((x) => [x.name, x]));
-  if (pick) {
-    if (mxSettings.settings[pick.dataset.pick] !== pick.dataset.value) void saveMixSettings({[pick.dataset.pick]: pick.dataset.value});
-  } else if (step) {  // − or +: to the next step of its range
+  if (step) {  // − or +: to the next step of its range
     const x = by[step.dataset.for], by_ = mxStep(x), now = mxSettings.settings[x.name];
     const next = Math.max(x.low, Math.min(x.high, (+step.dataset.step > 0 ? Math.floor(now / by_) + 1 : Math.ceil(now / by_) - 1) * by_));
     if (next !== now) void saveMixSettings({[x.name]: next});
@@ -272,17 +231,12 @@ $("mx-set-groups").addEventListener("click", (e) => {
     if (line) void saveMixSettings(Object.fromEntries([line.on, ...line.more].filter((n) => by[n]).map((n) => [n, by[n].default])));
   }
 });
-// Which mixes' own covers are open, kept over a redraw (a details' toggle doesn't bubble: caught on its way down).
-$("mx-set-groups").addEventListener("toggle", (e) => {
-  const own = e.target.dataset && e.target.dataset.own;
-  if (own) { if (e.target.open) mxOpen.add(own); else mxOpen.delete(own); }
-}, true);
 $("mx-set-back").addEventListener("click", () => { location.hash = "#mixes"; });
 $("mx-set-groups").addEventListener("change", async (e) => {
   const el = e.target.closest("[data-set]");
   if (!el || !mxSettings) return;
   const n = el.dataset.set, x = mxSettings.described.find((d) => d.name === n);
-  const value = x.kind === "on" ? el.checked : x.kind === "number" ? Math.max(x.low, Math.min(x.high, Math.round(+el.value) || 0)) : x.kind === "choice" ? el.value : el.value.split(",").map((w) => w.trim()).filter(Boolean);
+  const value = x.kind === "on" ? el.checked : x.kind === "number" ? Math.max(x.low, Math.min(x.high, Math.round(+el.value) || 0)) : el.value.split(",").map((w) => w.trim()).filter(Boolean);
   await saveMixSettings({[n]: value});
 });
 $("mx-set-groups").addEventListener("input", (e) => { if (e.target.id === "mxs-renew_hours") $("mxs-renew_hours-said").textContent = renewWords(+e.target.value); });
@@ -308,8 +262,7 @@ async function saveMixSettings(changes) {
     if (!mxSettings || mxSettings.user !== user) return;  // saved, and another listener is shown by now
     mxSettings = got;
     drawMixSettings();
-    // A cover's style shows at once; what's in a mix shows in the next ones.
-    $("mx-set-note").textContent = Object.keys(changes).every((n) => n.startsWith("cover_")) ? "Saved. Covers changed." : "Saved. Shows in your next mixes.";
+    $("mx-set-note").textContent = "Saved. Shows in your next mixes.";
     void refreshMixes();
   } catch (err) { $("mx-set-note").textContent = err.message; }
 }
