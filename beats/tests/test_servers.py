@@ -544,8 +544,13 @@ class KeysTest(Service):
         # Navidrome's own API takes no key: it isn't asked, and the paths are the ones Subsonic gives.
         self.assertFalse([r for r in other.requests if r[0] in ("/auth/login", "/api/song")])
         self.assertTrue(all(s["path"] for s in songs))
-        with self.assertRaises(ServerError):
-            client.most_played(5)
+        # The most played songs, by the albums played most: the same as Navidrome's own API gives with a password.
+        self.assertEqual(client.most_played(5), [])  # nothing played yet
+        other.played = {"t122": 2, "t96w": 9, "t140": 5}
+        self.assertEqual(client.most_played(5), ["t96w", "t140", "t122"])
+        self.assertEqual(client.most_played(2), ["t96w", "t140"])
+        self.assertFalse([r for r in other.requests if r[0] in ("/auth/login", "/api/song")])
+        self.assertEqual(Subsonic(other.url, "second", SECOND_PASSWORD).most_played(5), client.most_played(5))
         # Every request carried the key and nothing beside it: no user name, no token, no password.
         asked = [q for path, q in other.requests if path.startswith("/rest/") and "getOpenSubsonicExtensions" not in path]
         self.assertTrue(asked)

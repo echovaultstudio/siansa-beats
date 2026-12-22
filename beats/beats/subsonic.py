@@ -277,10 +277,16 @@ class Subsonic:
                 return out
             start += page
 
+    # How many of the most played albums are looked through for the most played songs, when signed in with a key.
+    MOST_PLAYED_ALBUMS = 60
+
     def most_played(self, limit=20):
-        """The ids of the songs this user has played most, the most played first (Navidrome's own API)."""
+        """The ids of the songs this user has played most, the most played first: Navidrome's own API lists them, but
+        takes no API key, so with one they're looked for on the most played albums."""
         if not self.configured:
             raise ServerError("Navidrome isn't set up")
+        if not self.password:
+            return self._most_played_by_album(limit)
         if not self._native_token:
             answer = self._native("/auth/login", body={"username": self.user, "password": self.password})
             self._native_token = (answer or {}).get("token")
@@ -295,6 +301,19 @@ class Subsonic:
         if not isinstance(rows, list):
             raise ServerError("/api/song: not a list")
         return [str(r["id"]) for r in rows if r.get("id") and (r.get("playCount") or 0) > 0]
+
+    def _most_played_by_album(self, limit):
+        """:meth:`most_played` over the Subsonic API, which has no list of songs by plays: the songs with the most plays
+        on the :data:`MOST_PLAYED_ALBUMS` albums played most. A song played a lot from an album hardly played otherwise
+        can be missed."""
+        albums = (self._get("getAlbumList2", type="frequent", size=self.MOST_PLAYED_ALBUMS)
+                  .get("albumList2") or {}).get("album") or []
+        plays = {}
+        for album in albums:
+            for song in (self._get("getAlbum", id=album["id"]).get("album") or {}).get("song") or []:
+                if song.get("id") and (song.get("playCount") or 0) > 0:
+                    plays[str(song["id"])] = song["playCount"]
+        return sorted(plays, key=plays.get, reverse=True)[:limit]
 
     def _songs_by_album(self, library, page=500):
         songs, offset = [], 0
