@@ -2,14 +2,16 @@
 and the song is downloaded once for all of it. Before, each of the three had a loop that got the song for itself."""
 
 import os
+import sys
 import shutil
 import tempfile
 import unittest
 
-from beats import fingerprint as fp
-from beats import loudness
-from beats.store import Store
-from beats.worker import Worker
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from beats import fingerprint as fp  # noqa: E402
+from beats import loudness  # noqa: E402
+from beats.store import Store  # noqa: E402
+from beats.worker import Worker  # noqa: E402
 
 
 def a_map():

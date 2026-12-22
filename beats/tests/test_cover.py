@@ -4,15 +4,17 @@
 from unittest import mock
 import time
 import os
+import sys
 import io
 import json
 import unittest
 import urllib.error
 import urllib.request
 
-from beats import ai as A
-from beats import cover
-from tests import test_checks, test_mixes
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from beats import ai as A  # noqa: E402
+from beats import cover  # noqa: E402
+from tests import test_checks, test_mixes  # noqa: E402
 
 try:
     from PIL import Image
