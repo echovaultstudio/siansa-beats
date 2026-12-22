@@ -1267,8 +1267,12 @@ unencrypted. To reach it from elsewhere, use one of these, and don't open its po
   it encrypts everything. Have it pass on `X-Forwarded-For`, so Siansa Beats can tell requests from the internet from
   those at home, and set a password on the page first (Settings › Access).
 
-Either way, set a password: without one, Siansa Beats answers only your home network. The health check
-(`/api/health`: the version, the beat model's name and whether it's loaded) is the one thing it answers to anyone, password or not.
+Either way, set a password: without one, the page and its API answer only your home network. The page's password
+doesn't cover these, which have rules of their own:
+
+- `/api/health` (the version, the beat model's name and whether it's loaded) answers anyone.
+- `/apis/listenbrainz/`, for other apps' listens, says what it is to anyone and takes listens with a listener's token.
+- The OpenSubsonic side (`/rest/`) asks for a login of your music server on every call.
 
 ### Copies of the database
 
