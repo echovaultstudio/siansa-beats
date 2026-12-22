@@ -977,10 +977,6 @@ addresses or passwords): what the grid and phrases are worked out from, to tune 
 `:dev-cuda` (GPU): put that tag in the YAML instead of `latest` / `cuda` and restart. It keeps the same data; going
 back to `:cuda` keeps it too.
 
-**Trying the Portal before it's in dev.** While the Portal (1.3) is on its own branch it's published as `:portal`
-and `:portal-cuda`, the same way. It changes nothing in the database, so going back to `:dev` or `:latest` is the
-tag put back and a restart. These two tags go when the Portal is merged.
-
 **Start analysis checks everything first (0.40).** Before a song is read, six checks run and are shown as a list under
 the button, each ✓, ! (analysis goes ahead; something to look at) or ✕ (nothing starts; it says why):
 
