@@ -548,7 +548,9 @@ class Mixes:
             drawn = self._drawn.get(token)
         if drawn is not None:
             return drawn
-        path = self.cover_dir and os.path.join(self.cover_dir, hashlib.sha256(repr(token).encode()).hexdigest()[:32] + ".jpg")
+        # In colours of its own it's kept in memory alone: there are as many of those as a client asks for, and the folder
+        # is on the same disk as the database.
+        path = self.cover_dir and colours in ("", "glow") and os.path.join(self.cover_dir, hashlib.sha256(repr(token).encode()).hexdigest()[:32] + ".jpg")
         with self._draw_lock:
             with self._lock:
                 drawn = self._drawn.get(token)  # drawn while this ask waited

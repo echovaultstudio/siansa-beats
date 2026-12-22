@@ -48,14 +48,21 @@ def look_of(shelf, mix_id=""):
 
 def design(look, songs):
     """How a mix of ``songs`` is drawn: its look and which songs its pictures come from. ``slices`` one song of each
-    album, as they come; the others one song of each artist, those with most songs in it first."""
+    album, as they come, then those of another artist's album of the same name ("Greatest Hits"; or the same
+    compilation, whose picture is then left out as one there already); the others one song of each artist, those
+    with most songs in it first."""
     named = "album" if look == "slices" else "artist"
     groups = {}
     for song in songs:
         groups.setdefault((song.get(named) or song["id"]).casefold(), []).append(song["id"])
     order = list(groups.values())
-    if look != "slices":
-        order.sort(key=len, reverse=True)  # the same count: as they come
+    if look == "slices":
+        first = [ids[0] for ids in order]
+        artists = {}
+        for song in songs:
+            artists.setdefault(((song.get("album") or song["id"]).casefold(), (song.get("artist") or "").casefold()), song["id"])
+        return {"look": look, "songs": (first + [i for i in artists.values() if i not in first])[:SONGS]}
+    order.sort(key=len, reverse=True)  # the same count: as they come
     return {"look": look, "songs": [ids[0] for ids in order[:SONGS]]}
 
 

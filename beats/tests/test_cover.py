@@ -58,6 +58,10 @@ class HowItsDrawn(unittest.TestCase):
         songs = [{"id": "1", "artist": "A", "album": "X"}, {"id": "2", "artist": "B", "album": "Y"}, {"id": "3", "artist": "b", "album": "Y"},
                  {"id": "4", "artist": "C", "album": "Z"}, {"id": "5"}]
         self.assertEqual(cover.design("slices", songs), {"look": "slices", "songs": ["1", "2", "4", "5"]})
+        # Two artists' albums of one name are two albums, after those with a name of their own.
+        same = [{"id": "1", "artist": "A", "album": "Greatest Hits"}, {"id": "2", "artist": "B", "album": "greatest hits"}, {"id": "3", "artist": "A", "album": "Greatest Hits"},
+                {"id": "4", "artist": "C", "album": "Z"}]
+        self.assertEqual(cover.design("slices", same)["songs"], ["1", "4", "2"])
         self.assertEqual(cover.design("circle", songs)["songs"], ["2", "1", "4", "5"])  # B has two songs, however it's written
         many = [{"id": str(n), "artist": str(n), "album": str(n)} for n in range(60)]
         self.assertEqual(len(cover.design("portrait", many)["songs"]), cover.SONGS)
@@ -304,6 +308,11 @@ class AMixesCover(test_mixes.Library):
             with mock.patch.object(cover, "draw", side_effect=AssertionError("drawn again")):
                 self.assertEqual(self.mixes.cover(answer["user"], keys[0], 300), first)
                 self.assertEqual(self.mixes.cover(answer["user"], keys[0], 640, named=False)[:2], b"\xff\xd8")
+            # In colours asked for it's drawn, and not kept on the disk: there's no end to those.
+            kept = set(os.listdir(self.mixes.cover_dir))
+            for n in range(5):
+                self.assertTrue(self.mixes.cover(answer["user"], keys[0], 96, colours=f"ff{n:04x}"))
+            self.assertEqual(set(os.listdir(self.mixes.cover_dir)), kept)
             # Kept as long as the mixes are, then let go of.
             self.assertEqual(self.mixes.tidy_covers(), 0)
             old = time.time() - (self.mixes.keep_days() + 2) * 86400
