@@ -100,7 +100,7 @@ $("mx-parts").addEventListener("click", (e) => {
   void refreshMixes();
 });
 $("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; void refreshMixes(); } });
-$("mx-user").addEventListener("change", () => { mx.user = $("mx-user").value; void refreshMixes(); });
+$("mx-user").addEventListener("change", () => { pickListener($("mx-user").value); void refreshMixes(); });
 $("mx-back").addEventListener("click", () => { location.hash = "#mixes"; });
 // Mix settings (0.63): a page of its own. 0.89 (easier to find and set,
 // on small phone screens too): topics as tabs, each a few cards; a card is a mix
@@ -164,9 +164,12 @@ function mxTuned(line, d, by) {
   return [line.on, ...line.more].filter((n) => by[n]).some((n) => !same(d.settings[n], by[n].default));
 }
 async function loadMixSettings() {
-  const user = mx.data ? mx.data.user : "";
-  try { mxSettings = await api(`api/mixes/settings?user=${encodeURIComponent(user || "")}`); }
+  const user = mx.data ? mx.data.user : "", picked = mx.user;
+  let got;
+  try { got = await api(`api/mixes/settings?user=${encodeURIComponent(user || "")}`); }
   catch (e) { $("mx-set-note").textContent = e.message; return; }
+  if (picked !== mx.user) return;  // another listener was picked meanwhile: theirs are asked for
+  mxSettings = got;
   drawMixSettings();
   if (!mxSamples) {  // the small pictures of each style, once; the choices are named without them
     try { mxSamples = (await api("api/mixes/cover-samples")).samples || {}; drawMixSettings(); } catch (e) { mxSamples = {}; }

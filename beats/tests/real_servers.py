@@ -30,6 +30,7 @@ from beats.servers import make_client  # noqa: E402
 
 USER, PASSWORD = "max", "sesame"
 problems = []
+KEYED = {}  # kind -> a client signed in with an API key, where the server offers them
 
 
 def check(ok, text):
@@ -109,7 +110,7 @@ def main(servers, library_path):
                 client._native("/api/player", token, body={"name": "Siansa Beats check", "client": "siansa-beats",
                                                            "userAgent": "siansa-beats", "apiKey": key,
                                                            "reportRealPath": True, "scrobbleEnabled": False})
-                keyed = make_client(kind, url, "", "", api_key=key)
+                keyed = KEYED[kind] = make_client(kind, url, "", "", api_key=key)
                 check(keyed.whose_key() == USER, f"an API key signs in, and says whose it is: {keyed.whose_key()}")
                 again = [s for f in keyed.libraries() for s in keyed.all_songs(f["id"])]
                 check(len(again) == len(songs), f"{len(again)} songs listed with the key")
@@ -262,6 +263,9 @@ def main(servers, library_path):
                 token, body={}))
         played = client.most_played(5)
         check(played[:1] == [one], f"{kind}: the most played song is the one just played ({played[:2]})")
+        if kind in KEYED:  # 1.1.2: with an API key, over the Subsonic API
+            played = KEYED[kind].most_played(5)
+            check(played[:1] == [one], f"{kind}: and the same with an API key ({played[:2]})")
         yours = call(f"/api/v1/audiomuse/api/sonic_fingerprint/generate?server={name}", "POST", {"n": 3})
         check(len(yours) == 3 and yours[0]["item_id"] == one and {s["item_id"] for s in yours} <= mine,
               f"{kind}: your sound starts from the most played song, in {kind}'s ids")

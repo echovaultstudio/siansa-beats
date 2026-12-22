@@ -522,7 +522,7 @@ async function openArtist(name) {
     tile("Songs", num(t.songs), "different ones") + tile("Albums", num(t.albums), "") +
     tile("Busiest year", String(d.busiest_year.year), `${num(d.busiest_year.listens)} plays`) + tile("Days", num(t.days), "with them");
   tmBars("ar-years", d.years.map((y) => ({label: String(y.year), short: d.years.length > 10 && y.year % 2 ? "" : String(y.year), listens: y.listens, year: y.year})),
-    (p) => { tmGo(p.year, null); location.hash = "#listening"; });
+    (p) => tmGo(p.year, null));
   tmBars("ar-hours", d.hours.map((n, h) => ({label: `${String(h).padStart(2, "0")}:00`, short: h % 6 ? "" : String(h), listens: n})));
   const peak = d.hours.indexOf(Math.max(...d.hours));
   $("ar-hours-note").textContent = `Mostly around ${String(peak).padStart(2, "0")}:00. First heard ${when(d.first.at)} (${d.first.title}); last ${tmAgo(d.last.at)} (${d.last.title}).`;
@@ -557,8 +557,8 @@ function drawCommon(d) {
       catch (e) { banner(e.message); }
     };
   }
-  $("tm-who").hidden = users.length < 2;
-  $("tm-user").innerHTML = users.map((u) => `<option value="${esc(u.user)}"${u.user === d.user ? " selected" : ""}>${esc(u.user || "(no name)")}${listenerFrom(u)} · ${num(u.listens)}</option>`).join("");
+  $("tm-who").hidden = $("lt-who").hidden = users.length < 2;
+  $("tm-user").innerHTML = $("lt-user").innerHTML = users.map((u) => `<option value="${esc(u.user)}"${u.user === d.user ? " selected" : ""}>${esc(u.user || "(no name)")}${listenerFrom(u)} · ${num(u.listens)}</option>`).join("");
   $("tm-user-names").innerHTML = users.map((u) => `<option value="${esc(u.user)}"></option>`).join("");
   if (!$("tm-import-user").value) $("tm-import-user").value = d.user || (users.find((u) => u.user) || {}).user || (playing.find((p) => p.user) || {}).user || "";
   $("tm-recent-card").hidden = !(d.recent || []).length;
@@ -586,7 +586,7 @@ function drawCommon(d) {
 // The big heading: what the part shown is about, with its most played artist faint behind.
 function drawHero() {
   const d = tm.now, all = (d && d.all) || {}, tab = tm.tab;
-  const shown = tab === "machine" ? tm.data : tab === "profile" ? null : d;
+  const shown = tab === "profile" ? null : d;
   let kicker = "Listening", label = "Listening", sub = "Loading…", face = null;
   if (d && !all.listens) sub = "No listens yet.";
   else if (tab === "month" && d) {
@@ -597,10 +597,6 @@ function drawHero() {
     const p = tm.profile;
     sub = p && p.totals.listens ? `${lxPlays(p.totals.listens)} since ${new Date(p.totals.first * 1000).toLocaleDateString(undefined, {month: "long", year: "numeric"})}` : "Loading…";
     face = p && (p.artists.find((a) => a.face) || {}).face;
-  } else if (tab === "machine") {
-    kicker = "Time machine"; label = tm.data ? tm.data.period.label : "Time machine";
-    sub = tm.data ? (tm.data.totals.listens ? `${lxPlays(tm.data.totals.listens)} · ${tmHours(tm.data.totals.seconds)} hours` : "Nothing played") +
-      (tm.data.period.year ? "" : ` · since ${new Date(all.first * 1000).toLocaleDateString(undefined, {year: "numeric", month: "long"})}`) : "Loading…";
   } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories and Last.fm"; }
   else if (tab === "discover") { kicker = "Discover"; label = "Music you don't have yet"; sub = "From the artists you play, most of all this month. New each night."; }
   if (shown && shown.top) face = (shown.top.artists.find((a) => a.face) || {}).face;
@@ -611,8 +607,17 @@ function drawHero() {
   // The picture's whole address: one written short would be looked for beside the styles file that uses --face (0.99).
   document.querySelector('[data-view="listening"] .tm-hero').style.setProperty("--face", face ? `url("${new URL(artUrl("artist", face, 640), document.baseURI).href}")` : "none");
 }
+// The Time Machine's own heading (the Portal's second part): the period travelled to, and how much was played in it.
+function drawMachineHead() {
+  const d = tm.now, all = (d && d.all) || {}, got = tm.data;
+  $("lt-label").textContent = got ? got.period.label : "Time Machine";
+  $("lt-sub").textContent = d && !all.listens ? "No listens yet." : got ? (got.totals.listens ? `${lxPlays(got.totals.listens)} · ${tmHours(got.totals.seconds)} hours` : "Nothing played") +
+    (got.period.year || !all.first ? "" : ` · since ${new Date(all.first * 1000).toLocaleDateString(undefined, {year: "numeric", month: "long"})}`) : "Loading…";
+  if (currentView === "machine") $("page-name").textContent = `Portal · ${got ? got.period.label : "Time Machine"}`;
+}
 function drawShown() {
   const all = (tm.now && tm.now.all) || {}, nothing = tm.now && !all.listens;
+  drawMachineHead();
   $("tm-empty").hidden = !nothing || tm.tab === "settings";
   $("tm-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under the cog at the top.";
   document.querySelectorAll(".tm-panel").forEach((p) => { p.hidden = p.dataset.tab !== tm.tab || (nothing && tm.tab !== "settings"); });
@@ -632,9 +637,10 @@ function tmAgo(at) {
   return new Date(at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: s > 300 * 86400 ? "numeric" : undefined});
 }
 // Travelling: a year (month null) or a month of it, or all time (both null), in the Time machine.
-function tmGo(year, month) { tm.year = year; tm.month = month; tm.picked = true; if (tm.tab !== "machine") tmTab("machine"); else void refreshListening(); window.scrollTo({top: 0}); }
+// It's a part of the Portal (#machine): gone to from anywhere else.
+function tmGo(year, month) { tm.year = year; tm.month = month; tm.picked = true; if (currentView !== "machine") location.hash = "#machine"; else void refreshListening(); window.scrollTo({top: 0}); }
 // The part shown, kept in this browser (an old one's name, from before 0.59, opens This month).
-tm.tab = (() => { try { const kept = localStorage.getItem("beats-tm-tab"); return ["month", "profile", "machine", "discover", "settings"].includes(kept) ? kept : "month"; } catch (e) { return "month"; } })();
+tm.tab = (() => { try { const kept = localStorage.getItem("beats-tm-tab"); return ["month", "profile", "discover", "settings"].includes(kept) ? kept : "month"; } catch (e) { return "month"; } })();
 function tmTab(tab) {
   if (tab === "settings" && tm.tab !== "settings") tm.before = tm.tab;  // where the cog goes back to
   tm.tab = tab;
@@ -693,7 +699,7 @@ async function refreshListening() {
     drawCommon(d);
     const has = d.all && d.all.listens, key = JSON.stringify([d.user, d.totals, d.chart, d.top, d.genres]);
     if (has && key !== tm.nowKey) { tm.nowKey = key; drawMonth(d); }
-    if (has && tm.tab === "machine") {
+    if (has && currentView === "machine") {
       if (!tm.picked) { const back = new Date(now.getFullYear(), now.getMonth() - 1, 1); tm.year = back.getFullYear(); tm.month = back.getMonth() + 1; }
       const m = base();
       if (tm.year) m.set("year", tm.year);
@@ -704,13 +710,13 @@ async function refreshListening() {
       tm.data = got;
       if (k !== tm.dataKey) { tm.dataKey = k; drawMachine(got); }
     }
-    if (tm.tab === "discover") {
+    if (currentView !== "machine" && tm.tab === "discover") {
       const got = await api("api/discover?" + base());
       if (seq !== tm.seq) return;
       tm.discover = got;
       drawDiscover();
     }
-    if (has && tm.tab === "profile") {
+    if (has && currentView !== "machine" && tm.tab === "profile") {
       const p = await api("api/listens/profile?" + base());
       if (seq !== tm.seq) return;
       const k = JSON.stringify([p.user, p.totals, p.months.length && p.months[p.months.length - 1]]);
@@ -721,9 +727,13 @@ async function refreshListening() {
   } catch (e) { $("tm-sub").textContent = e.message; }
   // Kept up to date while it's on screen: what's playing and the last listens change with every song (11 Nov:
   // the page still showed the song from when it was opened). The numbers are kept ready, so this is cheap.
-  if (currentView === "listening" && !document.hidden) tm.refresh = setTimeout(refreshListening, 15000);
+  if (currentView === "machine" && tm.now && tm.now.all && !tm.now.all.listens) {  // nothing to travel through yet
+    $("lt-empty").hidden = false; $("lt-stats").hidden = $("lt-body").hidden = true;
+    $("lt-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Listening's cog.";
+  }
+  if ((currentView === "listening" || currentView === "machine") && !document.hidden) tm.refresh = setTimeout(refreshListening, 15000);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && currentView === "listening") void refreshListening(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && (currentView === "listening" || currentView === "machine")) void refreshListening(); });
 // ---- Listening › Discover (0.91) ----
 tm.dvPart = "artists";
 const DV_KIND = {album: "Album", ep: "EP", single: "Single", compile: "Compilation"};
@@ -761,7 +771,13 @@ $("tm-memory").addEventListener("change", async () => {
   try { await api("api/listens/memory", {method: "POST", body: JSON.stringify({minutes: +$("tm-memory").value})}); void refreshListening(); }
   catch (e) { banner(e.message); }
 });
-$("tm-user").addEventListener("change", () => { tm.user = $("tm-user").value; tm.year = tm.month = null; tm.picked = false; $("tm-import-user").value = tm.user; void refreshListening(); });
+// One listener for Listening, both parts of the Portal and the mixes: picked on any of them, it's theirs on all.
+function pickListener(user) {
+  tm.user = pt.user = mx.user = user;
+  tm.year = tm.month = null; tm.picked = false; pt.data = mx.data = mxSettings = null;  // the settings too: an edit is sent for the listener they were read for
+  $("tm-import-user").value = user;
+}
+for (const id of ["tm-user", "lt-user"]) $(id).addEventListener("change", () => { pickListener($(id).value); void refreshListening(); });
 $("tm-import").addEventListener("submit", async (e) => {
   e.preventDefault();
   const file = $("tm-file").files[0];
