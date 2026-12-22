@@ -67,7 +67,7 @@ function drawPortal(d) {
   $("pt-sides").innerHTML = d.sides.map((s, i) => `<a class="pt-side" href="#portal=${esc(s.id)}" style="--c: ${ptColour(i)}">` +
     `<span class="pt-share">${ptShare(s.share)} of your plays</span><b>${esc(s.name)}</b>` +
     `<span class="pt-chips">${(s.genres || []).slice(0, 2).map((g) => `<span class="chip">${esc(g)}</span>`).join("")}</span>` +
-    `<span class="pt-facts">${[s.tempo ? `${Math.round(s.tempo)} BPM` : "", s.energy === null ? "" : `Energy ${Math.round(s.energy * 100)}%`, s.when ? s.when.said : ""].filter(Boolean).map(esc).join(" · ")}</span></a>`).join("");
+    `<span class="pt-facts">${[s.tempo ? `${Math.round(s.tempo)} BPM` : "", s.energy === null ? "" : `Energy ${Math.round(s.energy * 100)}%`, s.when ? s.when.said : ""].filter(Boolean).map((said) => esc(said)).join(" · ")}</span></a>`).join("");
   drawPortalMap(d);
   const h = d.heading;
   $("pt-heading-card").hidden = !h;
