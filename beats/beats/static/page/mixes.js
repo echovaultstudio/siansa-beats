@@ -163,6 +163,9 @@ function mxTuned(line, d, by) {
   const same = (a, b) => Array.isArray(a) ? a.length === b.length && a.every((x, i) => x === b[i]) : a === b;
   return [line.on, ...line.more].filter((n) => by[n]).some((n) => !same(d.settings[n], by[n].default));
 }
+// Another listener was picked: an edit is sent for the listener the settings were read for, so they're read again, and a
+// first tap on Everything back was for the other one.
+function dropMixSettings() { mxSettings = null; mxResetAsked = 0; }
 async function loadMixSettings() {
   const user = mx.data ? mx.data.user : "", picked = mx.user;
   let got;
