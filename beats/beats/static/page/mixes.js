@@ -172,7 +172,8 @@ async function loadMixSettings() {
   mxSettings = got;
   drawMixSettings();
   if (!mxSamples) {  // the small pictures of each style, once; the choices are named without them
-    try { mxSamples = (await api("api/mixes/cover-samples")).samples || {}; drawMixSettings(); } catch (e) { mxSamples = {}; }
+    try { mxSamples = (await api("api/mixes/cover-samples")).samples || {}; } catch (e) { mxSamples = {}; }
+    if (mxSettings) drawMixSettings();  // gone when another listener was picked meanwhile: drawn with theirs
   }
 }
 // A cover's styles, in words (0.88); 0.89: a group's can also be a mix of all, and Your sound's each their own.
@@ -299,8 +300,10 @@ $("mx-set-reset").addEventListener("click", async () => {
 async function saveMixSettings(changes) {
   $("mx-set-note").textContent = "Saving…";
   try {
-    mxSettings = await api("api/mixes/settings", {method: "POST", body: JSON.stringify({user: mxSettings.user, settings: changes})});
+    const user = mxSettings.user, got = await api("api/mixes/settings", {method: "POST", body: JSON.stringify({user, settings: changes})});
     mx.seen.clear();
+    if (!mxSettings || mxSettings.user !== user) return;  // saved, and another listener is shown by now
+    mxSettings = got;
     drawMixSettings();
     // A cover's style shows at once; what's in a mix shows in the next ones.
     $("mx-set-note").textContent = Object.keys(changes).every((n) => n.startsWith("cover_")) ? "Saved. Covers changed." : "Saved. Shows in your next mixes.";
