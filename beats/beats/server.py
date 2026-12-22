@@ -100,8 +100,6 @@ id or name: the default server's without it.
 """
 import base64
 import json
-import os
-
 import re
 import threading
 import time
@@ -111,55 +109,46 @@ import urllib.request
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import gzip
-
-from . import __version__, api_v1, rest, web
-from .devices import check_number, claim_code, home_network, public_key, seal_for
+from . import __version__, api_v1, log, rest
 from . import backups as backups_module
-from .servers import KINDS, MAIN
-from .subsonic import ServerError, SubsonicError
 from . import cover as cover_module
 from . import genres as genres_module
-from . import log
 from . import memory as memory_module
 from . import traits as traits_module
-
-from .app import SESSION_SECONDS, SIGN_IN_TRIES, SIGN_IN_WITHIN, SURE, App, Config, Kept, _round  # noqa: F401 - every name that could be imported from here before the split still can
+from .app import (  # noqa: F401 - every name that could be imported from here before the split still can
+    SESSION_SECONDS,
+    SIGN_IN_TRIES,
+    SIGN_IN_WITHIN,
+    SURE,
+    App,
+    Config,
+    Kept,
+    _round,
+)
+from .http_access import NO_PASSWORD_YET, SESSION_COOKIE, Access  # noqa: F401
+from .http_answers import SITE, Answers  # noqa: F401
+from .http_devices import Devices, _id  # noqa: F401
+from .http_listening import (  # noqa: F401
+    LISTENBRAINZ_PREFIX,
+    PASSTHROUGH,
+    Listening,
+    _length,
+    _remove,
+)
+from .servers import KINDS
+from .subsonic import ServerError, SubsonicError
 
 _log = log.get("server")
 
-# The pages (0.99: each one's styles and script are files of their own, beats/web.py): "page", "signin" (shown instead
-# of the page until signed in, 0.43) and "add_tv" (a Siansa TV's QR code opens it, 0.96).
-SITE = web.Site()
 # A page's styles, script or icon, by the name the page gave it: "static/" and one plain file name, nothing else.
 STATIC_FILE = re.compile(r"(?:^|/)static/([A-Za-z0-9_.-]{1,80})$")
-SESSION_COOKIE = "beats_session"
-# Said to a request from outside the home network while the page has no password (1.0.1).
-NO_PASSWORD_YET = "Siansa Beats has no password yet. Set one on its page from your home network to reach it from elsewhere."
-LISTENBRAINZ_PREFIX = "/apis/listenbrainz/"  # other apps' scrobbles, with a listener's token (1.1)
-PASSTHROUGH = ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges")
-
-
-def _length(answer):
-    """An answer's ``Content-Length``, or None when it isn't said (sent in chunks)."""
-    try:
-        return int(answer.headers.get("Content-Length"))
-    except (TypeError, ValueError):
-        return None
-
-
-def _remove(path):
-    try:
-        os.remove(path)
-    except OSError:
-        pass
 
 
 # What can be analysed again by itself (0.45), as the page names it.
 AGAIN = {"beats": "Beats", "loudness": "Loudness and key", "sound": "Sound", "genres": "Genres", "vocals": "Vocals"}
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
     app = None  # set by make_server
     server_version = "SiansaBeats"
     protocol_version = "HTTP/1.1"
@@ -168,7 +157,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):  # http.server's own complaints (a malformed request); requests: log_request
         _log.debug("%s: %s", self.client_address[0], log.redact(fmt % args if args else fmt))
-
 
     def parse_request(self):
         self._started = time.monotonic()
@@ -194,352 +182,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- plumbing ----
 
-    def _authorised(self):
-        access, vault = self.app.access(), self.app.vault
-        password, api_key = access.get("password"), access.get("api_key")  # hashes: the secrets themselves aren't kept
-        if not password and not api_key:
-            # No password yet (a new install): open, but only to the home network, so a port left open to the internet
-            # never hands out an unguarded page. A password makes it reachable from anywhere it's signed in from.
-            return self._from_home()
-        if self.app.session_ok(self._session()):
-            return True
-        header = self.headers.get("Authorization", "")
-        # A password said in a request counts towards the same limit as the sign-in page's (self._limited: 429).
-        try:
-            if header.startswith("Bearer "):
-                given = header[7:].strip()
-                # A device's own key (0.96) works as the app's key does, and its use is written down (0.97).
-                device = self.app.devices.find(given)
-                if device:
-                    self.app.devices.seen(device, self.headers.get("User-Agent", ""))
-                    return True
-                if vault.check_key(given, api_key):
-                    self.app.shared_key_seen = (int(time.time()), str(self.headers.get("User-Agent", ""))[:120])
-                    return True
-                return bool(password) and self.app.password_ok(given, self.client_address[0])
-            if header.startswith("Basic ") and password:
-                try:
-                    user, _, given = base64.b64decode(header[6:]).decode().partition(":")
-                except (ValueError, UnicodeDecodeError):
-                    return False
-                return self.app.password_ok(given, self.client_address[0])
-        except PermissionError:
-            self._limited = True
-        return False
-
-    def _from_home(self):
-        """Whether this request comes from the home network (0.96): its own address and every address a proxy in
-        front says it came through (``X-Forwarded-For``) private, never the internet."""
-        hops = [self.client_address[0] if self.client_address else ""]
-        hops += [h.strip() for h in (self.headers.get("X-Forwarded-For", "") or "").split(",") if h.strip()]
-        real = self.headers.get("X-Real-IP", "").strip()
-        return all(home_network(h) for h in hops + ([real] if real else []))
-
-    def _signed_in_here(self):
-        """Who may add or remove a device or make a key: a browser signed in on this page, a request saying the page's
-        password itself, or anyone on the home network when the page has no password. A device's key or an app's key
-        can't (0.96)."""
-        if not self.app.access().get("password"):
-            return self._from_home()
-        if self.app.session_ok(self._session()):
-            return True
-        header = self.headers.get("Authorization", "")
-        if header.startswith("Basic "):
-            try:
-                given = base64.b64decode(header[6:]).decode().partition(":")[2]
-                return self.app.password_ok(given, self.client_address[0])
-            except (ValueError, UnicodeDecodeError, PermissionError):
-                return False
-        return False
-
     SQUEEZE_FROM = 1024  # bytes: answers this big are sent gzipped to a browser or app that takes it
 
-    def _send(self, status, body=b"", kind="application/json", headers=None):
-        if isinstance(body, (dict, list)):
-            body = json.dumps(body, separators=(",", ":")).encode()
-        elif isinstance(body, str):
-            body = body.encode()
-        squeezed = (len(body) >= self.SQUEEZE_FROM and "gzip" in self.headers.get("Accept-Encoding", "")
-                    and kind.startswith(("application/json", "text/")))
-        if squeezed:  # the songs' table is a megabyte of JSON: a tenth of it over a phone's Wi-Fi
-            body = gzip.compress(body, 5)
-        self._size, self._kind = len(body), kind  # for the request log
-        self.send_response(status)
-        # A header's value never carries a line break, whoever it came from (a music server's picture type, say):
-        # one would start a header of its own.
-        kind = str(kind).replace("\r", " ").replace("\n", " ")
-        self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("X-Content-Type-Options", "nosniff")  # a browser never takes JSON or a picture for a page
-        if "Cache-Control" not in (headers or {}):  # a picture says how long it may be kept; nothing else is
-            self.send_header("Cache-Control", "no-store")
-        if squeezed:
-            self.send_header("Content-Encoding", "gzip")
-            self.send_header("Vary", "Accept-Encoding")
-        for k, v in (headers or {}).items():
-            self.send_header(k, str(v).replace("\r", " ").replace("\n", " "))
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(body)
-
-    def _tv_check(self, pk):
-        """The six digits a device shows for its public key (0.97), or 400 when ``pk`` isn't one."""
-        raw = public_key(pk if isinstance(pk, str) else "")
-        if not raw:
-            return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code")
-        return self._json({"check": check_number(raw)})
-
-    def _page(self, name, headers=None):
-        """One of the pages, with what a browser may do with it (web.HEADERS). Always sent fresh: it names its styles
-        and script by what's in them, so those are the part a browser keeps."""
-        return self._send(HTTPStatus.OK, SITE.page(name), "text/html; charset=utf-8", {**web.HEADERS, **(headers or {})})
-
-    def _static(self, name):
-        """A page's styles, script or icon (0.99). Open without signing in, as the sign-in page needs its own and
-        there's nothing in them that isn't in the public source; found only by an exact name beats/web.py made."""
-        found = SITE.file(name)
-        if not found:
-            return self._send(HTTPStatus.NOT_FOUND, b"", "text/plain", {"Cross-Origin-Resource-Policy": "same-origin"})
-        return self._send(HTTPStatus.OK, found[0], found[1], web.FILE_HEADERS)
-
-    def _stream(self, chunks, kind, headers=None):
-        """An answer sent as it's made, in chunks (HTTP/1.1 chunked), so the first bytes go at once however long the
-        whole takes: a proxy in front (nginx's 60 s) never waits for it, and nothing big is held in memory. Not gzipped:
-        a phone's download manager saves what it's sent. A failure part-way is logged; the file then ends short."""
-        self._kind = kind  # for the request log: its size isn't known until it's sent
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", kind)
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Accel-Buffering", "no")  # nginx: pass it on as it comes
-        for k, v in (headers or {}).items():
-            self.send_header(k, str(v).replace("\r", " ").replace("\n", " "))
-        if self.command == "HEAD":
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return None
-        self.send_header("Transfer-Encoding", "chunked")
-        self.end_headers()
-        sent = 0
-        try:
-            buffer = []
-            size = 0
-            last = 0.0  # the first piece goes at once; then every 256 KB, or every 2 s while it's slow to come
-            for chunk in chunks:
-                buffer.append(chunk)
-                size += len(chunk)
-                if size >= 256 * 1024 or time.monotonic() - last >= 2.0:
-                    self._chunk(b"".join(buffer))
-                    sent += size
-                    buffer, size, last = [], 0, time.monotonic()
-            if buffer:
-                self._chunk(b"".join(buffer))
-                sent += size
-            self.wfile.write(b"0\r\n\r\n")
-            self.wfile.flush()
-            _log.info("Sent %s as it was made: %.1f MB", self.path.split("?", 1)[0], sent / 1e6)
-        except (BrokenPipeError, ConnectionResetError):
-            _log.info("%s: the download stopped after %.1f MB (closed at the other end)", self.path.split("?", 1)[0], sent / 1e6)
-            self.close_connection = True
-        except Exception as e:  # noqa: BLE001 - the answer has begun: it can only end short, and say why in the log
-            _log.error("%s failed after %.1f MB: %s", self.path.split("?", 1)[0], sent / 1e6, e)
-            self.close_connection = True
-        return None
-
-    def _chunk(self, data):
-        self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
-        self.wfile.flush()
-
-    def _json(self, value, status=HTTPStatus.OK):
-        self._send(status, value)
-
-    def _error(self, status, message):
-        self._json({"error": message}, status)
-
     IMPORT_MOST = 2 * 1024 ** 3  # bytes: no export of a listening history comes near
-
-    def _import_listens(self):
-        """Takes an export file as the request's body (``?user=`` whose it is, ``?name=`` its name) and brings it in
-        in the background."""
-        import tempfile
-
-        app, query = self.app, self._query()
-        length = int(self.headers.get("Content-Length") or 0)
-        if not length:
-            return self._error(HTTPStatus.BAD_REQUEST, "Choose a file: an export of Koito, Last.fm or ListenBrainz")
-        if length > self.IMPORT_MOST:
-            return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "That file is too big")
-        if app.listens.importing.get("running"):
-            return self._error(HTTPStatus.CONFLICT, "A file is being brought in already")
-        folder = os.path.join(app.config.data_dir, "tmp")
-        os.makedirs(folder, exist_ok=True)
-        handle, path = tempfile.mkstemp(prefix="listens-", dir=folder)
-        try:
-            with os.fdopen(handle, "wb") as out:
-                left = length
-                while left:
-                    piece = self.rfile.read(min(left, 1 << 20))
-                    if not piece:
-                        break
-                    out.write(piece)
-                    left -= len(piece)
-            if left:
-                raise OSError("the file didn't arrive whole")
-        except OSError as e:
-            _remove(path)
-            return self._error(HTTPStatus.BAD_REQUEST, f"The file couldn't be taken: {e}")
-        user = (query.get("user") or [""])[0].strip()
-        name = (query.get("name") or ["the file"])[0][:120]
-        if not app.listens.start_import(path, user, name, done=lambda: _remove(path)):
-            _remove(path)
-            return self._error(HTTPStatus.CONFLICT, "A file is being brought in already")
-        return self._json({"started": True, "importing": dict(app.listens.importing)})
-
-    def _take_backup(self):
-        """Keeps the request's body as a backup of an app (``?user=`` whose, ``?device=`` its id, ``?kind=`` phone or
-        tv, ``?name=`` the device's name, ``?app=`` the app's version). Only a locked one: see :mod:`beats.backups`."""
-        import tempfile
-
-        app, query = self.app, self._query()
-
-        def arg(name):
-            return (query.get(name) or [""])[0].strip()
-        length = int(self.headers.get("Content-Length") or 0)
-        try:  # before any of it is read: a file that's too big, not locked or no device's isn't written here at all
-            app.backups.check_whose(arg("device"), arg("kind") or "phone")
-            head = self.rfile.read(len(backups_module.MAGIC)) if 0 < length <= backups_module.MOST else b""
-            app.backups.check(head, length)
-        except backups_module.BackupError as e:
-            status = HTTPStatus.REQUEST_ENTITY_TOO_LARGE if length > backups_module.MOST else HTTPStatus.BAD_REQUEST
-            self.close_connection = True  # the rest of what was sent is left unread
-            return self._error(status, str(e))
-        folder = os.path.join(app.config.data_dir, "tmp")
-        os.makedirs(folder, exist_ok=True)
-        handle, path = tempfile.mkstemp(prefix="backup-", dir=folder)
-        try:
-            with os.fdopen(handle, "wb") as out:
-                out.write(head)
-                left = length - len(head)
-                while left:
-                    piece = self.rfile.read(min(left, 1 << 20))
-                    if not piece:
-                        break
-                    out.write(piece)
-                    left -= len(piece)
-            if left:
-                raise OSError("the backup didn't arrive whole")
-            user = app.listens.who(arg("user") or app.default_listener())
-            kept = app.backups.add(user, arg("device"), arg("kind") or "phone", arg("name"), arg("app"), path)
-        except backups_module.BackupError as e:
-            _remove(path)
-            return self._error(HTTPStatus.BAD_REQUEST, str(e))
-        except OSError as e:
-            _remove(path)
-            return self._error(HTTPStatus.BAD_REQUEST, f"The backup couldn't be kept: {e}")
-        return self._json({"schema_version": api_v1.SCHEMA_VERSION, "backup": kept, "keep": backups_module.KEEP})
-
-    def _body(self):
-        """What a request sent, as a dict: empty when it sent nothing, something that isn't JSON, or JSON that isn't an
-        object (a list, a word, a number), so every reader's ``.get`` holds and answers as it does for a missing value."""
-        length = int(self.headers.get("Content-Length") or 0)
-        if not length:
-            return {}
-        try:
-            body = json.loads(self.rfile.read(min(length, 1 << 20)) or b"{}")
-        except ValueError:
-            return {}
-        return body if isinstance(body, dict) else {}
-
-    def _server(self, query):
-        """The id of the server a request is about (``?server=``, its id or name; the default without it), or None
-        after answering that there's no such server."""
-        asked = (query.get("server") or [""])[0]
-        found = self.app.servers.find(asked)
-        if found is None:
-            names = ", ".join(s["name"] for s in self.app.servers.all()) or "none"
-            self._error(HTTPStatus.BAD_REQUEST, f"No server {asked} here (the servers: {names})")
-        return found
-
-    def _query(self):
-        return urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
-
-    def _session(self):
-        """The session token in this request's cookie, or None."""
-        for part in self.headers.get("Cookie", "").split(";"):
-            name, _, value = part.strip().partition("=")
-            if name == SESSION_COOKIE:
-                return value
-        return None
-
-    def _cookie(self, token):
-        """The header that keeps (or with None forgets) the session in the browser: never read by scripts, never sent
-        to another site."""
-        return {"Set-Cookie": f"{SESSION_COOKIE}={token or ''}; Path=/; HttpOnly; SameSite=Strict; "
-                              f"Max-Age={SESSION_SECONDS if token else 0}"}
-
-    def _listenbrainz(self, method):
-        """The ListenBrainz address (1.1, issue #274): ``1/validate-token`` and ``1/submit-listens``, answered in
-        ListenBrainz's own shapes, with a listener's token instead of the page's password."""
-        from .listenbrainz import MOST_BYTES, Failed
-
-        call = self.path.split("?", 1)[0][len(LISTENBRAINZ_PREFIX):].strip("/")
-        header, address = self.headers.get("Authorization", ""), self.client_address[0] if self.client_address else ""
-        lb = self.app.listenbrainz
-        try:
-            if call in ("1/validate-token", "1/validate-token/") and method == "GET":
-                return self._json(lb.validate(header, address))
-            if call == "1/submit-listens" and method == "POST":
-                try:
-                    length = int(self.headers.get("Content-Length") or 0)
-                except ValueError:
-                    length = -1
-                if length < 0 or length > MOST_BYTES:
-                    # Its body isn't read, so the connection is closed after the answer: what's left of it would be
-                    # read as the next request.
-                    self.close_connection = True
-                if length < 0:
-                    raise Failed(400, "Content-Length must be a number")
-                if length > MOST_BYTES:
-                    raise Failed(413, f"The request is too big: {MOST_BYTES // 1024} KB at most")
-                try:
-                    body = json.loads(self.rfile.read(length) or b"null") if length else None
-                except ValueError:
-                    body = None
-                return self._json(lb.submit(header, address, body, self.headers.get("User-Agent", "")))
-            if call == "" and method == "GET":  # someone opening the address: what it is
-                return self._json({"code": 200, "message": "Siansa Beats' ListenBrainz address: "
-                                   "1/validate-token and 1/submit-listens, with Authorization: Token <token>."})
-            raise Failed(404, f"Siansa Beats doesn't answer {call or 'this'}: only 1/validate-token and 1/submit-listens")
-        except Failed as e:
-            closing = {"Connection": "close"} if self.close_connection else None  # the client is told as well
-            return self._send(HTTPStatus(e.code), {"code": e.code, "error": e.message}, headers=closing)
-        except Exception:  # noqa: BLE001 - a tool gets ListenBrainz's shape, the log the reason
-            _log.exception("A ListenBrainz call went wrong")
-            return self._json({"code": 500, "error": "Something went wrong: see Siansa Beats' log"}, HTTPStatus.INTERNAL_SERVER_ERROR)
-
-    def _guard(self):
-        if self._authorised():
-            return True
-        path = self.path.split("?", 1)[0]
-        access = self.app.access()
-        if not access.get("password") and not access.get("api_key"):
-            through = self.headers.get("X-Forwarded-For", "").strip()
-            _log.warning("Refused a request from outside the home network: Siansa Beats has no password yet (%s%s)",
-                         self.client_address[0] if self.client_address else "?", f", for {through}" if through else "")
-            if path.startswith("/api/"):
-                self._send(HTTPStatus.FORBIDDEN, {"error": NO_PASSWORD_YET})
-            else:
-                self._send(HTTPStatus.FORBIDDEN, NO_PASSWORD_YET, "text/plain; charset=utf-8")
-            return False
-        if self.command in ("GET", "HEAD") and not path.startswith("/api/"):
-            # A browser opening the page: the sign-in page (0.43), not the browser's own password box.
-            self._page("signin")
-            return False
-        if getattr(self, "_limited", False):
-            self._limited = False
-            self._send(HTTPStatus.TOO_MANY_REQUESTS, {"error": "Too many tries: wait a minute"})
-        else:
-            self._send(HTTPStatus.UNAUTHORIZED, {"error": "password or API key needed"})
-        return False
 
     # ---- routes ----
 
@@ -1039,104 +684,6 @@ class Handler(BaseHTTPRequestHandler):
         except SubsonicError as e:
             return self._error(HTTPStatus.BAD_GATEWAY, str(e))
 
-    def _servers_post(self, path, body):
-        """Adds, tests or changes a music server, or makes one the default. A server is only kept once it answers and
-        takes the login; what went wrong is said in plain words, never with the password."""
-        app = self.app
-        fields = {k: body.get(k) for k in ("name", "url", "user", "password", "api_key")}
-        try:
-            if path == "/api/servers/offers":  # whether the address signs in with API keys: the form asks, to show the right boxes
-                kind, url = app.servers._place(body.get("kind"), fields["url"])
-                return self._json({"api_key": kind == "navidrome" and bool(app.servers.offers(url, wait=True))})
-            if path == "/api/servers/test":
-                return self._json(app.servers.test(str(body.get("kind") or "").lower(), str(fields["url"] or "").strip().rstrip("/"),
-                                                   str(fields["user"] or "").strip(), fields["password"] or "",
-                                                   api_key=fields["api_key"] or ""))
-            if path == "/api/servers":
-                added = app.servers.add(body.get("kind"), **fields)
-                app.store.event(f"Music server added: {added['name']} ({KINDS[added['kind']]}, user {added['user']})")
-                return self._json(added)
-            m = re.fullmatch(r"/api/servers/([^/]+)(/default)?", path)
-            if not m:
-                return self._error(HTTPStatus.NOT_FOUND, "not found")
-            server_id = _id(m[1])
-            if m[2]:
-                app.servers.set_default(server_id)
-                app.store.event(f"The default music server is now {app.servers.get(server_id)['name']}")
-                return self._json({"default": server_id})
-            changed = app.servers.update(server_id, **fields)
-            app.store.event(f"Music server changed: {changed['name']}")
-            return self._json(changed)
-        except KeyError:
-            return self._error(HTTPStatus.NOT_FOUND, "no such server")
-        except ValueError as e:
-            _log.warning("%s: %s", "Testing a server" if path.endswith("/test") else "A server change", e)
-            return self._error(HTTPStatus.BAD_REQUEST, str(e))
-        except ServerError as e:
-            # Said in the log too (0.24.1: a failed test said only "-> 502"); never with the password.
-            _log.warning("%s %s at %s as %s: %s", "Testing" if path.endswith("/test") else "Signing in to",
-                         KINDS.get(str(body.get("kind") or "").lower(), "the server"), body.get("url") or "its address",
-                         body.get("user") or "its user", e)
-            return self._error(HTTPStatus.BAD_GATEWAY, str(e))
-
-    def _add_tv(self, body):
-        """Adds a Siansa device from its code (0.96, 0.97): a key of its own, encrypted to the device's public key, kept
-        for it to take (:meth:`_claim_tv`). Only from the home network and only signed in on this page. Siansa Beats
-        connects to nothing: the device comes for it."""
-        if not self._from_home():
-            return self._error(HTTPStatus.FORBIDDEN, "A device is added only from your home network")
-        kind = "phone" if body.get("kind") == "phone" else "tv"
-        signed_in = self._signed_in_here()
-        phone = None if signed_in else self._phone_adding(kind)
-        if not signed_in and phone is None:
-            return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page first")
-        code, raw = claim_code(body.get("code")), public_key(body.get("pk"))
-        if not code or not raw:
-            return self._error(HTTPStatus.BAD_REQUEST, "This isn't a Siansa device's code: open it again from the device")
-        if self.app.devices.waiting(code):  # added already: a second key would never be taken (Gitar's review of #240)
-            return self._error(HTTPStatus.CONFLICT, "It's added already: it picks up its key in a few seconds")
-        device_id, key = self.app.devices.add(str(body.get("name") or ""), kind, added_by=phone)
-        name = next(d["name"] for d in self.app.devices.listed() if d["id"] == device_id)
-        self.app.devices.offer(code, seal_for(raw, {"id": device_id, "key": key, "name": name}), device_id)
-        _log.info("A %s was added from its code (%s)%s; it takes its key next", kind, device_id,
-                  f" by the phone {phone}" if phone else "")
-        return self._json({"added": device_id, "name": name})
-
-    def _phone_adding(self, kind):
-        """The id of the phone whose own key this request carries, when it may add a device (0.98): a phone adding a
-        TV it was set up from. None for anything else: an app's key, a TV's key, the shared key, or a phone adding a
-        phone."""
-        header = self.headers.get("Authorization", "")
-        if kind != "tv" or not header.startswith("Bearer "):
-            return None
-        device = self.app.devices.find(header[7:].strip())
-        return device if device and self.app.devices.kind_of(device) == "phone" else None
-
-    def _claim_tv(self):
-        """The device taking its key (0.96): encrypted to its public key, so no good to anyone else."""
-        if not self._from_home():
-            return self._error(HTTPStatus.FORBIDDEN, "Only from your home network")
-        query = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
-        code = claim_code((query.get("code") or [""])[0])
-        if not code:
-            return self._error(HTTPStatus.BAD_REQUEST, "code needed")
-        sealed = self.app.devices.claim(code)
-        return self._json(sealed if sealed else {"waiting": True})
-
-    def _tv_claimed(self):
-        """The device saying it has its key, with that key (0.97): only it can, so it isn't removed after ten minutes."""
-        if not self._from_home():
-            return self._error(HTTPStatus.FORBIDDEN, "Only from your home network")
-        code = claim_code(self._body().get("code"))
-        header = self.headers.get("Authorization", "")
-        given = header[7:].strip() if header.startswith("Bearer ") else ""
-        if not code:
-            return self._error(HTTPStatus.BAD_REQUEST, "code needed")
-        if not self.app.devices.confirm(code, given):
-            return self._error(HTTPStatus.NOT_FOUND, "No key of this device's is waiting: add it again")
-        _log.info("A device took its key")
-        return self._json({"claimed": True})
-
     def do_DELETE(self):
         if not self._guard():
             return
@@ -1215,47 +762,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(HTTPStatus.NOT_FOUND, "not found")
         self.app.store.remove(_id(m[1]))
         return self._json({"removed": True})
-
-    def _audio(self, song_id):
-        """The song for the page's player, from a server that has it (Navidrome's MP3, which every browser plays; Emby's
-        and Jellyfin's own file), passed through with seeking (Range) kept."""
-        if not self.app.store.song(song_id):
-            return self._error(HTTPStatus.NOT_FOUND, "no such song")
-        upstream, problem = None, None
-        for server, item_id in self.app.store.where(song_id) or [(MAIN, song_id)]:
-            client = self.app.servers.client(server)
-            try:
-                upstream = client.audio(item_id, self.headers.get("Range"))
-                break
-            except urllib.error.HTTPError as e:
-                problem = problem or (e.code, f"{client.label} didn't send the song")
-            except (urllib.error.URLError, OSError) as e:
-                problem = problem or (HTTPStatus.BAD_GATEWAY, f"{client.label}: {getattr(e, 'reason', e)}")
-        if upstream is None:
-            return self._error(*problem)
-        with upstream:
-            self._size, self._kind = _length(upstream), upstream.headers.get("Content-Type", "")  # the request log
-            self.send_response(upstream.status)
-            for name in PASSTHROUGH:
-                if upstream.headers.get(name):
-                    self.send_header(name, upstream.headers[name])
-            if not upstream.headers.get("Content-Length"):
-                self.send_header("Connection", "close")
-                self.close_connection = True
-            self.end_headers()
-            if self.command == "HEAD":
-                return
-            try:
-                while chunk := upstream.read(1 << 16):
-                    self.wfile.write(chunk)
-            except (BrokenPipeError, ConnectionResetError):
-                pass  # the listener moved on (seeking)
-
-
-def _id(text):
-    import urllib.parse
-
-    return urllib.parse.unquote(text)
 
 
 class _Server(ThreadingHTTPServer):
