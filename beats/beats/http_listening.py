@@ -122,12 +122,13 @@ class Listening:
         from .listenbrainz import MOST_BYTES, Failed
 
         call = self.path.split("?", 1)[0][len(LISTENBRAINZ_PREFIX):].strip("/")
+        call = "" if call == "1" else call.removeprefix("1/")  # Navidrome asks right under the address it's given
         header, address = self.headers.get("Authorization", ""), self.client_address[0] if self.client_address else ""
         lb = self.app.listenbrainz
         try:
-            if call in ("1/validate-token", "1/validate-token/") and method == "GET":
+            if call == "validate-token" and method == "GET":
                 return self._json(lb.validate(header, address))
-            if call == "1/submit-listens" and method == "POST":
+            if call == "submit-listens" and method == "POST":
                 try:
                     length = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
