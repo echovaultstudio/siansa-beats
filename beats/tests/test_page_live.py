@@ -222,19 +222,20 @@ answer["api/listens"] = (address) => {
   return {...listens(1, 10), period: {year, month, label: "?"}, months: year === 2026 ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 6] : [0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0]};
 };
 const buttons = (id, key, values) => at(id).all = at(id).children = values.map((value) => Object.assign(at(id + value), {dataset: {[key]: String(value)}}));
-buttons("tm-years", "year", ["", 2026, 2024]); buttons("tm-months", "month", ["", 3, 11]);
+buttons("tm-months", "month", ["", 3, 11]);
 const press = (id, value) => { for (const work of at(id).on.click) work({target: {closest: () => at(id + value)}}); };
-const marked = () => ["tm-years", "tm-months"].map((id) => at(id).all.filter((b) => b.attrs["aria-pressed"] === "true").map((b) => Object.values(b.dataset)[0]).join());
+const pick = (year) => { at("tm-years").value = String(year); for (const work of at("tm-years").on.change) work({}); };
+const marked = () => [at("tm-years").value, at("tm-months").all.filter((b) => b.attrs["aria-pressed"] === "true").map((b) => b.dataset.month).join()];
 const pale = () => at("tm-months").all.filter((b) => b.classList.contains("empty")).map((b) => b.dataset.month).join();
 const looks = () => [at("lt-label").textContent, ...marked(), pale(), at("lt-sub").textContent, at("page-name").textContent];
 await open("#machine"); await pass(1000);
 const seen = [looks()];
 slow["api/listens"] = 1000;
-press("tm-years", 2024); seen.push(looks());  // which of its months have nothing isn't known yet
+pick(2024); seen.push(looks());  // which of its months have nothing isn't known yet
 press("tm-months", 3); seen.push(looks());
 await pass(1500); seen.push(looks());
 delete answer["api/listens"];
-press("tm-years", 2026); await pass(1500); seen.push(looks());
+pick(2026); await pass(1500); seen.push(looks());
 return seen;
 """)
         march = ["March 2024", "2024", "3", "11", "10 plays · 2.0 hours", "Portal · March 2024"]
@@ -275,9 +276,10 @@ answer["api/listens"] = (address) => {
   if (user === "anna") throw new TypeError("Failed to fetch");
   return {...listens(1, user === "new" ? 0 : 10), user, period: {year: 2026, month: 11}, months: [], years: user === "max" ? [{year: 2025, listens: 4}, {year: 2026, listens: plays}] : [{year: 2026, listens: 2}]};
 };
-const years = at("tm-years"), of2026 = Object.assign(at("of2026"), {dataset: {year: "2026"}});
+const years = at("tm-years"), of2026 = Object.assign(at("of2026"), {value: "2026"});
 years.all = [of2026];
-const looks = () => [years.classList.contains("unsaid") ? "" : years.textContent, of2026.title, at("tm-travel").hidden, at("lt-empty").hidden];
+const unsaid = () => at("tm-years-pick").classList.contains("unsaid");
+const looks = () => [unsaid() ? "" : years.textContent, unsaid() ? "" : of2026.textContent, at("tm-travel").hidden, at("lt-empty").hidden];
 const pick = (user) => { at("lt-user").value = user; for (const work of at("lt-user").on.change) work({}); };
 at("lt-empty").hidden = true;
 await open("#machine"); await pass(1000);
@@ -291,15 +293,33 @@ return {seen, kept, lists: ["tm-user", "lt-user", "pt-user", "mx-user"].map((id)
 """, inside='drawMachine = () => { $("lt-empty").hidden = true; };')
         waits = ["", "", False, True]
         self.assertEqual(got["seen"], [
-            ["All time20262025", "6 plays", False, True],
-            ["All time20262025", "7 plays", False, True],
-            waits, ["All time2026", "2 plays", False, True],
+            ["All time20262025", "2026 · 6 plays", False, True],
+            ["All time20262025", "2026 · 7 plays", False, True],
+            waits, ["All time2026", "2026 · 2 plays", False, True],
             waits, waits,  # no answer
             waits, ["", "", True, False],  # no listens: nothing to travel to
-            ["", "", False, False], ["All time20262025", "7 plays", False, True],  # and back: drawn again, though it's what was drawn last
+            ["", "", False, False], ["All time20262025", "2026 · 7 plays", False, True],  # and back: drawn again, though it's what was drawn last
         ])
         self.assertTrue(got["kept"])
         self.assertEqual(got["lists"], ["max"] * 4)  # one listener for all of them
+
+    def test_a_year_with_nothing_played_is_in_the_list_while_its_shown(self):
+        """1.5.1: a listener's last month opens first, also when it's in a year they played nothing in."""
+        got = self.steps("""
+answer["api/listens"] = (address) => {
+  const q = new URL(address, "http://beats/").searchParams, year = +q.get("year") || null, month = +q.get("month") || null;
+  return {...listens(1, 10), period: {year, month, label: "?"}, years: [{year: 2009, listens: 4}, {year: 2024, listens: 6}]};
+};
+const looks = () => [at("tm-years").value, at("tm-years").textContent];
+await open("#machine"); await pass(1000);
+const seen = [looks()];
+for (const year of ["2009", ""]) {
+  at("tm-years").value = year; for (const work of at("tm-years").on.change) work({});
+  await pass(1000); seen.push([...looks(), at("lt-label").textContent]);
+}
+return seen;
+""")
+        self.assertEqual(got, [["2026", "All time202620242009"], ["2009", "All time20242009", "2009"], ["", "All time20242009", "All time"]])
 
     def test_on_this_day_is_the_same_in_every_stretch(self):
         """1.5: asked for once, and there with no song's sound known as well: the note then says that the rest comes."""
@@ -403,20 +423,19 @@ answer["api/listens"] = (address) => {
   const q = new URL(address, "http://beats/").searchParams, year = +q.get("year") || null, month = +q.get("month") || null;
   return {...listens(1, 10), period: {year, month, label: [month, year].filter(Boolean).join("/")}};
 };
-at("tm-years").all = ["", "2026", "2025"].map((year) => Object.assign(at("year-" + year), {dataset: {year}}));
 await open("#machine");
 await pass(1000);
 const first = [at("lt-label").textContent, asked.slice(0, 2).map(([ms, one]) => [ms, one.replace("&tz=UTC", "")])];
 slow["api/listens"] = 1000;
-for (const work of at("tm-years").on.click) work({target: {closest: () => ({dataset: {year: "2025"}})}});
+at("tm-years").value = "2025"; for (const work of at("tm-years").on.change) work({});
 const sign = at("lt-loads").querySelector(".loading");
-const pressed = [at("lt-label").textContent, sign.textContent, at("year-2025").attrs["aria-pressed"], at("year-2026").attrs["aria-pressed"]];
+const pressed = [at("lt-label").textContent, sign.textContent, at("tm-years").value];
 await pass(1000);
 return {first, pressed, then: [at("lt-label").textContent, sign.textContent]};
 """)
         self.assertEqual(got, {
             "first": ["November 2026", [[0, "api/listens?year=2026&month=11"], [0, "api/listens?year=2026&month=12"]]],
-            "pressed": ["2025", "Working out 2025…", "true", "false"],
+            "pressed": ["2025", "Working out 2025…", "2025"],
             "then": ["2025", ""],
         })
 
