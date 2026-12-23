@@ -32,9 +32,11 @@ answer["api/genres"] = {styles: {available: false}};
 answer["api/libraries"] = [];
 const count = (path) => asked.filter(([, one]) => one.replace(/\\?.*/, "") === path).length;
 const song = (left, title = "Porcelain") => ({user: "johanna", artist: "Moby", title, left});
-quiet.push("drawMonth", "drawMachine", "drawPeople", "drawServers", "drawStatus", "drawNow", "drawWork", "drawStart", "drawTiles", "drawSetup",
-  "drawVocalsAlone", "refreshSongs", "refreshBad");
 """
+
+# The script's functions that do nothing here: they draw what needs a real page.
+QUIET = ("drawMonth", "drawMachine", "drawPeople", "drawServers", "drawStatus", "drawNow", "drawWork", "drawStart", "drawTiles", "drawSetup",
+         "drawVocalsAlone", "refreshSongs", "refreshBad")
 
 
 @unittest.skipUnless(shutil.which("node"), "needs node")
@@ -43,14 +45,23 @@ class ThePage(unittest.TestCase):
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.folder.cleanup)
-        with open(os.path.join(cls.folder.name, "page.js"), "w", encoding="utf-8") as f:
-            f.write("\n".join(_scripts(web.whole("page"))))
+        cls.script = "\n".join(_scripts(web.whole("page")))
 
-    def steps(self, steps):
-        """What ``steps`` (JavaScript, see page_in_node.js) give back; nothing may have gone wrong on the way."""
-        with open(os.path.join(self.folder.name, "steps.js"), "w", encoding="utf-8") as f:
-            f.write(SERVICE + steps)
-        ran = subprocess.run(["node", os.path.join(HERE, "page_in_node.js")], cwd=self.folder.name, capture_output=True, text=True, timeout=60)
+    def steps(self, steps, quiet=(), inside=""):
+        """What ``steps`` (JavaScript, see page_in_node.js) give back; nothing may have gone wrong on the way. ``quiet``:
+        more of the script's functions that do nothing here; ``inside``: said at the script's end, with its own names."""
+        program = os.path.join(self.folder.name, "program.js")
+        with open(program, "w", encoding="utf-8") as f:
+            f.write(f"""require({json.dumps(os.path.join(HERE, "page_in_node.js"))}).run(() => {{
+{self.script}
+{" = ".join((*QUIET, *quiet))} = () => {{}};
+{inside}
+}}, async ({{at, answer, slow, asked, stored, open, pass, show}}) => {{
+{SERVICE}
+{steps}
+}});
+""")
+        ran = subprocess.run(["node", program], capture_output=True, text=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         got = json.loads(ran.stdout)
         self.assertEqual(got["wrong"], [])
@@ -181,14 +192,14 @@ const buttons = at("pt-ranges").all = ["90", "year", "all"].map((range) => Objec
 const press = (range) => { for (const work of at("pt-ranges").on.click) work({target: {closest: () => at("range-" + range)}}); };
 const looks = () => ({says: sign.textContent, faded: !!old.inert, waits: box.classList.contains("waiting"), marked: buttons.filter((b) => b.attrs["aria-pressed"] === "true").map((b) => b.dataset.range).join()});
 slow["api/portal"] = 2000;
-await open("#portal"); page("localStorage.setItem = (name, value) => { localStorage[name] = value; }");
+await open("#portal");
 const seen = [looks()];
 await pass(2000); seen.push(looks());
 press("year"); await pass(1000); seen.push(looks());
 press("all"); await pass(1500); seen.push(looks());  // the last year's answer came: it isn't the one waited for
 await pass(500); seen.push(looks());
 delete answer["api/portal"]; press("90"); await pass(2000); seen.push({...looks(), note: at("pt-sub").textContent});
-return {seen, mixes: count("api/mixes"), kept: page('localStorage["beats-portal-range"]')};
+return {seen, mixes: count("api/mixes"), kept: stored["beats-portal-range"]};
 """)
         nothing = {"says": "", "faded": False, "waits": False}
         waits = {"faded": True, "waits": True}
@@ -269,7 +280,7 @@ years.all = [of2026];
 const looks = () => [years.classList.contains("unsaid") ? "" : years.textContent, of2026.title, at("tm-travel").hidden, at("lt-empty").hidden];
 const pick = (user) => { at("lt-user").value = user; for (const work of at("lt-user").on.change) work({}); };
 at("lt-empty").hidden = true;
-await open("#machine"); page('drawMachine = () => { $("lt-empty").hidden = true; }'); await pass(1000);
+await open("#machine"); await pass(1000);
 const seen = [looks()];
 years.innerHTML += "<!-- as it was written -->";
 plays = 7; await pass(60000); seen.push(looks());
@@ -277,7 +288,7 @@ const kept = years.innerHTML.includes("as it was written");
 slow["api/listens"] = 1000;
 for (const user of ["johanna", "anna", "new", "max"]) { pick(user); seen.push(looks()); await pass(1500); seen.push(looks()); }
 return {seen, kept, lists: ["tm-user", "lt-user", "pt-user", "mx-user"].map((id) => at(id).value)};
-""")
+""", inside='drawMachine = () => { $("lt-empty").hidden = true; };')
         waits = ["", "", False, True]
         self.assertEqual(got["seen"], [
             ["All time20262025", "6 plays", False, True],
@@ -299,7 +310,6 @@ answer["api/mixes"] = (address) => {
   if (user === "johanna" && part === "night") throw new TypeError("Failed to fetch");
   return {user, part, days: "weekdays", said: part, based: `${user}'s ${part}.`, parts: ["evening", "night"].map((key) => ({key, said: key, hours: ""})), shelves: []};
 };
-quiet.push("loadMixSettings", "drawPortal");
 const looks = () => [at("mx-title").textContent, at("mx-based").textContent, at("mx-note").textContent, at("mx-loads").classList.contains("bare")];
 const press = (part) => { for (const work of at("mx-parts").on.click) work({target: {closest: () => ({dataset: {part}})}}); };
 await open("#mixes"); await pass(1000);
@@ -309,7 +319,7 @@ await open("#portal"); at("pt-user").value = "johanna"; for (const work of at("p
 await open("#mixes"); await pass(1000); seen.push(looks());
 press(""); await pass(1000); seen.push(looks());
 return seen;
-""")
+""", quiet=("loadMixSettings", "drawPortal"))
         self.assertEqual(got, [["Your night", "max's night.", "", False], ["Your night", "", SILENT, True], ["Your evening", "johanna's evening.", "", False]])
 
     def test_nothing_is_waited_for_once_its_known_that_there_are_no_listens(self):
@@ -331,7 +341,6 @@ answer["api/mixes"] = (address) => {
   const part = new URL(address, "http://beats/").searchParams.get("part") || "evening";
   return {user: "max", part, days: "weekdays", said: said[part], based: `From the ${part}.`, parts, shelves: [{key: "now", note: `Note on the ${part}`, mixes: []}]};
 };
-quiet.push("loadMixSettings");
 at("mx-parts").all = ["", "early", "evening"].map((part) => Object.assign(at("part-" + part), {dataset: {part}}));
 at("mx-days").all = ["weekdays", "weekend"].map((days) => Object.assign(at("days-" + days), {dataset: {days}}));
 const press = (id, button) => { for (const work of at(id).on.click) work({target: {closest: () => at(button)}}); };
@@ -347,7 +356,7 @@ delete answer["api/mixes"];
 press("mx-days", "days-weekend"); seen.push(looks());
 await pass(1500); seen.push(looks());
 return seen;
-""")
+""", quiet=("loadMixSettings",))
         making = "Making your mixes…"
         self.assertEqual(got, [
             ["Your evening", "", "", "", "Note on the evening"],
@@ -368,7 +377,7 @@ await open("#machine");
 await pass(1000);
 const first = [at("lt-label").textContent, asked.slice(0, 2).map(([ms, one]) => [ms, one.replace("&tz=UTC", "")])];
 slow["api/listens"] = 1000;
-page("tmGo(2025, null)");
+for (const work of at("tm-years").on.click) work({target: {closest: () => ({dataset: {year: "2025"}})}});
 const sign = at("lt-loads").querySelector(".loading");
 const pressed = [at("lt-label").textContent, sign.textContent, at("year-2025").attrs["aria-pressed"], at("year-2026").attrs["aria-pressed"]];
 await pass(1000);
