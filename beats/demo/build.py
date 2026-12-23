@@ -357,6 +357,7 @@ def record(base, app, songs):
     # The Portal: each stretch of the listening it can be made from.
     for stretch in ("90", "year", "all"):
         keep(f"/api/portal?tz={TZ}&range={stretch}")
+    keep(f"/api/on-this-day?tz={TZ}")
     # Each mix's own cover, as Siansa Beats drew it from the made-up art: kept once (answers["covers"]), and named in
     # the mix where its address was ("demo-cover:3"); the shim puts the picture there when the page asks.
     drawn, kept = {}, []
@@ -380,7 +381,7 @@ def record(base, app, songs):
             for v in value:
                 with_covers(v)
 
-    for key in [k for k in answers if k.startswith(("api/mixes", "api/portal")) or k == "mixes:again"]:
+    for key in [k for k in answers if k.startswith(("api/mixes", "api/portal", "api/on-this-day")) or k == "mixes:again"]:
         with_covers(answers[key])
     answers["covers"] = kept
     if not kept:
@@ -504,7 +505,7 @@ ADDRESSES = {
     "answered": {"api/status", "api/libraries", "api/bad-blends", "api/analysis/checks", "api/clean/preview", "api/mixes/settings",
                  "api/ai", "api/listens/import", "api/genres", "api/genres/rules", "api/vocals", "api/beats/follow", "api/style/models", "api/loudness", "api/voice",
                  "api/servers", "api/log", "api/songs", "api/songs/", "api/browse", "api/listens", "api/listens/profile", "api/listens/artist",
-                 "api/mixes", "api/portal", "api/voice/songs", "api/v1/similar/", "api/devices", "api/backups"},
+                 "api/mixes", "api/portal", "api/on-this-day", "api/voice/songs", "api/v1/similar/", "api/devices", "api/backups"},
     # made in the browser: pictures drawn, a sound for each song
     "made": {"api/art/", "api/audio/", "api/discover"},  # Discover: made-up artists, as the real one asks Deezer
     # a switch or a number, kept until the page is closed

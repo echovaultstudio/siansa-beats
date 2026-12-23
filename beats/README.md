@@ -343,6 +343,15 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**On this day (1.5.0).** What you played **a year ago today**, **this month last year**, **last month** and **all of last
+year**, each as a list to play, its most played songs first (50 at most) with how often you played each. They're on the
+Portal, under Your Sound, and in the Siansa app: a row of Home and of its Portal, which the phone worked out by itself
+before. Each has a cover drawn here from its own artists' pictures, as the daily mixes have: whoever you played most then,
+and never the same artist on two of them. They come from your listens alone, so nothing needs to be analysed first; a day
+with fewer than 3 songs still in your library, or a month or year with fewer than 5, has none. The day turns on your own
+clock. For the app: `GET /api/v1/on-this-day?user=&tz=&day=` (`features.on_this_day` in the capabilities):
+`beats/on_this_day.py`.
+
 **A song leaves Playing now sooner (1.4.4).** It goes 10 seconds after the song's length instead of 30 (after 10 minutes
 and 10 seconds when the app doesn't say how long the song is). A song stopped halfway still shows until then: scrobbling
 has no message for a stop.
@@ -1378,6 +1387,7 @@ What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/ope
 | `POST /api/v1/listens/now` | What's playing now: `{"user", "artist", "title", "album", "album_artist", "duration"}`. |
 | `GET /api/v1/listens/top?user=&kind=&from=&to=&limit=` | A listener's most listened `songs` (with the server's id, when it has the song), `artists` or `albums` in a stretch of time. |
 | `GET /api/v1/listens/totals?user=&from=&to=&tz=` | That stretch in numbers (0.33): `listens`, `seconds`, `artists`, `songs`, `albums`, `new_artists` and `hours` (listens per hour of the day in `tz`). Siansa's Time machine and listening reports read a listener's history from this and `listens/top`. |
+| `GET /api/v1/on-this-day?user=&tz=&day=` | On this day (1.5): what the listener played a year ago today, this month last year, last month and last year, each a list as a mix is (`key`, `cover`), its songs with their `plays` and its artists (`people`). `day` (`2026-12-23`) is the date looked back from; today without it. |
 | `GET /api/v1/songs/genres?ids=a,b` | The genres each of up to 500 songs is in by its sound, its best first (0.32): `{"songs": {"<id>": [{"name", "genre", "style", "score"}]}}`. Siansa picks a vibe's sound dials from it: what that mix has to offer. |
 | `GET /api/v1/genre/about?name=` | A short description of a genre, from Wikipedia. Every genre's (the sound's and the songs' tags) is fetched in the background every 6 hours and kept; one not fetched yet waits up to 3 s and then answers `"pending": true`, to ask again shortly. |
 | `GET /api/v1/similar/albums?track_id=` | Albums that sound like that song's album, among the named server's own (`?server=`; `source`: `beats`). An empty list, with a `note`, while that song's sound isn't known here yet. |

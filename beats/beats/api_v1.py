@@ -131,6 +131,9 @@ def capabilities(app, server=None):
             # The Portal (1.3): a stretch of a listener's listening as sides, where it's heading, then and now, forgotten
             # favourites, the times of the week, the charts and a map (GET /api/v1/portal). Made from the songs' sound.
             "portal": {"available": bool(sound["sound"]), "ranges": list(portal_ranges())},
+            # On this day (1.5): a year ago today, this month last year, last month and last year as lists to play, each
+            # with a cover (GET /api/v1/on-this-day). Made from the listens alone.
+            "on_this_day": {"available": True, "covers": True},
             # Plans for the app's own playlists (0.57): its vibes, Today's mix, Flow's words and the mood radios, by the
             # AI set up here (POST /api/v1/plan). While it's available the app uses no AI of its own.
             "plans": {"available": app.ai.ready},
@@ -293,6 +296,23 @@ def get(handler, path, query, server=None):
             m["own"] = sum(1 for s in m["songs"] if s["own"])
         made["map"] = dict(made["map"], points=[{**p, "id": ids[p["id"]]} for p in made["map"]["points"] if p["id"] in ids])
         made.pop("listeners")
+        return handler._json({"schema_version": SCHEMA_VERSION, **made}) or True
+    if path == "/api/v1/on-this-day":  # what a listener played a year ago, and lately, as lists to play (1.5): ?user=&tz=&day=
+        import datetime
+
+        try:
+            day = datetime.date.fromisoformat(arg("day")) if arg("day") else None
+        except ValueError:
+            day = datetime.date.min
+        if day is not None and not listens_module.FIRST_YEAR < day.year <= 2100:
+            return handler._error(HTTPStatus.BAD_REQUEST, "day: the date looked back from, as 2026-12-23") or True
+        made = app.on_this_day_for(arg("user"), arg("tz") or None, day, server)
+        # Each song by the id of the server the app plays from: every one is there, as only that server's are listed.
+        ids = app.store.item_ids([s["id"] for m in made["lists"] for s in m["songs"]], server or app.servers.default_id)
+        for m in made["lists"]:
+            m["songs"] = [{**s, "id": ids[s["id"]]} for s in m["songs"] if s["id"] in ids]
+            m["people"] = [{**p, "song": ids[p["song"]]} for p in m["people"] if p["song"] in ids]
+            m["own"] = len(m["songs"])
         return handler._json({"schema_version": SCHEMA_VERSION, **made}) or True
     if path == "/api/v1/mixes":  # mixes made for a listener from their own listening (0.53)
         from . import mixes as mixes_module

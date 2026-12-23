@@ -1,7 +1,7 @@
 """Covers for the mixes, drawn here from each mix's own pictures (0.85, 1.4): one look for each group of mixes.
 
 - ``slices`` (For now): up to three of its albums' covers, cut side by side on a slant.
-- ``portrait`` (Made for you): the picture of the artist it has most of, running into the mix's colour.
+- ``portrait`` (Made for you, On this day): the picture of the artist it has most of, running into the mix's colour.
 - ``circle`` (Your sound): the artists it has most of as discs, the first one big in the middle.
 
 The colour comes from the pictures themselves (:func:`lights`): a black and white picture leaves it to the next one with
@@ -24,7 +24,7 @@ import re
 import unicodedata
 
 LOOKS = ("slices", "portrait", "circle")
-SHELVES = {"now": "slices", "daily": "portrait", "more": "circle"}  # each group of mixes, and its look
+SHELVES = {"now": "slices", "daily": "portrait", "more": "circle", "memory": "portrait"}  # each group of mixes, and its look
 NEEDS = {"slices": (3, 1), "portrait": (2, 1), "circle": (2, 5)}  # how many (covers, artists' pictures) each is drawn from
 SONGS = 14  # of a mix, asked for their pictures
 SIZES = (96, 300, 640)
@@ -41,7 +41,7 @@ RICH = 1.6  # the picked colour, made this much stronger
 
 
 def look_of(shelf, mix_id=""):
-    """The look of a group of mixes (``now``, ``daily`` or ``more``); for a mix kept before 1.4, by its id."""
+    """The look of a group of mixes (a key of :data:`SHELVES`); for a mix kept before 1.4, by its id."""
     if shelf in SHELVES:
         return SHELVES[shelf]
     return "slices" if "now-" in mix_id else "portrait" if "daily-" in mix_id else "circle"
