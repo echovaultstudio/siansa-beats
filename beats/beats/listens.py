@@ -61,6 +61,7 @@ SOURCES = {"siansa": "the Siansa app", "koito": "Koito", "lastfm": "Last.fm", "l
            "scrobbler": "other apps (the ListenBrainz address)"}
 RELAYED = ("siansa", "scrobbler")  # listens as they come, sent on to Last.fm; files and OpenSubsonic's aren't
 MOST_AT_ONCE = 500  # listens in one request from the app
+MOST_SINCE = 5000  # listens in one answer to the app that keeps a copy (:meth:`Listens.since`)
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
@@ -846,9 +847,11 @@ class Listens:
             return 0
         with self.store._write():
             moved = self.store.db.execute("UPDATE OR IGNORE listens SET user=? WHERE user=?", (new, old)).rowcount
-            self.store.db.execute("DELETE FROM listens WHERE user=?", (old,))  # the ones new had already
+            both = self.store.db.execute("DELETE FROM listens WHERE user=?", (old,)).rowcount  # the ones new had already
             self.store.db.execute("UPDATE OR IGNORE skips SET user=? WHERE user=?", (new, old))
             self.store.db.execute("DELETE FROM skips WHERE user=?", (old,))
+            if moved or both:
+                self._took_away(old, new)
         relays = dict(self._relays())
         if old in relays:
             mine = relays.pop(old)
@@ -935,10 +938,42 @@ class Listens:
             else:
                 gone = self.store.db.execute("DELETE FROM listens WHERE user=?", (user,)).rowcount
                 self.store.db.execute("DELETE FROM skips WHERE user=?", (user,))  # the whole history: its skips too
+            if gone:
+                self._took_away(user)
         if gone:
             self.changes += 1
             self._forget_kept()
         return gone
+
+    # ---- a copy of them in the app ----
+
+    def _took_away(self, *users):
+        """Listens of ``users`` went, or came from another name: an app with a copy of theirs starts it again
+        (:meth:`since`, which only gives what was kept after the last one it has). Called while they go, so both are
+        written or neither, and two that go at once are both counted."""
+        counts = dict(self.store.setting("listens_taken_away") or {})
+        for user in users:
+            counts[user] = counts.get(user, 0) + 1
+        self.store.set_setting("listens_taken_away", counts)
+
+    def since(self, user, after=0, limit=1000, server=None):
+        """``user``'s listens one by one, in the order they were kept here, from the one after number ``after`` (0:
+        all of them): what the app copies to the phone, and later only what came since, from its other devices and
+        from files too (1.4.6). ``{"listens": [{"n", "at", "artist", "title", "album", "duration", "id"}], "next": the
+        number to go on after, "more": whether there are more now, "taken_away"}``. ``id`` is the song's on ``server``,
+        None when it hasn't one here. ``taken_away`` is a count that moves when listens were removed or joined to
+        another name's: a copy made under another count is started again."""
+        user, limit = self.who(user), max(1, min(MOST_SINCE, int(limit)))
+        taken = (self.store.setting("listens_taken_away") or {}).get(user, 0)
+        # The plus keeps SQLite from going by the listener, whose listens it would then have to put in order.
+        rows = self.store._rows("SELECT id, at, artist, title, album, duration, song_id FROM listens "
+                                "WHERE id>? AND +user=? ORDER BY id LIMIT ?", (int(after), user, limit + 1))
+        more, rows = len(rows) > limit, rows[:limit]
+        songs = [r["song_id"] for r in rows if r["song_id"]]
+        ids = self.store.item_ids(songs, server) if server else {s: s for s in songs}
+        return {"listens": [{"n": r["id"], "at": r["at"], "artist": r["artist"], "title": r["title"], "album": r["album"],
+                             "duration": r["duration"], "id": ids.get(r["song_id"])} for r in rows],
+                "next": rows[-1]["id"] if rows else int(after), "more": more, "taken_away": taken}
 
     # ---- the numbers ----
 

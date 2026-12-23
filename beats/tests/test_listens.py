@@ -475,6 +475,25 @@ class ListeningService(Service):
         self.assertEqual(len(page["recent"]), 3)
         self.assertEqual(self.call("/api/v1/capabilities")["features"]["scrobbling"]["listens"], 3)
 
+    def test_the_app_keeps_a_copy(self):
+        self.started()
+        self.assertTrue(self.call("/api/v1/capabilities")["features"]["scrobbling"]["since"])
+        now = int(time.time())
+        self.call("/api/v1/listens", "POST", {"user": "max", "listens": [
+            {"id": "t140", "at": now - 600, "artist": "Ecsape", "title": "Control", "album": "Test", "duration": 60},
+            {"id": "not-here", "at": now - 100, "artist": "Someone", "title": "Elsewhere"}]})
+        first = self.call("/api/v1/listens/since?user=max&limit=1")
+        self.assertEqual(([(r["id"], r["title"], r["at"], r["duration"]) for r in first["listens"]], first["more"]),
+                         ([("t140", "Control", now - 600, 60)], True))
+        rest = self.call(f"/api/v1/listens/since?user=max&after={first['next']}")
+        self.assertEqual(([(r["id"], r["title"]) for r in rest["listens"]], rest["more"], rest["taken_away"]),
+                         ([(None, "Elsewhere")], False, 0))
+        self.assertEqual(self.call("/api/v1/listens/since?user=nobody")["listens"], [])
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/v1/listens/since?user=max&after=yesterday")
+        self.assertEqual(e.exception.code, 400)
+        self.assertIn("/api/v1/listens/since", self.call("/api/v1/openapi.json")["paths"])
+
     def test_whats_playing_is_said_without_counting_anything(self):
         """1.4.5: the page asks it every few seconds, and for the numbers again only when ``changes`` moved."""
         self.started()
@@ -755,6 +774,62 @@ class NamesInAnyCapitals(unittest.TestCase):
 class Fresh(unittest.TestCase):
     """History's start, without its checks."""
     setUp, row = History.setUp, History.row
+
+
+class ACopyInTheApp(Fresh):
+    """1.4.6: the app keeps a copy of a listener's listens, and asks for what it doesn't have yet."""
+
+    def test_every_listen_comes_once_a_page_at_a_time(self):
+        self.listens.add("max", [self.row(f"2026-11-{d:02d}T10:00:00", title=f"Song {d}") for d in range(1, 8)])
+        self.listens.add("eva", [self.row("2026-11-05T10:00:00", title="Hers")])
+        seen, after, asked = [], 0, 0
+        while True:
+            page = self.listens.since("Max", after, 3)
+            self.assertLessEqual(len(page["listens"]), 3)
+            seen, after, asked = seen + page["listens"], page["next"], asked + 1
+            if not page["more"]:
+                break
+        self.assertEqual([r["title"] for r in seen], [f"Song {d}" for d in range(1, 8)])
+        self.assertEqual(asked, 3)
+        self.assertEqual({k: seen[0][k] for k in ("at", "artist", "album", "duration", "id")},
+                         {"at": at("2026-11-01T10:00:00"), "artist": "Röyksopp", "album": None, "duration": None, "id": None})
+        # Nothing since: the same number to go on after.
+        self.assertEqual(self.listens.since("max", after), {"listens": [], "next": after, "more": False, "taken_away": 0})
+
+    def test_what_comes_later_is_next_however_old_it_is(self):
+        self.listens.add("max", [self.row("2026-11-01T10:00:00", title="New")])
+        after = self.listens.since("max")["next"]
+        self.listens.add("max", [self.row("2011-01-01T10:00:00", title="From a file"), self.row("2026-11-01T10:00:00", title="New")], source="lastfm")
+        self.assertEqual([r["title"] for r in self.listens.since("max", after)["listens"]], ["From a file"])
+
+    def test_a_copy_is_told_when_listens_went(self):
+        self.listens.add("max", [self.row("2026-11-01T10:00:00")])
+        self.listens.add("", [self.row("2026-11-02T10:00:00", title="Nameless")])
+        self.listens.add("eva", [self.row("2026-11-03T10:00:00")])
+        before = self.listens.since("max")["taken_away"]
+        self.listens.rename("", "max")  # older than what a copy has: not after its last one
+        joined = self.listens.since("max")
+        self.assertNotEqual(joined["taken_away"], before)
+        self.assertEqual(len(joined["listens"]), 2)
+        self.assertEqual(self.listens.since("eva")["taken_away"], 0)  # hers stay as they are
+        self.listens.remove("max", "lastfm")  # none of those: nothing went
+        self.listens.rename("nobody", "max")  # a name with no listens: nothing came
+        self.assertEqual(self.listens.since("max")["taken_away"], joined["taken_away"])
+        self.listens.remove("max")
+        self.assertNotEqual(self.listens.since("max")["taken_away"], joined["taken_away"])
+        self.assertEqual(L.Listens(self.store).since("max")["taken_away"], self.listens.since("max")["taken_away"])  # kept over a restart
+
+
+    def test_two_that_go_at_once_are_both_counted(self):
+        users = [f"listener {n}" for n in range(12)]
+        for user in users:
+            self.listens.add(user, [self.row("2026-11-01T10:00:00")])
+        going = [threading.Thread(target=self.listens.remove, args=(user,)) for user in users]
+        for one in going:
+            one.start()
+        for one in going:
+            one.join()
+        self.assertEqual(self.store.setting("listens_taken_away"), {user: 1 for user in users})
 
 
 class Graphs(Fresh):
