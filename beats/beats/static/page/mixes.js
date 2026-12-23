@@ -1,34 +1,62 @@
 // ---- mixes (0.53): made for a listener from their own listening ----
 // part and days: another part of the week than now's, to look at (null: now).
 // seen: the answers had in the last minutes by their address, so a time looked at before shows at once (0.89.1).
-const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0, seen: new Map(), again: 0};
+// data: the answer a mix opens from, the Portal's too. shows: the address whose answer this page shows ("": none of the
+// chosen listener's), and of: the part and days it's of. now: the part it is now.
+const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0, seen: new Map(), shows: "", of: [null, null], parts: [], now: "", strip: "", again: 0};
 function mixesUrl() {
   const q = new URLSearchParams({tz: TM_ZONE});
   if (mx.user !== null) q.set("user", mx.user);
   if (mx.part) { q.set("part", mx.part); q.set("days", mx.days || "weekdays"); }
   return "api/mixes?" + q;
 }
-async function refreshMixes(quiet) {
-  const asked = ++mx.asked, url = mixesUrl();
-  clearTimeout(mx.again);
-  const had = mx.seen.get(url);
-  if (had && Date.now() - had.at < 300000 && !quiet) { mx.data = had.d; drawMixes(had.d); }  // shown at once, then made sure of
-  let d;
-  try { d = await api(url); } catch (e) {
-    if (asked === mx.asked) $("mx-note").textContent = "Siansa Beats isn't answering; try again shortly.";
-    return null;
-  }
+function mixesHad(url) { const had = mx.seen.get(url); return had && Date.now() - had.at < 300000 ? had.d : null; }
+async function askMixes(url) {
+  const d = await api(url);
   if (mx.seen.size > 40) mx.seen.clear();
   mx.seen.set(url, {at: Date.now(), d});
+  return d;
+}
+async function refreshMixes(quiet) {
+  const asked = ++mx.asked, url = mixesUrl(), had = !quiet && mixesHad(url);
+  clearTimeout(mx.again);
+  if (had) { showMixes(had, url); drawMixes(had); }  // shown at once, then made sure of
+  markMixes(mx.shows !== url);
+  let d;
+  try { d = await askMixes(url); } catch (e) {
+    if (asked !== mx.asked) return null;
+    if (mx.shows) [mx.part, mx.days] = mx.of;  // the ones that are still shown
+    markMixes(false);
+    if (!mx.shows) { loading("mx-loads", null); $("mx-based").textContent = ""; }
+    $("mx-note").textContent = SILENT;
+    return null;
+  }
   if (asked !== mx.asked) return null;
+  markMixes(false);
   const listener = mx.data ? mx.data.user : undefined;
-  mx.data = d;
+  showMixes(d, url);
   mx.tries = quiet ? (mx.tries || 0) + 1 : 0;
   drawMixes(d);
   // The AI is still naming them (a look at another time doesn't wait for it): asked again shortly, a few times.
   if (d.naming && mx.tries < 4) mx.again = setTimeout(() => refreshMixes(true), 4000);
   if (!mxSettings || listener !== d.user) void loadMixSettings();  // the settings of the listener shown
   return d;
+}
+function showMixes(d, url) { mx.data = d; mx.shows = url; mx.of = [mx.part, mx.days]; mx.parts = d.parts; if (!mx.part) mx.now = d.part; }
+// The time of the week looked at is marked, and named above, at once (0.89.1): its mixes follow. Until then the lines
+// about the former ones keep their room, unsaid.
+function markMixes(waits) {
+  for (const b of $("mx-parts").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.part === (mx.part || "")));
+  $("mx-days").hidden = !mx.part;
+  for (const b of $("mx-days").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.days === mx.days));
+  const part = mx.parts.find((p) => p.key === (mx.part || mx.now));
+  if (part) nameMixes(part.said);
+  for (const id of ["mx-note", "mx-based"]) $(id).classList.toggle("unsaid", waits);
+  loading("mx-loads", waits ? "Making your mixes…" : "");
+}
+function nameMixes(said) {
+  $("mx-title").textContent = `Your ${said}`;
+  if (currentView === "mixes") $("page-name").textContent = `Mixes · ${said[0].toUpperCase()}${said.slice(1)}`;
 }
 // The heading's two colours for each day of the week, Sunday first.
 const MX_DAY_COLOURS = [["--c8", "--c4"], ["--c1", "--c3"], ["--c3", "--c4"], ["--c7", "--c1"], ["--c2", "--c5"], ["--c5", "--c7"], ["--c4", "--c2"]];
@@ -38,8 +66,7 @@ function drawMixes(d) {
   const day = !mx.part || (d.days === "weekend") === weekend ? today : d.days === "weekend" ? 6 : 1;
   $("mx-hero").style.setProperty("--day-a", `var(${MX_DAY_COLOURS[day][0]})`);
   $("mx-hero").style.setProperty("--day-b", `var(${MX_DAY_COLOURS[day][1]})`);
-  $("mx-title").textContent = `Your ${d.said}`;
-  if (currentView === "mixes") $("page-name").textContent = `Mixes · ${d.said[0].toUpperCase()}${d.said.slice(1)}`;
+  nameMixes(d.said);
   const now = d.shelves.find((s) => s.key === "now");
   $("mx-note").textContent = now ? now.note : "";
   $("mx-based").textContent = d.based;
@@ -47,10 +74,10 @@ function drawMixes(d) {
   const users = d.listeners || [];
   $("mx-who").hidden = users.length < 2;
   $("mx-user").innerHTML = users.map((u) => `<option value="${esc(u)}"${u === d.user ? " selected" : ""}>${esc(u || "No name")}</option>`).join("");
-  $("mx-parts").innerHTML = `<button type="button" data-part="" aria-pressed="${!mx.part}">Now</button>` +
-    d.parts.map((p) => `<button type="button" data-part="${p.key}" aria-pressed="${mx.part === p.key}" title="${p.hours}">${esc(p.said[0].toUpperCase() + p.said.slice(1))}</button>`).join("");
-  $("mx-days").hidden = !mx.part;
-  $("mx-days").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.days === d.days)));
+  // Written once, then only marked (markMixes): the one pressed keeps the focus.
+  const parts = '<button type="button" data-part="">Now</button>' +
+    d.parts.map((p) => `<button type="button" data-part="${p.key}" title="${p.hours}">${esc(p.said[0].toUpperCase() + p.said.slice(1))}</button>`).join("");
+  if (parts !== mx.strip) { $("mx-parts").innerHTML = mx.strip = parts; markMixes(false); }
   const any = d.shelves.some((s) => s.mixes.length);
   $("mx-none").hidden = any;
   $("mx-none-text").textContent = d.songs ? "Not enough music sounds alike yet to make a mix." : "No song's sound is known yet. Mixes come once Sound has analysed your music.";
@@ -95,12 +122,14 @@ $("mx-parts").addEventListener("click", (e) => {
   mx.part = b.dataset.part || null;
   if (mx.part && !mx.days) mx.days = mx.data ? mx.data.days : "weekdays";
   if (!mx.part) mx.days = null;
-  // The time tapped is marked at once: the mixes follow (0.89.1).
-  for (const other of $("mx-parts").querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === b));
-  $("mx-note").textContent = "Loading…";
   void refreshMixes();
 });
-$("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; void refreshMixes(); } });
+$("mx-days").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-days]");
+  if (!b) return;
+  mx.days = b.dataset.days;
+  void refreshMixes();
+});
 $("mx-user").addEventListener("change", () => { pickListener($("mx-user").value); void refreshMixes(); });
 $("mx-back").addEventListener("click", () => { location.hash = "#mixes"; });
 // Mix settings (0.63): a page of its own. 0.89 (easier to find and set,

@@ -3,6 +3,7 @@ forgotten favourites, the times of the week, the charts and a map."""
 
 import os
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -10,6 +11,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+from beats import log  # noqa: E402
+from beats import mixes as M  # noqa: E402
 from beats import portal as P  # noqa: E402
 from test_mixes import NOW, TZ, Library, at  # noqa: E402
 
@@ -58,6 +61,16 @@ class ThePortal(Library):
         self.assertEqual((made["sides"], made["heading"], made["then_now"], made["forgotten"], made["times"], made["charts"]),
                          ([], None, [], None, [], []))
         self.assertEqual(made["map"], {"points": [], "all": None, "now": None})
+
+    def test_listens_come_before_any_songs_sound_is_known(self):
+        """A new installation: what's played is known from the first song on, how it sounds once songs are analysed."""
+        with self.store._write():
+            self.store.db.execute("DELETE FROM sound")
+        self.store._sound_changed()
+        self.listened()
+        for server in (None, "main"):
+            made = self.portal.make("max", TZ, server=server, stretch="all")
+            self.assertEqual((made["songs"], made["listens"], made["sides"]), (0, 0, []))
 
     def test_a_range_it_doesnt_know_is_refused(self):
         with self.assertRaises(ValueError):
@@ -164,6 +177,76 @@ class ThePortal(Library):
         after = self.portal.make("max", TZ, stretch="all")["sides"]
         share = lambda sides: next(s["share"] for s in sides if self.kinds_of(s) == {"rock"})  # noqa: E731
         self.assertLess(share(after), share(before))
+
+    def test_the_one_there_is_is_given_while_its_made_again_behind(self):
+        """1.4.5: a look after a skipped song or 500 more listens waited for it, seconds on a big library."""
+        self.portal.behind = True
+        self.listened()
+        look = lambda: self.portal.make("max", TZ, stretch="all")["sides"]  # noqa: E731
+        before = look()
+        self.listens.add_skips("max", [{"id": "rock0", "at": at("2026-11-16 19:00")}] * 4)
+        with self.portal._one:  # nothing can be made while this holds: neither look waits for it
+            self.assertEqual([look(), look()], [before, before])
+        end = time.monotonic() + 10
+        while self.portal._again and time.monotonic() < end:
+            time.sleep(0.01)
+        share = lambda sides: next(s["share"] for s in sides if self.kinds_of(s) == {"rock"})  # noqa: E731
+        self.assertLess(share(look()), share(before))
+        self.assertEqual(self.portal._again, set())  # and it's not made a third time
+
+    def test_every_stretch_is_made_before_anyone_looks(self):
+        self.listened()
+        making, made, drawn = self.portal._make, [], []
+
+        def counted(user, tz, at, server, stretch, size, *rest):
+            made.append((user, tz, server, stretch, size))
+            return making(user, tz, at, server, stretch, size, *rest)
+        self.portal._make = counted
+        self.mixes.covers_ahead = lambda user, answer, sizes: drawn.append((user, {m["key"] for shelf in answer["shelves"] for m in shelf["mixes"]}, sizes))
+        self.assertEqual(self.portal.ahead(default_tz=TZ, listener="max"), 3)
+        self.assertEqual(made, [("max", TZ, None, stretch, M.SIZE) for stretch in ("90", "year", "all")])
+        self.assertEqual(self.portal.ahead(default_tz=TZ, listener="max"), 0)  # all there
+        for (user, keys, sizes), stretch in zip(drawn, P.RANGES):
+            answer = self.portal.make("max", TZ, stretch=stretch)
+            self.assertEqual((user, keys, sizes), ("max", {m["key"] for m in self.portal._mixes_of(answer)}, P.COVERS_LOOKED))
+        self.assertEqual(len(made), 3)  # no look had to make one
+        # From then on for whoever looked, the way they did: once a day.
+        self.portal.make("johanna", "UTC", stretch="year", size=30)
+        del made[:]
+        self.assertEqual(self.portal.ahead(default_tz=TZ), 2)
+        self.assertEqual(made, [("johanna", "UTC", None, stretch, 30) for stretch in ("90", "all")])
+        self.clock[0] += 86400
+        self.assertEqual(self.portal.ahead(default_tz=TZ), 6)
+
+    def test_one_that_goes_wrong_doesnt_keep_the_others_from_being_made(self):
+        self.listened()
+        making = self.portal._make
+        self.portal._make = lambda *asked: making(*asked) if asked[4] != "90" else 1 / 0
+        with self.assertLogs(log.logger, "ERROR"):
+            self.assertEqual(self.portal.ahead(default_tz=TZ, listener="max"), 2)
+        self.assertEqual(P.Portal(self.mixes).ahead(default_tz=TZ, listener="nobody"), 3)  # nothing of theirs: the one with most listens
+
+    def test_only_the_last_who_looked_are_made_ahead(self):
+        for n in range(P.LOOKED + 2):
+            self.portal.make(f"listener{n}", TZ, stretch="90")
+        self.portal.make("listener2", TZ, stretch="year")
+        self.assertEqual(list(self.portal.looked), [*(f"listener{n}" for n in range(3, P.LOOKED + 2)), "listener2"])
+        self.assertLessEqual(len(self.portal._kept), P.KEPT)
+
+    def test_a_song_analysed_meanwhile_doesnt_move_what_its_made_from(self):
+        self.listened()
+        flat, came = P.flat, []
+
+        def analysed(vectors):  # one song more, in the middle of it
+            if not came:
+                came.append(self.store.add_song({"id": "a-new-one", "title": "New", "artist": "New", "album": "", "duration": 200, "suffix": "mp3",
+                                                 "tag_bpm": None, "genres": []}))
+                self.store.save_sound([{"song_id": "a-new-one", "musicnn": np.ones(200, np.float32).tobytes()}])
+            return flat(vectors)
+        with mock.patch.object(P, "flat", analysed):
+            made = self.portal.make("max", TZ, stretch="all")
+        self.assertEqual((came, sorted(next(iter(self.kinds_of(s))) for s in made["sides"])), (["a-new-one"], ["piano", "rock", "techno"]))
+        self.assertEqual(self.sound.count(), 181)
 
     def test_songs_past_the_map_count_to_the_side_they_sound_like(self):
         self.listened()

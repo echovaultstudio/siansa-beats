@@ -1,10 +1,10 @@
-"""What the service does, apart from HTTP: the settings of the container (:class:`Config`), answers kept a while
-(:class:`Kept`) and :class:`App`, everything the handler (beats.server) needs, so the tests can make one with stand-ins.
+"""What the service does, apart from HTTP: the settings of the container (:class:`Config`) and :class:`App`, everything
+the handler (beats.server) needs, so the tests can make one with stand-ins. Its answers kept a while are
+:class:`beats.kept.Kept`.
 
 Moved out of beats/server.py (1.2.1), which keeps the HTTP side: nothing here changed in the move.
 """
 
-import contextlib
 import csv
 import hashlib
 import io
@@ -22,6 +22,7 @@ from .checks import Checks
 from .clean import Cleaner
 from .devices import Devices
 from .backups import Backups
+from .kept import Kept
 from .requests import Requests
 from .servers import Servers, folders_key
 from .store import Store
@@ -76,115 +77,6 @@ class Config:
             self.db_copies = max(0, int(env.get("BEATS_DB_COPIES", "") or 3))
         except ValueError:
             self.db_copies = 3
-
-
-class Kept:
-    """A value worked out now and then and handed out at once (a phone waited ~10 s for the genres while songs
-    were being analysed, 10 Nov). The first ask works it out. Once ``changes()`` says the data changed, or it's older
-    than ``seconds``, it's worked out again in a thread, waiting at most ``WAIT`` for it: a quiet database answers in
-    time, so the answer is fresh; a busy one doesn't hold the page up, and the last answer is handed out meanwhile."""
-
-    WAIT = 0.5
-    # A changed answer that took SLOW seconds or more to work out isn't worked out again sooner than SPARE times
-    # what it took, SPARED seconds at most (0.101.1: GET /api/status 1.2 s at every
-    # ask). On a big library a count over all songs takes a second or so, and anything written anywhere set all of
-    # them off again at each ask, two seconds apart: the database's readers were never free. A quicker one is
-    # worked out at every change, as before.
-    SLOW, SPARE, SPARED = 0.1, 10.0, 5.0
-    # No more than this many are worked out at once: the store has four readers, and the rest stay free for the
-    # quick reads every request makes.
-    _room = threading.BoundedSemaphore(2)
-
-    # While set for a thread (:meth:`hurried`), its asks don't wait at all: the Overview's status asks seven kept
-    # answers one after the other, and waiting up to WAIT on each kept the page ~3.5 s.
-    _hurry = threading.local()
-
-    @classmethod
-    @contextlib.contextmanager
-    def hurried(cls):
-        """Within it, a stale kept answer is handed out at once and worked out again behind it; what it yields lists
-        the answers being worked out again, for :meth:`settle`."""
-        before = getattr(cls._hurry, "on", False), getattr(cls._hurry, "started", None)
-        cls._hurry.on, cls._hurry.started = True, []
-        try:
-            yield cls._hurry.started
-        finally:
-            cls._hurry.on, cls._hurry.started = before
-
-    @classmethod
-    def settle(cls, started, wait=None):
-        """Waits for the answers in ``started`` together, at most ``wait`` (:data:`WAIT`) in all, not each."""
-        wait = cls.WAIT if wait is None else wait
-        end = time.monotonic() + wait
-        for kept in started:
-            # Not for one that took longer than the wait the last time, or has been at it for longer already
-            # (0.101.1): it won't be there, and the wait was spent at every ask for nothing. Its new answer is in a
-            # later one.
-            if kept.took <= wait and not (kept._refreshing and time.monotonic() - kept._began > wait):
-                kept._done.wait(max(0.0, end - time.monotonic()))
-
-    def __init__(self, work, seconds, changes=lambda: 0, name=""):
-        self.work, self.seconds, self.changes, self.name = work, seconds, changes, name
-        self.value, self.at, self.seen = None, 0.0, None
-        self.took = 0.0  # how long it took to work out, the last time
-        self._began = 0.0  # when working it out again was asked for
-        self._lock = threading.Lock()
-        self._done = threading.Event()
-        self._refreshing = False
-
-    def get(self):
-        if self.value is None:
-            with self._lock:
-                if self.value is None:
-                    seen, started = self.changes(), time.monotonic()
-                    self.value, self.at, self.seen = self.work(), time.monotonic(), seen
-                    self.took = self.at - started
-            return self.value
-        age = time.monotonic() - self.at
-        spared = min(self.SPARED, self.SPARE * self.took) if self.took >= self.SLOW else 0.0
-        changed = self.changes() != self.seen
-        if age > self.seconds or (changed and age >= spared):
-            if getattr(Kept._hurry, "on", False):
-                self.refresh(wait=0.0)
-                Kept._hurry.started.append(self)
-            else:
-                # Waited for only when it could be there in time and there's something new to wait for (0.101.2,
-                # a real log: Genres took 1.5 s to open, half a second each for answers that take 0.8 and 3.5 s
-                # to work out, and whose data hadn't changed: they had only got old).
-                self.refresh(wait=self.WAIT if changed and self.took <= self.WAIT else 0.0)
-        return self.value
-
-    @property
-    def fresh(self):
-        """Whether the kept answer is of the data as it is now (nothing written since it was worked out)."""
-        return self.value is not None and self.changes() == self.seen
-
-    def refresh(self, wait=0.0):
-        """Works it out again in a thread (one at a time), waiting at most ``wait`` seconds for it."""
-        with self._lock:
-            if not self._refreshing:
-                self._refreshing, self._began = True, time.monotonic()
-                self._done.clear()
-
-                def run():
-                    try:
-                        with Kept._room:
-                            seen, started = self.changes(), time.monotonic()
-                            value = self.work()
-                            self.value, self.at, self.seen = value, time.monotonic(), seen
-                            self.took = self.at - started
-                        if self.took >= self.SLOW and self.name:  # for the log at debug: which numbers are the slow ones
-                            _log.debug("Worked out %s again in %.1fs (asked for %.1fs before)", self.name, self.took,
-                                       started - self._began)
-                    except Exception:
-                        _log.exception("Working out a kept answer went wrong; the last one stays")
-                    finally:
-                        self._refreshing = False
-                        self._done.set()
-
-                threading.Thread(target=run, name="beats-kept", daemon=True).start()
-        if wait:
-            self._done.wait(wait)
 
 
 class App:
@@ -272,7 +164,7 @@ class App:
         self.mixes = Mixes(self.store, self.sound, self.listens, self.traits, self.arousal, ai=self.ai)
         from .portal import Portal
 
-        self.portal = Portal(self.mixes, self.config.model)  # a stretch of the listening as things to play (1.3)
+        self.portal = Portal(self.mixes, self.config.model, behind=True)  # a stretch of the listening as things to play (1.3)
         from .on_this_day import OnThisDay
 
         self.on_this_day = OnThisDay(self.mixes)  # a year ago today, and lately, as lists to play (1.5)
@@ -376,26 +268,32 @@ class App:
         if tz and tz != self._listening_zone:  # remembered, to have all time's numbers ready after a restart
             self._listening_zone = tz
             self.store.set_setting("listening_zone", tz)
-        answer = {"users": users, "importing": dict(self.listens.importing), "playing": self.listens.all_playing(),
+        answer = {"users": users, "importing": dict(self.listens.importing), "playing": self.playing_now()["playing"],
                   "memory": self.listens.memory(),
                   **self.listens.summary(user, year, month, tz)}
-        # Which song's cover and which song's artist picture each row shows ("cover", "face": a song id here, or
-        # null for music that isn't in the library): the page asks /api/art for them as it shows them.
-        def pictured(row, cover=True, face=False):
-            row = dict(row)
-            if cover:
-                row["cover"] = self.art.song_for("cover", row.get("song"), row.get("artist"), row.get("album"))
-            if face:
-                row["face"] = self.art.song_for("artist", row.get("song"), row.get("artist"))
-            return row
-
-        top = answer["top"]
+        top, pictured = answer["top"], self._pictured
         answer["top"] = {"songs": [pictured(r) for r in top["songs"]], "albums": [pictured(r) for r in top["albums"]],
                          "artists": [pictured(r, cover=False, face=True) for r in top["artists"]]}
         answer["recent"] = [pictured(r) for r in answer["recent"]]
-        answer["playing"] = [pictured(r, face=True) for r in answer["playing"]]
         answer["new_artists"] = [pictured(r, cover=False, face=True) for r in answer["new_artists"]]
         return answer
+
+    def _pictured(self, row, cover=True, face=False):
+        """``row`` of a listener's history with which song's cover and which song's artist picture it shows ("cover",
+        "face": a song id here, or null for music that isn't in the library): the page asks /api/art for them as it
+        shows them."""
+        row = dict(row)
+        if cover:
+            row["cover"] = self.art.song_for("cover", row.get("song"), row.get("artist"), row.get("album"))
+        if face:
+            row["face"] = self.art.song_for("artist", row.get("song"), row.get("artist"))
+        return row
+
+    def playing_now(self):
+        """What Listening asks every few seconds while it's looked at (1.4.5), so nothing is counted for it:
+        ``{"playing": [{"user", "artist", "title", …, "left": seconds it still shows}], "changes": how often the
+        listens changed}``. When ``changes`` isn't the one the page's numbers are from, it asks for those again."""
+        return {"playing": [self._pictured(r, face=True) for r in self.listens.all_playing()], "changes": self.listens.changes}
 
     def listening_profile(self, user=None, tz=None):
         """My listening profile (0.59): how a listener listens over all their history, the artists with their
@@ -423,7 +321,8 @@ class App:
 
     def _mixes_ahead(self):
         """Every minute: the mixes of now and of a few minutes on are made (and named) for the listeners the app asks
-        for, so when the part of the day changes the app finds the next ones ready (0.54)."""
+        for, so when the part of the day changes the app finds the next ones ready (0.54); then what the page's look at
+        the Portal and at the mixes' other times of day needs, where it isn't there yet."""
         def loop():
             time.sleep(30)  # after the start's own work
             rounds = 0
@@ -431,10 +330,12 @@ class App:
                 try:
                     servers = [self.only(s["id"]) for s in self.server_list()] or [None]
                     made = self.mixes.ahead(default_tz=self._listening_zone, servers=list(dict.fromkeys(servers)))
-                    # The other times of day too (0.101), for the page's look at them: the default server's, as the
-                    # page asks before anyone chose another.
-                    looks = self.mixes.looks_ahead(default_tz=self._listening_zone, servers=[self.only(self.servers.default_id)],
-                                                   listener=self.default_listener())
+                    # The Portal of each stretch (1.4.5), and the other times of day too (0.101), for the page's look at
+                    # them: the default server's, as the page asks before anyone chose another.
+                    as_the_page = {"default_tz": self._listening_zone, "servers": [self.only(self.servers.default_id)],
+                                   "listener": self.default_listener()}
+                    self.portal.ahead(**as_the_page)
+                    looks = self.mixes.looks_ahead(**as_the_page)
                     if looks:
                         _log.info("Made the mixes of %d other times of day ahead", looks)
                     if made:

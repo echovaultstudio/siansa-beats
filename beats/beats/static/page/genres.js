@@ -104,6 +104,5 @@ document.querySelectorAll("button[data-rule-step]").forEach((b) => b.addEventLis
 }));
 $("rules-default").addEventListener("click", () => sendRules(RULE_DEFAULTS));
 drawRules(genreRules);
-void refreshGenres(true);
 setInterval(refreshGenres, 10000);
 

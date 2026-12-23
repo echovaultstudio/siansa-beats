@@ -44,9 +44,10 @@ class RequestLogTest(unittest.TestCase):
 
     def test_the_pages_questions_and_pictures_are_debug_and_pictures_are_counted_each_minute(self):
         lines = self.said(lambda: self.log.seen("GET", "/api/status", 200, 0.2),
+                          lambda: self.log.seen("GET", "/api/listens/now", 200, 0.001),
                           lambda: self.log.seen("GET", "/api/art/mix1", 200, 0.05, 40_000, content_type="image/jpeg"),
                           lambda: self.log.seen("GET", "/rest/getCoverArt?id=x", 200, 0.3, 60_000))
-        self.assertEqual(["DEBUG"] * 3, [level for level, _ in lines])
+        self.assertEqual(["DEBUG"] * 4, [level for level, _ in lines])
         self.clock.at += 61
         lines = self.said(self.log.tick)
         self.assertEqual([("INFO", "Pictures: 2 sent in the last minute (100 kB, the slowest 0.3 s)")], lines)

@@ -1,27 +1,48 @@
 // ---- the Portal (1.3): a stretch of a listener's listening as things to play ----
 // Your Sound: the daily mixes, On this day (1.5), the sides, the sound map, where the listening is heading, then and now,
-// forgotten favourites, the times of the week and the charts. range: the stretch it's made from ("90", "year" or "all"); the
-// daily mixes and On this day are the same in each.
-const pt = {user: null, range: "90", data: null, asked: 0, open: "", shown: ""};
+// forgotten favourites, the times of the week and the charts. range: the stretch it's made from ("90", "year" or "all");
+// the daily mixes and On this day are the same in each. onDay: On this day's lists; days: its answers, by what was asked.
+const pt = {user: null, range: "90", data: null, asked: 0, open: "", shown: "", onDay: [], days: new Map()};
 try { const kept = localStorage.getItem("beats-portal-range"); if (["90", "year", "all"].includes(kept)) pt.range = kept; } catch (e) { /* private window */ }
 // A side's colour, by its place: the charts' own colours, in an order that keeps neighbours apart.
 const PT_COLOURS = ["--c1", "--c3", "--c5", "--c4", "--c7"];
 const PT_RANGE_SAID = {"90": "the last 90 days", year: "the last year", all: "all your listening"};
 function ptColour(i) { return i < 0 ? "var(--faint)" : `var(${PT_COLOURS[i % PT_COLOURS.length]})`; }
 function ptShare(share) { return `${Math.round(share * 100)}%`; }
-async function refreshPortal() {
-  const asked = ++pt.asked, q = new URLSearchParams({tz: TM_ZONE, range: pt.range});
-  if (pt.user !== null) q.set("user", pt.user);
-  let d, mixes = null, onDay = null;
+// On this day's answer, kept a few minutes as the daily mixes' is; null when none came.
+async function askOnDay(url) {
+  const had = pt.days.get(url);
+  if (had && Date.now() - had.at < 300000) return had.d;
   try {
-    const m = new URLSearchParams({tz: TM_ZONE});
-    if (pt.user !== null) m.set("user", pt.user);
-    [d, mixes, onDay] = await Promise.all([api("api/portal?" + q), api("api/mixes?" + m).catch(() => null), api("api/on-this-day?" + m).catch(() => null)]);
+    const d = await api(url);
+    if (pt.days.size > 20) pt.days.clear();
+    pt.days.set(url, {at: Date.now(), d});
+    return d;
+  } catch (e) { return null; }
+}
+async function refreshPortal() {
+  const asked = ++pt.asked, q = new URLSearchParams({tz: TM_ZONE, range: pt.range}), m = new URLSearchParams({tz: TM_ZONE});
+  if (pt.user !== null) { q.set("user", pt.user); m.set("user", pt.user); }
+  const waits = !pt.data || pt.data.range !== pt.range;
+  drawPortalRange(pt.range);
+  if (waits) $("pt-sub").textContent = ptSaid(pt.range);
+  loading("pt-loads", waits ? `Working out ${PT_RANGE_SAID[pt.range]}…` : "");
+  // The daily mixes are the same for every stretch: asked for once in a few minutes, so another stretch waits for its
+  // own answer alone (1.4.5).
+  const mixesAt = "api/mixes?" + m, had = mixesHad(mixesAt);
+  const daily = had && !had.naming ? had : askMixes(mixesAt).catch(() => null);
+  let d, mixes, onDay;
+  try {
+    [d, mixes, onDay] = await Promise.all([api("api/portal?" + q), daily, askOnDay("api/on-this-day?" + m)]);
   } catch (e) {
-    if (asked === pt.asked) $("pt-sub").textContent = "Siansa Beats isn't answering; try again shortly.";
+    if (asked !== pt.asked) return null;
+    if (pt.data) { keepRange(pt.data.range); drawPortalRange(pt.range); }  // the one that's still shown
+    loading("pt-loads", pt.data ? "" : null);
+    $("pt-sub").textContent = SILENT;
     return null;
   }
   if (asked !== pt.asked) return null;
+  loading("pt-loads", "");
   pt.data = d;
   pt.daily = mixes && mixes.user === d.user ? (mixes.shelves.find((s) => s.key === "daily") || {mixes: []}).mixes : [];
   if (mixes && mixes.user === d.user) mx.data = mixes;  // a daily mix opens on the mixes' own page, from the same answer
@@ -31,7 +52,7 @@ async function refreshPortal() {
 }
 // Every mix the Portal opens, wherever it is.
 function ptMixes(d) {
-  return [...(pt.onDay || []), ...d.sides, ...(d.heading ? [d.heading.mix] : []), ...d.then_now.map((x) => x.mix), ...(d.forgotten ? [d.forgotten] : []),
+  return [...pt.onDay, ...d.sides, ...(d.heading ? [d.heading.mix] : []), ...d.then_now.map((x) => x.mix), ...(d.forgotten ? [d.forgotten] : []),
     ...d.times.map((x) => x.mix), ...d.charts.map((x) => x.mix)];
 }
 // A mix as a tile: its cover (its first song's when it has none), its name and a line under it.
@@ -49,13 +70,23 @@ function ptMoved(pair, unit, digits) {
   const say = (v) => unit === "%" ? `${Math.round(v * 100)}%` : `${v.toFixed(digits)} ${unit}`;
   return `${say(before)} → ${say(after)}`;
 }
+// The stretch chosen is kept in this browser.
+function keepRange(range) {
+  pt.range = range;
+  try { localStorage.setItem("beats-portal-range", range); } catch (e) { /* private window */ }
+}
+// The stretch chosen is marked and said at once: its mixes follow.
+function drawPortalRange(range) {
+  $("pt-ranges").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === range)));
+}
+const ptSaid = (range) => `Mixes made from ${PT_RANGE_SAID[range]}, new each day. The Siansa app shows them under Portal.`;
 function drawPortal(d) {
   const users = d.listeners || [];
   $("pt-who").hidden = users.length < 2;
   $("pt-user").innerHTML = users.map((u) => `<option value="${esc(u)}"${u === d.user ? " selected" : ""}>${esc(u || "No name")}</option>`).join("");
-  $("pt-ranges").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === d.range)));
+  drawPortalRange(d.range);
   const any = d.sides.length || d.heading || d.forgotten || d.times.length || d.charts.length || d.then_now.length || d.map.points.length >= 3 || pt.daily.length;
-  $("pt-sub").textContent = any ? `Mixes made from ${PT_RANGE_SAID[d.range]}, new each day. The Siansa app shows them under Portal.` : "";
+  $("pt-sub").textContent = ptSaid(d.range);
   // On this day needs no song's sound: with it alone this says why the rest isn't there, above it.
   $("pt-empty").hidden = !!any;
   $("pt-empty").textContent = !d.songs ? `No song's sound is known yet. ${pt.onDay.length ? "The rest of the Portal" : "The Portal"} comes once your music is analysed.` :
@@ -135,10 +166,7 @@ async function openPortalMix(id) {
 $("pt-ranges").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-range]");
   if (!b) return;
-  pt.range = b.dataset.range;
-  try { localStorage.setItem("beats-portal-range", pt.range); } catch (err) { /* private window */ }
-  for (const other of $("pt-ranges").querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === b));
-  $("pt-sub").textContent = "Loading…";
+  keepRange(b.dataset.range);
   void refreshPortal();
 });
 $("pt-user").addEventListener("change", () => { pickListener($("pt-user").value); void refreshPortal(); });

@@ -29,7 +29,7 @@ QUIET_START = 120.0  # seconds after the start in which slowness isn't warned ab
 PICTURES_EVERY = 60.0  # seconds: how often the pictures sent are said
 
 # The page's own questions, asked every few seconds while it's open: debug only.
-POLLED = ("/api/status", "/api/songs", "/api/libraries", "/api/log", "/api/bad-blends", "/api/health")
+POLLED = ("/api/status", "/api/songs", "/api/libraries", "/api/log", "/api/bad-blends", "/api/health", "/api/listens/now")
 # The apps' side: the Siansa app (v1), other apps through the OpenSubsonic side (/rest/).
 APPS = ("/api/v1/", "/rest/")
 PICTURES = ("/api/art/", "/rest/getCoverArt")

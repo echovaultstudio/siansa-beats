@@ -15,7 +15,8 @@ last year, or all of it: :data:`RANGES`) and says what it's made of:
   with where all the stretch's listening sits and where the last days' do.
 
 Every mix is kept as the others are (:meth:`beats.mixes.Mixes._keep`), so it plays days later and has a cover. Made
-once a day for each stretch, and again when the listening or the library grows.
+once a day for each stretch, before anyone looks (:meth:`Portal.ahead`), and again when the listening or the library
+grows: behind the answer, which is the one there was until then.
 
 Plain Python and numpy, on the mixes' own groups and fills.
 """
@@ -30,7 +31,6 @@ import urllib.parse
 import numpy as np
 
 from . import cover
-from . import genres as genres_module
 from . import log
 from . import mix_settings
 from . import mixes as mixes_module
@@ -51,7 +51,9 @@ NEXT_FAMILIAR = 0.15  # the share of Next steps the listener knows
 OFTEN = 3  # played this often counts as known: Next steps' new songs aren't
 TEMPO_MOVED = 3.0  # beats a minute the tempo moved, to be said
 SHARE_MOVED = 0.05  # how far energy or mood moved (of 0 … 1), to be said
-KEPT = 32  # answers kept
+KEPT = 32  # answers kept: more than LOOKED listeners' of every stretch
+LOOKED = 8  # listeners whose Portal is made ahead, the last who looked at theirs
+COVERS_LOOKED = ((300, True, ""),)  # of a Portal made ahead: the one size its page shows, the mix's name on it
 PART_WORDS = {"early": "early mornings", "morning": "mornings", "afternoon": "afternoons", "evening": "evenings", "night": "nights"}
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
@@ -98,11 +100,16 @@ def flat(vectors):
 
 
 class Portal:
-    def __init__(self, mixes, model=None, now=time.time):
-        self.mixes, self.model, self.now = mixes, model, now
+    def __init__(self, mixes, model=None, now=time.time, behind=False):
+        """``behind``: once the listening or the library has grown, the Portal there is is given out all the same, and
+        made again behind it, as the service does; without it, it's made again there and then."""
+        self.mixes, self.model, self.now, self.behind = mixes, model, now, behind
         self.store, self.sound, self.listens = mixes.store, mixes.sound, mixes.listens
         self._lock = threading.Lock()
-        self._kept = {}  # what was asked -> its answer, while nothing it's made from changed
+        self._kept = {}  # what was asked, on which day and with which settings -> (how much there was to go by, the answer)
+        self._one = threading.Lock()  # one is made at a time: who asks for one being made gets that one
+        self._again = set()  # those being made again behind their answer
+        self.looked = {}  # listener -> (tz, server, size): how their Portal was last asked for, to make it ahead
 
     # ---- the listening of a stretch ----
 
@@ -113,25 +120,35 @@ class Portal:
         {row: plays}}, "count": {row: plays ever}, "last": {row: when}}``. A song skipped weighs less, as in the
         mixes (each whole skip halves it)."""
         index, mask = self.sound.index, self.sound._mask(server)
-        window, lately, before, slots, months, count, last = {}, {}, {}, {}, {}, {}, {}
-        for r in self.listens.book(user).rows if user else ():
-            row = index.get(r[SONG]) if r[SONG] else None
-            if row is None or (mask is not None and not mask[row]) or r[AT] > at or out(row):
-                continue
-            year, month, _, hour, weekday, day = local(r[AT])
-            age = max(0, ordinal - day)
-            count[row] = count.get(row, 0) + 1
-            if r[AT] > last.get(row, 0):
-                last[row] = r[AT]
-            into = months.setdefault((year, month), {})
-            into[row] = into.get(row, 0.0) + 1.0
-            if days is not None and age > days:
-                continue
-            window[row] = window.get(row, 0.0) + 1.0
-            slot = slots.setdefault((mixes_module.part_of(hour), mixes_module.days_of(weekday)), {})
-            slot[row] = slot.get(row, 0.0) + 1.0
-            near = lately if age <= LATELY else before
-            near[row] = near.get(row, 0.0) + 1.0
+        listens = self.listens.book(user).between(0, at + 1) if user else ()
+        # Each listen as numbers, a column each (1.4.5): counted by numpy, a whole history takes a tenth of a second
+        # where going through it a listen at a time took one.
+        rows = np.fromiter((index.get(r[SONG], -1) for r in listens), np.int64, len(listens))
+        known = rows >= 0
+        if mask is not None:
+            known[known] = mask[rows[known]]
+        left = [row for row in np.unique(rows[known]).tolist() if out(row)]
+        if left:
+            known &= ~np.isin(rows, left)
+        rows, listens = rows[known], [r for r, one in zip(listens, known.tolist()) if one]
+        slot_of = {(hour, weekday): (mixes_module.part_of(hour), mixes_module.days_of(weekday)) for hour in range(24) for weekday in range(7)}
+        slots = list(dict.fromkeys(slot_of.values()))
+        number = {when: slots.index(slot) for when, slot in slot_of.items()}
+        clock = np.fromiter(((at, year * 12 + month - 1, number[hour, weekday], day) for at, (year, month, _, hour, weekday, day)
+                             in ((r[AT], local(r[AT])) for r in listens)), "i8,i8,i8,i8", len(listens))
+        when, month, slot, day = (clock[name] for name in clock.dtype.names)
+        age = np.maximum(0, ordinal - day)
+        inside = np.ones(len(rows), bool) if days is None else age <= days
+
+        def plays(which):
+            found, times = np.unique(rows[which], return_counts=True)
+            return dict(zip(found.tolist(), times.astype(float).tolist()))
+
+        window, lately, before = plays(inside), plays(inside & (age <= LATELY)), plays(inside & (age > LATELY))
+        slots = {slots[n]: plays(inside & (slot == n)) for n in np.unique(slot[inside]).tolist()}
+        months = {(n // 12, n % 12 + 1): plays(month == n) for n in np.unique(month).tolist()}
+        found, first, times = np.unique(rows[::-1], return_index=True, return_counts=True)  # from the newest: when last
+        count, last = dict(zip(found.tolist(), times.tolist())), dict(zip(found.tolist(), when[::-1][first].tolist()))
         for row, weight in skipped.items():
             less = 0.5 ** weight
             for into in (window, lately, before, *slots.values(), *months.values()):
@@ -175,23 +192,96 @@ class Portal:
             raise ValueError("range: " + ", ".join(RANGES))
         user = self.listens.who(user)
         at = int(at if at is not None else self.now())
+        with self._lock:
+            self.looked.pop(user, None)  # the last who looked is the last in it
+            self.looked[user] = (tz, server, size)
+            while len(self.looked) > LOOKED:
+                del self.looked[next(iter(self.looked))]
+        return self._answer(user, at, tz, server, self.listens._local(tz)(at)[5], self._made(user, tz, at, server, stretch, size))
+
+    def ahead(self, default_tz=None, servers=(None,), listener=None):
+        """Makes today's Portal of every stretch, and draws its covers, for each listener whose Portal was looked at,
+        the way it was asked for; before any look, for ``listener`` (the one the page shows first; else the one with
+        most listens) the way the page asks first. So a look at one waits for nothing (1.4.5: until then the first of
+        the day, and the first after 500 more listens or a skipped song, waited one to six seconds on a big library).
+        How many were made."""
+        with self._lock:
+            looked = list(self.looked.items())
+        if not looked:
+            first = listener if listener is not None and self.listens.count(listener) else next(iter(self.mixes.listeners()), None)
+            looked = [(first, (default_tz, server, mixes_module.SIZE)) for server in servers] if first is not None else []
+        made = 0
+        for user, (tz, server, size) in looked:
+            tz, at = tz or default_tz, int(self.now())
+            for stretch in RANGES:
+                try:
+                    new = self._made(user, tz, at, server, stretch, size, only_new=True)
+                    if new is not None:
+                        made += 1
+                        found = self._mixes_of(self._answer(user, at, tz, server, self.listens._local(tz)(at)[5], new))
+                        self.mixes.covers_ahead(user, {"shelves": [{"mixes": found}]}, sizes=COVERS_LOOKED)
+                except Exception:  # noqa: BLE001 - made when it's looked at, then; never stops the loop
+                    _log.exception("The Portal of %s (%s) wasn't made ahead", user or "nobody", stretch)
+        return made
+
+    def _made(self, user, tz, at, server, stretch, size, only_new=False):
+        """What ``user``'s Portal of ``stretch`` holds, made or kept. With ``only_new``, made if today's isn't there yet,
+        and None when it is, whatever it was made from."""
         chosen = self.mixes.settings(user)
         size = max(mixes_module.A_FEW, min(100, int(chosen["size"] if chosen["size"] != mix_settings.SETTINGS["size"][0] else size)))
         self.sound._load()
         local = self.listens._local(tz)
         ordinal = local(at)[5]
-        key = (user, tz, server, ordinal, stretch, size, self.mixes._grown(user), self.listens.skip_count(user) if chosen["skips"] else 0, mix_settings.signature(chosen))
-        with self._lock:
-            kept = self._kept.get(key)
-        if kept is None:
-            started = time.monotonic()
-            kept = self._make(user, tz, at, server, stretch, size, local, ordinal, chosen)
+        key = (user, tz, server, ordinal, stretch, size, mix_settings.signature(chosen))
+        grown = lambda: (self.mixes._grown(user), self.listens.skip_count(user) if chosen["skips"] else 0)  # noqa: E731
+
+        def kept():
             with self._lock:
-                if len(self._kept) > KEPT:
-                    self._kept.clear()
-                self._kept[key] = kept
-            _log.info("Portal for %s, %s: %d sides in %.1fs", user or "nobody", stretch, len(kept["sides"]), time.monotonic() - started)
-        return self._answer(user, at, tz, server, ordinal, kept)
+                return self._kept.get(key) or (None, None)
+
+        def make():
+            with self._one:
+                now = grown()
+                was, answer = kept()
+                if answer is None or was != now:
+                    started = time.monotonic()
+                    with self.sound.still():  # the same songs from its first step to its last, whatever is analysed meanwhile
+                        answer = self._make(user, tz, at, server, stretch, size, local, ordinal, chosen)
+                    with self._lock:
+                        self._kept.pop(key, None)
+                        self._kept[key] = (now, answer)
+                        while len(self._kept) > KEPT:  # the one made the longest ago goes
+                            del self._kept[next(iter(self._kept))]
+                    _log.info("Portal for %s, %s: %d sides in %.1fs", user or "nobody", stretch, len(answer["sides"]), time.monotonic() - started)
+            return answer
+
+        was, answer = kept()
+        if answer is None:
+            return make()
+        if only_new:
+            return None
+        if was != grown():
+            if not self.behind:
+                return make()
+            self._make_again(key, make)
+        return answer
+
+    def _make_again(self, key, make):
+        """Has ``make`` work in a thread, unless it's at it for ``key`` already."""
+        with self._lock:
+            if key in self._again:
+                return
+            self._again.add(key)
+
+        def run():
+            try:
+                make()
+            except Exception:  # noqa: BLE001 - the one there is stays, and the next look tries again
+                _log.exception("A Portal wasn't made again; the one from before stays")
+            finally:
+                with self._lock:
+                    self._again.discard(key)
+        threading.Thread(target=run, name="portal-again", daemon=True).start()
 
     def _mixes_of(self, answer):
         """Every mix in ``answer``, wherever it is."""
@@ -228,14 +318,14 @@ class Portal:
         days = RANGES[stretch]
         mixes = self.mixes
         out = mixes._left_out(chosen)
-        played = mixes._played(user, at, server, local, ordinal, chosen, out)
-        tally = self._tally(user, at, server, local, ordinal, days, out, played["skipped"] if chosen["skips"] else {})
+        skipped = mixes._skipped(user, at, local, ordinal, chosen)
+        tally = self._tally(user, at, server, local, ordinal, days, out, skipped)
         window = tally["window"]
         familiar, per_artist = chosen["familiar"] / 100, chosen["per_artist"]
         seed = lambda what: random.Random(int(hashlib.sha256(f"{user}|{ordinal}|portal|{stretch}|{what}".encode()).hexdigest()[:12], 16))  # noqa: E731
         stale = {row for row, when in tally["last"].items() if at - when < chosen["fresh_days"] * 86400}
         lately_played = {row: tally["last"][row] for row in stale}
-        passed = {row for row, weight in played["skipped"].items() if weight >= mixes_module.SKIP_OUT}
+        passed = {row for row, weight in skipped.items() if weight >= mixes_module.SKIP_OUT}
         stale |= passed
         fill = lambda *a, **k: mixes._fill(*a, familiar=k.pop("familiar", familiar), per_artist=per_artist, out=k.pop("out", out),  # noqa: E731
                                            lately=k.pop("lately", lately_played), **k)
@@ -370,9 +460,9 @@ class Portal:
 
     def _genre_of(self, rows):
         """``{row: its first genre by its sound}`` (the part after the family: "House"), for those that have one."""
-        ids = {self.sound.ids[row]: row for row in rows}
-        heard = self.store.heard_of(list(ids), genres_module.HEARD_MIN, 1)
-        return {ids[song]: (labels[0][0].partition("---")[2] or labels[0][0]) for song, labels in heard.items() if labels}
+        id_of = {row: self.sound.ids[row] for row in rows}
+        heard = self.listens.heard_styles(id_of.values())
+        return {row: heard[i].partition("---")[2] or heard[i] for row, i in id_of.items() if i in heard}
 
     def _charts(self, window, fill, stale, server, size, seed, taken, out):
         genre_of = self._genre_of(window)

@@ -7,11 +7,13 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -187,10 +189,12 @@ class History(unittest.TestCase):
         at_once = self.listens.summary("max", 2026, 3, zone)
         self.assertEqual(at_once["totals"]["listens"], 1)  # the old numbers, without waiting
         self.assertEqual(at_once["recent"][0]["title"], "Honey")  # but the latest listen is there
+        self.assertEqual((at_once["changes"], self.listens.changes), (seen, seen + 1))  # and says which listens it's of
         end = time.time() + 5
         while time.time() < end and self.listens._kept[key][0] != self.listens.changes:
             time.sleep(0.02)
-        self.assertEqual(self.listens.summary("max", 2026, 3, zone)["totals"]["listens"], 2)
+        now = self.listens.summary("max", 2026, 3, zone)
+        self.assertEqual((now["totals"]["listens"], now["changes"]), (2, self.listens.changes))
         # A history brought in (more than a few at once): nothing old is given.
         seen, answer, _ = self.listens._kept[key]
         self.listens._kept[key] = (seen, answer, L.SLOW_SUMMARY + 1)
@@ -273,8 +277,10 @@ class History(unittest.TestCase):
         self.assertEqual(self.listens.now_playing("max")["title"], "Honey")
         self.now += 209
         self.assertEqual(self.listens.now_playing("max")["title"], "Honey")
+        self.assertEqual([(p["user"], p["left"]) for p in self.listens.all_playing()], [("max", 1)])  # for a second yet
         self.now += 2  # 11 seconds past its length
         self.assertIsNone(self.listens.now_playing("max"))
+        self.assertEqual(self.listens.all_playing(), [])
         self.listens.set_playing("max", {"artist": "Moby", "title": "Porcelain"})  # its length isn't said: 10 minutes
         self.now += 609
         self.assertEqual(self.listens.now_playing("max")["title"], "Porcelain")
@@ -468,6 +474,24 @@ class ListeningService(Service):
         self.assertEqual([u["user"] for u in page["users"]], ["max"])
         self.assertEqual(len(page["recent"]), 3)
         self.assertEqual(self.call("/api/v1/capabilities")["features"]["scrobbling"]["listens"], 3)
+
+    def test_whats_playing_is_said_without_counting_anything(self):
+        """1.4.5: the page asks it every few seconds, and for the numbers again only when ``changes`` moved."""
+        self.started()
+        self.call("/api/v1/listens", "POST", {"user": "max", "listens": [
+            {"id": "t140", "at": int(time.time()) - 300, "artist": "Ecsape", "title": "Control", "duration": 60}]})
+        page = self.call("/api/listens?user=max&tz=UTC")
+        with mock.patch.object(self.app.listens, "summary", side_effect=AssertionError("the numbers were worked out")):
+            self.assertEqual(self.call("/api/listens/now"), {"playing": [], "changes": page["changes"]})
+            self.call("/api/v1/listens/now", "POST", {"user": "johanna", "id": "t122", "artist": "House Test", "title": "Deep", "duration": 50})
+            now = self.call("/api/listens/now")
+            self.assertEqual([(p["user"], p["title"]) for p in now["playing"]], [("johanna", "Deep")])
+            self.assertTrue(50 < now["playing"][0]["left"] <= 60)
+            self.assertEqual(now["playing"][0]["cover"], self.app.store.resolve(["t122"])["t122"])
+            self.assertEqual(now["changes"], page["changes"])  # nothing listened to yet
+        self.call("/api/v1/listens", "POST", {"user": "johanna", "listens": [
+            {"id": "t122", "at": int(time.time()), "artist": "House Test", "title": "Deep", "duration": 50}]})
+        self.assertNotEqual(self.call("/api/listens/now")["changes"], page["changes"])
 
     def test_a_file_is_brought_in_on_the_page(self):
         self.started()
@@ -777,6 +801,22 @@ class Graphs(Fresh):
         january = self.listens.summary("max", 2027, 1, "UTC")
         self.assertEqual(january["previous"]["label"], "December 2026")
 
+    def test_the_style_of_a_song_in_a_mix_is_the_one_heard_in_it(self):
+        songs = ["porcelain", "eple", "teardrop", "not-here"]
+        heard = {"porcelain": "Electronic---Downtempo", "eple": "Electronic---Synth-pop"}
+        self.assertEqual(self.listens.heard_styles(songs), heard)  # Teardrop has a tag alone
+        self.store.set_genres("teardrop", "sound", ["Electronic---Trip Hop"], [0.7])  # analysed since the styles were read
+        self.assertEqual(self.listens.heard_styles(songs), {**heard, "teardrop": "Electronic---Trip Hop"})
+        self.assertEqual(self.listens.song_facts()[1]["teardrop"], "Trip Hop")  # Listening's own: with the next read of them
+
+    def test_a_songs_name_is_looked_up_before_every_song_is_read(self):
+        with mock.patch.object(self.listens, "_songs", side_effect=AssertionError("every song was read")):
+            self.assertEqual(self.listens.song_named("moby", "PORCELAIN"), "porcelain")
+            self.listens.add("max", [self.row("2026-11-05T10:00:00", "Moby", "Porcelain")])
+        self.assertEqual(self.listens.song_named("Moby", "Porcelain!"), "porcelain")  # written otherwise: among all of them
+        self.assertIsNone(self.listens.song_named("Moby", "Honey"))
+        self.assertEqual(self.listens.top("max", "songs")[0]["listens"], 5)  # the listen was the song's
+
     def test_the_profile_over_all_time(self):
         p = self.listens.profile("max", "UTC")
         self.assertEqual([(m["label"], m["listens"], m["new_artists"]) for m in p["months"]],
@@ -901,6 +941,30 @@ class InMemory(Fresh):
         seconds = [r[L.AT] for r in self.listens.book("max").rows]
         self.assertEqual(seconds, sorted(seconds))
         self.assertEqual(self.listens.count("max"), len(self.listens.book("max").rows))
+
+    def test_two_asks_at_once_read_the_listens_once(self):
+        """1.4.5: the page asks for all time's numbers and a month's at once."""
+        self.listens.add("max", [self.row("2026-11-01T10:00:00")])
+        self.listens.library()
+        reads, rows, asked = [], self.store._rows, threading.Barrier(2, timeout=10)
+
+        def counted(sql, *args):
+            if "FROM listens WHERE user" in sql:
+                reads.append(sql)
+                time.sleep(0.1)  # the other ask comes meanwhile
+            return rows(sql, *args)
+
+        def ask():
+            asked.wait()
+            books.append(self.listens.book("max"))
+        books = []
+        with mock.patch.object(self.store, "_rows", counted):
+            threads = [threading.Thread(target=ask) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(10)
+        self.assertEqual((len(books), books[0] is books[1], len(reads)), (2, True, 1))
 
     def test_removed_and_renamed_listens_leave_memory(self):
         self.listens.add("max", [self.row("2026-11-01T10:00:00")], source="lastfm")
