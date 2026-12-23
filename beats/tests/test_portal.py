@@ -62,6 +62,16 @@ class ThePortal(Library):
                          ([], None, [], None, [], []))
         self.assertEqual(made["map"], {"points": [], "all": None, "now": None})
 
+    def test_listens_come_before_any_songs_sound_is_known(self):
+        """A new installation: what's played is known from the first song on, how it sounds once songs are analysed."""
+        with self.store._write():
+            self.store.db.execute("DELETE FROM sound")
+        self.store._sound_changed()
+        self.listened()
+        for server in (None, "main"):
+            made = self.portal.make("max", TZ, server=server, stretch="all")
+            self.assertEqual((made["songs"], made["listens"], made["sides"]), (0, 0, []))
+
     def test_a_range_it_doesnt_know_is_refused(self):
         with self.assertRaises(ValueError):
             self.portal.make("max", TZ, stretch="week")

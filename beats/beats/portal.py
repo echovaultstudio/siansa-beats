@@ -126,7 +126,7 @@ class Portal:
         rows = np.fromiter((index.get(r[SONG], -1) for r in listens), np.int64, len(listens))
         known = rows >= 0
         if mask is not None:
-            known &= mask[rows]
+            known[known] = mask[rows[known]]
         left = [row for row in np.unique(rows[known]).tolist() if out(row)]
         if left:
             known &= ~np.isin(rows, left)
