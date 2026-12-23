@@ -5,20 +5,19 @@ average direction of its songs' vectors, and so is an artist's; two albums (or a
 those directions are close (cosine similarity).
 
 The lists are kept varied: an album list holds at most :data:`PER_ARTIST` albums by one artist, and other
-editions of the same album (deluxe, remaster, …) are left out. Only plain numpy is used, in blocks, so a
-library of tens of thousands of albums fits in little memory.
+editions of the same album (deluxe, remaster, …) are left out. Only plain numpy is used.
+
+:class:`Groups` holds the directions of all albums, or all artists, and answers for the one that's asked about. (Until
+1.4.5 the lists of every album and artist were made at the first ask after each analysed song: seconds each time, for
+one list.)
 """
 
 import re
-from dataclasses import dataclass, field
 
 import numpy as np
 
-ALGORITHM_VERSION = 1
 LIMIT = 20
 PER_ARTIST = 2
-MIN_SONGS = 1
-BLOCK = 512
 
 _EDITION = re.compile(
     r"\s*[\(\[][^\)\]]*(deluxe|remaster|edition|expanded|anniversary|bonus|version|mono|stereo|live)"
@@ -61,17 +60,6 @@ def base_title(album):
         title = stripped
 
 
-@dataclass
-class Group:
-    """An album or artist, with the songs it was built from."""
-
-    key: str
-    name: str
-    artist: str
-    track_id: str  # one of its songs, so the app can find the album or artist on its own server
-    vectors: list = field(default_factory=list)
-
-
 def artist_of(album_artist, author):
     return (album_artist or author or "").strip()
 
@@ -80,102 +68,108 @@ def album_key(artist, album):
     return f"{norm(artist)}\x1f{norm(album)}"
 
 
-def group_tracks(tracks):
-    """``tracks``: ``(item_id, album, album_artist, author, vector)``. Returns ``(albums, artists)`` dicts."""
-    albums, artists = {}, {}
-    for item_id, album, album_artist, author, vector in tracks:
-        if vector is None:
-            continue
-        artist = artist_of(album_artist, author)
+def named(rows):
+    """``(albums, artists)``: for each of ``rows`` (songs: ``{"song_id", "album", "album_artist", "artist"}``, or None
+    for one that doesn't count) the album and the artist it counts for, each ``(key, name, artist, song id)``, or None
+    without one."""
+    albums, artists, same = [], [], {}
+
+    def plain(text):  # an artist's name is read once, not with each of their songs
+        got = same.get(text)
+        if got is None:
+            got = same[text] = norm(text)
+        return got
+
+    for r in rows:
+        artist = artist_of(r["album_artist"], r["artist"]) if r else None
         if not artist:
+            albums.append(None)
+            artists.append(None)
             continue
-        if album:
-            key = album_key(artist, album)
-            group = albums.get(key) or albums.setdefault(key, Group(key, album, artist, item_id))
-            group.vectors.append(vector)
+        albums.append((f"{plain(artist)}\x1f{plain(r['album'])}", r["album"], artist, r["song_id"]) if r["album"] else None)
         # Songs count for the artist who performs them, which on a compilation is not the album artist.
-        performer = (author or album_artist or "").strip()
-        akey = norm(performer)
-        group = artists.get(akey) or artists.setdefault(akey, Group(akey, performer, performer, item_id))
-        group.vectors.append(vector)
+        performer = (r["artist"] or r["album_artist"] or "").strip()
+        artists.append((plain(performer), performer, performer, r["song_id"]))
     return albums, artists
 
 
-def centroids(groups):
-    """Unit-length mean vector of each group with enough songs, as ``(keys, matrix)``."""
-    keys, rows = [], []
-    for key, group in groups.items():
-        if len(group.vectors) < MIN_SONGS:
-            continue
-        mean = np.mean(np.asarray(group.vectors, dtype=np.float32), axis=0)
-        length = float(np.linalg.norm(mean))
-        if length == 0 or not np.isfinite(length):
-            continue
-        keys.append(key)
-        rows.append(mean / length)
-    if not rows:
-        return [], np.zeros((0, 0), dtype=np.float32)
-    return keys, np.vstack(rows).astype(np.float32)
+class Groups:
+    """All the albums, or all the artists, of some songs: each one's name, its artist, one of its songs (so the app can
+    find it on its own server) and which way its songs' vectors point together. Never changed: :meth:`with_songs` gives
+    another, with more songs in."""
 
+    def __init__(self):
+        self.at, self.about = {}, []  # its key -> its row; of each row, (name, artist, song id)
+        self.sums = None  # each row's songs' vectors, added up
+        self.ways = None  # the sums at length one: a product of two is how alike they are
+        self.known = None  # the rows whose songs say anything (vectors of nothing point nowhere)
 
-def _neighbours(matrix, wanted, progress=None):
-    """For every row, the indexes of the ``wanted`` most similar other rows, best first, with their scores."""
-    count = matrix.shape[0]
-    wanted = min(wanted, max(count - 1, 0))
-    out = []
-    for start in range(0, count, BLOCK):
-        scores = matrix[start:start + BLOCK] @ matrix.T
-        for row in range(scores.shape[0]):
-            scores[row, start + row] = -np.inf  # never itself
-        if wanted == 0:
-            out.extend(([], []) for _ in range(scores.shape[0]))
-            continue
-        top = np.argpartition(-scores, wanted - 1, axis=1)[:, :wanted]
-        for row in range(scores.shape[0]):
-            order = top[row][np.argsort(-scores[row, top[row]], kind="stable")]
-            out.append((order.tolist(), scores[row, order].tolist()))
-        if progress:
-            progress(min(start + BLOCK, count), count)
-    return out
-
-
-def rank_albums(albums, limit=LIMIT, per_artist=PER_ARTIST, progress=None):
-    """``{album_key: [candidate, …]}``; each candidate has album, artist, track_id and score (0..1)."""
-    keys, matrix = centroids(albums)
-    # Look further than the limit, so there are enough left after the per-artist cap and the editions.
-    near = _neighbours(matrix, limit * 4 + 8, progress)
-    result = {}
-    for index, key in enumerate(keys):
-        source = albums[key]
-        same = (norm(source.artist), base_title(source.name))
-        picked, per = [], {}
-        for other, score in zip(*near[index]):
-            candidate = albums[keys[other]]
-            artist = norm(candidate.artist)
-            if (artist, base_title(candidate.name)) == same:
+    def with_songs(self, songs, vectors):
+        """These groups with ``songs`` counted in too: for each its group (as :func:`named` gives it, or None), beside
+        its vector, a row of ``vectors``."""
+        out = Groups()
+        out.at, out.about = dict(self.at), list(self.about)
+        rows, codes = [], []
+        for row, one in enumerate(songs):
+            if one is None:
                 continue
-            if per.get(artist, 0) >= per_artist:
-                continue
-            per[artist] = per.get(artist, 0) + 1
-            picked.append({
-                "album": candidate.name, "artist": candidate.artist, "track_id": candidate.track_id,
-                "score": round(max(0.0, float(score)), 4),
-            })
-            if len(picked) >= limit:
-                break
-        result[key] = picked
-    return result
+            key, name, artist, song_id = one
+            code = out.at.get(key)
+            if code is None:
+                code = out.at[key] = len(out.about)
+                out.about.append((name, artist, song_id))
+            rows.append(row)
+            codes.append(code)
+        width = vectors.shape[1]
+        out.sums = np.zeros((len(out.about), width), np.float32)
+        if self.sums is not None:
+            out.sums[:len(self.sums)] = self.sums
+        if rows:
+            codes = np.array(codes)
+            order = np.argsort(codes, kind="stable")
+            each, first = np.unique(codes[order], return_index=True)
+            out.sums[each] += np.add.reduceat(vectors[np.array(rows)[order]], first, axis=0)
+        lengths = np.linalg.norm(out.sums, axis=1)
+        out.known = np.isfinite(lengths) & (lengths > 0)
+        out.ways = np.zeros_like(out.sums)
+        out.ways[out.known] = out.sums[out.known] / lengths[out.known, None]
+        return out
+
+    def near(self, key, wanted):
+        """The ``wanted`` groups most like the one under ``key``, the most alike first: ``[(row, score)]``."""
+        at = self.at.get(key)
+        if at is None or not self.known[at]:
+            return []
+        scores = np.where(self.known, self.ways @ self.ways[at], -np.inf)
+        scores[at] = -np.inf  # never itself
+        wanted = min(wanted, int(self.known.sum()) - 1)
+        if wanted <= 0:
+            return []
+        top = np.argpartition(-scores, wanted - 1)[:wanted]
+        return [(int(row), float(scores[row])) for row in top[np.argsort(-scores[top], kind="stable")]]
 
 
-def rank_artists(artists, limit=LIMIT, progress=None):
-    """``{artist_key: [candidate, …]}``; each candidate has artist, track_id and score (0..1)."""
-    keys, matrix = centroids(artists)
-    near = _neighbours(matrix, limit, progress)
-    return {
-        key: [
-            {"artist": artists[keys[other]].name, "track_id": artists[keys[other]].track_id,
-             "score": round(max(0.0, float(score)), 4)}
-            for other, score in zip(*near[index])
-        ]
-        for index, key in enumerate(keys)
-    }
+def albums_like(albums, key, limit=LIMIT, per_artist=PER_ARTIST):
+    """The albums like the one under ``key`` in ``albums`` (:class:`Groups`): ``[{"album", "artist", "track_id",
+    "score" (0..1)}]``, varied: at most ``per_artist`` by one artist, no other edition of the album itself."""
+    if key not in albums.at:
+        return []
+    name, artist, _ = albums.about[albums.at[key]]
+    same, picked, per = (norm(artist), base_title(name)), [], {}
+    # Looked for further than the limit, so there are enough left after the per-artist cap and the editions.
+    for row, score in albums.near(key, limit * 4 + 8):
+        name, artist, song_id = albums.about[row]
+        by = norm(artist)
+        if (by, base_title(name)) == same or per.get(by, 0) >= per_artist:
+            continue
+        per[by] = per.get(by, 0) + 1
+        picked.append({"album": name, "artist": artist, "track_id": song_id, "score": round(max(0.0, score), 4)})
+        if len(picked) >= limit:
+            break
+    return picked
+
+
+def artists_like(artists, name, limit=LIMIT):
+    """The artists like ``name`` in ``artists`` (:class:`Groups`): ``[{"artist", "track_id", "score" (0..1)}]``."""
+    return [{"artist": artists.about[row][0], "track_id": artists.about[row][2], "score": round(max(0.0, score), 4)}
+            for row, score in artists.near(norm(name), limit)]

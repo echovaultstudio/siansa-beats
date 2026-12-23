@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from beats import reset  # noqa: E402
-from beats.art import Art, INDEX_AT_MOST_EVERY  # noqa: E402
+from beats.art import Art  # noqa: E402
 from beats.store import Store  # noqa: E402
 from beats.vault import Vault  # noqa: E402
 
@@ -45,25 +45,36 @@ class ResetTest(unittest.TestCase):
 class PictureIndexTest(unittest.TestCase):
     """The songs by artist and album, for the Listening page's pictures: not read again with every song analysed."""
 
-    def test_it_is_not_made_again_within_a_minute_of_songs_changing(self):
+    def setUp(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
-        store = Store(os.path.join(tmp, "beats.db"))
-        self.addCleanup(store.close)
-        clock = [1000.0]
-        art = Art(store, None, tmp, now=lambda: clock[0])
-        reads = []
-        rows = store._rows
-        store._rows = lambda sql, *a: (reads.append(sql) if "FROM songs WHERE artist" in sql else None) or rows(sql, *a)
-        art._songs()
-        store.song_changes = getattr(store, "song_changes", 0) + 1  # a song was analysed
-        art._songs()
-        self.assertEqual(len(reads), 1)  # not again yet
-        clock[0] += INDEX_AT_MOST_EVERY + 1
-        art._songs()
-        self.assertEqual(len(reads), 2)  # a minute on, with the songs changed
-        art._songs()
-        self.assertEqual(len(reads), 2)  # nothing changed since
+        self.store = Store(os.path.join(tmp, "beats.db"))
+        self.addCleanup(self.store.close)
+        self.art = Art(self.store, None, tmp)
+        self.reads = []
+        rows = self.store._rows
+        self.store._rows = lambda sql, *a: (self.reads.append(sql) if "FROM songs WHERE artist" in sql else None) or rows(sql, *a)
+
+    def song(self, song_id, artist, album):
+        self.store.add_song({"id": song_id, "title": song_id, "artist": artist, "album": album, "duration": 200, "suffix": "flac",
+                             "tag_bpm": None, "genres": []})
+
+    def test_an_analysed_song_doesnt_have_it_read_again(self):
+        self.song("s1", "Björk", "Post")
+        self.assertEqual(self.art.song_for("cover", artist="BJÖRK", album="post"), "s1")
+        self.store.set_genres("s1", "sound", ["Electronic---House"], [0.9])
+        self.store.save_sound([{"song_id": "s1", "musicnn": b"1234"}], "beats")
+        self.assertEqual(self.art.song_for("artist", artist="Björk"), "s1")
+        self.assertEqual(len(self.reads), 1)
+
+    def test_it_is_read_again_once_songs_came_or_went(self):
+        self.song("s1", "Björk", "Post")
+        self.assertIsNone(self.art.song_for("artist", artist="Portishead"))
+        self.song("s2", "Portishead", "Dummy")
+        self.assertEqual(self.art.song_for("cover", artist="Portishead", album="Dummy"), "s2")
+        self.store.remove("s2")
+        self.assertIsNone(self.art.song_for("artist", artist="Portishead"))
+        self.assertEqual(len(self.reads), 3)
 
 
 if __name__ == "__main__":

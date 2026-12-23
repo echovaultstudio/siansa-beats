@@ -208,6 +208,78 @@ class LogTest(unittest.TestCase):
 
 
 class StoreTest(unittest.TestCase):
+    SONG = {"title": "T", "artist": "A", "album": None, "duration": 200, "suffix": "flac", "tag_bpm": None, "genres": []}
+
+    def fresh(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(os.path.join(folder, "beats.db"))
+        self.addCleanup(store.close)
+        return store
+
+    def test_which_songs_sound_was_kept_since(self):
+        """1.4.5: only those are read into memory again."""
+        with mock.patch("beats.store.SOUND_LOG", 4):
+            store = self.fresh()
+        for song_id in "abc":
+            store.add_song({**self.SONG, "id": song_id})
+        start = store.sound_changes
+        store.save_sound([{"song_id": "a", "musicnn": b"1234"}])
+        store.save_sound([{"song_id": "b", "musicnn": b"1234"}, {"song_id": "a", "musicnn": b"5678"}])
+        self.assertEqual((store.sound_since(start), store.sound_since(start + 1)), (["a", "b"], ["b", "a"]))
+        self.assertEqual([r["song_id"] for r in store.sound_vectors(among=["b", "c", "gone"])], ["b"])
+        store.remove("c")
+        self.assertIsNone(store.sound_since(start))  # one went: all are read again
+        now = store.sound_changes
+        self.assertEqual(store.sound_since(now), [])
+        for _ in range(5):
+            store.save_sound([{"song_id": "b", "musicnn": b"1234"}])
+        self.assertEqual(store.sound_since(now + 1), ["b"])
+        self.assertIsNone(store.sound_since(now))  # longer ago than is remembered
+
+    def test_a_songs_year_and_style_for_listening(self):
+        store = self.fresh()
+        store.db.executemany("INSERT INTO sound (song_id, year) VALUES (?, ?)", [("house", 1999), ("tagged", 0), ("doubted", 2101)])
+        store.db.executemany("INSERT INTO genres VALUES (?, ?, ?, ?)", [
+            ("house", "tag", "Dance", 1.0), ("house", "sound", "Electronic---Ambient", 0.3), ("house", "sound", "Electronic---House", 0.6),
+            ("doubted", "sound", "Rock---Punk", 0.2), ("doubted", "sound-doubted", "Jazz---Bop", 0.4), ("doubted", "aside", "Pop---Schlager", 0.9),
+            ("tagged", "tag", "Trip Hop", 1.0), ("tagged", "tag", "Downtempo", 1.0)])
+        store.db.commit()
+        heard = {"house": "Electronic---House", "doubted": "Jazz---Bop"}
+        self.assertEqual(store.listening_facts(), ({"house": 1999}, {**heard, "tagged": "Trip Hop"}, heard))
+
+    def test_only_a_change_to_which_songs_are_here_counts_as_one(self):
+        """1.4.5: the pictures' index of the songs is read again only then, not with every song analysed."""
+        store, seen = self.fresh(), []
+
+        def changed(what):
+            seen.append(store.song_changes)
+            what()
+            return store.song_changes != seen[-1]
+        self.assertTrue(changed(lambda: store.add_song({**self.SONG, "id": "a"})))
+        self.assertTrue(changed(lambda: store.link_songs("emby", "lib", [{**self.SONG, "id": "b", "title": "Other"}])))
+        self.assertFalse(changed(lambda: store.save_sound([{"song_id": "a", "musicnn": b"1234"}])))
+        self.assertFalse(changed(lambda: store.set_genres("a", "sound", ["Rock---Punk"], [0.9])))
+        self.assertFalse(changed(lambda: store.remove_items("emby", ["not-here"])))
+        self.assertTrue(changed(lambda: store.remove_items("emby", ["b"])))
+        self.assertTrue(changed(lambda: store.remove("a")))
+
+    def test_a_library_counts_as_read_once_its_written(self):
+        """Who looked while it was being written kept the songs' old names in memory until the next read."""
+        store, seen = self.fresh(), []
+        link, before = store._link, store.library_changes
+        store._link = lambda *a: seen.append(store.library_changes) or link(*a)
+        store.link_songs("main", "1", [{**self.SONG, "id": "a"}])
+        self.assertEqual((seen, store.library_changes), ([before], before + 1))
+
+    def test_the_songs_a_server_has_among_many(self):
+        store = self.fresh()
+        store.link_songs("emby", "lib", [{**self.SONG, "id": f"e{n}", "title": f"T{n}"} for n in range(3)])
+        have = store.server_song_ids("emby")
+        self.assertEqual(len(have), 3)
+        self.assertEqual(store.server_song_ids("emby", [*(f"none{n}" for n in range(1200)), *have]), have)
+        self.assertEqual(store.server_song_ids("main", have), set())
+
     def test_an_update_marks_what_it_didnt_change_and_only_the_ends_are_measured_again(self):
         """0.77: results an update didn't change are marked, not worked out again; a song measured before gets only its
         ends' key and sound, its loudness kept."""

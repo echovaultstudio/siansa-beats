@@ -91,6 +91,7 @@ class Arousal:
                 self.store.db.executemany("INSERT OR REPLACE INTO arousal (song_id, value, valence, sound_at) VALUES (?, ?, ?, ?)",
                                           [(r["song_id"], float(v[AROUSAL]), float(v[VALENCE]), r["at"]) for r, v in zip(rows, values)])
                 self.store.db.commit()
+            self.store.energy_changes += 1
             done += len(rows)
         if done:
             self.unload()

@@ -334,6 +334,7 @@ def record(base, app, songs):
         keep(f"/api/listens?tz={TZ}&year={year}")
         for month in range(1, 13):
             keep(f"/api/listens?tz={TZ}&year={year}&month={month}")
+    keep("/api/listens/now")
     keep(f"/api/listens/profile?tz={TZ}")
     for artist in sorted({s["artist"] for s in songs}):
         # An artist the made-up listener hasn't played (which ones depends on the day it's built) has no page: the
@@ -503,8 +504,8 @@ ADDRESSES = {
     # answered from what the made-up service said
     "answered": {"api/status", "api/libraries", "api/bad-blends", "api/analysis/checks", "api/clean/preview", "api/mixes/settings",
                  "api/ai", "api/listens/import", "api/genres", "api/genres/rules", "api/vocals", "api/beats/follow", "api/style/models", "api/loudness", "api/voice",
-                 "api/servers", "api/log", "api/songs", "api/songs/", "api/browse", "api/listens", "api/listens/profile", "api/listens/artist",
-                 "api/mixes", "api/portal", "api/voice/songs", "api/v1/similar/", "api/devices", "api/backups"},
+                 "api/servers", "api/log", "api/songs", "api/songs/", "api/browse", "api/listens", "api/listens/now", "api/listens/profile",
+                 "api/listens/artist", "api/mixes", "api/portal", "api/voice/songs", "api/v1/similar/", "api/devices", "api/backups"},
     # made in the browser: pictures drawn, a sound for each song
     "made": {"api/art/", "api/audio/", "api/discover"},  # Discover: made-up artists, as the real one asks Deezer
     # a switch or a number, kept until the page is closed

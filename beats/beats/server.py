@@ -253,6 +253,8 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 if month is not None and not 1 <= month <= 12:
                     return self._error(HTTPStatus.BAD_REQUEST, "month is 1 to 12")
                 return self._json(app.listening(user, number("year"), month, (query.get("tz") or [None])[0]))
+            if path == "/api/listens/now":  # what's playing, live (1.4.5): asked every few seconds while Listening is open
+                return self._json(app.playing_now())
             if path == "/api/ai":  # the AI service's settings, without its key
                 return self._json(app.ai.settings())
             if path == "/api/mixes/settings":  # what goes into a listener's mixes (0.56): ?user=

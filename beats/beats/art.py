@@ -15,10 +15,10 @@ coloured tile with the name's first letters for the rest (listens of music that 
 import hashlib
 import io
 import os
-import threading
 import time
 
 from . import log
+from .kept import Kept
 from .listens import key
 
 _log = log.get("art")
@@ -26,7 +26,6 @@ _log = log.get("art")
 SIZES = (96, 300, 640)  # thumbnails, cards, the big one
 KINDS = ("cover", "artist")
 NONE_FOR = 30 * 60  # seconds "the server has none" is believed: a photo it's still fetching comes soon after
-INDEX_AT_MOST_EVERY = 60  # seconds: the index of songs by artist and album is not made again sooner than this
 MOST_BYTES = 8 * 1024 * 1024  # a still picture is never bigger than this
 MOST_ANIMATED = 256 * 1024 * 1024  # an animated cover may be (a real library has one of 130 MB): only its first frame is kept
 
@@ -63,34 +62,35 @@ class Art:
         self.store, self.servers, self.now = store, servers, now
         self.folder = os.path.join(data_dir, "art")
         self._none = {}  # (kind, song id) -> when the server had none
-        self._lock = threading.Lock()
-        self._index = None  # (the listens' and songs' change marks, by artist, by artist and album)
+        # A song for each artist and album (_read_songs), read again behind the answer once songs were added, named
+        # otherwise or removed (1.4.5: until then every ten minutes, in the request that came first).
+        self._songs = Kept(self._read_songs, 24 * 3600, lambda: store.song_changes, name="songs-by-artist")
 
     # ---- which song to ask about ----
 
-    def _songs(self):
+    def _read_songs(self):
         """``(by artist, by (artist, album))``: a song here for each artist and album, as names are compared."""
-        with self._lock:
-            mark = self.store.song_changes if hasattr(self.store, "song_changes") else None
-            # Made again when the songs changed, but not more often than every minute (0.42.3: during an analysis they
-            # change with every song, and reading 46,000 of them again held each Listening page up for seconds).
-            age = self.now() - self._index[3] if self._index is not None else None
-            if self._index is None or age > 600 or (self._index[0] != mark and age > INDEX_AT_MOST_EVERY):
-                by_artist, by_album = {}, {}
-                for r in self.store._rows("SELECT id, artist, album FROM songs WHERE artist IS NOT NULL"):
-                    artist = key(r["artist"])
-                    by_artist.setdefault(artist, r["id"])
-                    if r["album"]:
-                        by_album.setdefault((artist, key(r["album"])), r["id"])
-                self._index = (mark, by_artist, by_album, self.now())
-            return self._index[1], self._index[2]
+        by_artist, by_album, same = {}, {}, {}
+
+        def compared(name):  # each name is read once, not with every song of the album
+            got = same.get(name)
+            if got is None:
+                got = same[name] = key(name)
+            return got
+
+        for r in self.store._rows("SELECT id, artist, album FROM songs WHERE artist IS NOT NULL"):
+            artist = compared(r["artist"])
+            by_artist.setdefault(artist, r["id"])
+            if r["album"]:
+                by_album.setdefault((artist, compared(r["album"])), r["id"])
+        return by_artist, by_album
 
     def song_for(self, kind, song_id=None, artist=None, album=None):
         """The song to ask the server about for a listen's cover or artist: its own, else one of that album (for a
         cover) or of that artist. None when nothing here is theirs."""
         if song_id and kind == "cover":
             return song_id
-        by_artist, by_album = self._songs()
+        by_artist, by_album = self._songs.get()
         if kind == "cover":
             return by_album.get((key(artist), key(album))) if artist and album else None
         return song_id or (by_artist.get(key(artist)) if artist else None)

@@ -8,7 +8,9 @@ in the ``sound`` table by this service's song ids: the answers are given in the 
 from.
 
 All of them in memory are a matrix (46,000 songs: 37 MB), and a search is one multiplication over it (a few
-milliseconds), so no index is built or kept. It's read again when the table changes.
+milliseconds), so no index is built or kept. They're read whole once; after that, only the songs whose sound was kept
+since (1.4.5: every song analysed had all of them read again at the next ask, and the lists of similar albums and
+artists made anew, for as long as an analysis ran).
 
 The answers follow AudioMuse-AI's (so the app reads them the same, and can be compared with it), with its defaults:
 
@@ -25,6 +27,9 @@ The answers follow AudioMuse-AI's (so the app reads them the same, and can be co
 - **your sound**: the songs nearest the average of the songs given (the most played).
 """
 
+import collections
+import contextlib
+import functools
 import json
 import os
 import threading
@@ -38,6 +43,7 @@ _log = log.get("sound")
 
 DIMENSIONS = 200
 WORD_DIMENSIONS = 512  # CLAP's: the vector a description in words is compared with (beats.words)
+KINDS = {"musicnn": DIMENSIONS, "clap": WORD_DIMENSIONS}  # the vectors kept for each song (the store's columns)
 PER_ARTIST = 3  # AudioMuse-AI's MAX_SONGS_PER_ARTIST
 SAME_RECORDING = 0.01  # its DUPLICATE_DISTANCE_THRESHOLD_COSINE
 MOOD_APART = 0.15  # its MOOD_SIMILARITY_THRESHOLD
@@ -45,6 +51,8 @@ AWAY = 0.2  # its ALCHEMY_SUBTRACT_DISTANCE_ANGULAR
 MOODS = ("danceable", "aggressive", "happy", "party", "relaxed", "sad")  # its OTHER_FEATURE_LABELS
 MOST = 200  # the most songs one answer holds
 MASK_SECONDS = 60  # how long "which songs a server has" is kept: libraries are read again now and then
+MANY = 5000  # when the sound of more songs than this is new, all are read again: as quick
+REGROUP = 600  # seconds between groupings of the albums and artists while songs already known are heard again
 CENTRES = os.path.join(os.path.dirname(__file__), "mood_centroids.json")
 
 
@@ -75,76 +83,183 @@ def unit(matrix):
     return matrix / lengths
 
 
+class Songs:
+    """The songs with one kind of vector (``width`` numbers), as they were at one moment: never changed, a newer one
+    takes its place (:meth:`after`). A song keeps its row in the ones after it for as long as no song goes (``line``
+    is the same then), so a row found in one is the same song in the next."""
+
+    def __init__(self, width, whole=True):
+        self.width, self.whole = width, whole  # whole: with what similar music and the mixes need besides
+        self.ids, self.rows, self.index = [], [], {}  # their ids, what's said of them, and the row of each id
+        self.matrix = np.zeros((0, width), np.float32)  # their vectors at length one: a product of two is their cosine
+        self.raw = np.zeros((0, width if whole else 0), np.float32)  # as they came: an album's sound is its songs' together
+        self.moods = np.zeros((0, len(MOODS) if whole else 0), np.float32)
+        self.masks = {}  # server -> (when it was read, which rows the server has)
+        self.line, self.touched = object(), 0  # touched: how often a song already in had its vector or name changed
+
+    def after(self, found, names=None):
+        """These songs with ``found`` in (rows of :meth:`beats.store.Store.sound_vectors`): one already here in its own
+        row, the others after the last. ``names``: every song's (:meth:`beats.store.Store.song_names`), when a library
+        was read since."""
+        found = [r for r in found if r["vector"] and len(r["vector"]) == self.width * 4]
+        out = Songs(self.width, self.whole)
+        out.ids, out.rows, out.index, out.masks = list(self.ids), list(self.rows), dict(self.index), dict(self.masks)
+        at = np.zeros(len(found), int)
+        for n, r in enumerate(found):
+            row = out.index.get(r["song_id"])
+            if row is None:
+                row = out.index[r["song_id"]] = len(out.ids)
+                out.ids.append(r["song_id"])
+                out.rows.append(None)
+            out.rows[row] = {k: r[k] for k in ("song_id", "title", "artist", "album", "album_artist")}
+            at[n] = row
+        touched = bool((at < len(self.ids)).any())
+        for row, r in enumerate(out.rows) if names is not None else ():
+            name = names.get(r["song_id"])
+            if name is not None and name != (r["title"], r["artist"], r["album"]):
+                out.rows[row], touched = dict(r, title=name[0], artist=name[1], album=name[2]), True
+
+        def with_new(before, new):
+            whole = np.empty((len(out.ids), before.shape[1]), np.float32)
+            whole[:len(before)] = before
+            whole[at] = new
+            return whole
+        raw = np.nan_to_num(np.frombuffer(b"".join(r["vector"] for r in found), dtype=np.float32).reshape(-1, self.width))
+        out.matrix = with_new(self.matrix, unit(raw))
+        if self.whole:
+            feelings = [pairs(r["other"]) for r in found]
+            out.raw = with_new(self.raw, raw)
+            out.moods = with_new(self.moods, np.array([[f.get(m, 0.0) for m in MOODS] for f in feelings], np.float32).reshape(-1, len(MOODS)))
+        out.line, out.touched = self.line, self.touched + touched
+        return out
+
+
+# The albums and artists of a server's songs (beats.similarity.Groups): the Songs' line and touched they were made
+# from, how many of its rows, which of them the server had, and when.
+Grouped = collections.namedtuple("Grouped", "albums artists line touched rows mask at")
+
+
+def _steady(work):
+    """For what's asked of :class:`Sound`: all of it is worked out on the same songs, however many are analysed
+    meanwhile."""
+    @functools.wraps(work)
+    def run(self, *args, **kwargs):
+        with self.still():
+            return work(self, *args, **kwargs)
+    return run
+
+
 class Sound:
     def __init__(self, store, centres=CENTRES):
         self.store = store
-        self._lock = threading.Lock()
-        self._seen = None  # the store's sound_changes these were read at
-        self._links = {}  # server -> (when it was read, which rows the server has)
-        self.ids, self.rows, self.index = [], [], {}
-        self.matrix = np.zeros((0, DIMENSIONS), np.float32)
-        self.moods = np.zeros((0, len(MOODS)), np.float32)
-        self._albums = {}  # server (None: every song) -> its albums and artists grouped, their lists made when first asked for
+        self._kept = {}  # the kind of vector -> (its Songs, the store's (sound_changes, library_changes) they're of)
+        self._reading = {kind: threading.Lock() for kind in KINDS}
+        self._held = threading.local()  # .songs: the ones this thread is at work on (still)
+        self._none = Songs(DIMENSIONS)
+        self._groups, self._groups_lock = {}, threading.Lock()  # server (None: every song) -> its Grouped
+        self._regrouping = set()  # the servers whose albums and artists are being grouped again
         self._centres_file, self._centres = centres, None
-        self._words = None  # (the store's sound_changes it was read at, ids, rows, matrix): read when first searched
 
     # ---- the songs in memory ----
 
+    def _read(self, kind):
+        """The songs with that ``kind`` of vector as they are now, a :class:`Songs`. While another thread reads what's
+        new, the ones from before are given: only the very first ask waits for them all."""
+        kept = self._kept.get(kind)
+        if kept is not None and kept[1] == (self.store.sound_changes, self.store.library_changes):
+            return kept[0]
+        if not self._reading[kind].acquire(blocking=kept is None):
+            return kept[0]
+        try:
+            kept, now = self._kept.get(kind), (self.store.sound_changes, self.store.library_changes)
+            if kept is not None and kept[1] == now:  # read while this thread waited
+                return kept[0]
+            songs = self._since(kind, *kept) if kept is not None else None
+            if songs is None:
+                songs = Songs(KINDS[kind], kind == "musicnn").after(self.store.sound_vectors(kind))
+                _log.info("The %s of %d songs is in memory", "sound" if kind == "musicnn" else "vector for the search by words", len(songs.ids))
+            self._kept[kind] = songs, now
+            return songs
+        finally:
+            self._reading[kind].release()
+
+    def _since(self, kind, songs, seen):
+        """``songs`` with what was kept since the store's changes ``seen``; None when they're to be read whole."""
+        changed = self.store.sound_since(seen[0])
+        if changed is None or len(changed) > MANY:
+            return None
+        found = self.store.sound_vectors(kind, changed) if changed else []
+        have = {r["song_id"] for r in found}
+        if any(song_id in songs.index and song_id not in have for song_id in changed):  # a song without its vector now
+            return None
+        return songs.after(found, self.store.song_names() if self.store.library_changes != seen[1] else None)
+
     def _load(self):
-        with self._lock:
-            if self._seen == self.store.sound_changes:
-                return
-            seen = self.store.sound_changes
-            rows = [r for r in self.store.sound_vectors() if r["vector"] and len(r["vector"]) == DIMENSIONS * 4]
-            self.ids = [r["song_id"] for r in rows]
-            self.index = {song_id: i for i, song_id in enumerate(self.ids)}
-            raw = np.frombuffer(b"".join(r["vector"] for r in rows), dtype=np.float32).reshape(-1, DIMENSIONS) \
-                if rows else np.zeros((0, DIMENSIONS), np.float32)
-            self.matrix = unit(np.nan_to_num(raw))
-            self.raw = raw
-            feelings = [pairs(r["other"]) for r in rows]
-            self.moods = np.array([[f.get(m, 0.0) for m in MOODS] for f in feelings], np.float32).reshape(-1, len(MOODS))
-            self.rows = [{k: r[k] for k in ("song_id", "title", "artist", "album", "album_artist")} for r in rows]
-            self._albums, self._links = {}, {}
-            self._seen = seen
-            _log.info("The sound of %d songs is in memory", len(self.ids))
+        """The songs as they are now; within :meth:`still`, as they were when it began."""
+        held = getattr(self._held, "songs", None)
+        return held if held is not None else self._read("musicnn")
+
+    @contextlib.contextmanager
+    def still(self):
+        """Within it this thread sees the songs as they are now, however long it's at work: a mix finds its songs by
+        their rows, one step after the other."""
+        before = getattr(self._held, "songs", None)
+        self._held.songs = before if before is not None else self._load()
+        try:
+            yield self._held.songs
+        finally:
+            self._held.songs = before
+
+    @property
+    def songs(self):
+        """The songs this thread is at work on, else the last ones read."""
+        held = getattr(self._held, "songs", None)
+        return held if held is not None else self._kept.get("musicnn", (self._none,))[0]
+
+    ids = property(lambda self: self.songs.ids)
+    rows = property(lambda self: self.songs.rows)
+    index = property(lambda self: self.songs.index)
+    matrix = property(lambda self: self.songs.matrix)
+    moods = property(lambda self: self.songs.moods)
 
     def count(self):
-        self._load()
-        return len(self.ids)
+        return len(self._load().ids)
 
-    def _mask(self, server):
-        """Which rows ``server`` has (all of them without one)."""
+    def _mask(self, server, songs=None):
+        """Which rows ``server`` has (all of them without one), of ``songs`` (else the ones with their sound)."""
         if server is None:
             return None
-        at, mask = self._links.get(server, (0.0, None))
+        songs = songs or self._load()
+        at, mask = songs.masks.get(server, (0.0, None))
         if mask is None or time.monotonic() - at > MASK_SECONDS:
-            have = self.store.server_song_ids(server)
-            before, mask = mask, np.array([song_id in have for song_id in self.ids], bool)
-            if before is not None and not np.array_equal(before, mask):
-                self._albums.pop(server, None)  # its library changed: its albums and artists are grouped again
-            self._links[server] = (time.monotonic(), mask)
+            at, mask = time.monotonic(), np.zeros(0, bool)
+        if len(mask) < len(songs.ids):  # read anew, or for the songs that came since
+            new = songs.ids[len(mask):]
+            have = self.store.server_song_ids(server, new if len(new) <= MANY else None)
+            mask = np.concatenate([mask, np.array([song_id in have for song_id in new], bool)])
+            songs.masks[server] = at, mask
         return mask
 
     def _vector(self, song_id):
-        self._load()
-        at = self.index.get(song_id)
+        songs = self._load()
+        at = songs.index.get(song_id)
         if at is None:
             raise Unknown(f"The sound of {song_id} isn't known yet")
-        return self.matrix[at]
+        return songs.matrix[at]
 
     # ---- finding ----
 
+    @_steady
     def near(self, vector, server=None, wanted=MOST):
         """The rows nearest ``vector``, nearest first, as ``[(row, distance)]`` (cosine distance: 0 the same)."""
-        self._load()
-        if not len(self.ids):
+        songs = self._load()
+        if not songs.ids:
             return []
-        scores = self.matrix @ unit(vector)[0]
+        scores = songs.matrix @ unit(vector)[0]
         mask = self._mask(server)
         if mask is not None:
             scores = np.where(mask, scores, -np.inf)
-        wanted = min(wanted, len(self.ids))
+        wanted = min(wanted, len(songs.ids))
         top = np.argpartition(-scores, wanted - 1)[:wanted]
         top = top[np.argsort(-scores[top], kind="stable")]
         return [(int(i), float(1.0 - scores[i])) for i in top if np.isfinite(scores[i])]
@@ -194,6 +309,7 @@ class Sound:
 
     # ---- what's asked ----
 
+    @_steady
     def similar(self, song_id, n=50, same_mood=False, server=None):
         """Songs that sound like ``song_id``."""
         vector = self._vector(song_id)
@@ -203,11 +319,13 @@ class Sound:
         return self._songs(self._pick(found, n, taken={here}, mood_of=here if same_mood else None,
                                       asked=self.matrix[[here]]))
 
+    @_steady
     def around(self, vector, n=50, server=None):
         """Songs nearest a point in the sound (a mood's centre, an average)."""
         n = max(1, min(MOST, int(n)))
         return self._songs(self._pick(self.near(vector, server, wanted=n * 8 + 50), n))
 
+    @_steady
     def path(self, start, end, length=25, server=None):
         """``length`` songs from ``start`` to ``end``, both counted; each a song id, or a vector (a mood's centre)."""
         self._load()
@@ -246,6 +364,7 @@ class Sound:
         out = ([(a_row, 0.0)] if a_row is not None else []) + middle + ([(b_row, 0.0)] if b_row is not None else [])
         return self._songs(out)
 
+    @_steady
     def blend(self, add, avoid=(), n=50, server=None):
         """Songs nearest each of ``add`` (song ids) in turns, without any near one of ``avoid``."""
         self._load()
@@ -274,6 +393,7 @@ class Sound:
         merged.sort(key=lambda found: found[1])
         return self._songs(merged)
 
+    @_steady
     def yours(self, song_ids, n=50, server=None):
         """"Your sound": songs nearest the average of ``song_ids`` (the most played, the most played first, which
         count for more), the songs themselves among them."""
@@ -286,35 +406,23 @@ class Sound:
 
     # ---- by words (the vector comes from beats.words) ----
 
-    def _word_songs(self):
-        with self._lock:
-            if self._words is None or self._words[0] != self.store.sound_changes:
-                seen = self.store.sound_changes
-                rows = [r for r in self.store.sound_vectors("clap") if r["vector"] and len(r["vector"]) == WORD_DIMENSIONS * 4]
-                raw = np.frombuffer(b"".join(r["vector"] for r in rows), dtype=np.float32).reshape(-1, WORD_DIMENSIONS) \
-                    if rows else np.zeros((0, WORD_DIMENSIONS), np.float32)
-                self._words = (seen, [r["song_id"] for r in rows],
-                               [{k: r[k] for k in ("song_id", "title", "artist", "album")} for r in rows],
-                               unit(np.nan_to_num(raw)))
-                _log.info("The vectors of %d songs for the search by words are in memory", len(rows))
-            return self._words[1:]
-
     def word_count(self):
-        return len(self._word_songs()[0])
+        return len(self._read("clap").ids)
 
     def described(self, vector, n=50, server=None):
         """The songs nearest ``vector`` (a description, from :meth:`beats.words.Words.embed`), as AudioMuse-AI's text
         search gives them: ``{"item_id", "title", "author", "album", "similarity"}``, the most alike first, no song
         twice (by title and artist), the same recording never twice, at most :data:`PER_ARTIST` by one artist (none
         of that limit from 1000 songs up, as AudioMuse-AI)."""
-        ids, rows, matrix = self._word_songs()
+        songs = self._read("clap")
+        ids, rows, matrix = songs.ids, songs.rows, songs.matrix
         if not ids:
             return []
         n = max(1, int(n))
         scores = matrix @ unit(vector)[0]
-        if server is not None:
-            have = self.store.server_song_ids(server)
-            scores = np.where(np.array([song_id in have for song_id in ids], bool), scores, -np.inf)
+        mask = self._mask(server, songs)
+        if mask is not None:
+            scores = np.where(mask, scores, -np.inf)
         wanted = min(len(ids), n * 8 + 50)
         top = np.argpartition(-scores, wanted - 1)[:wanted]
         top = top[np.argsort(-scores[top], kind="stable")]
@@ -372,46 +480,77 @@ class Sound:
     # ---- albums and artists ----
 
     def _grouped(self, server=None):
-        """The albums and artists of ``server``'s songs (of every song without one). Each server has its own: the
-        albums like one of a server's are found among that server's, not among every server's and then thinned out
-        (a children's album on the Kids login was answered with the main login's albums, and
-        with few or none once those were left out)."""
-        self._load()
-        if server not in self._albums:
-            mask = self._mask(server)
-            tracks = [(r["song_id"], r["album"], r["album_artist"], r["artist"], self.raw[i])
-                      for i, r in enumerate(self.rows) if mask is None or mask[i]]
-            albums, artists = similarity.group_tracks(tracks)
-            self._albums[server] = {"albums": albums, "artists": artists, "album_lists": None, "artist_lists": None}
-        return self._albums[server]
+        """The albums and artists of ``server``'s songs (of every song without one), a :data:`Grouped`. Each server has
+        its own: the albums like one of a server's are found among that server's, not among every server's and then
+        thinned out (a children's album on the Kids login was answered with the main login's albums, and with few or
+        none once those were left out).
 
+        A song analysed since is counted in there and then. When more changed (songs went, or moved to or from the
+        server; or songs already in were heard again or named otherwise, every :data:`REGROUP` seconds at most), they're
+        grouped whole again behind the answer, which has the ones from before."""
+        songs, mask = self._load(), self._mask(server)
+        with self._groups_lock:
+            kept = self._groups.get(server)
+            if kept is None:
+                kept = self._groups[server] = self._group(songs, mask)
+            elif kept.line is songs.line and kept.rows < len(songs.ids):
+                kept = self._groups[server] = self._group(songs, mask, kept)
+            moved = kept.line is not songs.line or (mask is not None and not np.array_equal(kept.mask[:len(mask)], mask[:len(kept.mask)]))
+            if (moved or (kept.touched != songs.touched and time.monotonic() - kept.at > REGROUP)) and server not in self._regrouping:
+                self._regrouping.add(server)
+                threading.Thread(target=self._regroup, args=(server,), name="sound-groups", daemon=True).start()
+        return kept
+
+    @staticmethod
+    def _group(songs, mask, before=None):
+        """``songs`` (those ``mask`` has) in albums and artists; ``before``: the ones there are, for the songs after
+        theirs to be counted in."""
+        first = before.rows if before else 0
+        rows = songs.rows[first:]
+        if mask is not None:
+            rows = [r if there else None for r, there in zip(rows, mask[first:])]
+        albums, artists = similarity.named(rows)
+        vectors = songs.raw[first:]
+        if before:
+            return before._replace(albums=before.albums.with_songs(albums, vectors), artists=before.artists.with_songs(artists, vectors),
+                                   rows=len(songs.ids), mask=None if mask is None else np.concatenate([before.mask, mask[first:]]))
+        return Grouped(similarity.Groups().with_songs(albums, vectors), similarity.Groups().with_songs(artists, vectors),
+                       songs.line, songs.touched, len(songs.ids), mask, time.monotonic())
+
+    def _regroup(self, server):
+        try:
+            with self.still() as songs:
+                grouped = self._group(songs, self._mask(server))
+            with self._groups_lock:
+                self._groups[server] = grouped
+        except Exception:  # the ones from before stay, and the next ask tries again
+            _log.exception("Grouping the albums and artists again went wrong")
+        finally:
+            self._regrouping.discard(server)
+
+    @_steady
     def similar_albums(self, song_id, server=None):
         """``(name, artist, [{album, artist, track_id, score}])`` of the albums like ``song_id``'s, among
         ``server``'s."""
-        self._load()
-        at = self.index.get(song_id)
-        if at is None or not self.rows[at]["album"]:
+        songs = self._load()
+        at = songs.index.get(song_id)
+        if at is None or not songs.rows[at]["album"]:
             raise Unknown("The sound of this song or its album isn't known yet")
-        grouped, r = self._grouped(server), self.rows[at]
-        if grouped["album_lists"] is None:
-            grouped["album_lists"] = similarity.rank_albums(grouped["albums"])
+        albums, r = self._grouped(server).albums, songs.rows[at]
         key = similarity.album_key(similarity.artist_of(r["album_artist"], r["artist"]), r["album"])
-        group = grouped["albums"].get(key)
-        return (group.name if group else r["album"], group.artist if group else r["artist"],
-                grouped["album_lists"].get(key) or [])
+        name, artist = albums.about[albums.at[key]][:2] if key in albums.at else (r["album"], r["artist"])
+        return name, artist, similarity.albums_like(albums, key)
 
+    @_steady
     def similar_artists(self, song_id=None, artist=None, server=None):
         """``(name, [{artist, track_id, score}])`` of the artists like ``song_id``'s, or like ``artist`` by name,
         among ``server``'s."""
-        self._load()
+        songs = self._load()
         if song_id:
-            at = self.index.get(song_id)
+            at = songs.index.get(song_id)
             if at is None:
                 raise Unknown("The sound of this song isn't known yet")
-            artist = (self.rows[at]["artist"] or self.rows[at]["album_artist"] or "").strip()
+            artist = (songs.rows[at]["artist"] or songs.rows[at]["album_artist"] or "").strip()
         if not artist:
             raise Unknown("A song or an artist is needed")
-        grouped = self._grouped(server)
-        if grouped["artist_lists"] is None:
-            grouped["artist_lists"] = similarity.rank_artists(grouped["artists"])
-        return artist, grouped["artist_lists"].get(similarity.norm(artist)) or []
+        return artist, similarity.artists_like(self._grouped(server).artists, artist)

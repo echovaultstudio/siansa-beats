@@ -9,18 +9,28 @@ const PT_RANGE_SAID = {"90": "the last 90 days", year: "the last year", all: "al
 function ptColour(i) { return i < 0 ? "var(--faint)" : `var(${PT_COLOURS[i % PT_COLOURS.length]})`; }
 function ptShare(share) { return `${Math.round(share * 100)}%`; }
 async function refreshPortal() {
-  const asked = ++pt.asked, q = new URLSearchParams({tz: TM_ZONE, range: pt.range});
-  if (pt.user !== null) q.set("user", pt.user);
-  let d, mixes = null;
+  const asked = ++pt.asked, q = new URLSearchParams({tz: TM_ZONE, range: pt.range}), m = new URLSearchParams({tz: TM_ZONE});
+  if (pt.user !== null) { q.set("user", pt.user); m.set("user", pt.user); }
+  const waits = !pt.data || pt.data.range !== pt.range;
+  drawPortalRange(pt.range);
+  if (waits) $("pt-sub").textContent = ptSaid(pt.range);
+  loading("pt-loads", waits ? `Working out ${PT_RANGE_SAID[pt.range]}…` : "");
+  // The daily mixes are the same for every stretch: asked for once in a few minutes, so another stretch waits for its
+  // own answer alone (1.4.5).
+  const mixesAt = "api/mixes?" + m, had = mixesHad(mixesAt);
+  const daily = had && !had.naming ? had : askMixes(mixesAt).catch(() => null);
+  let d, mixes;
   try {
-    const m = new URLSearchParams({tz: TM_ZONE});
-    if (pt.user !== null) m.set("user", pt.user);
-    [d, mixes] = await Promise.all([api("api/portal?" + q), api("api/mixes?" + m).catch(() => null)]);
+    [d, mixes] = await Promise.all([api("api/portal?" + q), daily]);
   } catch (e) {
-    if (asked === pt.asked) $("pt-sub").textContent = "Siansa Beats isn't answering; try again shortly.";
+    if (asked !== pt.asked) return null;
+    if (pt.data) { keepRange(pt.data.range); drawPortalRange(pt.range); }  // the one that's still shown
+    loading("pt-loads", pt.data ? "" : null);
+    $("pt-sub").textContent = SILENT;
     return null;
   }
   if (asked !== pt.asked) return null;
+  loading("pt-loads", "");
   pt.data = d;
   pt.daily = mixes && mixes.user === d.user ? (mixes.shelves.find((s) => s.key === "daily") || {mixes: []}).mixes : [];
   if (mixes && mixes.user === d.user) mx.data = mixes;  // a daily mix opens on the mixes' own page, from the same answer
@@ -45,13 +55,23 @@ function ptMoved(pair, unit, digits) {
   const say = (v) => unit === "%" ? `${Math.round(v * 100)}%` : `${v.toFixed(digits)} ${unit}`;
   return `${say(before)} → ${say(after)}`;
 }
+// The stretch chosen is kept in this browser.
+function keepRange(range) {
+  pt.range = range;
+  try { localStorage.setItem("beats-portal-range", range); } catch (e) { /* private window */ }
+}
+// The stretch chosen is marked and said at once: its mixes follow.
+function drawPortalRange(range) {
+  $("pt-ranges").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === range)));
+}
+const ptSaid = (range) => `Mixes made from ${PT_RANGE_SAID[range]}, new each day. The Siansa app shows them under Portal.`;
 function drawPortal(d) {
   const users = d.listeners || [];
   $("pt-who").hidden = users.length < 2;
   $("pt-user").innerHTML = users.map((u) => `<option value="${esc(u)}"${u === d.user ? " selected" : ""}>${esc(u || "No name")}</option>`).join("");
-  $("pt-ranges").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === d.range)));
+  drawPortalRange(d.range);
   const any = d.sides.length || d.heading || d.forgotten || d.times.length || d.charts.length || d.then_now.length || d.map.points.length >= 3 || pt.daily.length;
-  $("pt-sub").textContent = any ? `Mixes made from ${PT_RANGE_SAID[d.range]}, new each day. The Siansa app shows them under Portal.` : "";
+  $("pt-sub").textContent = ptSaid(d.range);
   $("pt-empty").hidden = !!any;
   $("pt-empty").textContent = !d.songs ? "No song's sound is known yet. The Portal comes once your music is analysed." :
     d.listens ? `Not enough was played in ${PT_RANGE_SAID[d.range]} yet. Try a longer stretch.` :
@@ -128,10 +148,7 @@ async function openPortalMix(id) {
 $("pt-ranges").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-range]");
   if (!b) return;
-  pt.range = b.dataset.range;
-  try { localStorage.setItem("beats-portal-range", pt.range); } catch (err) { /* private window */ }
-  for (const other of $("pt-ranges").querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === b));
-  $("pt-sub").textContent = "Loading…";
+  keepRange(b.dataset.range);
   void refreshPortal();
 });
 $("pt-user").addEventListener("change", () => { pickListener($("pt-user").value); void refreshPortal(); });

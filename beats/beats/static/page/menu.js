@@ -94,7 +94,9 @@ function familyOf(view) { return Object.keys(FAMILIES).find((f) => FAMILIES[f].t
 let currentView = null;
 function showView(view, keepHash) {
   if (!VIEWS.includes(view) && !SETUP_TABS[view] && view !== "log") view = "overview";
+  const before = currentView;
   currentView = view;
+  if (UNCOUNTED.includes(before) && !UNCOUNTED.includes(view)) void statusLoop();  // the numbers it shows may be 15 s old
   const section = SETUP_TABS[view] ? "setup" : view === "log" ? "activity" : view;
   const family = familyOf(view), tab = TAB_OF[view] || view;
   document.querySelectorAll("main > section[data-view]").forEach((sec) => sec.classList.toggle("on", sec.dataset.view === section));
@@ -129,6 +131,7 @@ function showView(view, keepHash) {
     document.title = `${LINE_NAMES[trait.line] || "Voice and mood"} · Siansa Beats`;
   }
   if (view === "listening" || view === "machine") void refreshListening();
+  if (view === "listening") void watchPlaying();
   if (view === "portal") void refreshPortal();
   if (view === "portalmix") {
     $("page-name").textContent = "Portal · " + (pt.open || "Mix");
@@ -136,6 +139,7 @@ function showView(view, keepHash) {
   }
   if (view === "mixes") { void refreshMixes(); document.title = "Mixes · Siansa Beats"; document.querySelector('.nav [data-view="portal"]')?.setAttribute("aria-current", "page"); }
   if (section === "setup") { void refreshAi(); void refreshVocals(); void refreshFollow(); }
+  if (view === "access") { void drawDevices(); void drawBackups(); }
   if (view === "mix") {  // part of Mixes: its menu entry stays marked
     document.querySelector('.nav [data-view="portal"]')?.setAttribute("aria-current", "page");
     $("page-name").textContent = "Mixes · " + (mx.open || "Mix");
