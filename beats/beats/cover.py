@@ -188,6 +188,7 @@ def _ground(three, spots):
 
 SOFT = ((1, 1.0, 0.0, 0.95, 0.6), (2, 0.0, 0.95, 0.9, 0.6))  # a hint of the other two colours
 GLOW = ((1, 0.95, 0.45, 0.95, 1.0), (2, 0.2, 1.0, 0.8, 1.0), (1, 0.1, 0.05, 0.6, 0.7))  # all three, as behind now playing
+PLAIN = "808080"  # under the pictures alone: a grey with no hint of a colour
 
 
 # ---- the looks ----
@@ -332,8 +333,8 @@ def draw(how, name=None, size=640, art=None, colours="", tiny=False):
     covers, artists = list((art or {}).get("covers") or []), list((art or {}).get("artists") or [])
     look = how.get("look") if how.get("look") in LOOKS else "circle"
     leads, alone = covers + artists if look == "slices" else artists + covers, colours == "none"
-    three = lights([] if alone else leads, None if colours in ("", "glow", "none") else colours)
-    ground = _ground(three, GLOW if colours == "glow" else SOFT)
+    three = lights(leads, PLAIN if alone else None if colours in ("", "glow") else colours)
+    ground = _ground(three, () if alone else GLOW if colours == "glow" else SOFT)
     name, lines, points, top = said(name), [], 0, None
     if name:
         lines, points = written(name)

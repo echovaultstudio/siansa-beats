@@ -169,8 +169,10 @@ class FromTheMixesOwnPictures(unittest.TestCase):
                     here = (round(size * (x + wide * by * 0.9)), round(size * y))
                     if 0 <= here[0] < size and (want == red or abs(here[0] / size - 0.5) > 0.32):
                         near(discs.getpixel(here), want, by=40 if size == 96 else 16)
-            ground = discs.getpixel((size // 2, round(size * 0.03)))
-            self.assertLess(max(ground) - min(ground), 20, (size, ground))
+            ground = [discs.getpixel((round(size * x), round(size * y))) for x, y in ((0.5, 0.03), (0.97, 0.5), (0.5, 0.97), (0.03, 0.5))]
+            for at in ground:
+                self.assertLessEqual(max(at) - min(at), 3, (size, at))  # no hint of a colour
+                near(at, ground[0], by=3)  # and one grey all over
 
     def test_a_long_name_takes_three_lines_and_the_longest_ends_in_dots(self):
         self.assertEqual(cover.written("On repeat"), (["On repeat"], 96))
@@ -229,7 +231,7 @@ class TheCoversAddress(test_checks.Service):
             self.assertEqual(got["&name=0"], mixes.cover("", key, 96, named=False))
             self.assertEqual(got["&colour=nonsense"], got["&v=abc"])
             self.assertEqual(got["&name=0&colour=none"], mixes.cover("", key, 96, named=False, colours="none"))
-            self.assertGreaterEqual(len(set(got.values())), 3)
+            self.assertEqual(len(set(got.values())), 4)
         with self.assertRaises(urllib.error.HTTPError) as no:
             urllib.request.urlopen(self.base + "/api/mixes/cover/nothing")
         self.assertEqual(no.exception.code, 404)
