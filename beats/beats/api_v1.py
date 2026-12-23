@@ -17,6 +17,7 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     POST /api/v1/loves                 a heart given or taken back: {"user", "artist", "title", "loved"}, on to Last.fm
     GET  /api/v1/listens/top?user=&kind=&from=&to=&limit=   a listener's most listened songs, artists or albums
     GET  /api/v1/listens/totals?user=&from=&to=&tz=         that stretch in numbers: listens, seconds, artists, hours
+    GET  /api/v1/listens/since?user=&after=&limit=          a listener's listens one by one, for the app's own copy (1.4.6)
     GET  /api/v1/similar/albums?track_id=          albums that sound like that song's album (asked of AudioMuse-AI)
     GET  /api/v1/similar/artists?track_id=|artist= artists that sound like that one (asked of AudioMuse-AI)
     GET  /api/v1/mixes/settings?user=  what goes into a listener's mixes, each setting described (0.56)
@@ -144,6 +145,7 @@ def capabilities(app, server=None):
             "blend_picks": {"available": app.ai.ready},
             "scrobbling": {"available": True, "listens": kept["listens"], "most_at_once": listens_module.MOST_AT_ONCE,
                            "totals": True,  # /api/v1/listens/totals (0.33)
+                           "since": True,  # /api/v1/listens/since (1.4.6): the app keeps a copy of a listener's listens
                            "skips": True},  # POST /api/v1/skips (0.64): songs left before they counted, for the mixes
         },
         "limits": {"profile_ids": MAX_IDS, "genre_songs": None, "genre_ids": MAX_IDS},
@@ -344,6 +346,14 @@ def get(handler, path, query, server=None):
             return handler._error(HTTPStatus.BAD_REQUEST, "from and to are numbers: seconds since 1970") or True
         user = arg("user")
         return handler._json({"user": user, "from": start, "to": end, **app.listens.totals(user, start, end, arg("tz"))}) or True
+    if path == "/api/v1/listens/since":  # a listener's listens one by one (1.4.6): the copy the app keeps
+        try:
+            after, limit = max(0, int(arg("after", "0") or 0)), int(arg("limit", "1000") or 1000)
+        except ValueError:
+            return handler._error(HTTPStatus.BAD_REQUEST, "after (the number of the last listen you have) and limit are numbers") or True
+        user = arg("user")
+        return handler._json({"schema_version": SCHEMA_VERSION, "user": user,
+                              **app.listens.since(user, after, limit, server or app.servers.default_id)}) or True
     if path == "/api/v1/genres":
         return handler._json({"styles": app.styles_status(server), "genres": app.genre_list(server),
                               "rules": app.genre_rules()}) or True
