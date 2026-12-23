@@ -542,7 +542,6 @@ class Store:
         queued. ``{"songs", "queued": [ids], "matched": {"path", "tags", "title", "user"}}``: how many were found
         here for the first time, by what."""
         queued, matched = [], {}
-        self.library_changes += 1  # what's kept in memory of the songs (Listening's artists and lengths) is old now
         with self._write():
             for song in songs:
                 song_id, how = self._link(server, folder, song, source, twins, queued)
@@ -551,6 +550,9 @@ class Store:
             if queued and self._apply_skips():
                 still = {r["song_id"] for r in self.db.execute("SELECT song_id FROM jobs WHERE state='queued'")}
                 queued = [i for i in queued if i in still]
+        # What's kept in memory of the songs (their names, Listening's artists and lengths) is old now. Counted once it's
+        # written (1.4.5): who looked while it was being written kept the old names until the next library read.
+        self.library_changes += 1
         self.song_changes += 1
         return {"songs": len(songs), "queued": queued, "matched": matched}
 

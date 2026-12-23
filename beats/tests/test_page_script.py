@@ -103,6 +103,20 @@ class ListeningTabsTest(unittest.TestCase):
 
 
 
+class LoadingSignTest(unittest.TestCase):
+    """1.4.5: numbers on their way are said by a sign at the top of the box they come in, the same on every page that
+    works some out."""
+
+    def test_every_box_that_waits_has_the_sign_first_and_the_script_shows_it(self):
+        page = web.whole("page")
+        boxes = re.findall(r'<div class="(?:tm-panel )?loads"[^>]*? id="([\w-]+)"[^>]*>\s*<div class="card loading" role="status"></div>', page)
+        self.assertEqual(boxes, ["mx-loads", "pt-loads", "lt-loads", "dv-loads", "lm-loads", "lp-loads", "ar-loads"])
+        self.assertEqual((page.count('class="card loading"'), len(re.findall(r'class="[^"]*\bloads\b', page))), (len(boxes), len(boxes)))
+        script = "\n".join(_scripts(page))
+        for box in boxes:
+            self.assertIn(f'"{box}"', script)
+
+
 class PageDownloadsTest(unittest.TestCase):
     def test_mix_settings_have_a_page_of_their_own_with_a_place_for_every_setting(self):
         """0.63 (not hidden at the foot of Mixes, and organised): the settings are a page, opened from the top of Mixes, and every setting Siansa Beats has is
