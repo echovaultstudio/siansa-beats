@@ -474,7 +474,7 @@ function drawMachine(d) {
   else lxDecades("lt-graph", d.decades || [], "lt-graph-note", t.listens);
 }
 
-$("tm-years").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) tmGo(+b.dataset.year || null, null); });
+$("tm-years").addEventListener("change", () => tmGo(+$("tm-years").value || null, null));
 $("tm-months").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) tmGo(tm.year, +b.dataset.month || null); });
 
 // ---- an artist's page ----
@@ -674,23 +674,28 @@ function tmAgo(at) {
   if (s < 172800) return "yesterday";
   return new Date(at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: s > 300 * 86400 ? "numeric" : undefined});
 }
-// The years and months to travel to: written once, then only marked, so the one pressed keeps the focus. The one
+// The years (a list to open: a long history has more than fit side by side, 1.5.1) and months to travel to: written
+// once, then only marked, so the one pressed keeps the focus and an open list stays open. The one
 // travelled to is marked at once, its numbers follow (1.4.5). Which years a listener has, and which months of a year
 // have nothing, is known once they're there: until then another listener's years only keep their room.
 function markPeriod() {
-  const got = tmMine(tm.data), years = ((got && got.years) || []).slice().reverse(), named = String(years.map((y) => y.year));
+  const got = tmMine(tm.data), years = ((got && got.years) || []).slice();
+  // The year travelled to is in the list also when nothing was played in it, or the list would show no year at all.
+  if (got && tm.year && !years.some((y) => y.year === tm.year)) years.push({year: tm.year, listens: 0});
+  years.sort((a, b) => b.year - a.year);
+  const named = String(years.map((y) => y.year));
   const months = got && got.period.year === tm.year ? got.months : null;
   if (got && named !== tm.years) {
     tm.years = named;
-    $("tm-years").innerHTML = ["", ...years.map((y) => y.year)].map((year) => `<button type="button" data-year="${year}">${year || "All time"}</button>`).join("");
+    $("tm-years").innerHTML = ["", ...years.map((y) => y.year)].map((year) => `<option value="${year}">${year || "All time"}</option>`).join("");
   }
   if (got && !$("tm-months").children.length) $("tm-months").innerHTML = ["Whole year", ...TM_MONTHS].map((m, i) => `<button type="button" data-month="${i || ""}">${m}</button>`).join("");
-  $("tm-years").classList.toggle("unsaid", !got);
-  for (const b of $("tm-years").querySelectorAll("button")) {
-    const year = years.find((y) => y.year === +b.dataset.year);
-    b.setAttribute("aria-pressed", String(+b.dataset.year === (tm.year || 0)));
-    b.title = year ? lxPlays(year.listens) : "";
+  $("tm-years-pick").classList.toggle("unsaid", !got);
+  for (const o of $("tm-years").querySelectorAll("option")) {
+    const year = years.find((y) => y.year === +o.value), said = year ? `${year.year} · ${lxPlays(year.listens)}` : "";
+    if (said && o.textContent !== said) o.textContent = said;
   }
+  $("tm-years").value = String(tm.year || "");
   for (const b of $("tm-months").querySelectorAll("button")) {
     const plays = months && b.dataset.month ? months[b.dataset.month - 1] || 0 : null;
     b.setAttribute("aria-pressed", String(+b.dataset.month === (tm.month || 0)));

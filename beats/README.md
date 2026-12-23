@@ -343,6 +343,9 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**The Time Machine's years are a list to open (1.5.1).** They were buttons side by side, and with a long history the
+earliest ones were cut off at the edge, out of a mouse's reach. Each year now also says how many plays it has.
+
 **On this day (1.5.0).** What you played **a year ago today**, **this month last year**, **last month** and **all of last
 year**, each as a list to play, its most played songs first (50 at most) with how often you played each. They're on the
 Portal, under Your Sound, and in the Siansa app: a row of Home and of its Portal, which the phone worked out by itself

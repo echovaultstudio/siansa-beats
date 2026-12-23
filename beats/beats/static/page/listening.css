@@ -236,6 +236,7 @@
 .lx-picker button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); border-color: var(--amber); font-weight: 700; }
 .lx-travel { display: grid; gap: 4px; }
 .lx-travel .tm-strip { margin-top: 4px; }
+.lx-travel .tm-who { margin-top: 0; }
 .tm-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 400px) { .tm-tabs button { font-size: 0.75rem; } }
 @media (max-width: 1200px) { .lx-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
