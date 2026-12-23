@@ -174,8 +174,8 @@ class ListenBrainz:
         return {"code": 200, "message": "Token valid.", "valid": True, "user_name": found.get("user") or "listener"}
 
     def submit(self, header, address, body, client=""):
-        """``POST 1/submit-listens``: ``{"status": "ok"}``, after keeping the listens (``playing_now`` isn't a listen
-        and is only answered). ``body``: the request's JSON."""
+        """``POST 1/submit-listens``: ``{"status": "ok"}``, after keeping the listens. ``playing_now`` isn't a listen:
+        it shows as what's playing, as the app's does, and isn't kept. ``body``: the request's JSON."""
         found = self.find(header, address)
         if not isinstance(body, dict):
             raise Failed(400, "Invalid JSON document submitted.")
@@ -188,6 +188,8 @@ class ListenBrainz:
         self._seen(found, client)
         user = found.get("user") or ""
         if kind == "playing_now":
+            for r in listens[:1]:
+                self.listens.set_playing(user, r, self.listens.song_named(r["artist"], r["title"]))
             return {"status": "ok"}
         for r in listens:
             at = r["at"]
