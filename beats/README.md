@@ -343,6 +343,12 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**The address for Navidrome, as copied (1.4.1).** The ListenBrainz address on the page (Listening › Settings › Other
+apps) had no `1/` at the end, which Navidrome needs, so linking failed with "Siansa Beats doesn't answer validate-token".
+The page now shows and copies it with `1/`, names Navidrome's setting, and has the address without it for Jellyfin and
+Pano Scrobbler, which add the `1/` themselves.
+Apps already set up keep working.
+
 **Your sound works with an API key (1.1.2).** Signed in to Navidrome with an API key, Siansa Beats couldn't read your
 most played songs, so Siansa's Sonic fingerprint, and the mixes made from the sound of what you play most, failed with
 "Navidrome's own API takes a password, not an API key". It now finds them on the 60 albums you play most, which a key
@@ -777,7 +783,9 @@ Settings › Connect apps shows the address.
 Siansa Beats takes listens the way a ListenBrainz server does (1.1, issue #274), so a player or tool that can send
 to ListenBrainz, and lets you change its address, can send to Siansa Beats instead. The address:
 
-    http://<the server>:8090/apis/listenbrainz/
+    http://<the server>:8090/apis/listenbrainz/1/
+
+Some tools add the `1/` themselves and want the address without it: the table says which.
 
 **A token for each listener.** On the page, **Listening › Settings › Other apps**: type whose listens they are (the
 name the Siansa app scrobbles as, your music server's user name) and **Make a token**. The token is shown once:
@@ -787,10 +795,10 @@ app's side).
 
 | Tool | Where to set it |
 |---|---|
-| **Navidrome** | `ND_LISTENBRAINZ_BASEURL=http://<the server>:8090/apis/listenbrainz/1/` in its settings; then in Navidrome, your user's **Personal › ListenBrainz**, paste the token. Every app that plays from Navidrome then counts. |
-| **Jellyfin** | The **ListenBrainz** add-on (from its catalogue), in a version that lets you change the server's address: set it to the address above and give each user their token. |
-| **Pano Scrobbler** (Android) | Settings › Accounts › add **ListenBrainz (custom)**: the address above and the token. It sees what any app on the phone plays: **Spotify**, **Apple Music**, YouTube Music, and the rest. |
-| **Web Scrobbler** (browser) | Its settings › Accounts › **Custom ListenBrainz**: the address above with `1/submit-listens` on the end, and the token. Music played in the browser counts. |
+| **Navidrome** | `ND_LISTENBRAINZ_BASEURL=http://<the server>:8090/apis/listenbrainz/1/` in its settings, and restart it; then in Navidrome, your user's **Personal › ListenBrainz**, paste the token. Every app that plays from Navidrome then counts. |
+| **Jellyfin** | The **ListenBrainz** add-on (from its catalogue), in a version that lets you change the server's address: set it to the address above without the `1/` and give each user their token. |
+| **Pano Scrobbler** (Android) | Settings › Accounts › add **ListenBrainz (custom)**: the address above without the `1/`, and the token. It sees what any app on the phone plays: **Spotify**, **Apple Music**, YouTube Music, and the rest. |
+| **Web Scrobbler** (browser) | Its settings › Accounts › **Custom ListenBrainz**: the address above with `submit-listens` on the end, and the token. Music played in the browser counts. |
 | **multi-scrobbler** | A `listenbrainz` client with `url` set to the address and the token. |
 
 - **Songs that aren't in your library** (a Spotify song you don't own) are kept too: they count in Listening (top

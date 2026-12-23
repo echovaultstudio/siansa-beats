@@ -96,7 +96,7 @@ code { font-family: var(--mono); font-size: 0.8125rem; background: var(--raised-
 .choice[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .form input, .form select { width: 100%; border-radius: 12px; padding: 8px 12px; }
 @media (max-width: 600px) { .form { grid-template-columns: minmax(0, 1fr); } }
-#key-text { overflow-wrap: anywhere; user-select: all; }
+#key-text, #lb-address, #lb-address-bare, #lb-token { overflow-wrap: anywhere; user-select: all; }
 /* A library being read: what, how far, and why (0.24.1). */
 .lib-rows { display: grid; gap: 8px; margin: 8px 0 12px; }
 .lib-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
