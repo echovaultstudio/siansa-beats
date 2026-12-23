@@ -343,6 +343,10 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**A song leaves Playing now sooner (1.4.4).** It goes 10 seconds after the song's length instead of 30 (after 10 minutes
+and 10 seconds when the app doesn't say how long the song is). A song stopped halfway still shows until then: scrobbling
+has no message for a stop.
+
 **Covers without a colour over them (1.4.3).** The Siansa app paints all its cards itself, so it can now ask for a mix's
 pictures alone, `api/mixes/cover/<key>?name=0&colour=none`: the artist of **Made for you** without the colour that ran
 into the photo, the three covers of **For now** with plain dark lines between them, and the discs of **Your sound** on a
@@ -820,7 +824,8 @@ app's side).
 - **On to Last.fm:** listens that come this way are sent on to the listener's Last.fm like the app's, when it's
   connected.
 - **What's playing now** (`playing_now`) shows in Listening while the song plays. It isn't a listen, so it isn't kept:
-  the song counts once the tool sends it as played.
+  the song counts once the tool sends it as played. It leaves 10 seconds after the song's length; no tool says when a
+  song was stopped.
 - **In Navidrome, each user links their own account.** What a user plays is sent only with a token pasted while signed in
   as that user.
 - At most 1,000 listens in one request. Ten wrong tokens from one address in a minute and it must wait.
