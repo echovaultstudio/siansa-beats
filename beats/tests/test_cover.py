@@ -67,7 +67,7 @@ class HowItsDrawn(unittest.TestCase):
         self.assertEqual(len(cover.design("portrait", many)["songs"]), cover.SONGS)
 
     def test_a_colour_asked_for_is_one_that_can_be_drawn(self):
-        for asked, kept in (("glow", "glow"), ("GLOW", "glow"), ("FF6B35", "ff6b35"), ("ff6b35-112233", "ff6b35-112233"), ("", ""), (None, ""),
+        for asked, kept in (("glow", "glow"), ("GLOW", "glow"), ("none", "none"), ("FF6B35", "ff6b35"), ("ff6b35-112233", "ff6b35-112233"), ("", ""), (None, ""),
                             ("cover", ""), ("#ff6b35", ""), ("ff6b35-112233-445566", ""), ("../../etc", ""), ("ff6b3", "")):
             self.assertEqual(cover.colour(asked), kept, asked)
 
@@ -141,6 +141,39 @@ class FromTheMixesOwnPictures(unittest.TestCase):
         red = opened(cover.draw({"look": "slices"}, "Name", 300, art=pictures(), colours="ff2d2d")).convert("RGB").getpixel((290, 290))
         self.assertGreater(red[0], red[2] * 2)
 
+    def test_the_pictures_alone_have_no_colour_over_them_or_round_them(self):
+        """1.4.3: for the app, which paints its cards itself."""
+        def alone(look, size=640, **art):
+            return opened(cover.draw({"look": look}, None, size, art=pictures(**art), colours="none")).convert("RGB")
+
+        def near(got, want, by=6):
+            self.assertTrue(all(abs(g - w) <= by for g, w in zip(got, want)), (got, want))  # JPEG moves a colour a little
+        blue, red, green = (0x12, 0x3A, 0x6B), (0xB8, 0x32, 0x2A), (0x1E, 0x7A, 0x4C)
+        # An artist's photo is that photo, to its last corner, where the colour used to run into it.
+        photo = alone("portrait", artists=("#123A6B",))
+        for at in ((5, 5), (5, 634), (320, 620), (634, 634)):
+            near(photo.getpixel(at), blue)
+        washed = opened(cover.draw({"look": "portrait"}, None, 640, art=pictures(artists=("#123A6B",)))).convert("RGB")
+        self.assertNotEqual(washed.getpixel((5, 634)), photo.getpixel((5, 634)))
+        # Three covers side by side, and between them a dark line that's no colour.
+        three = alone("slices", artists=())
+        for at, want in (((320, 630), blue), ((20, 630), red), ((620, 630), green)):
+            near(three.getpixel(at), want)
+        darkest = min((three.getpixel((x, 320)) for x in range(100, 300)), key=sum)
+        self.assertTrue(max(darkest) < 70 and max(darkest) - min(darkest) < 25, darkest)
+        # Artists in discs, on grey, in the same places at every size: whoever asks for them can take them out.
+        for size in cover.SIZES:
+            discs = alone("circle", size, artists=("#B8322A",) + ("#1E7A4C",) * 4)
+            for (x, y, wide), want in zip(cover.DISCS, (red,) + (green,) * 4):
+                for by in (-0.42, 0.42):  # the middle one's middle is the made-up picture's lighter disc
+                    here = (round(size * (x + wide * by * 0.9)), round(size * y))
+                    if 0 <= here[0] < size and (want == red or abs(here[0] / size - 0.5) > 0.32):
+                        near(discs.getpixel(here), want, by=40 if size == 96 else 16)
+            ground = [discs.getpixel((round(size * x), round(size * y))) for x, y in ((0.5, 0.03), (0.97, 0.5), (0.5, 0.97), (0.03, 0.5))]
+            for at in ground:
+                self.assertLessEqual(max(at) - min(at), 5, (size, at))  # no hint of a colour (the discs' own, by JPEG)
+                near(at, ground[0], by=5)  # and one grey all over
+
     def test_a_long_name_takes_three_lines_and_the_longest_ends_in_dots(self):
         self.assertEqual(cover.written("On repeat"), (["On repeat"], 96))
         for name in ("Monday Darkroom Rollers", "Kickdrum Freeway Relay", "Deep Rooms, Slow Signal"):
@@ -189,7 +222,7 @@ class TheCoversAddress(test_checks.Service):
                                    (key, "Velvet Undertow", mixes.now(), json.dumps({"style": "halftone", "hero": "artist", "inks": ["#112233"]})))
         if Image is not None:
             got = {}
-            for more in ("&v=abc", "&name=0", "&colour=ff2d2d", "&colour=nonsense"):
+            for more in ("&v=abc", "&name=0", "&colour=ff2d2d", "&colour=nonsense", "&name=0&colour=none"):
                 with urllib.request.urlopen(self.base + "/api/mixes/cover/2026-12-07-daily%201?size=96" + more) as answer:
                     self.assertEqual(answer.headers["Content-Type"], "image/jpeg")
                     got[more] = answer.read()
@@ -197,7 +230,8 @@ class TheCoversAddress(test_checks.Service):
             self.assertEqual(got["&v=abc"], mixes.cover("", key, 96))
             self.assertEqual(got["&name=0"], mixes.cover("", key, 96, named=False))
             self.assertEqual(got["&colour=nonsense"], got["&v=abc"])
-            self.assertEqual(len(set(got.values())), 3)
+            self.assertEqual(got["&name=0&colour=none"], mixes.cover("", key, 96, named=False, colours="none"))
+            self.assertEqual(len(set(got.values())), 4)
         with self.assertRaises(urllib.error.HTTPError) as no:
             urllib.request.urlopen(self.base + "/api/mixes/cover/nothing")
         self.assertEqual(no.exception.code, 404)
@@ -321,6 +355,8 @@ class AMixesCover(test_mixes.Library):
             with mock.patch.object(cover, "draw", side_effect=AssertionError("drawn again")):
                 self.assertEqual(self.mixes.cover(answer["user"], keys[0], 300), first)
                 self.assertEqual(self.mixes.cover(answer["user"], keys[0], 640, named=False)[:2], b"\xff\xd8")
+                # The pictures alone, as the app asks for them (1.4.3).
+                self.assertTrue(self.mixes.cover(answer["user"], keys[0], 300, named=False, colours="none"))
             # In colours asked for it's drawn, and not kept on the disk: there's no end to those.
             kept = set(os.listdir(self.mixes.cover_dir))
             for n in range(5):

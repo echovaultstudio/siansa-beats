@@ -84,10 +84,10 @@ SIZE = 40  # songs in a mix
 FAMILIAR = 0.4  # the share of a mix that's the listener's own songs of that group
 FRESH_DAYS = 45  # the songs around them weren't played for this long
 PER_ARTIST = 2
-# The covers drawn ahead for the mixes of now (0.90): for the page and the Siansa app, with
-# the name on them (1.4) and without.
-COVERS_AHEAD = ((300, True), (300, False), (640, True), (640, False))
-COVERS_LOOKED = ((300, False),)  # of another time's mixes, made for the page's look (0.101): the one size it shows
+# The covers drawn ahead for the mixes of now (0.90), each its size, whether the name is on it (1.4) and its colour: for the
+# page, for the Siansa app (the pictures alone, 1.4.3) and for the app as it was before that.
+COVERS_AHEAD = ((300, True, ""), (300, False, ""), (640, True, ""), (640, False, ""), (300, False, "none"), (640, False, "none"))
+COVERS_LOOKED = ((300, False, ""),)  # of another time's mixes, made for the page's look (0.101): the one size it shows
 REPEAT_DAYS = 30
 FORGOTTEN_DAYS = 180
 # How much the hour and the daylight move a group up or down, by what the mixes are made from: the less Siansa Beats
@@ -530,7 +530,7 @@ class Mixes:
         """The cover of ``user``'s kept mix ``key`` as JPEG bytes, ``size`` a side (one of :data:`beats.cover.SIZES`);
         None when no such mix is kept, or without Pillow. Drawn once for each look and size. Without its name on
         it when not ``named`` (0.86.1), for where the name stands beside it; ``colours`` as :func:`beats.cover.colour`
-        reads them (1.4); ``tiny`` for one shown small (1.4)."""
+        reads them (1.4), "none" for the pictures alone (1.4.3); ``tiny`` for one shown small (1.4)."""
         found = self.kept(user, key)
         if not found:
             return None
@@ -550,7 +550,7 @@ class Mixes:
             return drawn
         # In colours of its own it's kept in memory alone: there are as many of those as a client asks for, and the folder
         # is on the same disk as the database.
-        path = self.cover_dir and colours in ("", "glow") and os.path.join(self.cover_dir, hashlib.sha256(repr(token).encode()).hexdigest()[:32] + ".jpg")
+        path = self.cover_dir and colours in ("", "glow", "none") and os.path.join(self.cover_dir, hashlib.sha256(repr(token).encode()).hexdigest()[:32] + ".jpg")
         with self._draw_lock:
             with self._lock:
                 drawn = self._drawn.get(token)  # drawn while this ask waited
@@ -585,7 +585,7 @@ class Mixes:
 
     def covers_ahead(self, user, answer, sizes=COVERS_AHEAD):
         """Draws the covers of ``answer``'s mixes in the background (0.90), in
-        the sizes the page and the Siansa app ask for (``sizes``: each with whether its name is on it), so they're
+        the sizes the page and the Siansa app ask for (``sizes``: each with its name on it or not, and its colour), so they're
         there before anyone looks. Not while the AI is still naming them: a cover drawn then would be drawn again."""
         keys = tuple(m["key"] for shelf in answer["shelves"] for m in shelf["mixes"])
         token = (user, keys, sizes)
@@ -600,9 +600,9 @@ class Mixes:
             started, drawn = time.monotonic(), 0
             try:
                 for key in keys:
-                    for size, named in sizes:
+                    for size, named, colours in sizes:
                         before = len(self._drawn)
-                        self.cover(user, key, size, named)
+                        self.cover(user, key, size, named, colours)
                         drawn += len(self._drawn) > before
                 if drawn:
                     _log.info("Covers ready for %d mixes of %s (%d drawn or read in %.1fs)", len(keys), user or "nobody", drawn, time.monotonic() - started)

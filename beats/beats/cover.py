@@ -4,9 +4,10 @@
 - ``portrait`` (Made for you): the picture of the artist it has most of, running into the mix's colour.
 - ``circle`` (Your sound): the artists it has most of as discs, the first one big in the middle.
 
-The colour comes from the pictures themselves, picked as the Siansa app picks a page's from a cover (:func:`lights`):
-a black and white picture leaves it to the next one with a colour. Or it's asked for (:func:`colour`): as a glow of
-the picture's three colours, or in one or two given colours, such as a mood's.
+The colour comes from the pictures themselves (:func:`lights`): a black and white picture leaves it to the next one with
+a colour. Or it's asked for (:func:`colour`): as a glow of the picture's three colours, or in one or two given colours,
+such as a mood's. Or none at all, for the Siansa app, which paints its cards itself: the pictures as they are, with no
+colour over them or round them.
 
 With its name (:data:`FONT`, large, at the bottom left), the pictures run into the mix's colour behind the words, so
 they always stand on plain colour dark enough for white (:data:`BRIGHT`). Without, the pictures fill the cover. There's no
@@ -28,7 +29,7 @@ NEEDS = {"slices": (3, 1), "portrait": (2, 1), "circle": (2, 5)}  # how many (co
 SONGS = 14  # of a mix, asked for their pictures
 SIZES = (96, 300, 640)
 SMALL = 96  # this small (or shown small), a circle of artists shows its first one alone
-DRAWN = 2  # to change by one when the drawing changes: a cover kept from before is drawn again
+DRAWN = 3  # to change by one when the drawing changes: a cover kept from before is drawn again
 N = 640  # a picture is brought to this size, and a cover drawn at it
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "roboto-extrabold.ttf")
 HEX = re.compile(r"[0-9a-fA-F]{6}")
@@ -72,11 +73,11 @@ def version(how, name):
 
 
 def colour(asked):
-    """What ``colour=`` in a cover's address asks for, as it's kept: "" the picture's own, "glow", or one or two
-    colours, "rrggbb" or "rrggbb-rrggbb". Anything else is the picture's own."""
+    """What ``colour=`` in a cover's address asks for, as it's kept: "" the picture's own, "glow", "none" (the pictures
+    alone), or one or two colours, "rrggbb" or "rrggbb-rrggbb". Anything else is the picture's own."""
     asked = (asked or "").strip().lower()
     parts = asked.split("-")
-    return asked if asked == "glow" or (len(parts) <= 2 and all(HEX.fullmatch(p) for p in parts)) else ""
+    return asked if asked in ("glow", "none") or (len(parts) <= 2 and all(HEX.fullmatch(p) for p in parts)) else ""
 
 
 def load(data):
@@ -187,6 +188,7 @@ def _ground(three, spots):
 
 SOFT = ((1, 1.0, 0.0, 0.95, 0.6), (2, 0.0, 0.95, 0.9, 0.6))  # a hint of the other two colours
 GLOW = ((1, 0.95, 0.45, 0.95, 1.0), (2, 0.2, 1.0, 0.8, 1.0), (1, 0.1, 0.05, 0.6, 0.7))  # all three, as behind now playing
+PLAIN = "808080"  # under the pictures alone: a grey with no hint of a colour
 
 
 # ---- the looks ----
@@ -223,18 +225,18 @@ def _slices(covers, artists, three, ground, top):
     return _fade(img, ground, top - 0.26, top + 0.04) if top else img
 
 
-def _portrait(covers, artists, three, ground, top):
+def _portrait(covers, artists, three, ground, top, wash=True):
     import numpy as np
     from PIL import Image
     picture = (artists or covers)[0]
     up = round(max(0.0, 0.74 - top) * 0.9 * N) if top else 0  # moved up, so a face stays clear of the words
     img = ground.copy()
     img.paste(picture, (0, -up))
-    # The mix's colour washes in from the bottom left; the face stays as it is.
-    a, g = np.asarray(img, np.float32), np.asarray(ground, np.float32)
-    y, x = np.mgrid[0:N, 0:N].astype(np.float32) / N
-    k = (np.clip((y + (1 - x) * 0.25 - 0.45) / 0.75, 0, 1) ** 1.3 * (0.6 if top else 0.8))[..., None]
-    img = Image.fromarray(np.clip(a * (1 - k) + np.clip(g * 1.25, 0, 255) * (0.55 + 0.9 * a.mean(2, keepdims=True) / 255) * k, 0, 255).astype(np.uint8))
+    if wash:  # the mix's colour washes in from the bottom left; the face stays as it is
+        a, g = np.asarray(img, np.float32), np.asarray(ground, np.float32)
+        y, x = np.mgrid[0:N, 0:N].astype(np.float32) / N
+        k = (np.clip((y + (1 - x) * 0.25 - 0.45) / 0.75, 0, 1) ** 1.3 * (0.6 if top else 0.8))[..., None]
+        img = Image.fromarray(np.clip(a * (1 - k) + np.clip(g * 1.25, 0, 255) * (0.55 + 0.9 * a.mean(2, keepdims=True) / 255) * k, 0, 255).astype(np.uint8))
     return _fade(img, ground, top - 0.22, min(top + 0.05, 1 - up / N - 0.01)) if top else img
 
 
@@ -322,16 +324,17 @@ def written(name):
 def draw(how, name=None, size=640, art=None, colours="", tiny=False):
     """The cover as JPEG bytes, ``size`` pixels a side: drawn as ``how`` says (:func:`design`) from ``art``
     (``{"covers": [images], "artists": [images]}``, :func:`load`), in ``colours`` (:func:`colour`); ``tiny`` for
-    one shown small, whatever its size in pixels. None without Pillow."""
+    one shown small, whatever its size in pixels. The pictures alone (``colours`` "none") are in the same places at
+    every size, on a plain grey where they don't fill it, so whoever asks can take them out. None without Pillow."""
     try:
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
         return None
     covers, artists = list((art or {}).get("covers") or []), list((art or {}).get("artists") or [])
     look = how.get("look") if how.get("look") in LOOKS else "circle"
-    leads = covers + artists if look == "slices" else artists + covers
-    three = lights(leads, None if colours in ("", "glow") else colours)
-    ground = _ground(three, GLOW if colours == "glow" else SOFT)
+    leads, alone = covers + artists if look == "slices" else artists + covers, colours == "none"
+    three = lights(leads, PLAIN if alone else None if colours in ("", "glow") else colours)
+    ground = _ground(three, () if alone else GLOW if colours == "glow" else SOFT)
     name, lines, points, top = said(name), [], 0, None
     if name:
         lines, points = written(name)
@@ -339,9 +342,11 @@ def draw(how, name=None, size=640, art=None, colours="", tiny=False):
     if not leads:
         cover = ground
     elif look == "circle":
-        cover = _circle(covers, artists, three, ground, top, small=(tiny or size <= SMALL) and not top)
+        cover = _circle(covers, artists, three, ground, top, small=(tiny or size <= SMALL and not alone) and not top)
+    elif look == "slices":
+        cover = _slices(covers, artists, three, ground, top)
     else:
-        cover = (_slices if look == "slices" else _portrait)(covers, artists, three, ground, top)
+        cover = _portrait(covers, artists, three, ground, top, wash=not alone)
     if lines:
         pen, font = ImageDraw.Draw(cover), ImageFont.truetype(FONT, points)
         for i, line in enumerate(lines):
