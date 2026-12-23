@@ -589,8 +589,10 @@
         <!-- Other apps' scrobbles (1.1): the ListenBrainz address and each listener's tokens. -->
         <div class="card" data-fold id="lb-card">
           <h3>Other apps (ListenBrainz)</h3>
-          <p class="sub">Apps and tools that can send listens to a ListenBrainz server can send them here instead: Navidrome, Jellyfin with its ListenBrainz add-on, Pano Scrobbler on Android (Spotify, Apple Music and any other app on the phone), Web Scrobbler in a browser. In the tool, set the ListenBrainz URL to this address and paste a token: the token says whose listens they are. For Navidrome, the address goes in its <code>ND_LISTENBRAINZ_BASEURL</code> setting. Restart Navidrome, then paste the token there under Personal › ListenBrainz. Jellyfin's add-on and Pano Scrobbler add the <code>1/</code> themselves: leave it off there. Web Scrobbler needs <code>submit-listens</code> after the address.</p>
+          <p class="sub">Apps and tools that can send listens to a ListenBrainz server can send them here instead: Navidrome, Jellyfin with its ListenBrainz add-on, Pano Scrobbler on Android (Spotify, Apple Music and any other app on the phone), Web Scrobbler in a browser. In the tool, set the ListenBrainz URL to this address and paste a token: the token says whose listens they are. For Navidrome, the address goes in its <code>ND_LISTENBRAINZ_BASEURL</code> setting. Restart Navidrome, then paste the token there under Personal › ListenBrainz. Web Scrobbler needs <code>submit-listens</code> after the address.</p>
           <div class="controls"><code id="lb-address"></code><button type="button" id="lb-address-copy">Copy</button></div>
+          <p class="sub">Jellyfin's add-on and Pano Scrobbler add the <code>1/</code> themselves, so they take this one:</p>
+          <div class="controls"><code id="lb-address-bare"></code><button type="button" id="lb-address-bare-copy">Copy</button></div>
           <form class="form" id="lb-make">
             <label class="wide">Whose listens<input type="text" id="lb-user" autocomplete="off" list="tm-user-names" placeholder="The listener's name (your music server's user name)"></label>
             <div class="controls"><button type="submit" class="primary" id="lb-make-go">Make a token</button></div>

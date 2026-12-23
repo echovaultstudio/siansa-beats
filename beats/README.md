@@ -345,7 +345,8 @@ its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is g
 
 **The address for Navidrome, as copied (1.4.1).** The ListenBrainz address on the page (Listening › Settings › Other
 apps) had no `1/` at the end, which Navidrome needs, so linking failed with "Siansa Beats doesn't answer validate-token".
-The page now shows and copies it with `1/`, names Navidrome's setting, and says which apps want the address another way.
+The page now shows and copies it with `1/`, names Navidrome's setting, and has the address without it for Jellyfin and
+Pano Scrobbler, which add the `1/` themselves.
 Apps already set up keep working.
 
 **Your sound works with an API key (1.1.2).** Signed in to Navidrome with an API key, Siansa Beats couldn't read your

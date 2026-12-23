@@ -825,11 +825,13 @@ $("tm-lf-off").addEventListener("click", async () => {
 
 // Settings › Other apps (1.1): the ListenBrainz address, and a token per listener for the tools that send to it.
 $("lb-address").textContent = new URL("apis/listenbrainz/1/", location.href).href;
+$("lb-address-bare").textContent = new URL("apis/listenbrainz/", location.href).href;  // for tools that add 1/ themselves
 async function copyText(code, button) {
   try { await navigator.clipboard.writeText($(code).textContent); $(button).textContent = "Copied"; }
   catch (e) { const r = document.createRange(); r.selectNodeContents($(code)); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
 }
 $("lb-address-copy").addEventListener("click", () => copyText("lb-address", "lb-address-copy"));
+$("lb-address-bare-copy").addEventListener("click", () => copyText("lb-address-bare", "lb-address-bare-copy"));
 $("lb-token-copy").addEventListener("click", () => copyText("lb-token", "lb-token-copy"));
 async function drawTokens() {
   let got;
