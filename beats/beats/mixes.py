@@ -400,6 +400,7 @@ class Mixes:
         self._drawing = set()  # (listener, the mixes) whose covers are being drawn ahead
         self._draw_lock = threading.Lock()  # one cover drawn at a time: twelve at once were each slower
         self._last_art = None  # (a mix's songs, a style) -> its pictures, for the same mix's next size
+        self._by = None  # (the songs they're of, the library's albums, its artists): see _albums
         self.cover_dir = None  # where drawn covers are kept (the data folder's mix-covers; in memory alone without)
         self._remembered = False  # whether the AI's kept names were read
         self.asked = {}  # listener -> (tz, lat, lon, server, size): how the app last asked, to make theirs ahead
@@ -415,7 +416,7 @@ class Mixes:
             store.db.executescript(SCHEMA)
             if "cover" not in {r[1] for r in store.db.execute("PRAGMA table_info(kept_mixes)")}:
                 store.db.execute("ALTER TABLE kept_mixes ADD COLUMN cover TEXT")  # 0.85: the design of a mix's cover
-        self._scale = None  # (the store's writes it was read at, energies sorted, valences sorted, {song: (energy, valence)})
+        self._scale = None  # (the store's energy_changes it was read at, energies sorted, valences sorted, {song: (energy, valence)})
 
     def listeners(self):
         """Who mixes can be made for: the listeners, most listens first."""
@@ -658,8 +659,9 @@ class Mixes:
             kept = self._kept.get(key)
         if kept is None:
             started = time.monotonic()
-            kept = self._make(user, tz, at, server, slot_part, slot_days, sun, size, local, ordinal, chosen, self._times_again(user, ordinal),
-                              weather, bool(spot and spot[0] < 0))
+            with self.sound.still():  # the same songs from its first step to its last, whatever is analysed meanwhile
+                kept = self._make(user, tz, at, server, slot_part, slot_days, sun, size, local, ordinal, chosen, self._times_again(user, ordinal),
+                                  weather, bool(spot and spot[0] < 0))
             with self._lock:
                 if len(self._kept) > KEPT:
                     self._kept.clear()
@@ -1013,11 +1015,9 @@ class Mixes:
         """The listener's listens of songs whose sound is known (and that ``server`` has), by row of the sound's
         matrix: ``{"slots": {(part, days): {row: weight}}, "parts": {part: {…}}, "all": {…}, "last": {row: at},
         "count": {row: listens}, "recent": {row: listens in the last REPEAT_DAYS days}, "listens": how many,
-        "skipped": {row: how much it was skipped}}``.
-
-        Skips (0.64): a skip weighs 1 on the day and fades as a listen
-        does (half after ``half_life`` days). Each whole skip halves what the song's listens weigh, so a song skipped
-        as often as it's played sinks, and one skipped once in a hundred listens hardly moves."""
+        "skipped": {row: how much it was skipped}}``. Each whole skip (:meth:`_skipped`) halves what the song's listens
+        weigh, so a song skipped as often as it's played sinks, and one skipped once in a hundred listens hardly
+        moves."""
         chosen = chosen or mix_settings.defaults()
         half_life, repeat_days = chosen["half_life"], chosen["repeat_days"]
         index, mask = self.sound.index, self.sound._mask(server)
@@ -1048,13 +1048,7 @@ class Mixes:
             if r[AT] > last.get(row, 0):
                 last[row] = r[AT]
             listens += 1
-        skipped = {}
-        for song, when in (self.listens.skips(user) if user and chosen["skips"] else ()):
-            row = index.get(song)
-            if row is None or when > at:
-                continue
-            age = max(0, ordinal - local(when)[5])
-            skipped[row] = skipped.get(row, 0.0) + 0.5 ** (age / half_life)
+        skipped = self._skipped(user, at, local, ordinal, chosen)
         for row, weight in skipped.items():
             less = 0.5 ** weight
             for into in (*slots.values(), *parts.values(), everything):
@@ -1063,16 +1057,27 @@ class Mixes:
         return {"slots": slots, "parts": parts, "all": everything, "last": last, "count": count, "recent": recent,
                 "listens": listens, "skipped": skipped}
 
+    def _skipped(self, user, at, local, ordinal, chosen):
+        """How much the listener skipped each song (0.64), by row: a skip weighs 1 on the day and fades as a listen does
+        (half after ``half_life`` days). Nothing when skips don't count for them."""
+        index, skipped = self.sound.index, {}
+        for song, when in (self.listens.skips(user) if user and chosen["skips"] else ()):
+            row = index.get(song)
+            if row is not None and when <= at:
+                skipped[row] = skipped.get(row, 0.0) + 0.5 ** (max(0, ordinal - local(when)[5]) / chosen["half_life"])
+        return skipped
+
     # ---- what a group of songs is like ----
 
     def _scales(self):
         """Every song's energy and valence, and each sorted, to say where a mix stands in the library."""
-        if self._scale is None or self._scale[0] != self.store.writes:
+        seen = self.store.energy_changes
+        if self._scale is None or self._scale[0] != seen:
             try:
                 rows = self.store._rows("SELECT song_id, value, valence FROM arousal WHERE value IS NOT NULL")
             except sqlite3.OperationalError:  # no such table: a store nothing has scored the energy of
                 rows = []
-            self._scale = (self.store.writes, np.sort([r["value"] for r in rows]),
+            self._scale = (seen, np.sort([r["value"] for r in rows]),
                            np.sort([r["valence"] for r in rows if r["valence"] is not None]),
                            {r["song_id"]: (r["value"], r["valence"]) for r in rows})
         return self._scale[1:]
@@ -1092,9 +1097,10 @@ class Mixes:
         energy, mood = share(0, energies), share(1, valences)
         # The genre most of its songs are in by their sound; else by their tags.
         tally = {}
-        heard = self.store.heard_of(ids, genres_module.HEARD_MIN, 1)
+        heard = self.listens.heard_styles(ids)
         for song_id, weight in zip(ids, weights):
-            for label, _ in heard.get(song_id, ())[:1]:
+            label = heard.get(song_id)
+            if label:
                 name = label.partition("---")[2] or label
                 tally[name] = tally.get(name, 0.0) + weight
         if not tally:
@@ -1233,15 +1239,17 @@ class Mixes:
     def _albums(self):
         """``({album: [rows]}, {artist: [rows]})`` of the library, each in lower case (an album by its album artist,
         else its artist), made again when the songs change."""
-        if getattr(self, "_by", None) is None or self._by[0] != len(self.sound.ids):
+        songs = self.sound.songs
+        of = (songs.line, songs.touched, len(songs.ids))
+        if self._by is None or self._by[0] != of:
             albums, artists = {}, {}
-            for row, r in enumerate(self.sound.rows):
+            for row, r in enumerate(songs.rows):
                 artist = (r.get("artist") or "").strip().casefold()
                 if r.get("album"):
                     albums.setdefault(((r.get("album_artist") or r.get("artist") or "").strip().casefold(), r["album"].strip().casefold()), []).append(row)
                 if artist:
                     artists.setdefault(artist, []).append(row)
-            self._by = (len(self.sound.ids), albums, artists)
+            self._by = (of, albums, artists)
         return self._by[1], self._by[2]
 
     def _your_sound(self, chosen, played, at, server, size, seed, taken, used, out, passed, before):

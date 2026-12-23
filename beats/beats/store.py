@@ -23,6 +23,7 @@ lock, and what the page and the app ask for is read through a few connections of
 waited for whatever was being read or written, for seconds on a big library.
 """
 
+import collections
 import contextlib
 import json
 import os
@@ -127,6 +128,7 @@ CREATE INDEX IF NOT EXISTS songs_by_name ON songs (artist COLLATE NOCASE, title 
 
 MAIN = "main"  # the container's own server (beats.servers.MAIN): every song before 0.23 is its
 READERS = 4  # connections for reading: the page asks for a few things at once
+SOUND_LOG = 2000  # changes of the sound table remembered song by song (:meth:`Store.sound_since`)
 
 RESULT_FIELDS = ("bpm", "bpm_fit", "main_share", "grid_bpm", "on_grid", "grid_drift", "analysis_version", "downbeat_source", "grid_counted",
                  "changes_share", "phrase_first_ms", "phrase_count", "phrase_bars", "phrase_big", "phrase_big_on", "phrase_source", "from_mix", "ends", "bpm_median", "steady", "grid_ms", "grid_share", "intro_bpm", "intro_steady", "outro_bpm",
@@ -145,9 +147,11 @@ HAS_BEATS = "('done', 'skipped')"  # a song's beats are settled: found, or left 
 def skipped(task, song):
     """SQL: whether the song (the column ``song``, qualified with its table: ``links`` has a ``song_id`` too) is left
     out of ``task``, that is in some library and in none that wants it. ``task`` is one of :data:`TASKS`, never
-    anything else."""
+    anything else. Whether any library is left out of the task at all is asked first, once for the whole question: with
+    none, no song's libraries are looked at (a count over a big library takes half as long)."""
     assert task in TASKS, task
-    return (f"(EXISTS (SELECT 1 FROM links lk WHERE lk.song_id={song}) AND NOT EXISTS (SELECT 1 FROM links lk "
+    return (f"(EXISTS (SELECT 1 FROM library_skips ks WHERE ks.task='{task}') AND "
+            f"EXISTS (SELECT 1 FROM links lk WHERE lk.song_id={song}) AND NOT EXISTS (SELECT 1 FROM links lk "
             f"WHERE lk.song_id={song} AND NOT EXISTS (SELECT 1 FROM library_skips k WHERE k.server=lk.server AND "
             f"k.folder=lk.folder AND k.task='{task}')))")
 
@@ -164,10 +168,14 @@ class Store:
         self.path = path
         self.lock = threading.RLock()
         self.genre_changes = 0  # counts every change to the genres table, so kept answers know when they're old
-        self.sound_changes = 0  # the same for the sound table: the vectors in memory are read again when it moves
+        self.sound_changes = 0  # the same for the sound table: the vectors in memory follow it (sound_since)
+        self._sound_log = collections.deque(maxlen=SOUND_LOG)  # (sound_changes after it, the songs kept or None)
+        self._sound_log_lock = threading.Lock()
+        self.energy_changes = 0  # the same for the songs' energy and mood (the table arousal, beats.drive)
         self.measure_changes = 0  # the same for the loudness measures
         self.writes = 0  # every change to anything (0.35.1): answers kept while nothing is written are still right
         self.library_changes = 0  # counts the libraries read here: what's kept in memory of the songs is from one
+        self.song_changes = 0  # counts the changes to which songs are here and what they're called (not to what's known of them)
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self._writing = threading.local()  # how deep this thread is in a change: it reads its own change, not a reader's
@@ -303,8 +311,23 @@ class Store:
                 "INSERT OR REPLACE INTO sound (song_id, " + ", ".join(self.SOUND_FIELDS) + ", source, at) VALUES (?"
                 + ", ?" * len(self.SOUND_FIELDS) + ", ?, ?)",
                 [(r["song_id"], *(r.get(f) for f in self.SOUND_FIELDS), source, now) for r in rows])
-        self.sound_changes += 1
+        self._sound_changed([r["song_id"] for r in rows])
         return len(rows)
+
+    def _sound_changed(self, song_ids=None):
+        """Counts a change of the sound table, once it's written: the songs whose sound was kept, None when songs went."""
+        with self._sound_log_lock:
+            self.sound_changes += 1
+            self._sound_log.append((self.sound_changes, None if song_ids is None else tuple(song_ids)))
+
+    def sound_since(self, seen):
+        """The songs whose sound was kept since ``sound_changes`` was ``seen``; None when songs went, or it's too long
+        ago to say: everything is read again then."""
+        with self._sound_log_lock:
+            since = [songs for change, songs in self._sound_log if change > seen]
+            if len(since) != self.sound_changes - seen or any(songs is None for songs in since):
+                return None
+            return list(dict.fromkeys(song for songs in since for song in songs))
 
     def sound_failed(self, song_id, error):
         """Keeps why ``song_id`` couldn't be heard here, so it isn't tried again and again (a pull from AudioMuse-AI,
@@ -422,13 +445,26 @@ class Store:
         """``{song id: fp}``: what AudioMuse-AI's analysis of each song looked like when it was pulled."""
         return {r["song_id"]: r["fp"] for r in self._rows("SELECT song_id, fp FROM sound")}
 
-    def sound_vectors(self, column="musicnn"):
-        """Every song with a ``column`` vector, with what's said of it in an answer: rows of ``{"song_id", "vector"
-        (bytes), "title", "artist", "album", "album_artist", "other"}``, by song id."""
+    def sound_vectors(self, column="musicnn", among=None):
+        """Every song with a ``column`` vector (only of the songs ``among``, when given), with what's said of it in an
+        answer: rows of ``{"song_id", "vector" (bytes), "title", "artist", "album", "album_artist", "other"}``, by song
+        id."""
         if column not in ("musicnn", "clap"):
             raise ValueError(column)
-        return self._rows(f"SELECT o.song_id, o.{column} AS vector, s.title, s.artist, s.album, o.album_artist, o.other "
-                          f"FROM sound o JOIN songs s ON s.id=o.song_id WHERE o.{column} IS NOT NULL ORDER BY o.song_id")
+        sql = (f"SELECT o.song_id, o.{column} AS vector, s.title, s.artist, s.album, o.album_artist, o.other "
+               f"FROM sound o JOIN songs s ON s.id=o.song_id WHERE o.{column} IS NOT NULL")
+        if among is None:
+            return self._rows(sql + " ORDER BY o.song_id")
+        out, ids = [], sorted(set(among))
+        for start in range(0, len(ids), 500):
+            chunk = ids[start:start + 500]
+            out += self._rows(f"{sql} AND o.song_id IN ({', '.join('?' for _ in chunk)}) ORDER BY o.song_id", chunk)
+        return out
+
+    def song_names(self):
+        """``{song id: (title, artist, album)}`` of every song, as the last library read left them."""
+        return {r["id"]: (r["title"], r["artist"], r["album"])
+                for r in self._rows("SELECT id, title, artist, album FROM songs")}
 
     def clap_of(self, song_ids):
         """``{song id: its CLAP vector (bytes)}`` of the songs among ``song_ids`` that have one."""
@@ -474,9 +510,17 @@ class Store:
                          f"FROM songs s LEFT JOIN sound o ON o.song_id=s.id WHERE 1=1{of}", args)[0]
         return row
 
-    def server_song_ids(self, server):
-        """The ids here of the songs ``server`` has."""
-        return {r["song_id"] for r in self._rows("SELECT DISTINCT song_id FROM links WHERE server=?", (server,))}
+    def server_song_ids(self, server, among=None):
+        """The ids here of the songs ``server`` has (only of the songs ``among``, when given)."""
+        if among is None:
+            return {r["song_id"] for r in self._rows("SELECT DISTINCT song_id FROM links WHERE server=?", (server,))}
+        out, ids = set(), list(among)
+        for start in range(0, len(ids), 500):
+            chunk = ids[start:start + 500]
+            out.update(r["song_id"] for r in self._rows(
+                f"SELECT DISTINCT song_id FROM links WHERE server=? AND song_id IN ({', '.join('?' for _ in chunk)})",
+                (server, *chunk)))
+        return out
 
     # ---- songs and genres ----
 
@@ -484,7 +528,9 @@ class Store:
         """Adds or updates ``song`` (from a server's ``song_from``) of ``server``'s library ``folder``, without
         queueing it; its genres replace that source's. The song's id here."""
         with self._write():
-            return self._link(server, folder, song, source, (), None)[0]
+            song_id = self._link(server, folder, song, source, (), None)[0]
+        self.song_changes += 1
+        return song_id
 
     def add_songs(self, songs, folder=None, source="tag", server=MAIN):
         """Adds or updates many songs at once (a whole library) and queues the ones never analysed: their ids."""
@@ -505,6 +551,7 @@ class Store:
             if queued and self._apply_skips():
                 still = {r["song_id"] for r in self.db.execute("SELECT song_id FROM jobs WHERE state='queued'")}
                 queued = [i for i in queued if i in still]
+        self.song_changes += 1
         return {"songs": len(songs), "queued": queued, "matched": matched}
 
     def _link(self, server, folder, song, source, twins, queued):
@@ -750,6 +797,8 @@ class Store:
         with self._write():
             for table, key in self.GONE_WITH_A_SONG:
                 self.db.execute(f"DELETE FROM {table} WHERE {key}=?", (song_id,))
+        self._sound_changed()
+        self.song_changes += 1
 
     def remove_folder(self, folder, server=MAIN):
         """Forgets library ``folder`` of ``server``: the songs only it had go, with their results, marks and place in
@@ -782,8 +831,6 @@ class Store:
         for start in range(0, len(ids), 400):
             chunk = ids[start:start + 400]
             self._unlink(f"server=? AND item_id IN ({', '.join('?' for _ in chunk)})", (server, *chunk))
-        if ids:
-            self.sound_changes += 1
         return before - len(self._rows("SELECT id FROM songs"))
 
     def _unlink(self, where, args):
@@ -800,7 +847,10 @@ class Store:
                 else:  # it lives on where it still is
                     self.db.execute("UPDATE songs SET server=?, folder=? WHERE id=?",
                                     (None if left["server"] == MAIN else left["server"], left["folder"], song_id))
-            return len(ids)
+        if ids:  # the songs in memory, and which of them each server has
+            self._sound_changed()
+            self.song_changes += 1
+        return len(ids)
 
     def quick_check(self):
         """SQLite's ``quick_check``: ``"ok"``, or what it found."""
@@ -835,7 +885,7 @@ class Store:
                     orphans[table] = removed
         if orphans:
             self.genre_changes += 1
-            self.sound_changes += 1
+            self._sound_changed()
         size = 0
         for suffix in ("", "-wal", "-shm"):
             try:
@@ -930,21 +980,21 @@ class Store:
     # ---- settings ----
 
     def listening_facts(self):
-        """``({song id: year}, {song id: style})`` for Listening's genres and decades (0.59): a song's year from its
-        file, its style the strongest the sound gave (``Electronic---House``), else its file's first genre tag."""
-        with self.lock:
-            years = {r[0]: r[1] for r in self.db.execute("SELECT song_id, year FROM sound WHERE year BETWEEN 1900 AND 2100")}
-            styles, tags = {}, {}
-            for song, source, label, weight in self.db.execute(
-                    "SELECT song_id, source, label, weight FROM genres WHERE source IN ('sound', 'sound-doubted', 'tag')"):
-                if source == "tag":
-                    tags.setdefault(song, label)
-                elif weight > styles.get(song, (None, -1))[1]:
-                    styles[song] = (label, weight)
-        styles = {song: label for song, (label, _) in styles.items()}
-        for song, label in tags.items():
-            styles.setdefault(song, label)
-        return years, styles
+        """``({song id: year}, {song id: style}, {song id: heard})`` for Listening's genres and decades (0.59) and the
+        mixes: a song's year from its file; its style, the strongest the sound gave (``Electronic---House``), else its
+        file's first genre tag; and the styles the sound gave alone."""
+        years = {r["song_id"]: r["year"] for r in self._rows("SELECT song_id, year FROM sound WHERE year BETWEEN 1900 AND 2100")}
+        # One row for each song, the strongest picked by SQLite (a big library has fifteen styles for each of its songs:
+        # 700,000 rows read here one by one took over a second), one source at a time: its index has the songs in order.
+        same, styles, weights = {}, {}, {}
+        for source in ("sound", "sound-doubted"):
+            for r in self._rows("SELECT song_id, label, MAX(weight) AS weight FROM genres WHERE source=? GROUP BY song_id", (source,)):
+                if r["weight"] > weights.get(r["song_id"], -1):
+                    styles[r["song_id"]], weights[r["song_id"]] = same.setdefault(r["label"], r["label"]), r["weight"]
+        heard = dict(styles)
+        for r in self._rows("SELECT song_id, label, MIN(rowid) FROM genres WHERE source='tag' GROUP BY song_id"):
+            styles.setdefault(r["song_id"], same.setdefault(r["label"], r["label"]))
+        return years, styles, heard
 
     def _version(self):
         """A number that moves whenever anything is written to the database, by this service or from outside (the
@@ -1298,7 +1348,8 @@ class Store:
         if task in ("styles", "sound"):
             self.genre_changes += 1
         if task == "sound":
-            self.sound_changes += 1
+            self._sound_changed()
+            self.energy_changes += 1
         if task == "loudness":
             self.measure_changes += 1
         return len(touched)
