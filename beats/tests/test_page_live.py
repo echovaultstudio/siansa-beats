@@ -43,16 +43,14 @@ class ThePage(unittest.TestCase):
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.folder.cleanup)
-        cls.script = os.path.join(cls.folder.name, "page.js")
-        with open(cls.script, "w", encoding="utf-8") as f:
+        with open(os.path.join(cls.folder.name, "page.js"), "w", encoding="utf-8") as f:
             f.write("\n".join(_scripts(web.whole("page"))))
 
     def steps(self, steps):
         """What ``steps`` (JavaScript, see page_in_node.js) give back; nothing may have gone wrong on the way."""
-        path = os.path.join(self.folder.name, self.id() + ".js")
-        with open(path, "w", encoding="utf-8") as f:
+        with open(os.path.join(self.folder.name, "steps.js"), "w", encoding="utf-8") as f:
             f.write(SERVICE + steps)
-        ran = subprocess.run(["node", os.path.join(HERE, "page_in_node.js"), self.script, path], capture_output=True, text=True, timeout=60)
+        ran = subprocess.run(["node", os.path.join(HERE, "page_in_node.js")], cwd=self.folder.name, capture_output=True, text=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         got = json.loads(ran.stdout)
         self.assertEqual(got["wrong"], [])

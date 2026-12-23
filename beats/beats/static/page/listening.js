@@ -801,7 +801,7 @@ async function refreshListening() {
     if (has) tmDraw("month", [d.user, d.totals, d.chart, d.top, d.genres], () => drawMonth(d));
     const got = await own;
     if (seq !== tm.seq) return;
-    if (own && (has || part.always)) part.got(got);
+    if (part.asks && (has || part.always)) part.got(got);
     drawShown();
   } catch (e) {
     if (seq !== tm.seq) return;

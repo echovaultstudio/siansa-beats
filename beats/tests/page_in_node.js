@@ -1,11 +1,14 @@
 // Runs the page's script in node: made-up elements, a clock of its own, and a service that answers what the test says.
-//   node page_in_node.js <the page's script> <the test's steps>
-// The steps are the body of an async function that returns what the test looks at. They have: at(id), an element, with
-// `all` (what its querySelectorAll finds) and `on` (its listeners); answer[path] = a value, or a function of the
-// question's address; slow[path] = ms until that answer; asked, [[ms since the start, address]]; quiet, the script's
-// functions that do nothing here (they draw what needs a real page); open(hash) goes to a page; pass(ms) lets time go
-// by; show(seen) puts the tab in front or away; page(code) runs code beside the script, for its own names.
+// It's run in a folder that has page.js, the page's script, and steps.js, the test's steps: the body of an async function
+// that returns what the test looks at. The steps have: at(id), an element, with `all` (what its querySelectorAll finds)
+// and `on` (its listeners); answer[path] = a value, or a function of the question's address; slow[path] = ms until that
+// answer; asked, [[ms since the start, address]]; quiet, the script's functions that do nothing here (they draw what
+// needs a real page); open(hash) goes to a page; pass(ms) lets time go by; show(seen) puts the tab in front or away;
+// page(code) runs code beside the script, for its own names.
 const fs = require("fs"), vm = require("vm");
+
+// What some HTML says: all that's outside its tags.
+const words = (html) => html.split("<").map((part, n) => n ? part.slice(part.indexOf(">") + 1) : part).join("");
 
 function element(id) {
   const has = new Set(), found = {};
@@ -16,7 +19,7 @@ function element(id) {
     setAttribute(name, value) { this.attrs[name] = value; }, removeAttribute(name) { delete this.attrs[name]; }, getAttribute(name) { return this.attrs[name] ?? null; },
     querySelector(what) { return found[what] = found[what] || element(what); }, querySelectorAll() { return this.all; }, closest: (what) => element(what),
     append() {}, getBoundingClientRect: () => ({width: 0, height: 0}), getContext: () => new Proxy({}, {get: () => () => ({}), set: () => true}),
-    get textContent() { return this.innerHTML.replace(/<[^>]*>/g, ""); }, set textContent(said) { this.innerHTML = String(said); },
+    get textContent() { return words(this.innerHTML); }, set textContent(said) { this.innerHTML = String(said); },
     get firstChild() { return element("text"); },
   };
 }
@@ -64,7 +67,7 @@ const show = (seen) => { document.hidden = !seen; for (const work of document.on
 
 process.on("unhandledRejection", (e) => { wrong.push(String(e && e.stack || e)); });
 (async () => {
-  const [script, steps] = process.argv.slice(2).map((file) => fs.readFileSync(file, "utf8"));
+  const script = fs.readFileSync("page.js", "utf8"), steps = fs.readFileSync("steps.js", "utf8");
   const context = vm.createContext(browser), page = (code) => vm.runInContext(code, context);
   let opened = false;
   const open = async (hash) => {
