@@ -2058,6 +2058,61 @@
         }
       }
     },
+    "/api/v1/on-this-day": {
+      "get": {
+        "summary": "On this day (1.5): what a listener played a year ago, and lately, as lists to play",
+        "description": "Up to four lists, in this order: day (this date last year), year_ago (this month of last year), last_month, and last_year (all of it), each its songs most played first, 50 at most. Made from the listens alone, of songs the named server has, on the listener's own clock: a day with fewer than 3 such songs, or a month or year with fewer than 5, has none. Each is kept as /api/v1/mixes' are (its key, its cover, drawn in the look of the daily mixes from the artists played most in it).",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "description": "The listener (the music server's user name the app scrobbles as)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "description": "The listener's time zone (IANA name): when their day starts",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "description": "The date looked back from (today without one)",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-23"
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lists, each song by the named server's id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnThisDay"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something was missing or wrong: {\"error\": why}"
+          },
+          "401": {
+            "description": "The password or API key is needed"
+          }
+        }
+      }
+    },
     "/api/v1/mixes": {
       "get": {
         "summary": "Mixes made for a listener from their own listening: by when they listen, what they listen to and the light outside",
@@ -3491,6 +3546,121 @@
                 },
                 "description": "Where the last 30 days' sits"
               }
+            }
+          }
+        }
+      },
+      "OnThisDay": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer"
+          },
+          "user": {
+            "type": "string"
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "The date looked back from"
+          },
+          "lists": {
+            "type": "array",
+            "description": "The lists with songs enough; empty without a history that far back",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Mix"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "enum": [
+                        "day",
+                        "year_ago",
+                        "last_month",
+                        "last_year"
+                      ]
+                    },
+                    "about": {
+                      "type": "string",
+                      "description": "When it's from: \"23 December 2025\", \"December 2025\", \"2025\""
+                    },
+                    "from": {
+                      "type": "integer",
+                      "description": "The first second of its time, since 1970"
+                    },
+                    "to": {
+                      "type": "integer",
+                      "description": "The second its time ends before"
+                    },
+                    "year": {
+                      "type": "integer"
+                    },
+                    "month": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "1 to 12; null for a whole year"
+                    },
+                    "listens": {
+                      "type": "integer",
+                      "description": "Every listen of that time, those of songs not in the list too"
+                    },
+                    "songs": {
+                      "type": "array",
+                      "items": {
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/MixSong"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "plays": {
+                                "type": "integer",
+                                "description": "How often it was played then"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "people": {
+                      "type": "array",
+                      "description": "The artists played most in it, 4 at most",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "plays": {
+                            "type": "integer"
+                          },
+                          "last": {
+                            "type": "integer",
+                            "description": "When last played then, seconds since 1970"
+                          },
+                          "song": {
+                            "type": "string",
+                            "description": "One of theirs in the list, by the named server's id"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
             }
           }
         }

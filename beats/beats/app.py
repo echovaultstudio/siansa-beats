@@ -165,6 +165,9 @@ class App:
         from .portal import Portal
 
         self.portal = Portal(self.mixes, self.config.model, behind=True)  # a stretch of the listening as things to play (1.3)
+        from .on_this_day import OnThisDay
+
+        self.on_this_day = OnThisDay(self.mixes)  # a year ago today, and lately, as lists to play (1.5)
         self.rest = rest.Rest(self)  # the OpenSubsonic side (0.70)
         from .listenbrainz import ListenBrainz
 
@@ -420,6 +423,13 @@ class App:
                                   self.only(server or self.servers.default_id), stretch or portal_module.DEFAULT_RANGE,
                                   size or mixes_module.SIZE)
         return {"listeners": self.mixes.listeners(), "ranges": list(portal_module.RANGES), **answer}
+
+    def on_this_day_for(self, user=None, tz=None, day=None, server=None):
+        """``user``'s On this day (:meth:`beats.on_this_day.OnThisDay.make`; the listener Listening shows first without
+        one) on ``day`` (a date; today without one), of ``server``'s songs, on the clock of ``tz`` (the one Listening
+        last used without one)."""
+        server = server or self.servers.default_id
+        return self.on_this_day.make(user or self.default_listener(), tz or self._listening_zone, day, server, self.only(server))
 
     def sound_status(self, server=None):
         """How much of ``server``'s music has its sound here."""

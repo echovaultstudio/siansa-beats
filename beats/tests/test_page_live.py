@@ -88,7 +88,7 @@ await open("#portal");
 await pass(3500);
 return asked.map(([at, one]) => [at, one.replace(/\\?.*/, "")]);
 """)
-        self.assertEqual(got[:3], [[0, "api/mixes"], [0, "api/portal"], [3000, "api/status"]])
+        self.assertEqual(got[:4], [[0, "api/mixes"], [0, "api/portal"], [0, "api/on-this-day"], [3000, "api/status"]])
 
     def test_the_overview_asks_for_the_status_at_once(self):
         got = self.steps("""
@@ -300,6 +300,37 @@ return {seen, kept, lists: ["tm-user", "lt-user", "pt-user", "mx-user"].map((id)
         ])
         self.assertTrue(got["kept"])
         self.assertEqual(got["lists"], ["max"] * 4)  # one listener for all of them
+
+    def test_on_this_day_is_the_same_in_every_stretch(self):
+        """1.5: asked for once, and there with no song's sound known as well: the note then says that the rest comes."""
+        got = self.steps("""
+const portal = (range, songs) => ({user: "max", range, listeners: ["max"], sides: [], times: [], charts: [], then_now: [], forgotten: null, heading: null, map: {points: []}, songs, listens: 9});
+let known = 0;
+answer["api/portal"] = (address) => portal(new URL(address, "http://beats/").searchParams.get("range"), known);
+answer["api/mixes"] = {user: "max", shelves: []};
+const list = (id, name, about, count) => ({id, name, about, why: "What you played then.", key: id, cover: null, genres: [], tags: [], own: count,
+  songs: Array.from({length: count}, (_, n) => ({id: `s${n}`, title: `Song ${n}`, artist: "A", album: "", own: true, plays: n ? 1 : 1200}))});
+answer["api/on-this-day"] = {user: "max", lists: [list("day", "A year ago today", "23 December 2025", 3), list("year_ago", "December, last year", "December 2025", 5)]};
+const looks = () => ({card: !at("pt-onday-card").hidden, body: !at("pt-body").hidden, note: at("pt-empty").hidden ? "" : at("pt-empty").textContent.split(".")[1].trim()});
+const press = (range) => { for (const work of at("pt-ranges").on.click) work({target: {closest: () => Object.assign(at("range-" + range), {dataset: {range}})}}); };
+await open("#portal"); await pass(500);
+const seen = [looks()], tiles = at("pt-onday").textContent;
+known = 40; press("year"); await pass(500); seen.push(looks());
+await open("#portal=day"); await pass(100);
+const songs = at("pt-mix-songs").textContent, why = at("pt-mix-why").textContent;
+answer["api/on-this-day"] = {user: "johanna", lists: [list("day", "A year ago today", "23 December 2025", 3)]};  // another listener's isn't shown
+await open("#portal"); await pass(301000); press("all"); await pass(500); seen.push(looks());
+return {seen, tiles, songs, why, asked: count("api/on-this-day")};
+""")
+        self.assertEqual(got["seen"], [
+            {"card": True, "body": True, "note": "The rest of the Portal comes once your music is analysed"},
+            {"card": True, "body": True, "note": "Try a longer stretch"},
+            {"card": False, "body": False, "note": "Try a longer stretch"}])
+        # When it's from where the name doesn't say it, else how many songs; and on a list's own page how often each was played.
+        self.assertRegex(got["tiles"], r"A year ago today23 December 2025.*December, last year5 songs")
+        self.assertRegex(got["songs"], r"Song 0A1[,.\u202f\u00a0 ]?200 plays.*Song 1A1 play.*Song 2A1 play$")
+        self.assertEqual(got["why"], "23 December 2025 · What you played then. 3 songs.")
+        self.assertEqual(got["asked"], 2)  # once for the first two stretches, and again minutes later
 
     def test_the_portals_mixes_are_not_taken_for_the_ones_on_the_mixes_page(self):
         """The former listener's stayed there in full, when the chosen one's couldn't be had."""

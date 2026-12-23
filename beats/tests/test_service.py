@@ -900,6 +900,34 @@ class ServiceTest(Service):
             self.assertEqual(caught.exception.code, 400, wrong)
         self.assertIn("/api/v1/portal", self.call("/api/v1/openapi.json")["paths"])
 
+    def test_on_this_day_for_the_page_and_the_app(self):
+        """1.5: what a listener played a year ago, and lately, as lists to play. Made from the listens alone, so the
+        stand-in's songs are enough, though none has a sound."""
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.assertEqual(self.call("/api/v1/capabilities")["features"]["on_this_day"], {"available": True, "covers": True})
+        songs = [s["id"] for s in self.call("/api/songs?limit=10")][:3]
+        self.assertEqual(len(songs), 3)
+        noon = 1766484000  # 23 December 2025, 12:00 in Helsinki
+        rows = [{"id": s, "at": noon + n * 600 + t, "artist": f"Artist {n}", "title": f"Song {n}", "duration": 200}
+                for n, s in enumerate(songs) for t in range(3 - n)]
+        self.call("/api/v1/listens", "POST", {"user": "max", "listens": rows})
+        app = self.call("/api/v1/on-this-day?user=max&tz=Europe/Helsinki&day=2026-12-23")
+        self.assertEqual((app["schema_version"], app["user"], app["day"], [m["id"] for m in app["lists"]]), (1, "max", "2026-12-23", ["day"]))
+        day = app["lists"][0]
+        self.assertEqual((day["name"], [(s["id"], s["plays"]) for s in day["songs"]], day["own"]), ("A year ago today", [(s, 3 - n) for n, s in enumerate(songs)], 3))
+        self.assertEqual([p["song"] for p in day["people"]], songs)
+        # Kept as a mix is: by its key, for days.
+        self.assertEqual(self.call(f"/api/v1/mixes/kept?user=max&key={day['key']}")["mixes"][0]["songs"], songs)
+        page = self.call("/api/on-this-day?user=max&tz=Europe/Helsinki")  # today's, whatever day that is
+        self.assertEqual((page["user"], page["tz"]), ("max", "Europe/Helsinki"))
+        for wrong in ("day=tomorrow", "day=0001-01-01", "day=2026-02-30"):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call("/api/v1/on-this-day?user=max&" + wrong)
+            self.assertEqual(caught.exception.code, 400, wrong)
+        self.assertIn("/api/v1/on-this-day", self.call("/api/v1/openapi.json")["paths"])
+
     def test_mixes_for_the_page_and_the_app(self):
         """0.53: mixes made from a listener's own listening. The stand-in's songs have no sound, so there are none to
         make yet: the answer says so in its own shape, and what's asked wrong is refused."""

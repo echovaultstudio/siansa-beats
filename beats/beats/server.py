@@ -266,6 +266,8 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 if stretch and stretch not in portal_module.RANGES:
                     return self._error(HTTPStatus.BAD_REQUEST, "range: " + ", ".join(portal_module.RANGES))
                 return self._json(app.portal_for((query.get("user") or [None])[0], (query.get("tz") or [None])[0], None, server, stretch))
+            if path == "/api/on-this-day":  # the page's On this day, in the Portal (1.5): ?user=&tz=
+                return self._json(app.on_this_day_for((query.get("user") or [None])[0], (query.get("tz") or [None])[0], None, server))
             if path == "/api/mixes":  # the page's Mixes (0.53): ?user=&tz=&part=&days=
                 return self._json(app.mixes_for((query.get("user") or [None])[0], (query.get("tz") or [None])[0], None, server,
                                                 part=(query.get("part") or [None])[0], days=(query.get("days") or [None])[0]))

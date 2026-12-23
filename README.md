@@ -43,8 +43,9 @@ install, and nothing you change there is kept.
   time machine of any month or year: top songs, artists and albums, hours, when you listen, records. It takes in
   exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm.
 - **Mixes from your listening.** For now, Made for you and More of you, made from what you play, the part of the day
-  and whether it's dark outside. Each mix gets a cover Siansa Beats draws from the mix's own album covers and artist
-  pictures, in nine styles you can choose between. They show on Siansa's Home, on the phone and on the TV.
+  and whether it's dark outside. **On this day** brings back what you played a year ago and last month. Each gets a
+  cover Siansa Beats draws from its own album covers and artist pictures. They show on Siansa's Home, on the phone and on
+  the TV.
 - **Discover.** Once a night it works out artists like the ones you play most, their new releases and the albums of
   theirs you don't have. Deezer is asked about artists by name, and after that only by its own ids; your listening and
   your library stay home.
