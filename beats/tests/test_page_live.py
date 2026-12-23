@@ -1,0 +1,229 @@
+"""What the page does by itself, run in node with a made-up browser (tests/page_in_node.js): the order it asks in as it
+opens, the song that's playing, the numbers that follow a listen, and the sign while an answer is on its way."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
+from beats import web  # noqa: E402
+from test_page_script import _scripts  # noqa: E402
+
+# What the service says in every test, unless the test says otherwise: a listener with a history, nothing playing.
+SERVICE = """
+const listens = (changes, plays) => ({user: "max", changes, all: {listens: plays, first: 1700000000}, playing: [], recent: [], importing: {},
+  users: [{user: "max", listens: plays, sources: {}}, {user: "johanna", listens: 2, sources: {}}],
+  period: {label: "December 2026", year: 2026, month: 12}, totals: {listens: plays, seconds: 7200}, chart: {points: []}, top: {artists: [], albums: [], songs: []}, genres: []});
+answer["api/listens"] = listens(1, 10);
+answer["api/listens/now"] = {playing: [], changes: 1};
+answer["api/status"] = {counts: {songs: 1, done: 1}, servers: [], events: [], libraries: {}};
+answer["api/style/models"] = {models: [], chosen: "", picked: true};
+answer["api/analysis/checks"] = {checks: []};
+answer["api/genres"] = {styles: {available: false}};
+answer["api/libraries"] = [];
+const count = (path) => asked.filter(([, one]) => one.replace(/\\?.*/, "") === path).length;
+const song = (left, title = "Porcelain") => ({user: "johanna", artist: "Moby", title, left});
+quiet.push("drawMonth", "drawMachine", "drawPeople", "drawServers", "drawStatus", "drawNow", "drawWork", "drawStart", "drawTiles", "drawSetup",
+  "drawVocalsAlone", "refreshSongs", "refreshBad");
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class ThePage(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.folder.cleanup)
+        cls.script = os.path.join(cls.folder.name, "page.js")
+        with open(cls.script, "w", encoding="utf-8") as f:
+            f.write("\n".join(_scripts(web.whole("page"))))
+
+    def steps(self, steps):
+        """What ``steps`` (JavaScript, see page_in_node.js) give back; nothing may have gone wrong on the way."""
+        path = os.path.join(self.folder.name, self.id() + ".js")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(SERVICE + steps)
+        ran = subprocess.run(["node", os.path.join(HERE, "page_in_node.js"), self.script, path], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        got = json.loads(ran.stdout)
+        self.assertEqual(got["wrong"], [])
+        return got["given"]
+
+    # ---- in what order it asks ----
+
+    def test_a_page_asks_for_what_it_shows_first_and_for_the_rest_after(self):
+        """1.4.5: Listening's own question was among the last of a dozen, and waited behind them."""
+        got = self.steps("""
+slow["api/listens"] = 1200; slow["api/status"] = 400; slow["api/style/models"] = 300;
+await open("#listening");
+await pass(2500);
+return asked.map(([at, one]) => [at, one.replace(/\\?.*/, "")]);
+""")
+        self.assertEqual(got[:2], [[0, "api/listens"], [0, "api/listens/now"]])
+        self.assertEqual(got[2:], [[1200, "api/status"], [1600, "api/libraries"], [1600, "api/style/models"],
+                                   [1900, "api/analysis/checks"], [1900, "api/genres"]])
+
+    def test_the_rest_waits_three_seconds_at_most(self):
+        got = self.steps("""
+slow["api/portal"] = 20000; answer["api/portal"] = answer["api/mixes"] = {};
+await open("#portal");
+await pass(3500);
+return asked.map(([at, one]) => [at, one.replace(/\\?.*/, "")]);
+""")
+        self.assertEqual(got[:3], [[0, "api/mixes"], [0, "api/portal"], [3000, "api/status"]])
+
+    def test_the_overview_asks_for_the_status_at_once(self):
+        got = self.steps("""
+await open("#overview");
+await pass(100);
+return asked[0];
+""")
+        self.assertEqual(got, [0, "api/status"])
+
+    def test_the_status_is_asked_seldom_where_none_of_it_shows(self):
+        """1.4.5: it counts over the whole library, and slowed the page's own answers down."""
+        got = self.steps("""
+answer["api/status"].counts.queued = 5;  // songs are being analysed
+await open("#listening");
+await pass(60000);
+const there = count("api/status");
+await open("#overview");  // its numbers may be 15 s old by now: asked for as it opens
+await pass(100);
+const opened = count("api/status") - there;
+await pass(20000);
+return [there, opened, count("api/status") - there - opened];
+""")
+        self.assertEqual(got, [4, 1, 10])
+
+    # ---- Listening, while it's looked at ----
+
+    def test_a_song_comes_and_goes_without_the_page_being_loaded_again(self):
+        got = self.steps("""
+const shown = () => [at("tm-now").hidden, at("tm-now-what").innerHTML.includes("Porcelain"), at("tm-now-what").innerHTML.includes("johanna")];
+at("tm-now").hidden = true;
+await open("#listening");
+await pass(10000);
+const before = shown(), asks = count("api/listens");
+answer["api/listens/now"].playing = [song(200)];
+await pass(3000);
+const playing = shown();
+at("tm-now-what").innerHTML += "<!-- as it was drawn -->";
+answer["api/listens/now"].playing = [song(197)];
+await pass(3000);
+const kept = at("tm-now-what").innerHTML.endsWith("<!-- as it was drawn -->");
+answer["api/listens/now"].playing = [];
+await pass(3000);
+return {before, playing, kept, after: shown(), asks: count("api/listens") - asks};
+""")
+        self.assertEqual(got, {"before": [True, False, False], "playing": [False, True, True], "kept": True, "after": [True, False, False],
+                               "asks": 0})
+
+    def test_a_song_goes_on_time_when_the_service_doesnt_answer(self):
+        got = self.steps("""
+answer["api/listens/now"].playing = [song(20), song(8, "Honey")];
+await open("#listening");
+await pass(1000);
+delete answer["api/listens/now"];  // from here on: no answer
+const titles = () => ["Porcelain", "Honey"].filter((title) => at("tm-now-what").innerHTML.includes(title)), seen = [titles()];
+for (const ms of [6500, 1000, 11000, 1000]) { await pass(ms); seen.push(titles()); }
+return {seen, hidden: at("tm-now").hidden};
+""")
+        self.assertEqual(got, {"seen": [["Porcelain", "Honey"], ["Porcelain", "Honey"], ["Porcelain"], ["Porcelain"], []], "hidden": True})
+
+    def test_the_numbers_follow_a_listen_and_are_asked_for_once(self):
+        got = self.steps("""
+await open("#listening");
+await pass(5000);
+const before = count("api/listens"), said = at("tm-sub").textContent;
+answer["api/listens"] = listens(2, 11); answer["api/listens/now"].changes = 2;
+slow["api/listens"] = 7000;  // a busy service: the next looks at what's playing come before this answer
+await pass(12000);
+const follows = count("api/listens") - before, now = at("tm-sub").textContent;
+await pass(30000);
+return {follows, still: count("api/listens") - before - follows, said, now};
+""")
+        self.assertEqual((got["follows"], got["still"]), (1, 0))
+        self.assertTrue(got["said"].startswith("10 plays") and got["now"].startswith("11 plays"), got)
+
+    def test_a_page_nobody_looks_at_asks_nothing_and_goes_on_when_its_seen(self):
+        got = self.steps("""
+await open("#listening");
+await pass(4000);
+show(false);
+await pass(4000);  // what was under way
+const before = asked.length;
+await pass(120000);
+const away = asked.length - before;
+answer["api/listens/now"].playing = [song(200)];
+show(true);
+await pass(50);
+return [away, at("tm-now-what").innerHTML.includes("Porcelain")];
+""")
+        self.assertEqual(got, [0, True])
+
+    # ---- the sign while an answer is on its way ----
+
+    def test_the_portal_says_what_its_working_out_until_its_there(self):
+        got = self.steps("""
+const portal = (range) => ({user: "max", range, listeners: ["max"], sides: [], times: [], charts: [], then_now: [], forgotten: null, heading: null, map: {points: []}, songs: 1, listens: 1});
+answer["api/portal"] = (address) => portal(new URL(address, "http://beats/").searchParams.get("range"));
+answer["api/mixes"] = {user: "max", shelves: []};
+const box = at("pt-loads"), sign = box.querySelector(".loading"), old = at("pt-body");
+box.children = [sign, old];
+const buttons = at("pt-ranges").all = ["90", "year", "all"].map((range) => Object.assign(at("range-" + range), {dataset: {range}}));
+const press = (range) => { for (const work of at("pt-ranges").on.click) work({target: {closest: () => at("range-" + range)}}); };
+const looks = () => ({says: sign.textContent, faded: !!old.inert, waits: box.classList.contains("waiting"), marked: buttons.filter((b) => b.attrs["aria-pressed"] === "true").map((b) => b.dataset.range).join()});
+slow["api/portal"] = 2000;
+await open("#portal");
+const seen = [looks()];
+await pass(2000); seen.push(looks());
+press("year"); await pass(1000); seen.push(looks());
+press("all"); await pass(1500); seen.push(looks());  // the last year's answer came: it isn't the one waited for
+await pass(500); seen.push(looks());
+delete answer["api/portal"]; press("90"); await pass(2000); seen.push({...looks(), note: at("pt-sub").textContent});
+return {seen, mixes: count("api/mixes")};
+""")
+        nothing = {"says": "", "faded": False, "waits": False}
+        waits = {"faded": True, "waits": True}
+        self.assertEqual(got["seen"], [
+            {"says": "Working out the last 90 days…", **waits, "marked": "90"},
+            {**nothing, "marked": "90"},
+            {"says": "Working out the last year…", **waits, "marked": "year"},
+            {"says": "Working out all your listening…", **waits, "marked": "all"},
+            {**nothing, "marked": "all"},
+            {**nothing, "marked": "90", "note": "Siansa Beats isn't answering; try again shortly."},
+        ])
+        self.assertEqual(got["mixes"], 1)  # the daily mixes are the same for every stretch
+
+    def test_the_time_machine_names_and_marks_the_year_at_once_and_asks_for_it_beside_the_rest(self):
+        got = self.steps("""
+answer["api/listens"] = (address) => {
+  const q = new URL(address, "http://beats/").searchParams, year = +q.get("year") || null, month = +q.get("month") || null;
+  return {...listens(1, 10), period: {year, month, label: [month, year].filter(Boolean).join("/")}};
+};
+at("tm-years").all = ["", "2026", "2025"].map((year) => Object.assign(at("year-" + year), {dataset: {year}}));
+await open("#machine");
+await pass(1000);
+const first = [at("lt-label").textContent, asked.slice(0, 2).map(([ms, one]) => [ms, one.replace("&tz=UTC", "")])];
+slow["api/listens"] = 1000;
+page("tmGo(2025, null)");
+const sign = at("lt-loads").querySelector(".loading");
+const pressed = [at("lt-label").textContent, sign.textContent, at("year-2025").attrs["aria-pressed"], at("year-2026").attrs["aria-pressed"]];
+await pass(1000);
+return {first, pressed, then: [at("lt-label").textContent, sign.textContent]};
+""")
+        self.assertEqual(got, {
+            "first": ["11/2026", [[0, "api/listens?year=2026&month=11"], [0, "api/listens?year=2026&month=12"]]],
+            "pressed": ["2025", "Working out 2025…", "true", "false"],
+            "then": ["2025", ""],
+        })
+
+
+if __name__ == "__main__":
+    unittest.main()

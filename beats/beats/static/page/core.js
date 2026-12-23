@@ -19,15 +19,43 @@ function forServer(path) {
   if (!server || !path.startsWith("api/") || /^api\/(servers|access|log|health|debug|v1\/similar)/.test(path)) return path;
   return path + (path.includes("?") ? "&" : "?") + "server=" + encodeURIComponent(server);
 }
-let signingOut = false;
-async function api(path, options = {}) {
-  const r = await fetch(forServer(path), {headers: {"Content-Type": "application/json"}, ...options});
-  const body = r.headers.get("Content-Type")?.includes("json") ? await r.json() : await r.text();
-  // Signed out (the session ended, or the password changed elsewhere): the sign-in page takes over.
-  if (r.status === 401 && !signingOut) { signingOut = true; location.reload(); }
-  if (!r.ok) throw new Error(body?.error || r.statusText);
-  return body;
+let signingOut = false, asking = 0;  // asking: how many questions have no answer yet
+// A question that never gets its answer (the service was restarted, a phone changed networks) is given up after a
+// minute, or the patience given (1.4.5): what's asked every few seconds waited for it for good, until the page was
+// loaded again.
+async function api(path, {patience = 60000, ...options} = {}) {
+  const reads = !options.method || options.method === "GET";
+  asking += 1;
+  try {
+    const r = await fetch(forServer(path), {headers: {"Content-Type": "application/json"},
+      ...(reads && AbortSignal.timeout ? {signal: AbortSignal.timeout(patience)} : {}), ...options});
+    const body = r.headers.get("Content-Type")?.includes("json") ? await r.json() : await r.text();
+    // Signed out (the session ended, or the password changed elsewhere): the sign-in page takes over.
+    if (r.status === 401 && !signingOut) { signingOut = true; location.reload(); }
+    if (!r.ok) throw new Error(body?.error || r.statusText);
+    return body;
+  } finally { asking -= 1; }
 }
+// What the page being opened doesn't ask for itself is asked after it has its answers, or has waited 3 s for them, one
+// thing after the other (1.4.5). A browser asks a service six things at a time, and opening any page asked a dozen, its
+// own among the last: while songs were analysed it waited seconds for its turn.
+async function askAfterwards(works) {
+  const opened = Date.now();
+  while (asking && Date.now() - opened < 3000) await new Promise((done) => setTimeout(done, 50));
+  for (const work of works) {
+    try { await work(); } catch (e) { console.error(e); }  // one that goes wrong doesn't keep the others from their turn
+  }
+}
+// The numbers of the box `id` are on their way (1.4.5): its sign says `words` beside the turning ring, over what the box
+// showed until then, which fades and can't be pressed. "" once they've come. The styles hold both back for a moment,
+// so a quick answer doesn't flash.
+function loading(id, words) {
+  const box = $(id), sign = box.querySelector(".loading");
+  box.classList.toggle("waiting", !!words);
+  for (const part of box.children) if (part !== sign) part.inert = !!words;
+  if (sign.textContent !== words) sign.innerHTML = words && `<span class="spinner" aria-hidden="true"></span><span>${esc(words)}</span>`;
+}
+const NBSP = "\u00a0";  // in a line whose words aren't known yet, so it keeps its height
 // An error stays until it's closed (or the same action works next time); the page's refresh never clears it.
 function banner(text) { $("banner").hidden = !text; $("banner-text").textContent = text || ""; }
 $("banner-close").addEventListener("click", () => banner(null));

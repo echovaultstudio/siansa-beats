@@ -35,3 +35,5 @@ $("s-picks").addEventListener("click", async (e) => {
 });
 
 route();
+// The status first: most pages go by it, and it asks for the libraries and the songs.
+void askAfterwards([statusLoop, drawStyleModels, showLastChecks, () => refreshGenres(currentView !== "genres")]);

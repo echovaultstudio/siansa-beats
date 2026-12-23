@@ -62,17 +62,20 @@ $("all-again").addEventListener("click", async () => {
 });
 // The status is asked every 2 s while songs are being analysed, every 6 s when nothing is, and not at all while the
 // page is in a tab nobody's looking at (0.23.0: it asked every 2 s whatever happened, with the log and the genres).
-let statusTimer = null;
+// Every 15 s while the page shown has none of its numbers (1.4.5): they're counted over the whole library, and that
+// slowed the Portal's and Listening's own answers down.
+const UNCOUNTED = ["portal", "portalmix", "machine", "listening", "artist", "mixes", "mix", "mixsettings"];
+let statusTimer = null, statusTurn = 0;
 // Whether something is analysed now: for 15 s after the last sign of it, so the log doesn't come and go between songs.
 let analysedAt = 0;
 const analysing = () => Date.now() - analysedAt < 15000;
 const working = () => { const c = (status || {}).counts || {}; return !!(status && (status.current || status.next || status.regridding || status.reading || c.queued || BUSY.some((k) => c[k]))); };
 async function statusLoop() {
   clearTimeout(statusTimer);
+  const turn = ++statusTurn;
   if (!document.hidden) await refreshStatus();
-  statusTimer = setTimeout(statusLoop, working() ? 2000 : 6000);
+  if (turn !== statusTurn) return;  // asked for again meanwhile: that one goes on, not both
+  statusTimer = setTimeout(statusLoop, UNCOUNTED.includes(currentView) ? 15000 : working() ? 2000 : 6000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { void statusLoop(); if (currentView === "log") void refreshLog(); } });
-void refreshLibraries();
-void statusLoop();
 

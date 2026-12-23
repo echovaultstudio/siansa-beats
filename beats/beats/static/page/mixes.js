@@ -1,28 +1,37 @@
 // ---- mixes (0.53): made for a listener from their own listening ----
 // part and days: another part of the week than now's, to look at (null: now).
 // seen: the answers had in the last minutes by their address, so a time looked at before shows at once (0.89.1).
-const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0, seen: new Map(), again: 0};
+// shows: the address whose answer the page shows.
+const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0, seen: new Map(), shows: "", again: 0};
 function mixesUrl() {
   const q = new URLSearchParams({tz: TM_ZONE});
   if (mx.user !== null) q.set("user", mx.user);
   if (mx.part) { q.set("part", mx.part); q.set("days", mx.days || "weekdays"); }
   return "api/mixes?" + q;
 }
-async function refreshMixes(quiet) {
-  const asked = ++mx.asked, url = mixesUrl();
-  clearTimeout(mx.again);
-  const had = mx.seen.get(url);
-  if (had && Date.now() - had.at < 300000 && !quiet) { mx.data = had.d; drawMixes(had.d); }  // shown at once, then made sure of
-  let d;
-  try { d = await api(url); } catch (e) {
-    if (asked === mx.asked) $("mx-note").textContent = "Siansa Beats isn't answering; try again shortly.";
-    return null;
-  }
+function mixesHad(url) { const had = mx.seen.get(url); return had && Date.now() - had.at < 300000 ? had.d : null; }
+async function askMixes(url) {
+  const d = await api(url);
   if (mx.seen.size > 40) mx.seen.clear();
   mx.seen.set(url, {at: Date.now(), d});
+  return d;
+}
+async function refreshMixes(quiet) {
+  const asked = ++mx.asked, url = mixesUrl(), had = !quiet && mixesHad(url);
+  clearTimeout(mx.again);
+  if (had) { mx.data = had; mx.shows = url; drawMixes(had); }  // shown at once, then made sure of
+  const waits = !mx.data || mx.shows !== url;
+  if (waits) $("mx-note").textContent = NBSP;
+  loading("mx-loads", waits ? "Making your mixes…" : "");
+  let d;
+  try { d = await askMixes(url); } catch (e) {
+    if (asked === mx.asked) { loading("mx-loads", ""); $("mx-note").textContent = "Siansa Beats isn't answering; try again shortly."; }
+    return null;
+  }
   if (asked !== mx.asked) return null;
+  loading("mx-loads", "");
   const listener = mx.data ? mx.data.user : undefined;
-  mx.data = d;
+  mx.data = d; mx.shows = url;
   mx.tries = quiet ? (mx.tries || 0) + 1 : 0;
   drawMixes(d);
   // The AI is still naming them (a look at another time doesn't wait for it): asked again shortly, a few times.
@@ -97,10 +106,15 @@ $("mx-parts").addEventListener("click", (e) => {
   if (!mx.part) mx.days = null;
   // The time tapped is marked at once: the mixes follow (0.89.1).
   for (const other of $("mx-parts").querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === b));
-  $("mx-note").textContent = "Loading…";
   void refreshMixes();
 });
-$("mx-days").addEventListener("click", (e) => { const b = e.target.closest("button[data-days]"); if (b) { mx.days = b.dataset.days; void refreshMixes(); } });
+$("mx-days").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-days]");
+  if (!b) return;
+  mx.days = b.dataset.days;
+  for (const other of $("mx-days").querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === b));
+  void refreshMixes();
+});
 $("mx-user").addEventListener("change", () => { pickListener($("mx-user").value); void refreshMixes(); });
 $("mx-back").addEventListener("click", () => { location.hash = "#mixes"; });
 // Mix settings (0.63): a page of its own. 0.89 (easier to find and set,

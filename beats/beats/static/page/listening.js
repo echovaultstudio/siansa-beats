@@ -1,9 +1,11 @@
 // ---- listening ----
 // A listener's history: this month, how they listen over all of it (My profile), and any month or year (the Time
 // machine). The days and hours are this browser's clock's.
-const tm = {user: null, year: null, month: null, picked: false, data: null, now: null, profile: null, timer: null, graph: "when", lines: "plays"};
+const tm = {user: null, year: null, month: null, picked: false, data: null, now: null, profile: null, timer: null, graph: "when", lines: "plays", drawn: {}};
 const TM_ZONE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } })();
 const TM_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// A month, a year or all time (both null), named as Siansa Beats names it, before its answer comes.
+const tmLabel = (year, month) => !year ? "All time" : !month ? String(year) : new Date(year, month - 1).toLocaleDateString("en", {month: "long", year: "numeric"});
 function tmHours(seconds) { const h = seconds / 3600; return h >= 100 ? num(Math.round(h)) : h >= 10 ? h.toFixed(0) : h.toFixed(1); }
 function tmBars(id, points, pick) {
   const most = Math.max(1, ...points.map((p) => p.listens));
@@ -500,7 +502,10 @@ $("ar-back").addEventListener("click", () => { if (history.length > 1 && documen
 async function openArtist(name) {
   ar.name = name;
   $("ar-name").textContent = name;
-  $("ar-sub").textContent = "Loading…";
+  $("ar-kicker").textContent = "Artist";
+  $("ar-sub").textContent = NBSP;
+  $("ar-loads").hidden = false;
+  loading("ar-loads", `Working out your plays of ${name}…`);
   $("page-name").textContent = "Listening · " + name;
   document.title = `${name} · Siansa Beats`;
   const q = new URLSearchParams({name});
@@ -508,8 +513,14 @@ async function openArtist(name) {
   if (TM_ZONE) q.set("tz", TM_ZONE);
   let d;
   try { d = await api("api/listens/artist?" + q); }
-  catch (e) { $("ar-sub").textContent = e.message; $("ar-face").innerHTML = ""; return; }
+  catch (e) {
+    if (ar.name !== name) return;
+    $("ar-sub").textContent = e.message; $("ar-face").innerHTML = "";
+    $("ar-loads").hidden = true;  // what's in it is another artist's, or nothing
+    return;
+  }
   if (ar.name !== name) return;  // another artist was opened meanwhile
+  loading("ar-loads", "");
   ar.name = d.artist;
   $("ar-name").textContent = d.artist;
   $("page-name").textContent = "Listening · " + d.artist;
@@ -537,14 +548,40 @@ async function openArtist(name) {
     `<time>${esc(tmAgo(l.at))}</time></li>`).join("");
 }
 
-// What every part shows: who's listening and what's playing, the listeners, and Settings.
+// What's playing, for every listener. A song comes and goes by itself (1.4.5): watchPlaying asks every few seconds, and
+// one whose time is over goes also when no answer comes.
+function drawPlaying(playing) {
+  clearTimeout(tm.over);
+  const now = Date.now();
+  tm.playing = playing.map((p) => ({until: now + 1000 * p.left, ...p})).filter((p) => p.until > now);
+  if (tm.playing.length) tm.over = setTimeout(() => drawPlaying(tm.playing), Math.min(...tm.playing.map((p) => p.until)) - now);
+  const rows = tm.playing.map((p) => `<div class="row" data-artist="${esc(p.artist)}" tabindex="0" title="${esc(p.artist)}'s page">${art("cover", p.cover, p.title, 96, "m")}<div class="t">` +
+    `<div class="kicker"><span class="dot" aria-hidden="true"></span>Playing now${tm.playing.length > 1 || p.user !== tm.user ? ` · ${esc(p.user || "no name")}` : ""}</div>` +
+    `<b>${esc(p.title)}</b><span>${esc(p.artist)}</span></div></div>`).join("");
+  if (rows === tm.playingRows) return;  // the same songs: they stay as they are, their covers and the focus too
+  tm.playingRows = rows;
+  $("tm-now").hidden = !rows;
+  $("tm-now-what").innerHTML = rows;
+}
+// While Listening is looked at, what's playing is asked for every 3 s (the service has it in memory), and the numbers
+// below it as soon as a listen came in (1.4.5). Before, all of it was asked for every 15 s.
+async function watchPlaying() {
+  clearTimeout(tm.watch);
+  const turn = tm.turn = (tm.turn || 0) + 1;
+  if (currentView !== "listening" || document.hidden) return;  // it goes on when Listening is looked at again
+  try {
+    const d = await api("api/listens/now", {patience: 10000});
+    if (turn !== tm.turn) return;
+    drawPlaying(d.playing);
+    if (tm.now && tm.now.changes !== d.changes && !tm.asking) void refreshListening();
+  } catch (e) { /* no answer: asked again below */ }
+  if (turn === tm.turn) tm.watch = setTimeout(watchPlaying, 3000);
+}
+// What every part shows: who's listening, the listeners, and Settings.
 function drawCommon(d) {
   tm.user = d.user;
   const playing = d.playing || [];
-  $("tm-now").hidden = !playing.length;
-  $("tm-now-what").innerHTML = playing.map((p) => `<div class="row" data-artist="${esc(p.artist)}" tabindex="0" title="${esc(p.artist)}'s page">${art("cover", p.cover, p.title, 96, "m")}<div class="t">` +
-    `<div class="kicker"><span class="dot" aria-hidden="true"></span>Playing now${playing.length > 1 || p.user !== d.user ? ` · ${esc(p.user || "no name")}` : ""}</div>` +
-    `<b>${esc(p.title)}</b><span>${esc(p.artist)}</span></div></div>`).join("");
+  drawPlaying(tm.playing || playing);
   // Listens without a listener's name (a file brought in with none) beside a named listener (the app's): join them.
   const users = d.users || [], blank = users.find((u) => !u.user && u.listens), named = users.filter((u) => u.user);
   $("tm-join").hidden = !(blank && named.length);
@@ -566,7 +603,7 @@ function drawCommon(d) {
     `<time>${esc(tmAgo(l.at))}</time></li>`).join("");
   drawPeople(users);
   if (!$("lb-user").value) $("lb-user").value = d.user || "";
-  void drawTokens();
+  if (tm.tab === "settings") void drawTokens();
   const memory = d.memory || {};
   if (document.activeElement !== $("tm-memory")) $("tm-memory").value = String(memory.minutes);
   $("tm-memory-state").textContent = memory.listens ? `${num(memory.listens)} listens are in memory now, about ${Math.max(1, Math.round(memory.listens / 2000))} MB.` : "None are in memory now.";
@@ -587,15 +624,16 @@ function drawCommon(d) {
 function drawHero() {
   const d = tm.now, all = (d && d.all) || {}, tab = tm.tab;
   const shown = tab === "profile" ? null : d;
-  let kicker = "Listening", label = "Listening", sub = "Loading…", face = null;
+  let kicker = "Listening", label = "Listening", sub = NBSP, face = null;
   if (d && !all.listens) sub = "No listens yet.";
-  else if (tab === "month" && d) {
-    kicker = "This month"; label = d.period.label;
-    sub = `${lxPlays(d.totals.listens)} · ${tmHours(d.totals.seconds)} hours so far`;
+  else if (tab === "month") {
+    const now = new Date();
+    kicker = "This month"; label = d ? d.period.label : tmLabel(now.getFullYear(), now.getMonth() + 1);
+    if (d) sub = `${lxPlays(d.totals.listens)} · ${tmHours(d.totals.seconds)} hours so far`;
   } else if (tab === "profile") {
     kicker = "My listening profile"; label = "How you listen";
     const p = tm.profile;
-    sub = p && p.totals.listens ? `${lxPlays(p.totals.listens)} since ${new Date(p.totals.first * 1000).toLocaleDateString(undefined, {month: "long", year: "numeric"})}` : "Loading…";
+    sub = p && p.totals.listens ? `${lxPlays(p.totals.listens)} since ${new Date(p.totals.first * 1000).toLocaleDateString(undefined, {month: "long", year: "numeric"})}` : NBSP;
     face = p && (p.artists.find((a) => a.face) || {}).face;
   } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories and Last.fm"; }
   else if (tab === "discover") { kicker = "Discover"; label = "Music you don't have yet"; sub = "From the artists you play, most of all this month. New each night."; }
@@ -612,7 +650,7 @@ function drawMachineHead() {
   const d = tm.now, all = (d && d.all) || {}, got = tm.data;
   $("lt-label").textContent = got ? got.period.label : "Time Machine";
   $("lt-sub").textContent = d && !all.listens ? "No listens yet." : got ? (got.totals.listens ? `${lxPlays(got.totals.listens)} · ${tmHours(got.totals.seconds)} hours` : "Nothing played") +
-    (got.period.year || !all.first ? "" : ` · since ${new Date(all.first * 1000).toLocaleDateString(undefined, {year: "numeric", month: "long"})}`) : "Loading…";
+    (got.period.year || !all.first ? "" : ` · since ${new Date(all.first * 1000).toLocaleDateString(undefined, {year: "numeric", month: "long"})}`) : NBSP;
   if (currentView === "machine") $("page-name").textContent = `Portal · ${got ? got.period.label : "Time Machine"}`;
 }
 function drawShown() {
@@ -635,6 +673,14 @@ function tmAgo(at) {
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   if (s < 172800) return "yesterday";
   return new Date(at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: s > 300 * 86400 ? "numeric" : undefined});
+}
+// The year and the month travelled to are marked, and named above, at once: their numbers follow (1.4.5).
+function markPeriod(waits) {
+  if (waits) { $("lt-label").textContent = tmLabel(tm.year, tm.month); $("lt-sub").textContent = NBSP; }
+  for (const [id, key, on] of [["tm-years", "year", tm.year], ["tm-months", "month", tm.month]]) {
+    for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(+b.dataset[key] === (on || 0)));
+  }
+  $("tm-months").hidden = !tm.year || !$("tm-months").children.length;
 }
 // Travelling: a year (month null) or a month of it, or all time (both null), in the Time machine.
 // It's a part of the Portal (#machine): gone to from anywhere else.
@@ -685,55 +731,76 @@ function drawImport(state) {
     try { const now = await api("api/listens/import"); if (now.running) drawImport(now); else void refreshListening(); } catch (e) { drawImport({...state, running: false, error: e.message}); }
   }, 1000);
 }
+// The parts of a listener's history. Each: the box it's in, what's said while it's worked out, what it had last, what it
+// asks for of its own beside this month's numbers, and what it does with the answer.
+const TM_PARTS = {
+  month: {box: "lm-loads", said: () => "Working out this month…", had: () => tm.now},
+  profile: {box: "lp-loads", said: () => "Working out how you listen…", had: () => tm.profile, asks: () => ["api/listens/profile"],
+    got: (p) => { tm.profile = p; tmDraw("profile", [p.user, p.totals, p.months.length && p.months[p.months.length - 1]], () => drawProfile(p)); }},
+  discover: {box: "dv-loads", said: () => "Looking up what you don't have yet…", had: () => tm.discover, asks: () => ["api/discover"],
+    got: (p) => { tm.discover = p; drawDiscover(); }, always: true},
+  settings: {},
+  machine: {box: "lt-loads", said: () => `Working out ${tm.year ? tmLabel(tm.year, tm.month) : "all your listening"}…`,
+    had: () => tm.data && tm.data.period.year === tm.year && tm.data.period.month === tm.month && tm.data,
+    asks: () => ["api/listens", {...(tm.year && {year: tm.year}), ...(tm.month && {month: tm.month})}],
+    got: (p) => { tm.data = p; tmDraw("machine", [p.user, p.period, p.totals, p.top, p.genres], () => drawMachine(p)); }},
+};
+// Drawn again only when something of it changed: the same answer leaves every picture where it is.
+function tmDraw(part, of, draw) {
+  const key = JSON.stringify(of);
+  if (key !== tm.drawn[part]) { tm.drawn[part] = key; draw(); }
+}
+function askListens(path, more) {
+  const q = new URLSearchParams(more);
+  if (tm.user != null) q.set("user", tm.user);
+  if (TM_ZONE) q.set("tz", TM_ZONE);
+  return api(`${path}?${q}`);
+}
 async function refreshListening() {
   clearTimeout(tm.refresh);
-  const seq = tm.seq = (tm.seq || 0) + 1, now = new Date();
-  const base = () => { const q = new URLSearchParams(); if (tm.user != null) q.set("user", tm.user); if (TM_ZONE) q.set("tz", TM_ZONE); return q; };
+  const seq = tm.seq = (tm.seq || 0) + 1, now = new Date(), travels = currentView === "machine", part = TM_PARTS[travels ? "machine" : tm.tab];
+  if (travels && !tm.picked) { const back = new Date(now.getFullYear(), now.getMonth() - 1, 1); tm.year = back.getFullYear(); tm.month = back.getMonth() + 1; }
+  if (!tm.now) drawShown();  // the part kept from the last visit, before its numbers
+  const had = part.box && part.had(), waits = part.box && !(had && (tm.user == null || had.user === tm.user));
+  if (part.box) loading(part.box, waits ? part.said() : "");
+  if (travels) markPeriod(waits);
+  tm.asking = true;
   try {
-    // This month always: it says who's listening, what's playing and the last listens, for every part.
-    const q = base();
-    q.set("year", now.getFullYear()); q.set("month", now.getMonth() + 1);
-    const d = await api("api/listens?" + q);
+    // This month always: it says who's listening, what's playing and the last listens, for every part. The part's own
+    // numbers are asked for beside it, not after it (1.4.5).
+    const own = part.asks ? askListens(...part.asks()) : null;
+    own?.catch(() => {});  // what went wrong with it is said where it's waited for, below
+    const d = await askListens("api/listens", {year: now.getFullYear(), month: now.getMonth() + 1});
     if (seq !== tm.seq) return;  // a newer refresh (another listener, another part) is on its way
     tm.now = d;
     drawCommon(d);
-    const has = d.all && d.all.listens, key = JSON.stringify([d.user, d.totals, d.chart, d.top, d.genres]);
-    if (has && key !== tm.nowKey) { tm.nowKey = key; drawMonth(d); }
-    if (has && currentView === "machine") {
-      if (!tm.picked) { const back = new Date(now.getFullYear(), now.getMonth() - 1, 1); tm.year = back.getFullYear(); tm.month = back.getMonth() + 1; }
-      const m = base();
-      if (tm.year) m.set("year", tm.year);
-      if (tm.month) m.set("month", tm.month);
-      const got = await api("api/listens?" + m);
-      if (seq !== tm.seq) return;
-      const k = JSON.stringify([got.user, got.period, got.totals, got.top, got.genres]);
-      tm.data = got;
-      if (k !== tm.dataKey) { tm.dataKey = k; drawMachine(got); }
-    }
-    if (currentView !== "machine" && tm.tab === "discover") {
-      const got = await api("api/discover?" + base());
-      if (seq !== tm.seq) return;
-      tm.discover = got;
-      drawDiscover();
-    }
-    if (has && currentView !== "machine" && tm.tab === "profile") {
-      const p = await api("api/listens/profile?" + base());
-      if (seq !== tm.seq) return;
-      const k = JSON.stringify([p.user, p.totals, p.months.length && p.months[p.months.length - 1]]);
-      tm.profile = p;
-      if (k !== tm.profileKey) { tm.profileKey = k; drawProfile(p); }
-    }
+    const has = d.all && d.all.listens;
+    if (has) tmDraw("month", [d.user, d.totals, d.chart, d.top, d.genres], () => drawMonth(d));
+    const got = await own;
+    if (seq !== tm.seq) return;
+    if (own && (has || part.always)) part.got(got);
     drawShown();
-  } catch (e) { $("tm-sub").textContent = e.message; }
-  // Kept up to date while it's on screen: what's playing and the last listens change with every song (11 Nov:
-  // the page still showed the song from when it was opened). The numbers are kept ready, so this is cheap.
-  if (currentView === "machine" && tm.now && tm.now.all && !tm.now.all.listens) {  // nothing to travel through yet
+  } catch (e) {
+    if (seq !== tm.seq) return;
+    if (travels) drawMachineHead();  // of the period that's still shown
+    $(travels ? "lt-sub" : "tm-sub").textContent = e.message;
+  }
+  tm.asking = false;
+  if (part.box) loading(part.box, "");
+  if (travels && tm.now && tm.now.all && !tm.now.all.listens) {  // nothing to travel through yet
     $("lt-empty").hidden = false; $("lt-stats").hidden = $("lt-body").hidden = true;
     $("lt-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Listening's cog.";
   }
-  if ((currentView === "listening" || currentView === "machine") && !document.hidden) tm.refresh = setTimeout(refreshListening, 15000);
+  // Kept up to date while it's on screen: Listening asks again as soon as a listen came in (watchPlaying), and both
+  // every minute; Discover sooner while it's being looked up. The numbers are kept ready, so this is cheap.
+  const soon = part === TM_PARTS.discover && tm.discover && tm.discover.working;
+  if ((currentView === "listening" || currentView === "machine") && !document.hidden) tm.refresh = setTimeout(refreshListening, soon ? 15000 : 60000);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && (currentView === "listening" || currentView === "machine")) void refreshListening(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { clearTimeout(tm.refresh); return; }
+  if (currentView === "listening" || currentView === "machine") void refreshListening();
+  void watchPlaying();
+});
 // ---- Listening › Discover (0.91) ----
 tm.dvPart = "artists";
 const DV_KIND = {album: "Album", ep: "EP", single: "Single", compile: "Compilation"};
