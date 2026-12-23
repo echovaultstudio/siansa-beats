@@ -24,7 +24,7 @@ async function refreshPortal() {
     [d, mixes] = await Promise.all([api("api/portal?" + q), daily]);
   } catch (e) {
     if (asked !== pt.asked) return null;
-    if (pt.data) drawPortalRange(pt.range = pt.data.range);  // the one that's still shown
+    if (pt.data) { keepRange(pt.data.range); drawPortalRange(pt.range); }  // the one that's still shown
     loading("pt-loads", pt.data ? "" : null);
     $("pt-sub").textContent = SILENT;
     return null;
@@ -54,6 +54,11 @@ function ptMoved(pair, unit, digits) {
   if (before === null || after === null) return "";
   const say = (v) => unit === "%" ? `${Math.round(v * 100)}%` : `${v.toFixed(digits)} ${unit}`;
   return `${say(before)} → ${say(after)}`;
+}
+// The stretch chosen is kept in this browser.
+function keepRange(range) {
+  pt.range = range;
+  try { localStorage.setItem("beats-portal-range", range); } catch (e) { /* private window */ }
 }
 // The stretch chosen is marked and said at once: its mixes follow.
 function drawPortalRange(range) {
@@ -143,8 +148,7 @@ async function openPortalMix(id) {
 $("pt-ranges").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-range]");
   if (!b) return;
-  pt.range = b.dataset.range;
-  try { localStorage.setItem("beats-portal-range", pt.range); } catch (err) { /* private window */ }
+  keepRange(b.dataset.range);
   void refreshPortal();
 });
 $("pt-user").addEventListener("change", () => { pickListener($("pt-user").value); void refreshPortal(); });

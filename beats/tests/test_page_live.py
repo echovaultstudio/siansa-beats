@@ -183,14 +183,14 @@ const buttons = at("pt-ranges").all = ["90", "year", "all"].map((range) => Objec
 const press = (range) => { for (const work of at("pt-ranges").on.click) work({target: {closest: () => at("range-" + range)}}); };
 const looks = () => ({says: sign.textContent, faded: !!old.inert, waits: box.classList.contains("waiting"), marked: buttons.filter((b) => b.attrs["aria-pressed"] === "true").map((b) => b.dataset.range).join()});
 slow["api/portal"] = 2000;
-await open("#portal");
+await open("#portal"); page("localStorage.setItem = (name, value) => { localStorage[name] = value; }");
 const seen = [looks()];
 await pass(2000); seen.push(looks());
 press("year"); await pass(1000); seen.push(looks());
 press("all"); await pass(1500); seen.push(looks());  // the last year's answer came: it isn't the one waited for
 await pass(500); seen.push(looks());
 delete answer["api/portal"]; press("90"); await pass(2000); seen.push({...looks(), note: at("pt-sub").textContent});
-return {seen, mixes: count("api/mixes")};
+return {seen, mixes: count("api/mixes"), kept: page('localStorage["beats-portal-range"]')};
 """)
         nothing = {"says": "", "faded": False, "waits": False}
         waits = {"faded": True, "waits": True}
@@ -203,6 +203,7 @@ return {seen, mixes: count("api/mixes")};
             {**nothing, "marked": "all", "note": SILENT},  # no answer: the one there was stays, marked as what it is
         ])
         self.assertEqual(got["mixes"], 1)  # the daily mixes are the same for every stretch
+        self.assertEqual(got["kept"], "all")  # the stretch it opens on next time is the one shown, too
 
     def test_a_month_pressed_while_a_year_is_on_its_way_is_that_years(self):
         """It opened the month of the year that was still shown."""
@@ -255,6 +256,63 @@ return seen;
         waits = [NBSP, "Working out this month…", False]
         self.assertEqual(got, [["10 plays · 2.0 hours so far", "", False], waits, ["2 plays · 2.0 hours so far", "", False],
                                waits, [SILENT, "", True], waits, ["10 plays · 2.0 hours so far", "", False]])
+
+    def test_the_years_are_the_chosen_listeners_and_stay_as_they_are_when_a_listen_comes(self):
+        """Another listener's years could be pressed until an answer came, and a new listen took the focus from the one pressed."""
+        got = self.steps("""
+let plays = 6;
+answer["api/listens"] = (address) => {
+  const user = new URL(address, "http://beats/").searchParams.get("user") || "max";
+  if (user === "anna") throw new TypeError("Failed to fetch");
+  return {...listens(1, user === "new" ? 0 : 10), user, period: {year: 2026, month: 11}, months: [], years: user === "max" ? [{year: 2025, listens: 4}, {year: 2026, listens: plays}] : [{year: 2026, listens: 2}]};
+};
+const years = at("tm-years"), of2026 = Object.assign(at("of2026"), {dataset: {year: "2026"}});
+years.all = [of2026];
+const looks = () => [years.classList.contains("unsaid") ? "" : years.textContent, of2026.title, at("tm-travel").hidden, at("lt-empty").hidden];
+const pick = (user) => { at("lt-user").value = user; for (const work of at("lt-user").on.change) work({}); };
+at("lt-empty").hidden = true;
+await open("#machine"); page('drawMachine = () => { $("lt-empty").hidden = true; }'); await pass(1000);
+const seen = [looks()];
+years.innerHTML += "<!-- as it was written -->";
+plays = 7; await pass(60000); seen.push(looks());
+const kept = years.innerHTML.includes("as it was written");
+slow["api/listens"] = 1000;
+for (const user of ["johanna", "anna", "new", "max"]) { pick(user); seen.push(looks()); await pass(1500); seen.push(looks()); }
+return {seen, kept, lists: ["tm-user", "lt-user", "pt-user", "mx-user"].map((id) => at(id).value)};
+""")
+        waits = ["", "", False, True]
+        self.assertEqual(got["seen"], [
+            ["All time20262025", "6 plays", False, True],
+            ["All time20262025", "7 plays", False, True],
+            waits, ["All time2026", "2 plays", False, True],
+            waits, waits,  # no answer
+            waits, ["", "", True, False],  # no listens: nothing to travel to
+            ["", "", False, False], ["All time20262025", "7 plays", False, True],  # and back: drawn again, though it's what was drawn last
+        ])
+        self.assertTrue(got["kept"])
+        self.assertEqual(got["lists"], ["max"] * 4)  # one listener for all of them
+
+    def test_the_portals_mixes_are_not_taken_for_the_ones_on_the_mixes_page(self):
+        """The former listener's stayed there in full, when the chosen one's couldn't be had."""
+        got = self.steps("""
+answer["api/portal"] = {user: "johanna", range: "90"};
+answer["api/mixes"] = (address) => {
+  const q = new URL(address, "http://beats/").searchParams, user = q.get("user") || "max", part = q.get("part") || "evening";
+  if (user === "johanna" && part === "night") throw new TypeError("Failed to fetch");
+  return {user, part, days: "weekdays", said: part, based: `${user}'s ${part}.`, parts: ["evening", "night"].map((key) => ({key, said: key, hours: ""})), shelves: []};
+};
+quiet.push("loadMixSettings", "drawPortal");
+const looks = () => [at("mx-title").textContent, at("mx-based").textContent, at("mx-note").textContent, at("mx-loads").classList.contains("bare")];
+const press = (part) => { for (const work of at("mx-parts").on.click) work({target: {closest: () => ({dataset: {part}})}}); };
+await open("#mixes"); await pass(1000);
+press("night"); await pass(1000);
+const seen = [looks()];
+await open("#portal"); at("pt-user").value = "johanna"; for (const work of at("pt-user").on.change) work({}); await pass(1000);
+await open("#mixes"); await pass(1000); seen.push(looks());
+press(""); await pass(1000); seen.push(looks());
+return seen;
+""")
+        self.assertEqual(got, [["Your night", "max's night.", "", False], ["Your night", "", SILENT, True], ["Your evening", "johanna's evening.", "", False]])
 
     def test_nothing_is_waited_for_once_its_known_that_there_are_no_listens(self):
         got = self.steps("""

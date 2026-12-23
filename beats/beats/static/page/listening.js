@@ -449,11 +449,6 @@ document.querySelectorAll("[data-lines]").forEach((b) => b.addEventListener("cli
 const LT_GRAPHS = {when: "When", clock: "Listening clock", week: "Through the week", genres: "Genres", decades: "Music by decade"};
 function drawMachine(d) {
   const all = d.all || {}, t = d.totals;
-  // The years and months are written once, then only marked: the one pressed keeps the focus.
-  const years = '<button type="button" data-year="">All time</button>' +
-    (d.years || []).slice().reverse().map((y) => `<button type="button" data-year="${y.year}" title="${lxPlays(y.listens)}">${y.year}</button>`).join("");
-  if (years !== tm.years) $("tm-years").innerHTML = tm.years = years;
-  if (!$("tm-months").children.length) $("tm-months").innerHTML = ["Whole year", ...TM_MONTHS].map((m, i) => `<button type="button" data-month="${i || ""}">${m}</button>`).join("");
   $("lt-empty").hidden = !!t.listens || !all.listens;
   $("lt-empty").textContent = `Nothing was played in ${d.period.label}.`;
   $("lt-stats").hidden = $("lt-body").hidden = !t.listens;
@@ -655,6 +650,7 @@ function drawMachineHead() {
   $("lt-label").textContent = label;
   $("lt-sub").textContent = nothing ? "No listens yet." : got ? (got.totals.listens ? `${lxPlays(got.totals.listens)} · ${tmHours(got.totals.seconds)} hours` : "Nothing played") +
     (got.period.year || !all.first ? "" : ` · since ${new Date(all.first * 1000).toLocaleDateString(undefined, {year: "numeric", month: "long"})}`) : NBSP;
+  $("tm-travel").hidden = !!nothing;
   if (currentView === "machine") $("page-name").textContent = `Portal · ${label}`;
 }
 function drawShown() {
@@ -678,11 +674,23 @@ function tmAgo(at) {
   if (s < 172800) return "yesterday";
   return new Date(at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: s > 300 * 86400 ? "numeric" : undefined});
 }
-// The year and the month travelled to are marked at once: their numbers follow (1.4.5). Which of its months have nothing
-// is known once they're there.
+// The years and months to travel to: written once, then only marked, so the one pressed keeps the focus. The one
+// travelled to is marked at once, its numbers follow (1.4.5). Which years a listener has, and which months of a year
+// have nothing, is known once they're there: until then another listener's years only keep their room.
 function markPeriod() {
-  const got = tmMine(tm.data), months = got && got.period.year === tm.year ? got.months : null;
-  for (const b of $("tm-years").querySelectorAll("button")) b.setAttribute("aria-pressed", String(+b.dataset.year === (tm.year || 0)));
+  const got = tmMine(tm.data), years = ((got && got.years) || []).slice().reverse(), named = String(years.map((y) => y.year));
+  const months = got && got.period.year === tm.year ? got.months : null;
+  if (got && named !== tm.years) {
+    tm.years = named;
+    $("tm-years").innerHTML = ["", ...years.map((y) => y.year)].map((year) => `<button type="button" data-year="${year}">${year || "All time"}</button>`).join("");
+  }
+  if (got && !$("tm-months").children.length) $("tm-months").innerHTML = ["Whole year", ...TM_MONTHS].map((m, i) => `<button type="button" data-month="${i || ""}">${m}</button>`).join("");
+  $("tm-years").classList.toggle("unsaid", !got);
+  for (const b of $("tm-years").querySelectorAll("button")) {
+    const year = years.find((y) => y.year === +b.dataset.year);
+    b.setAttribute("aria-pressed", String(+b.dataset.year === (tm.year || 0)));
+    b.title = year ? lxPlays(year.listens) : "";
+  }
   for (const b of $("tm-months").querySelectorAll("button")) {
     const plays = months && b.dataset.month ? months[b.dataset.month - 1] || 0 : null;
     b.setAttribute("aria-pressed", String(+b.dataset.month === (tm.month || 0)));
@@ -807,6 +815,7 @@ async function refreshListening() {
   const mine = tmMine(tm.now);
   if (travels && mine && !(mine.all && mine.all.listens)) {  // nothing to travel through yet
     $("lt-empty").hidden = false; $("lt-stats").hidden = $("lt-body").hidden = true;
+    tm.drawn.machine = "";  // hidden, not gone: whoever's numbers come next are drawn, also the ones drawn last
     $("lt-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Listening's cog.";
   }
   // Kept up to date while it's on screen: Listening asks again as soon as a listen came in (watchPlaying), and both
@@ -859,7 +868,8 @@ $("tm-memory").addEventListener("change", async () => {
 // One listener for Listening, both parts of the Portal and the mixes: picked on any of them, it's theirs on all.
 function pickListener(user) {
   tm.user = pt.user = mx.user = user;
-  tm.year = tm.month = null; tm.picked = false; pt.data = mx.data = null;
+  tm.year = tm.month = null; tm.picked = false; pt.data = mx.data = null; mx.shows = "";
+  for (const id of ["tm-user", "lt-user", "pt-user", "mx-user"]) $(id).value = user;
   dropMixSettings();
   $("tm-import-user").value = user;
 }

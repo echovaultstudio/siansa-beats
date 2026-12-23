@@ -1,7 +1,8 @@
 // ---- mixes (0.53): made for a listener from their own listening ----
 // part and days: another part of the week than now's, to look at (null: now).
 // seen: the answers had in the last minutes by their address, so a time looked at before shows at once (0.89.1).
-// shows: the address whose answer the page shows, and the part and days it's of. now: the part it is now.
+// data: the answer a mix opens from, the Portal's too. shows: the address whose answer this page shows ("": none of the
+// chosen listener's), and of: the part and days it's of. now: the part it is now.
 const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0, seen: new Map(), shows: "", of: [null, null], parts: [], now: "", strip: "", again: 0};
 function mixesUrl() {
   const q = new URLSearchParams({tz: TM_ZONE});
@@ -20,13 +21,13 @@ async function refreshMixes(quiet) {
   const asked = ++mx.asked, url = mixesUrl(), had = !quiet && mixesHad(url);
   clearTimeout(mx.again);
   if (had) { showMixes(had, url); drawMixes(had); }  // shown at once, then made sure of
-  markMixes(!mx.data || mx.shows !== url);
+  markMixes(mx.shows !== url);
   let d;
   try { d = await askMixes(url); } catch (e) {
     if (asked !== mx.asked) return null;
-    if (mx.data) [mx.part, mx.days] = mx.of;  // the ones that are still shown
+    if (mx.shows) [mx.part, mx.days] = mx.of;  // the ones that are still shown
     markMixes(false);
-    if (!mx.data) loading("mx-loads", null);
+    if (!mx.shows) { loading("mx-loads", null); $("mx-based").textContent = ""; }
     $("mx-note").textContent = SILENT;
     return null;
   }
