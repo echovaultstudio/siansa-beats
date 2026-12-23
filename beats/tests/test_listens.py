@@ -813,10 +813,23 @@ class ACopyInTheApp(Fresh):
         self.assertEqual(len(joined["listens"]), 2)
         self.assertEqual(self.listens.since("eva")["taken_away"], 0)  # hers stay as they are
         self.listens.remove("max", "lastfm")  # none of those: nothing went
+        self.listens.rename("nobody", "max")  # a name with no listens: nothing came
         self.assertEqual(self.listens.since("max")["taken_away"], joined["taken_away"])
         self.listens.remove("max")
         self.assertNotEqual(self.listens.since("max")["taken_away"], joined["taken_away"])
         self.assertEqual(L.Listens(self.store).since("max")["taken_away"], self.listens.since("max")["taken_away"])  # kept over a restart
+
+
+    def test_two_that_go_at_once_are_both_counted(self):
+        users = [f"listener {n}" for n in range(12)]
+        for user in users:
+            self.listens.add(user, [self.row("2026-11-01T10:00:00")])
+        going = [threading.Thread(target=self.listens.remove, args=(user,)) for user in users]
+        for one in going:
+            one.start()
+        for one in going:
+            one.join()
+        self.assertEqual(self.store.setting("listens_taken_away"), {user: 1 for user in users})
 
 
 class Graphs(Fresh):

@@ -847,10 +847,11 @@ class Listens:
             return 0
         with self.store._write():
             moved = self.store.db.execute("UPDATE OR IGNORE listens SET user=? WHERE user=?", (new, old)).rowcount
-            self.store.db.execute("DELETE FROM listens WHERE user=?", (old,))  # the ones new had already
+            both = self.store.db.execute("DELETE FROM listens WHERE user=?", (old,)).rowcount  # the ones new had already
             self.store.db.execute("UPDATE OR IGNORE skips SET user=? WHERE user=?", (new, old))
             self.store.db.execute("DELETE FROM skips WHERE user=?", (old,))
-        self._took_away(old, new)
+            if moved or both:
+                self._took_away(old, new)
         relays = dict(self._relays())
         if old in relays:
             mine = relays.pop(old)
@@ -937,8 +938,9 @@ class Listens:
             else:
                 gone = self.store.db.execute("DELETE FROM listens WHERE user=?", (user,)).rowcount
                 self.store.db.execute("DELETE FROM skips WHERE user=?", (user,))  # the whole history: its skips too
+            if gone:
+                self._took_away(user)
         if gone:
-            self._took_away(user)
             self.changes += 1
             self._forget_kept()
         return gone
@@ -947,7 +949,8 @@ class Listens:
 
     def _took_away(self, *users):
         """Listens of ``users`` went, or came from another name: an app with a copy of theirs starts it again
-        (:meth:`since`, which only gives what was kept after the last one it has)."""
+        (:meth:`since`, which only gives what was kept after the last one it has). Called while they go, so both are
+        written or neither, and two that go at once are both counted."""
         counts = dict(self.store.setting("listens_taken_away") or {})
         for user in users:
             counts[user] = counts.get(user, 0) + 1
