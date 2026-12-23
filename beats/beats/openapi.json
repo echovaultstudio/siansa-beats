@@ -1865,6 +1865,121 @@
         }
       }
     },
+    "/api/v1/listens/since": {
+      "get": {
+        "summary": "A listener's listens one by one, for the copy an app keeps (1.4.6)",
+        "description": "In the order they were kept here, so what comes later (from other devices, or from a file with old listens) always follows the last one an app has. Ask again with after = the last next while more is true. When taken_away isn't what it was, listens were removed or joined to another name's: start the copy again from after = 0.",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The number of the last listen the app has; 0 for all of them",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5000,
+              "default": 1000
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The listens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "string"
+                    },
+                    "listens": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "n": {
+                            "type": "integer",
+                            "description": "Its number here"
+                          },
+                          "at": {
+                            "type": "integer",
+                            "description": "When it started, in seconds since 1970"
+                          },
+                          "artist": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "album": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "duration": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "The song's length in seconds, when it's known"
+                          },
+                          "id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The song's id on the named server; null when that server hasn't it"
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "type": "integer",
+                      "description": "What to ask on after"
+                    },
+                    "more": {
+                      "type": "boolean",
+                      "description": "Whether there are more now"
+                    },
+                    "taken_away": {
+                      "type": "integer",
+                      "description": "A count that moves when listens were removed or joined to another name's"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something was missing or wrong: {\"error\": why}"
+          },
+          "401": {
+            "description": "The password or API key is needed"
+          }
+        }
+      }
+    },
     "/api/v1/portal": {
       "get": {
         "summary": "The Portal (1.3): a stretch of a listener's listening as things to play",
