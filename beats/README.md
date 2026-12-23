@@ -343,6 +343,12 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**Covers without a colour over them (1.4.3).** The Siansa app paints all its cards itself, so it can now ask for a mix's
+pictures alone, `api/mixes/cover/<key>?name=0&colour=none`: the artist of **Made for you** without the colour that ran
+into the photo, the three covers of **For now** with plain dark lines between them, and the discs of **Your sound** on a
+plain grey, in the same places at every size. The page's own covers look as before. Covers are drawn anew once after the
+update.
+
 **What's playing in Navidrome shows (1.4.2).** A song playing in an app that sends its listens to the ListenBrainz
 address (Navidrome, Pano Scrobbler and the others) shows under Playing now in Listening while it plays, and is told to
 the listener's Last.fm, as the Siansa app's is. Before, nothing showed until the song counted as a listen. The first
