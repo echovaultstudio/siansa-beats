@@ -56,8 +56,9 @@ function drawPortal(d) {
   $("pt-ranges").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === d.range)));
   const any = d.sides.length || d.heading || d.forgotten || d.times.length || d.charts.length || d.then_now.length || d.map.points.length >= 3 || pt.daily.length;
   $("pt-sub").textContent = any ? `Mixes made from ${PT_RANGE_SAID[d.range]}, new each day. The Siansa app shows them under Portal.` : "";
-  $("pt-empty").hidden = !!any;  // On this day needs no song's sound: it can be here with this said above it
-  $("pt-empty").textContent = !d.songs ? "No song's sound is known yet. The Portal comes once your music is analysed." :
+  // On this day needs no song's sound: with it alone this says why the rest isn't there, above it.
+  $("pt-empty").hidden = !!any;
+  $("pt-empty").textContent = !d.songs ? `No song's sound is known yet. ${pt.onDay.length ? "The rest of the Portal" : "The Portal"} comes once your music is analysed.` :
     d.listens ? `Not enough was played in ${PT_RANGE_SAID[d.range]} yet. Try a longer stretch.` :
     "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Listening's cog.";
   $("pt-body").hidden = !any && !pt.onDay.length;
