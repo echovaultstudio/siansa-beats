@@ -64,6 +64,7 @@ WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
 FIRST_YEAR = 2002  # Last.fm started counting then: a listen from before is a broken date
+PLAYING_GRACE = 10  # seconds a song still shows as playing after its length: for a slow start or a short pause
 TYPICAL_SECONDS = 210  # a listen whose song's length nothing says
 
 
@@ -847,10 +848,11 @@ class Listens:
         return moved
 
     def now_playing(self, user):
-        """What's playing for ``user``, while it can still be: said within the song's length (10 minutes without)."""
+        """What's playing for ``user``, while it can still be: said within the song's length (10 minutes without one)
+        and :data:`PLAYING_GRACE`. No tool says when a song was stopped."""
         user = self.who(user)
         playing = self.playing.get(user)
-        if playing and self.now() - playing["at"] <= (playing.get("duration") or 600) + 30:
+        if playing and self.now() - playing["at"] <= (playing.get("duration") or 600) + PLAYING_GRACE:
             return playing
         return None
 

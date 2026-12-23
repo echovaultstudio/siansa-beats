@@ -271,7 +271,14 @@ class History(unittest.TestCase):
         self.assertTrue(self.listens.set_playing("max", {"artist": "Moby", "title": "Honey", "duration": 200}))
         self.assertFalse(self.listens.set_playing("max", {"artist": "", "title": "Honey"}))
         self.assertEqual(self.listens.now_playing("max")["title"], "Honey")
-        self.now += 300
+        self.now += 209
+        self.assertEqual(self.listens.now_playing("max")["title"], "Honey")
+        self.now += 2  # 11 seconds past its length
+        self.assertIsNone(self.listens.now_playing("max"))
+        self.listens.set_playing("max", {"artist": "Moby", "title": "Porcelain"})  # its length isn't said: 10 minutes
+        self.now += 609
+        self.assertEqual(self.listens.now_playing("max")["title"], "Porcelain")
+        self.now += 2
         self.assertIsNone(self.listens.now_playing("max"))
 
     def connect(self):
