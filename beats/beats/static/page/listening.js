@@ -449,15 +449,11 @@ document.querySelectorAll("[data-lines]").forEach((b) => b.addEventListener("cli
 const LT_GRAPHS = {when: "When", clock: "Listening clock", week: "Through the week", genres: "Genres", decades: "Music by decade"};
 function drawMachine(d) {
   const all = d.all || {}, t = d.totals;
-  $("tm-years").innerHTML = `<button type="button" data-year="" aria-pressed="${!d.period.year}">All time</button>` +
-    (d.years || []).slice().reverse().map((y) => `<button type="button" data-year="${y.year}" aria-pressed="${d.period.year === y.year}" title="${lxPlays(y.listens)}">${y.year}</button>`).join("");
-  $("tm-years").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => tmGo(+b.dataset.year || null, null)));
-  $("tm-months").hidden = !d.period.year;
-  if (d.period.year) {
-    $("tm-months").innerHTML = `<button type="button" data-month="" aria-pressed="${!d.period.month}">Whole year</button>` +
-      TM_MONTHS.map((m, i) => `<button type="button" data-month="${i + 1}" class="${d.months[i] ? "" : "empty"}" aria-pressed="${d.period.month === i + 1}" title="${lxPlays(d.months[i])}">${m}</button>`).join("");
-    $("tm-months").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => tmGo(d.period.year, +b.dataset.month || null)));
-  }
+  // The years and months are written once, then only marked: the one pressed keeps the focus.
+  const years = '<button type="button" data-year="">All time</button>' +
+    (d.years || []).slice().reverse().map((y) => `<button type="button" data-year="${y.year}" title="${lxPlays(y.listens)}">${y.year}</button>`).join("");
+  if (years !== tm.years) $("tm-years").innerHTML = tm.years = years;
+  if (!$("tm-months").children.length) $("tm-months").innerHTML = ["Whole year", ...TM_MONTHS].map((m, i) => `<button type="button" data-month="${i || ""}">${m}</button>`).join("");
   $("lt-empty").hidden = !!t.listens || !all.listens;
   $("lt-empty").textContent = `Nothing was played in ${d.period.label}.`;
   $("lt-stats").hidden = $("lt-body").hidden = !t.listens;
@@ -483,6 +479,9 @@ function drawMachine(d) {
   else lxDecades("lt-graph", d.decades || [], "lt-graph-note", t.listens);
 }
 
+$("tm-years").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) tmGo(+b.dataset.year || null, null); });
+$("tm-months").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) tmGo(tm.year, +b.dataset.month || null); });
+
 // ---- an artist's page ----
 const ar = {name: null};
 function artistHref(name) { return "#artist=" + encodeURIComponent(name); }
@@ -500,11 +499,11 @@ document.addEventListener("keydown", (e) => {
 });
 $("ar-back").addEventListener("click", () => { if (history.length > 1 && document.referrer !== "") history.back(); else location.hash = "#listening"; });
 async function openArtist(name) {
+  if (name !== ar.name) $("ar-face").innerHTML = "";  // the picture is the last one's
   ar.name = name;
   $("ar-name").textContent = name;
   $("ar-kicker").textContent = "Artist";
   $("ar-sub").textContent = NBSP;
-  $("ar-loads").hidden = false;
   loading("ar-loads", `Working out your plays of ${name}…`);
   $("page-name").textContent = "Listening · " + name;
   document.title = `${name} · Siansa Beats`;
@@ -515,8 +514,9 @@ async function openArtist(name) {
   try { d = await api("api/listens/artist?" + q); }
   catch (e) {
     if (ar.name !== name) return;
-    $("ar-sub").textContent = e.message; $("ar-face").innerHTML = "";
-    $("ar-loads").hidden = true;  // what's in it is another artist's, or nothing
+    $("ar-face").innerHTML = "";
+    $("ar-sub").textContent = e.message;
+    loading("ar-loads", null);
     return;
   }
   if (ar.name !== name) return;  // another artist was opened meanwhile
@@ -620,9 +620,11 @@ function drawCommon(d) {
       (lf.turned_away ? `, ${num(lf.turned_away)} not taken (too old, or turned away)` : "") + (lf.error ? `. ${lf.error}` : ".")
     : `Send ${d.user ? d.user + "'s" : "this listener's"} new listens on to a Last.fm account, as they come in. Listens from a file aren't sent.`;
 }
+// An answer had before counts while it's the chosen listener's.
+const tmMine = (d) => d && (tm.user == null || d.user === tm.user) ? d : null;
 // The big heading: what the part shown is about, with its most played artist faint behind.
 function drawHero() {
-  const d = tm.now, all = (d && d.all) || {}, tab = tm.tab;
+  const d = tmMine(tm.now), all = (d && d.all) || {}, tab = tm.tab;
   const shown = tab === "profile" ? null : d;
   let kicker = "Listening", label = "Listening", sub = NBSP, face = null;
   if (d && !all.listens) sub = "No listens yet.";
@@ -632,7 +634,7 @@ function drawHero() {
     if (d) sub = `${lxPlays(d.totals.listens)} · ${tmHours(d.totals.seconds)} hours so far`;
   } else if (tab === "profile") {
     kicker = "My listening profile"; label = "How you listen";
-    const p = tm.profile;
+    const p = tmMine(tm.profile);
     sub = p && p.totals.listens ? `${lxPlays(p.totals.listens)} since ${new Date(p.totals.first * 1000).toLocaleDateString(undefined, {month: "long", year: "numeric"})}` : NBSP;
     face = p && (p.artists.find((a) => a.face) || {}).face;
   } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories and Last.fm"; }
@@ -645,16 +647,18 @@ function drawHero() {
   // The picture's whole address: one written short would be looked for beside the styles file that uses --face (0.99).
   document.querySelector('[data-view="listening"] .tm-hero').style.setProperty("--face", face ? `url("${new URL(artUrl("artist", face, 640), document.baseURI).href}")` : "none");
 }
-// The Time Machine's own heading (the Portal's second part): the period travelled to, and how much was played in it.
+// The Time Machine's own heading (the Portal's second part): the period travelled to, at once, and how much was played
+// in it once that's there.
 function drawMachineHead() {
-  const d = tm.now, all = (d && d.all) || {}, got = tm.data;
-  $("lt-label").textContent = got ? got.period.label : "Time Machine";
-  $("lt-sub").textContent = d && !all.listens ? "No listens yet." : got ? (got.totals.listens ? `${lxPlays(got.totals.listens)} · ${tmHours(got.totals.seconds)} hours` : "Nothing played") +
+  const d = tmMine(tm.now), all = (d && d.all) || {}, nothing = d && !all.listens, got = tmMine(TM_PARTS.machine.had());
+  const label = nothing ? "Time Machine" : tmLabel(tm.year, tm.month);
+  $("lt-label").textContent = label;
+  $("lt-sub").textContent = nothing ? "No listens yet." : got ? (got.totals.listens ? `${lxPlays(got.totals.listens)} · ${tmHours(got.totals.seconds)} hours` : "Nothing played") +
     (got.period.year || !all.first ? "" : ` · since ${new Date(all.first * 1000).toLocaleDateString(undefined, {year: "numeric", month: "long"})}`) : NBSP;
-  if (currentView === "machine") $("page-name").textContent = `Portal · ${got ? got.period.label : "Time Machine"}`;
+  if (currentView === "machine") $("page-name").textContent = `Portal · ${label}`;
 }
 function drawShown() {
-  const all = (tm.now && tm.now.all) || {}, nothing = tm.now && !all.listens;
+  const d = tmMine(tm.now), nothing = d && !(d.all && d.all.listens);
   drawMachineHead();
   $("tm-empty").hidden = !nothing || tm.tab === "settings";
   $("tm-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under the cog at the top.";
@@ -674,11 +678,16 @@ function tmAgo(at) {
   if (s < 172800) return "yesterday";
   return new Date(at * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: s > 300 * 86400 ? "numeric" : undefined});
 }
-// The year and the month travelled to are marked, and named above, at once: their numbers follow (1.4.5).
-function markPeriod(waits) {
-  if (waits) { $("lt-label").textContent = tmLabel(tm.year, tm.month); $("lt-sub").textContent = NBSP; }
-  for (const [id, key, on] of [["tm-years", "year", tm.year], ["tm-months", "month", tm.month]]) {
-    for (const b of $(id).querySelectorAll("button")) b.setAttribute("aria-pressed", String(+b.dataset[key] === (on || 0)));
+// The year and the month travelled to are marked at once: their numbers follow (1.4.5). Which of its months have nothing
+// is known once they're there.
+function markPeriod() {
+  const got = tmMine(tm.data), months = got && got.period.year === tm.year ? got.months : null;
+  for (const b of $("tm-years").querySelectorAll("button")) b.setAttribute("aria-pressed", String(+b.dataset.year === (tm.year || 0)));
+  for (const b of $("tm-months").querySelectorAll("button")) {
+    const plays = months && b.dataset.month ? months[b.dataset.month - 1] || 0 : null;
+    b.setAttribute("aria-pressed", String(+b.dataset.month === (tm.month || 0)));
+    b.classList.toggle("empty", plays === 0);
+    b.title = plays === null ? "" : lxPlays(plays);
   }
   $("tm-months").hidden = !tm.year || !$("tm-months").children.length;
 }
@@ -731,19 +740,20 @@ function drawImport(state) {
     try { const now = await api("api/listens/import"); if (now.running) drawImport(now); else void refreshListening(); } catch (e) { drawImport({...state, running: false, error: e.message}); }
   }, 1000);
 }
-// The parts of a listener's history. Each: the box it's in, what's said while it's worked out, what it had last, what it
-// asks for of its own beside this month's numbers, and what it does with the answer.
+// The parts of a listener's history. Each: the box it's in, the line above it (that says it when no answer came), what's
+// said while it's worked out, what it had last, what it asks for of its own beside this month's numbers, and what it
+// does with the answer.
 const TM_PARTS = {
-  month: {box: "lm-loads", said: () => "Working out this month…", had: () => tm.now},
-  profile: {box: "lp-loads", said: () => "Working out how you listen…", had: () => tm.profile, asks: () => ["api/listens/profile"],
+  month: {box: "lm-loads", line: "tm-sub", said: () => "Working out this month…", had: () => tm.now},
+  profile: {box: "lp-loads", line: "tm-sub", said: () => "Working out how you listen…", had: () => tm.profile, asks: () => ["api/listens/profile"],
     got: (p) => { tm.profile = p; tmDraw("profile", [p.user, p.totals, p.months.length && p.months[p.months.length - 1]], () => drawProfile(p)); }},
-  discover: {box: "dv-loads", said: () => "Looking up what you don't have yet…", had: () => tm.discover, asks: () => ["api/discover"],
+  discover: {box: "dv-loads", line: "dv-state", said: () => "Working out what you don't have yet…", had: () => tm.discover, asks: () => ["api/discover"],
     got: (p) => { tm.discover = p; drawDiscover(); }, always: true},
-  settings: {},
-  machine: {box: "lt-loads", said: () => `Working out ${tm.year ? tmLabel(tm.year, tm.month) : "all your listening"}…`,
+  settings: {box: "ls-loads", line: "tm-sub", said: () => "Reading the settings…", had: () => tm.now, always: true},
+  machine: {box: "lt-loads", line: "lt-sub", said: () => `Working out ${tm.year ? tmLabel(tm.year, tm.month) : "all your listening"}…`,
     had: () => tm.data && tm.data.period.year === tm.year && tm.data.period.month === tm.month && tm.data,
     asks: () => ["api/listens", {...(tm.year && {year: tm.year}), ...(tm.month && {month: tm.month})}],
-    got: (p) => { tm.data = p; tmDraw("machine", [p.user, p.period, p.totals, p.top, p.genres], () => drawMachine(p)); }},
+    got: (p) => { tm.data = p; tmDraw("machine", [p.user, p.period, p.totals, p.top, p.genres], () => drawMachine(p)); markPeriod(); }},
 };
 // Drawn again only when something of it changed: the same answer leaves every picture where it is.
 function tmDraw(part, of, draw) {
@@ -760,10 +770,15 @@ async function refreshListening() {
   clearTimeout(tm.refresh);
   const seq = tm.seq = (tm.seq || 0) + 1, now = new Date(), travels = currentView === "machine", part = TM_PARTS[travels ? "machine" : tm.tab];
   if (travels && !tm.picked) { const back = new Date(now.getFullYear(), now.getMonth() - 1, 1); tm.year = back.getFullYear(); tm.month = back.getMonth() + 1; }
-  if (!tm.now) drawShown();  // the part kept from the last visit, before its numbers
-  const had = part.box && part.had(), waits = part.box && !(had && (tm.user == null || had.user === tm.user));
-  if (part.box) loading(part.box, waits ? part.said() : "");
-  if (travels) markPeriod(waits);
+  // Waited for when this part has nothing of this listener's yet, except where it's known that they have no listens.
+  const known = tmMine(tm.now), waits = !tmMine(part.had()) && (part.always || !known || !!(known.all && known.all.listens));
+  let failed = false;
+  if (waits) {  // the heading is the new part's, period's or listener's at once
+    drawShown();
+    if (part.line === "dv-state") $("dv-state").textContent = NBSP;
+  }
+  loading(part.box, waits ? part.said() : "");
+  if (travels) { markPeriod(); drawMachineHead(); }
   tm.asking = true;
   try {
     // This month always: it says who's listening, what's playing and the last listens, for every part. The part's own
@@ -782,12 +797,15 @@ async function refreshListening() {
     drawShown();
   } catch (e) {
     if (seq !== tm.seq) return;
-    if (travels) drawMachineHead();  // of the period that's still shown
-    $(travels ? "lt-sub" : "tm-sub").textContent = e.message;
+    const still = travels && tmMine(tm.data);
+    if (still) { [tm.year, tm.month] = [still.period.year, still.period.month]; markPeriod(); drawMachineHead(); }  // the period that's still shown
+    $(part.line).textContent = e.message;
+    failed = true;
   }
   tm.asking = false;
-  if (part.box) loading(part.box, "");
-  if (travels && tm.now && tm.now.all && !tm.now.all.listens) {  // nothing to travel through yet
+  loading(part.box, failed && !tmMine(part.had()) ? null : "");
+  const mine = tmMine(tm.now);
+  if (travels && mine && !(mine.all && mine.all.listens)) {  // nothing to travel through yet
     $("lt-empty").hidden = false; $("lt-stats").hidden = $("lt-body").hidden = true;
     $("lt-empty").textContent = "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Listening's cog.";
   }

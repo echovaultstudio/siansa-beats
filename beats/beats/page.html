@@ -16,7 +16,7 @@
     <span class="page-name" id="page-name"></span>
     <div class="status">
       <button class="status-button" id="status-button" aria-haspopup="true" aria-expanded="false" aria-controls="status-panel">
-        <span class="dot" id="status-dot"></span><span class="label" id="status-label">Connecting…</span><span class="caret" aria-hidden="true">▾</span>
+        <span class="dot" id="status-dot"></span><span class="label" id="status-label"></span><span class="caret" aria-hidden="true">▾</span>
       </button>
       <div class="status-panel" id="status-panel" role="dialog" aria-label="Connections and the model" hidden>
         <div id="status-rows" aria-live="polite"></div>
@@ -594,7 +594,8 @@
       </div>
 
       <!-- What Listening is set up with, in one place (0.47): who the listeners are, files brought in, Last.fm. -->
-      <div class="tm-panel" data-tab="settings" hidden>
+      <div class="tm-panel loads" data-tab="settings" id="ls-loads" hidden>
+        <div class="card loading" role="status"></div>
         <div class="card">
           <h3>Listeners</h3>
           <p class="sub">Every name the app scrobbles as, or a file was brought in for, has a history of its own. Two that are one person's can be joined: a listen both have is kept once.</p>

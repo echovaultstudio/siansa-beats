@@ -22,19 +22,21 @@ function forServer(path) {
 let signingOut = false, asking = 0;  // asking: how many questions have no answer yet
 // A question that never gets its answer (the service was restarted, a phone changed networks) is given up after a
 // minute, or the patience given (1.4.5): what's asked every few seconds waited for it for good, until the page was
-// loaded again.
+// loaded again. No answer is said in these words, not in the browser's ("Failed to fetch").
+const SILENT = "Siansa Beats isn't answering; try again shortly.";
 async function api(path, {patience = 60000, ...options} = {}) {
   const reads = !options.method || options.method === "GET";
+  let r, body;
   asking += 1;
   try {
-    const r = await fetch(forServer(path), {headers: {"Content-Type": "application/json"},
+    r = await fetch(forServer(path), {headers: {"Content-Type": "application/json"},
       ...(reads && AbortSignal.timeout ? {signal: AbortSignal.timeout(patience)} : {}), ...options});
-    const body = r.headers.get("Content-Type")?.includes("json") ? await r.json() : await r.text();
-    // Signed out (the session ended, or the password changed elsewhere): the sign-in page takes over.
-    if (r.status === 401 && !signingOut) { signingOut = true; location.reload(); }
-    if (!r.ok) throw new Error(body?.error || r.statusText);
-    return body;
-  } finally { asking -= 1; }
+    body = r.headers.get("Content-Type")?.includes("json") ? await r.json() : await r.text();
+  } catch (e) { throw new Error(SILENT, {cause: e}); } finally { asking -= 1; }
+  // Signed out (the session ended, or the password changed elsewhere): the sign-in page takes over.
+  if (r.status === 401 && !signingOut) { signingOut = true; location.reload(); }
+  if (!r.ok) throw new Error(body?.error || r.statusText);
+  return body;
 }
 // What the page being opened doesn't ask for itself is asked after it has its answers, or has waited 3 s for them, one
 // thing after the other (1.4.5). A browser asks a service six things at a time, and opening any page asked a dozen, its
@@ -47,13 +49,14 @@ async function askAfterwards(works) {
   }
 }
 // The numbers of the box `id` are on their way (1.4.5): its sign says `words` beside the turning ring, over what the box
-// showed until then, which fades and can't be pressed. "" once they've come. The styles hold both back for a moment,
-// so a quick answer doesn't flash.
+// showed until then, which fades and can't be pressed. "" once they've come; null when they didn't, and what the box has
+// isn't theirs: it shows nothing. The styles hold the sign back for a moment, so a quick answer doesn't flash.
 function loading(id, words) {
   const box = $(id), sign = box.querySelector(".loading");
   box.classList.toggle("waiting", !!words);
+  box.classList.toggle("bare", words === null);
   for (const part of box.children) if (part !== sign) part.inert = !!words;
-  if (sign.textContent !== words) sign.innerHTML = words && `<span class="spinner" aria-hidden="true"></span><span>${esc(words)}</span>`;
+  if (sign.textContent !== (words || "")) sign.innerHTML = words ? `<span class="spinner" aria-hidden="true"></span><span>${esc(words)}</span>` : "";
 }
 const NBSP = "\u00a0";  // in a line whose words aren't known yet, so it keeps its height
 // An error stays until it's closed (or the same action works next time); the page's refresh never clears it.
@@ -124,7 +127,7 @@ async function refreshStatus() {
   } catch (e) {
     // The chosen server was taken away (on another device): back to the default one.
     if (server && /No server/.test(e.message)) { chooseServer(null); return; }
-    offline("The service doesn't answer: " + e.message); return;
+    offline(e.message === SILENT ? SILENT : "The service doesn't answer: " + e.message); return;
   }
   const s = status, c = s.counts, total = c.songs || 0;
   drawServers(s);

@@ -1,7 +1,7 @@
 /* ---- 1.3: the Portal. Your Sound (the daily mixes, the sides, the sound map, where the listening is heading, then and
    now, forgotten favourites, the times of the week, the charts) and the Time Machine. The design set's web values:
    corners 8 / 16 / 999 px, text 1 / 0.875 / 0.75 rem, spacing 4 / 8 / 12 / 16 / 24 px. ---- */
-.pt-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.pt-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; min-width: 0; }
 .pt-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .pt-picks .tm-who { margin-top: 0; }
 .pt-body, .pt-machine { display: grid; gap: 16px; min-width: 0; }

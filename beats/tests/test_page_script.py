@@ -98,7 +98,7 @@ class ListeningTabsTest(unittest.TestCase):
         hero = page[page.index('<div class="tm-hero">'):page.index('<div class="tm-tabs"')]
         self.assertIn('id="tm-cog"', hero)
         self.assertIn('aria-label="Listening settings"', hero)
-        self.assertIn('<div class="tm-panel" data-tab="settings"', page)  # the settings themselves are still there
+        self.assertIn('<div class="tm-panel loads" data-tab="settings"', page)  # the settings themselves are still there
         self.assertIn('tmTab(tm.tab === "settings" ? (tm.before || "month") : "settings")', page)
 
 
@@ -110,7 +110,7 @@ class LoadingSignTest(unittest.TestCase):
     def test_every_box_that_waits_has_the_sign_first_and_the_script_shows_it(self):
         page = web.whole("page")
         boxes = re.findall(r'<div class="(?:tm-panel )?loads"[^>]*? id="([\w-]+)"[^>]*>\s*<div class="card loading" role="status"></div>', page)
-        self.assertEqual(boxes, ["mx-loads", "pt-loads", "lt-loads", "dv-loads", "lm-loads", "lp-loads", "ar-loads"])
+        self.assertEqual(boxes, ["mx-loads", "pt-loads", "lt-loads", "dv-loads", "lm-loads", "lp-loads", "ls-loads", "ar-loads"])
         self.assertEqual((page.count('class="card loading"'), len(re.findall(r'class="[^"]*\bloads\b', page))), (len(boxes), len(boxes)))
         script = "\n".join(_scripts(page))
         for box in boxes:

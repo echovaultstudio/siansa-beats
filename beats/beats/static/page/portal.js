@@ -23,7 +23,10 @@ async function refreshPortal() {
   try {
     [d, mixes] = await Promise.all([api("api/portal?" + q), daily]);
   } catch (e) {
-    if (asked === pt.asked) { loading("pt-loads", ""); $("pt-sub").textContent = "Siansa Beats isn't answering; try again shortly."; }
+    if (asked !== pt.asked) return null;
+    if (pt.data) drawPortalRange(pt.range = pt.data.range);  // the one that's still shown
+    loading("pt-loads", pt.data ? "" : null);
+    $("pt-sub").textContent = SILENT;
     return null;
   }
   if (asked !== pt.asked) return null;
@@ -63,7 +66,7 @@ function drawPortal(d) {
   $("pt-user").innerHTML = users.map((u) => `<option value="${esc(u)}"${u === d.user ? " selected" : ""}>${esc(u || "No name")}</option>`).join("");
   drawPortalRange(d.range);
   const any = d.sides.length || d.heading || d.forgotten || d.times.length || d.charts.length || d.then_now.length || d.map.points.length >= 3 || pt.daily.length;
-  $("pt-sub").textContent = any ? ptSaid(d.range) : "";
+  $("pt-sub").textContent = ptSaid(d.range);
   $("pt-empty").hidden = !!any;
   $("pt-empty").textContent = !d.songs ? "No song's sound is known yet. The Portal comes once your music is analysed." :
     d.listens ? `Not enough was played in ${PT_RANGE_SAID[d.range]} yet. Try a longer stretch.` :

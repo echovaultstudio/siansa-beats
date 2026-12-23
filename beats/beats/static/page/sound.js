@@ -80,7 +80,7 @@ async function openTrait(line, more) {
   const asked = ++trait.asked, order = trait.order;
   let got;
   try { got = await api(`api/voice/songs?line=${line}&order=${order}&limit=${TRAIT_STEP}&offset=${trait.rows.length}`); } catch (e) {
-    if (asked === trait.asked) $("t-sub").textContent = "Siansa Beats isn't answering; try again shortly.";
+    if (asked === trait.asked) $("t-sub").textContent = SILENT;
     return;
   }
   if (asked !== trait.asked) return;  // another line or order was asked for meanwhile

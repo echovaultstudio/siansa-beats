@@ -350,11 +350,14 @@ the libraries, the style models) once that's there. The **Portal** of each stret
 at it, and made again behind the one you see when your listening has grown; making one is quicker too (on 47,700 songs and
 69,000 listens: 0.3 s instead of 2.3 for all time, 0.2 s instead of 0.9 for the last year). While a page's numbers are
 being worked out, a sign at the top of them says what it is, with the last ones faded under it: on the Portal, the Time
-Machine, Listening, My profile, Discover, Mixes and an artist's page. And **similar artists and albums**, which the Siansa
-app asks for, are answered in 0.03 s instead of 3.5 while songs are analysed: with each analysed song, the sound of the
-whole library was read again and every list made anew at the next ask; now the song is added to what's there. The
-Overview's counts are worked out less often during an analysis, so they no longer hold the rest up: on a big library
-they can be half a minute behind. For apps: `GET /api/listens/now` says what's playing for each listener.
+Machine, Listening with its settings, My profile, Discover, Mixes and an artist's page. When no answer comes, the page
+goes back to the numbers it has and says so. In the Time Machine, a month tapped while its year is still being worked out
+is that year's (it was the former one's), and a long listener's name no longer makes the page wider than a phone. And
+**similar artists and albums**, which the Siansa app asks for, are answered in 0.03 s instead of 3.5 while songs are
+analysed: with each analysed song, the sound of the whole library was read again and every list made anew at the next
+ask; now the song is added to what's there. The Overview's counts are worked out less often during an analysis, so they
+no longer hold the rest up: on a big library they can be half a minute behind. For apps: `GET /api/listens/now` says
+what's playing for each listener.
 
 **A song leaves Playing now sooner (1.4.4).** It goes 10 seconds after the song's length instead of 30 (after 10 minutes
 and 10 seconds when the app doesn't say how long the song is). A song stopped halfway still shows until then: scrobbling

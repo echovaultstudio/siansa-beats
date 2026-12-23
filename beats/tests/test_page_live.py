@@ -15,6 +15,9 @@ sys.path.insert(0, HERE)
 from beats import web  # noqa: E402
 from test_page_script import _scripts  # noqa: E402
 
+SILENT = "Siansa Beats isn't answering; try again shortly."
+NBSP = "\u00a0"
+
 # What the service says in every test, unless the test says otherwise: a listener with a history, nothing playing.
 SERVICE = """
 const listens = (changes, plays) => ({user: "max", changes, all: {listens: plays, first: 1700000000}, playing: [], recent: [], importing: {},
@@ -197,9 +200,106 @@ return {seen, mixes: count("api/mixes")};
             {"says": "Working out the last year…", **waits, "marked": "year"},
             {"says": "Working out all your listening…", **waits, "marked": "all"},
             {**nothing, "marked": "all"},
-            {**nothing, "marked": "90", "note": "Siansa Beats isn't answering; try again shortly."},
+            {**nothing, "marked": "all", "note": SILENT},  # no answer: the one there was stays, marked as what it is
         ])
         self.assertEqual(got["mixes"], 1)  # the daily mixes are the same for every stretch
+
+    def test_a_month_pressed_while_a_year_is_on_its_way_is_that_years(self):
+        """It opened the month of the year that was still shown."""
+        got = self.steps("""
+answer["api/listens"] = (address) => {
+  const q = new URL(address, "http://beats/").searchParams, year = +q.get("year") || null, month = +q.get("month") || null;
+  return {...listens(1, 10), period: {year, month, label: "?"}, months: year === 2026 ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 6] : [0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0]};
+};
+const buttons = (id, key, values) => at(id).all = at(id).children = values.map((value) => Object.assign(at(id + value), {dataset: {[key]: String(value)}}));
+buttons("tm-years", "year", ["", 2026, 2024]); buttons("tm-months", "month", ["", 3, 11]);
+const press = (id, value) => { for (const work of at(id).on.click) work({target: {closest: () => at(id + value)}}); };
+const marked = () => ["tm-years", "tm-months"].map((id) => at(id).all.filter((b) => b.attrs["aria-pressed"] === "true").map((b) => Object.values(b.dataset)[0]).join());
+const pale = () => at("tm-months").all.filter((b) => b.classList.contains("empty")).map((b) => b.dataset.month).join();
+const looks = () => [at("lt-label").textContent, ...marked(), pale(), at("lt-sub").textContent, at("page-name").textContent];
+await open("#machine"); await pass(1000);
+const seen = [looks()];
+slow["api/listens"] = 1000;
+press("tm-years", 2024); seen.push(looks());  // which of its months have nothing isn't known yet
+press("tm-months", 3); seen.push(looks());
+await pass(1500); seen.push(looks());
+delete answer["api/listens"];
+press("tm-years", 2026); await pass(1500); seen.push(looks());
+return seen;
+""")
+        march = ["March 2024", "2024", "3", "11", "10 plays · 2.0 hours", "Portal · March 2024"]
+        self.assertEqual(got, [
+            ["November 2026", "2026", "11", "3", "10 plays · 2.0 hours", "Portal · November 2026"],
+            ["2024", "2024", "", "", NBSP, "Portal · 2024"],
+            ["March 2024", "2024", "3", "", NBSP, "Portal · March 2024"],
+            march,
+            [*march[:4], SILENT, march[5]],  # no answer: the month there was stays, named and marked as what it is
+        ])
+
+    def test_another_listeners_numbers_are_never_the_chosen_ones(self):
+        got = self.steps("""
+answer["api/listens"] = (address) => {
+  const user = new URL(address, "http://beats/").searchParams.get("user") || "max";
+  if (user === "anna") throw new TypeError("Failed to fetch");
+  return {...listens(1, user === "max" ? 10 : 2), user};
+};
+const box = at("lm-loads"), sign = box.querySelector(".loading");
+const looks = () => [at("tm-sub").textContent, sign.textContent, box.classList.contains("bare")];
+const pick = async (user) => { at("tm-user").value = user; for (const work of at("tm-user").on.change) work({}); };
+await open("#listening"); await pass(1000);
+const seen = [looks()];
+slow["api/listens"] = 1000;
+for (const user of ["johanna", "anna", "max"]) { await pick(user); seen.push(looks()); await pass(1500); seen.push(looks()); }
+return seen;
+""")
+        waits = [NBSP, "Working out this month…", False]
+        self.assertEqual(got, [["10 plays · 2.0 hours so far", "", False], waits, ["2 plays · 2.0 hours so far", "", False],
+                               waits, [SILENT, "", True], waits, ["10 plays · 2.0 hours so far", "", False]])
+
+    def test_nothing_is_waited_for_once_its_known_that_there_are_no_listens(self):
+        got = self.steps("""
+answer["api/listens"] = listens(1, 0);
+const sign = at("lt-loads").querySelector(".loading"), seen = [];
+await open("#machine"); await pass(1000);
+slow["api/listens"] = 1000;
+for (let s = 0; s < 70; s++) { await pass(1000); seen.push([at("lt-label").textContent, at("lt-sub").textContent, sign.textContent].join("|")); }
+return [count("api/listens"), [...new Set(seen)], at("lt-empty").hidden];
+""")
+        self.assertEqual(got, [4, ["Time Machine|No listens yet.|"], False])  # asked twice, for two periods each
+
+    def test_a_time_of_day_is_named_at_once_and_the_one_there_was_stays_without_an_answer(self):
+        got = self.steps("""
+const said = {early: "early morning", evening: "evening"};
+const parts = Object.entries(said).map(([key, name]) => ({key, said: name, hours: "05:00–09:00"}));
+answer["api/mixes"] = (address) => {
+  const part = new URL(address, "http://beats/").searchParams.get("part") || "evening";
+  return {user: "max", part, days: "weekdays", said: said[part], based: `From the ${part}.`, parts, shelves: [{key: "now", note: `Note on the ${part}`, mixes: []}]};
+};
+quiet.push("loadMixSettings");
+at("mx-parts").all = ["", "early", "evening"].map((part) => Object.assign(at("part-" + part), {dataset: {part}}));
+at("mx-days").all = ["weekdays", "weekend"].map((days) => Object.assign(at("days-" + days), {dataset: {days}}));
+const press = (id, button) => { for (const work of at(id).on.click) work({target: {closest: () => at(button)}}); };
+const marked = (id) => at(id).all.filter((b) => b.attrs["aria-pressed"] === "true").map((b) => Object.values(b.dataset)[0]).join();
+const looks = () => [at("mx-title").textContent, marked("mx-parts"), at("mx-days").hidden ? "" : marked("mx-days"), at("mx-loads").querySelector(".loading").textContent,
+  at("mx-note").classList.contains("unsaid") ? "" : at("mx-note").textContent];
+await open("#mixes"); await pass(1000);
+const seen = [looks()];
+slow["api/mixes"] = 1000;
+press("mx-parts", "part-early"); seen.push(looks());
+await pass(1500); seen.push(looks());
+delete answer["api/mixes"];
+press("mx-days", "days-weekend"); seen.push(looks());
+await pass(1500); seen.push(looks());
+return seen;
+""")
+        making = "Making your mixes…"
+        self.assertEqual(got, [
+            ["Your evening", "", "", "", "Note on the evening"],
+            ["Your early morning", "early", "weekdays", making, ""],
+            ["Your early morning", "early", "weekdays", "", "Note on the early"],
+            ["Your early morning", "early", "weekend", making, ""],
+            ["Your early morning", "early", "weekdays", "", SILENT],
+        ])
 
     def test_the_time_machine_names_and_marks_the_year_at_once_and_asks_for_it_beside_the_rest(self):
         got = self.steps("""
@@ -219,7 +319,7 @@ await pass(1000);
 return {first, pressed, then: [at("lt-label").textContent, sign.textContent]};
 """)
         self.assertEqual(got, {
-            "first": ["11/2026", [[0, "api/listens?year=2026&month=11"], [0, "api/listens?year=2026&month=12"]]],
+            "first": ["November 2026", [[0, "api/listens?year=2026&month=11"], [0, "api/listens?year=2026&month=12"]]],
             "pressed": ["2025", "Working out 2025…", "true", "false"],
             "then": ["2025", ""],
         })

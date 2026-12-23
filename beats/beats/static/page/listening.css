@@ -11,7 +11,8 @@
 .tm-kicker { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber-text); font-weight: 700; }
 .tm-hero h2 { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.05; letter-spacing: -0.03em; margin: 8px 0 4px; }
 .tm-hero .sub { font-size: 0.9375rem; color: var(--muted); }
-.tm-who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
+.tm-who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; min-width: 0; }
+.tm-who select { min-width: 0; max-width: 100%; }  /* a long listener's name made the whole page wider than a phone */
 .tm-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; margin-top: 12px; scrollbar-width: thin; }
 .tm-strip button { flex: 0 0 auto; padding: 8px 12px; font-variant-numeric: tabular-nums; }
 .tm-strip button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); border-color: var(--amber); font-weight: 700; }
