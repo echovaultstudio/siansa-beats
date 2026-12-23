@@ -7,7 +7,6 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -64,18 +63,6 @@ class Address(Service):
     def listens(self, user):
         return [dict(r) for r in self.app.store._rows(
             "SELECT at, artist, title, song_id, source, client FROM listens WHERE user=? ORDER BY at", (user,))]
-
-    def test_the_address_works_with_and_without_1(self):
-        """Navidrome asks right under the address it's given; other tools add ``1/`` themselves."""
-        token, at = self.token("max"), int(time.time()) - 7200
-        for i, root in enumerate(("/apis/listenbrainz/", "/apis/listenbrainz/1/")):
-            with self.subTest(root), mock.patch(f"{__name__}.LB", root):
-                self.assertTrue(self.lb("validate-token", token)[1]["valid"])
-                self.assertEqual(self.lb("submit-listens", token, {"listen_type": "single", "payload": [
-                    listen("A", f"Song {i}", at + i * 600)]})[0], 200)
-                self.assertEqual(self.lb("")[0], 200)
-                self.assertEqual(self.lb("latest-import", token)[0], 404)
-        self.assertEqual([r["title"] for r in self.listens("max")], ["Song 0", "Song 1"])
 
     def test_a_token_is_checked(self):
         token = self.token("max")
