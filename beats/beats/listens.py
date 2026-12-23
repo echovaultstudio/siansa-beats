@@ -753,6 +753,10 @@ class Listens:
         return {(key(r["artist"]), key(r["title"])): r["id"]
                 for r in self.store._rows("SELECT id, artist, title FROM songs WHERE title IS NOT NULL")}
 
+    def song_named(self, artist, title):
+        """The id of the song here with this artist and title, compared as a listen's are, or None."""
+        return self._songs().get((key(artist) or artist.casefold(), key(title) or title.casefold()))
+
     def count(self, user=None):
         if user is None:
             return self.store._rows("SELECT COUNT(*) AS n FROM listens")[0]["n"]

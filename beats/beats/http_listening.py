@@ -125,17 +125,20 @@ class Listening:
         header, address = self.headers.get("Authorization", ""), self.client_address[0] if self.client_address else ""
         lb = self.app.listenbrainz
         try:
-            if call in ("1/validate-token", "1/validate-token/") and method == "GET":
+            submitting = call == "1/submit-listens" and method == "POST"
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > MOST_BYTES:
+                # Its body isn't read, so the connection is closed after the answer: what's left of it would be
+                # read as the next request.
+                self.close_connection = True
+            elif length and not submitting:
+                self.rfile.read(length)  # Navidrome sends a body with its token check too: left there, it spoils its next call
+            if call == "1/validate-token" and method == "GET":
                 return self._json(lb.validate(header, address))
-            if call == "1/submit-listens" and method == "POST":
-                try:
-                    length = int(self.headers.get("Content-Length") or 0)
-                except ValueError:
-                    length = -1
-                if length < 0 or length > MOST_BYTES:
-                    # Its body isn't read, so the connection is closed after the answer: what's left of it would be
-                    # read as the next request.
-                    self.close_connection = True
+            if submitting:
                 if length < 0:
                     raise Failed(400, "Content-Length must be a number")
                 if length > MOST_BYTES:
