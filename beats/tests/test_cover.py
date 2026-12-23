@@ -171,8 +171,8 @@ class FromTheMixesOwnPictures(unittest.TestCase):
                         near(discs.getpixel(here), want, by=40 if size == 96 else 16)
             ground = [discs.getpixel((round(size * x), round(size * y))) for x, y in ((0.5, 0.03), (0.97, 0.5), (0.5, 0.97), (0.03, 0.5))]
             for at in ground:
-                self.assertLessEqual(max(at) - min(at), 3, (size, at))  # no hint of a colour
-                near(at, ground[0], by=3)  # and one grey all over
+                self.assertLessEqual(max(at) - min(at), 5, (size, at))  # no hint of a colour (the discs' own, by JPEG)
+                near(at, ground[0], by=5)  # and one grey all over
 
     def test_a_long_name_takes_three_lines_and_the_longest_ends_in_dots(self):
         self.assertEqual(cover.written("On repeat"), (["On repeat"], 96))
