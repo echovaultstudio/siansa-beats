@@ -126,11 +126,16 @@ class Answers:
             return {}
         return body if isinstance(body, dict) else {}
 
-    def _server(self, query):
+    def _server(self, query, path=""):
         """The id of the server a request is about (``?server=``, its id or name; the default without it), or None
-        after answering that there's no such server."""
+        after answering that there's no such server. A request about a listener (``?user=``) whose own server is
+        known (:meth:`beats.app.App.server_of_listener`) is about that server when it names none, and on the page's own paths whichever it names: there the
+        server is the one the library pages show, and a listener's sound and mixes are found among their own songs."""
         asked = (query.get("server") or [""])[0]
-        found = self.app.servers.find(asked)
+        own = self.app.server_of_listener((query.get("user") or [""])[0])
+        if own and asked.strip() and path.startswith("/api/v1/"):
+            own = None  # an app names the server it plays from
+        found = own or self.app.servers.find(asked)
         if found is None:
             names = ", ".join(s["name"] for s in self.app.servers.all()) or "none"
             self._error(HTTPStatus.BAD_REQUEST, f"No server {asked} here (the servers: {names})")

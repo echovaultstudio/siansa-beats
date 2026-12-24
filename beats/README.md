@@ -780,6 +780,12 @@ background, and the page shows which library is being read and how far.
 - When a test fails, the page and the log say why: nothing at that port, not that kind of server (Jellyfin chosen
   for an Emby), an untrusted certificate, or the user name or password refused.
 
+- **A listener's mixes and sound are made from their own server (1.5.4).** With two servers (a main login and a kids'
+  one), a listener's mixes, Portal, On this day and listening numbers are found among the songs of the server whose
+  login has their name, whatever its capitals; when no login has it, of the server that has the most of the songs they
+  played. The page does so whichever server it shows; an app that names a server gets that one, and one that names
+  none gets the listener's own, where it got the default server's before: a kids' listener then got mixes of the main
+  library's songs, and an empty Portal on the page.
 - **A song two servers have is analysed once.** When a server's library is read, each song is looked for among the
   songs already here: by its file (the same path, or paths that end alike, as each server has the music folder under
   its own path: `/music/Artist/Album/01 Song.flac` and `/mnt/media/music/Artist/Album/01 Song.flac`), then by its tags

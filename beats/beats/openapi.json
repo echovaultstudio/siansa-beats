@@ -3,7 +3,7 @@
   "info": {
     "title": "Siansa Beats",
     "version": "1",
-    "description": "What the Siansa app asks Siansa Beats for. Within v1 fields are only added, never renamed or removed. Song ids are the music server's own (Navidrome's, Emby's or Jellyfin's). With several servers (0.23.0), a request may name the one it means with ?server= (its id or name, from the capabilities' servers); without it the default server is meant. Ids asked about are understood from any server; ids answered are the named server's, and songs it doesn't have are left out. When BEATS_PASSWORD or BEATS_API_KEY is set, every path but /api/health needs Authorization: Bearer <key or password> (or Basic with user siansa and the password)."
+    "description": "What the Siansa app asks Siansa Beats for. Within v1 fields are only added, never renamed or removed. Song ids are the music server's own (Navidrome's, Emby's or Jellyfin's). With several servers (0.23.0), a request may name the one it means with ?server= (its id or name, from the capabilities' servers); without it the server of the listener asked about (?user=) is meant when it can be told (the one whose login has their name, else the one with most of the songs they played; 1.5.4), else the default server. Ids asked about are understood from any server; ids answered are the named server's, and songs it doesn't have are left out. When BEATS_PASSWORD or BEATS_API_KEY is set, every path but /api/health needs Authorization: Bearer <key or password> (or Basic with user siansa and the password)."
   },
   "servers": [
     {

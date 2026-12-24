@@ -122,6 +122,14 @@ class Servers:
         chosen = self.store.setting("default_server")
         return chosen if chosen in ids else (ids[0] if ids else MAIN)
 
+    def of_listener(self, user):
+        """The id of the one server whose login is listener ``user`` (any case: the phone's "kids" is the server's
+        "Kids"); None when no server's is, or more than one's. A request about a listener that names no server is about
+        this one: their mixes and their sound are found among their own songs, not the default server's."""
+        name = str(user or "").strip().casefold()
+        mine = [s["id"] for s in self.all() if name and str(s.get("user") or "").strip().casefold() == name]
+        return mine[0] if len(mine) == 1 else None
+
     def find(self, asked):
         """The id of the server a request names (its id or its name, any case), the default's for none; None when
         there's no such server."""
