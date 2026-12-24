@@ -538,14 +538,38 @@ class TheMixes(Library):
             self.assertEqual(self.mixes._unnamed[key][1], tries + 1)
         self.assertEqual(waits[:4], [M.NAME_AGAIN, 2 * M.NAME_AGAIN, 4 * M.NAME_AGAIN, 8 * M.NAME_AGAIN])
         self.assertEqual(max(waits), M.NAME_AGAIN_MOST)
-        # Named at last: it waits for nothing more.
-        asked = len(namer.asked)
-        namer.name_mixes = lambda described, taken=(): {d["id"]: {"name": f"Name {d['id']}"} for d in described}
+        # Named at last: asked once for it, it waits for nothing more, and nothing more is asked.
+        calls = []
+
+        def named(described, taken=()):
+            calls.append([d["id"] for d in described])
+            return {d["id"]: {"name": f"Name {d['id']}"} for d in described}
+
+        namer.name_mixes = named
         self.clock[0] = max(due for due, _, _ in self.mixes._unnamed.values())
         got = self.mixes.make("max", TZ, at=NOW)
+        self.assertEqual(len(calls), 1)
         self.assertEqual(self.mixes._unnamed, {})
         self.assertTrue(any(m["named"] == "ai" for s in got["shelves"] for m in s["mixes"]))
-        self.assertEqual(len(namer.asked), asked)  # this make's own ask is the stand-in's, not counted: nothing else asked
+        self.clock[0] += M.NAME_AGAIN_MOST
+        self.mixes.make("max", TZ, at=NOW)
+        self.assertEqual(len(calls), 1)
+
+    def test_the_log_says_the_soonest_of_the_waits(self):
+        """One mix asked for the fourth time and the others for the second: the log names the others' twenty minutes."""
+        namer = self._unnameable()
+        self.make()
+        keys = sorted(self.mixes._unnamed)
+        self.assertGreater(len(keys), 1)
+        with self.mixes._lock:  # one of them has been asked three times already; the others once
+            due, _, asks = self.mixes._unnamed[keys[0]]
+            self.mixes._unnamed[keys[0]] = (due, 3, asks)
+        self.clock[0] = NOW + M.NAME_AGAIN
+        with self.assertLogs("siansa_beats.mixes", "INFO") as logged:
+            self.make()
+        self.assertEqual(len(namer.asked), 2)
+        self.assertIn(f"asked for again in {2 * M.NAME_AGAIN // 60} minutes at the earliest", "\n".join(logged.output))
+        self.assertEqual(self.mixes._unnamed[keys[0]][0] - self.clock[0], 8 * M.NAME_AGAIN)
 
     def test_an_ai_that_fails_is_left_alone_as_long(self):
         namer = self._unnameable(RuntimeError("the model fell over"))

@@ -921,8 +921,9 @@ class Mixes:
                         else:  # asked and nothing to use: not again until its wait is over
                             before = self._unnamed.get(key)
                             tries = (before[1] if before and before[2] == asks else 0) + 1
-                            again = min(NAME_AGAIN * 2 ** (tries - 1), NAME_AGAIN_MOST)
-                            self._unnamed[key] = (now + again, tries, asks)
+                            wait = min(NAME_AGAIN * 2 ** (tries - 1), NAME_AGAIN_MOST)
+                            self._unnamed[key] = (now + wait, tries, asks)
+                            again = wait if again is None else min(again, wait)  # the soonest of them, for the log
                 with self._lock:
                     rows = [(user, day, m["id"], m["signature"],
                              json.dumps(self._names[k]), None)
