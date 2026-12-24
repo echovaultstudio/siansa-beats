@@ -19,6 +19,10 @@ _log = log.get("server")
 SITE = web.Site()
 
 
+# What is asked about a listener: their mixes, their sound, their days and their listening.
+LISTENERS = ("/api/mixes", "/api/portal", "/api/on-this-day", "/api/listens")
+
+
 class Answers:
     def _send(self, status, body=b"", kind="application/json", headers=None):
         if isinstance(body, (dict, list)):
@@ -128,13 +132,17 @@ class Answers:
 
     def _server(self, query, path=""):
         """The id of the server a request is about (``?server=``, its id or name; the default without it), or None
-        after answering that there's no such server. A request about a listener (``?user=``) whose own server is
-        known (:meth:`beats.app.App.server_of_listener`) is about that server when it names none, and on the page's own paths whichever it names: there the
-        server is the one the library pages show, and a listener's sound and mixes are found among their own songs."""
+        after answering that there's no such server. A question about a listener (``?user=`` on one of
+        :data:`LISTENERS`' paths, given as ``path``) whose own server is known
+        (:meth:`beats.app.App.server_of_listener`) is about that server: when it names none, and on the page's own
+        paths whichever it names (there the server is the one the library pages show, and a listener's sound and
+        mixes are found among their own songs). Anything else, and all that changes something, is about the server
+        it names."""
         asked = (query.get("server") or [""])[0]
-        own = self.app.server_of_listener((query.get("user") or [""])[0])
-        if own and asked.strip() and path.startswith("/api/v1/"):
-            own = None  # an app names the server it plays from
+        own = None
+        app = path.startswith("/api/v1/")  # the app's path of the same thing: /api/v1/mixes
+        if ("/api" + path[len("/api/v1"):] if app else path).startswith(LISTENERS) and not (app and asked.strip()):
+            own = self.app.server_of_listener((query.get("user") or [""])[0])
         found = own or self.app.servers.find(asked)
         if found is None:
             names = ", ".join(s["name"] for s in self.app.servers.all()) or "none"

@@ -137,6 +137,13 @@ class WhatARequestIsAbout(unittest.TestCase):
     def test_without_a_listener_nothing_changes(self):
         self.assertEqual(self.handler._server({}, "/api/portal"), "main")
         self.assertEqual(self.handler._server({"server": ["Kids"]}, "/api/songs"), "second")
+        self.assertEqual(self.handler._server({"user": ["kids"]}, "/api/v1/on-this-day"), "second")
+
+    def test_only_what_is_asked_about_a_listener(self):
+        """A library's songs, and all that changes something (asked without a path), are the named server's."""
+        for path in ("/api/songs", "/api/libraries", "/api/v1/profiles", "/api/backups", ""):
+            self.assertEqual(self.handler._server({"user": ["kids"], "server": ["main"]}, path), "main")
+            self.assertEqual(self.handler._server({"user": ["kids"]}, path), "main")
         self.assertEqual(self.handler._server({"user": ["ada"], "server": ["second"]}, "/api/portal"), "second")
         self.assertIsNone(self.handler._server({"server": ["nope"]}, "/api/songs"))
         self.assertEqual(len(self.handler.errors), 1)
