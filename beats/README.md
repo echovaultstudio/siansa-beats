@@ -343,6 +343,13 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**The AI is left alone when it can't name a mix (1.5.3).** With *Names and lines from the AI service* on, a mix the AI
+gave no name that could be used (one with the weather in it, an artist's name, a name another mix has, or no answer at
+all) was asked for again at every look at the mixes and at every minute's round in the background: all day, with nobody
+looking, so a model run at home was never left to rest. Such a mix keeps its own name and waits before it's asked for
+again: ten minutes, then twice as long each time, six hours at most. **Make again** and choosing another AI service or
+model ask at once (#308).
+
 **On a phone, the closed menu is really gone (1.5.2).** It left a grey shadow along the page's left edge, plain to see
 on a light page, and its links could still be reached with the keyboard.
 

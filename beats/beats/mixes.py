@@ -116,6 +116,10 @@ LOW, HIGH = 0.42, 0.58  # where low ends and high starts, as a share of the libr
 NAMED_FOR = 0.6  # a name says a genre only when this much of the mix is in it
 AI_WAIT = 12  # seconds the app's ask waits for the AI's names of new mixes before it gets their own
 NAMES_REMEMBERED = 14  # days of the AI's names it's told not to give again
+# A mix the AI gave no name that could be used (or none at all: it failed) is asked for again after this many seconds,
+# twice as long after each such try, up to the most (#308: nothing kept that it had been asked, so every look at the
+# mixes and every minute's round asked again, and a model run at home was never left to rest).
+NAME_AGAIN, NAME_AGAIN_MOST = 10 * 60, 6 * 3600
 PIN = "mix_pin:"  # + the listener: {"at"}, the moment their mixes are made for while they choose how often (0.86)
 BREAK_HOURS = 2  # no listen for this long is a break: coming back after one is when new mixes may come
 AHEAD_MINUTES = 10  # the next part of the day's mixes are made this long before it starts
@@ -397,6 +401,9 @@ class Mixes:
         # listener -> (the day, how many times), so the same day's mixes are picked anew; a new day starts afresh.
         self._again = {}
         self._naming = set()  # what's being named now
+        # (listener, day, mix id, its songs) -> (when it's asked for again, how often it was, which AI was asked): the
+        # AI gave it no name that could be used (#308)
+        self._unnamed = {}
         self._drawing = set()  # (listener, the mixes) whose covers are being drawn ahead
         self._draw_lock = threading.Lock()  # one cover drawn at a time: twelve at once were each slower
         self._last_art = None  # (a mix's songs, a style) -> its pictures, for the same mix's next size
@@ -737,6 +744,8 @@ class Mixes:
             day, times = self._again.get(user, (ordinal, 0))
             times = times + 1 if day == ordinal else 1
             self._again[user] = (ordinal, times)
+            # Made again by hand: the AI is asked at once, whatever it left unnamed before (#308).
+            self._unnamed = {k: v for k, v in self._unnamed.items() if k[0] != user}
         self.store.set_setting(PIN + (user or ""), None)  # made again by hand: a new set from now, whatever the schedule
         _log.info("Mixes for %s made again by hand (%d today)", user or "nobody", times)
         return times
@@ -855,11 +864,26 @@ class Mixes:
                 if r["name"]:
                     self._names.setdefault(key, json.loads(r["name"]))
 
+    def _asks(self):
+        """Which AI is asked: its service, address and model. Another one is asked at once, whatever the last gave."""
+        settings = getattr(self.ai, "settings", None)
+        if not callable(settings):
+            return None
+        chosen = settings()
+        return chosen.get("provider"), chosen.get("address"), chosen.get("model")
+
     def _name_soon(self, user, day, kept):
-        """Has the AI name the mixes of a kind of music that have no name yet, in the background (at once without it)."""
+        """Has the AI name the mixes of a kind of music that have no name yet, in the background (at once without it).
+        One it gave no name that could be used waits before it's asked for again (:data:`NAME_AGAIN`)."""
         self._remember()
-        wanted = [m for shelf in kept["shelves"] for m in shelf["mixes"]
-                  if m.get("signature") and (user, day, m["id"], m["signature"]) not in self._names]
+        unnamed = [m for shelf in kept["shelves"] for m in shelf["mixes"]
+                   if m.get("signature") and (user, day, m["id"], m["signature"]) not in self._names]
+        if not unnamed:
+            return
+        asks, now = self._asks(), self.now()
+        with self._lock:
+            waits = {m["id"]: self._unnamed.get((user, day, m["id"], m["signature"])) for m in unnamed}
+        wanted = [m for m in unnamed if not waits[m["id"]] or waits[m["id"]][0] <= now or waits[m["id"]][2] != asks]
         token = (user, day, tuple(m["signature"] for m in wanted))
         with self._lock:
             if not wanted or token in self._naming:
@@ -876,13 +900,29 @@ class Mixes:
                 with self._lock:
                     given = [n["name"] for (u, d, _, _), n in self._names.items() if u == user and day - NAMES_REMEMBERED <= d <= day and n.get("name")]
                 fixed = [m["name"] for shelf in kept["shelves"] for m in shelf["mixes"] if not m.get("signature")]
-                names = self.ai.name_mixes(described, taken=given + fixed)
+                try:
+                    names = self.ai.name_mixes(described, taken=given + fixed)
+                except Exception:  # noqa: BLE001 - whatever it failed at, the mixes keep their own names and wait like the rest
+                    _log.exception("The AI's names for %d mixes for %s failed", len(wanted), user or "nobody")
+                    names = {}
+                again = None
                 with self._lock:
                     if len(self._names) > 4000:
                         self._names.clear()
+                    if len(self._unnamed) > 4000:
+                        self._unnamed.clear()
+                    for old in [k for k in self._unnamed if k[0] == user and k[1] < day - 1]:  # days gone by
+                        del self._unnamed[old]
                     for m in wanted:
+                        key = (user, day, m["id"], m["signature"])
                         if m["id"] in names:
-                            self._names[(user, day, m["id"], m["signature"])] = names[m["id"]]
+                            self._names[key] = names[m["id"]]
+                            self._unnamed.pop(key, None)
+                        else:  # asked and nothing to use: not again until its wait is over
+                            before = self._unnamed.get(key)
+                            tries = (before[1] if before and before[2] == asks else 0) + 1
+                            again = min(NAME_AGAIN * 2 ** (tries - 1), NAME_AGAIN_MOST)
+                            self._unnamed[key] = (now + again, tries, asks)
                 with self._lock:
                     rows = [(user, day, m["id"], m["signature"],
                              json.dumps(self._names[k]), None)
@@ -891,10 +931,13 @@ class Mixes:
                     with self.store._write():
                         self.store.db.executemany("INSERT OR REPLACE INTO mix_names VALUES (?, ?, ?, ?, ?, ?)", rows)
                         self.store.db.execute("DELETE FROM mix_names WHERE day < ?", (day - NAMES_REMEMBERED - 1,))
+                left = len(wanted) - len(names)
                 if names:
-                    _log.info("The AI named %d of %d mixes for %s", len(names), len(wanted), user or "nobody")
+                    _log.info("The AI named %d of %d mixes for %s%s", len(names), len(wanted), user or "nobody",
+                              f"; the other {left} asked for again in {again // 60} minutes at the earliest" if left and again else "")
                 else:  # said, so a page with only the mixes' own names can be told apart from the AI being off
-                    _log.info("The AI gave no names that could be used for %d mixes for %s; they keep their own", len(wanted), user or "nobody")
+                    _log.info("The AI gave no names that could be used for %d mixes for %s; they keep their own, asked for again in %d "
+                              "minutes at the earliest", len(wanted), user or "nobody", (again or NAME_AGAIN) // 60)
             finally:
                 with self._lock:
                     self._naming.discard(token)

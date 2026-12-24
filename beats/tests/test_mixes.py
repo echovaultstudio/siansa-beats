@@ -475,9 +475,110 @@ class TheMixes(Library):
         self.assertTrue(all("signature" not in m for m in mixes.values()))
         described = {d["id"]: d for d in namer.asked[0]}["now-1"]
         self.assertEqual((described["genres"], described["energy"]), (["Rock"], "steady"))
-        # Asked again the same day: the names are kept, and only the one without asked for again.
-        self.make(at=NOW + 600)
+        # Asked again the same day: the names are kept, and the one without waits before it's asked for again (#308).
+        self.make()
+        self.assertEqual(namer.asked[1:], [])
+        self.clock[0] += M.NAME_AGAIN
+        self.make()
         self.assertEqual([[d["id"] for d in a] for a in namer.asked[1:]], [["daily-2"]])
+
+    def _unnameable(self, answer=None):
+        """An AI that is asked and counted, and gives ``answer`` (nothing that can be used, without one)."""
+        class Namer:
+            ready, asked = True, []
+
+            def name_mixes(self, described, taken=()):
+                self.asked.append([d["id"] for d in described])
+                if isinstance(answer, Exception):
+                    raise answer
+                return dict(answer or {})
+
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-02-02 21:00", songs=range(20), times=3)
+        namer = Namer()
+        self.mixes.ai, self.mixes.background = namer, False
+        return namer
+
+    def test_mixes_the_ai_gave_no_name_wait_before_they_are_asked_for_again(self):
+        """#308: nothing kept that a mix had been asked for and got no name, so every look at the mixes and every
+        minute's round asked the AI again: twice a minute all day with nobody looking, and a model run at home never
+        rested."""
+        namer = self._unnameable()
+        got = self.make()
+        self.assertEqual(len(namer.asked), 1)
+        self.assertFalse(got["naming"])  # nothing on its way: the page doesn't ask again for names
+        self.assertTrue(all(m["named"] == "sound" for s in got["shelves"] for m in s["mixes"]))  # their own names meanwhile
+        # Looked at again and again, and the minute's rounds: not asked.
+        for _ in range(5):
+            self.clock[0] += 60
+            self.make()
+            self.mixes.ahead(default_tz=TZ)
+        self.assertEqual(len(namer.asked), 1)
+        # Its wait over: asked once more, for the same mixes, then twice as long before the next.
+        self.clock[0] = NOW + M.NAME_AGAIN
+        self.make()
+        self.assertEqual((len(namer.asked), namer.asked[1]), (2, namer.asked[0]))
+        self.clock[0] += M.NAME_AGAIN
+        self.make()
+        self.assertEqual(len(namer.asked), 2)
+        self.clock[0] += M.NAME_AGAIN
+        self.make()
+        self.assertEqual(len(namer.asked), 3)
+
+    def test_the_wait_for_a_name_grows_to_a_most_and_ends_with_a_name(self):
+        namer = self._unnameable()
+        self.make()
+        key = next(iter(self.mixes._unnamed))
+        waits = []
+        for _ in range(8):  # each try as soon as its wait is over, the day's set kept as it is
+            due, tries, _ = self.mixes._unnamed[key]
+            waits.append(due - self.clock[0])
+            self.clock[0] = due
+            self.mixes._name_soon("max", key[1], self.mixes._made("max", TZ, NOW, None, None, None, None, None, M.SIZE)[0])
+            self.assertEqual(self.mixes._unnamed[key][1], tries + 1)
+        self.assertEqual(waits[:4], [M.NAME_AGAIN, 2 * M.NAME_AGAIN, 4 * M.NAME_AGAIN, 8 * M.NAME_AGAIN])
+        self.assertEqual(max(waits), M.NAME_AGAIN_MOST)
+        # Named at last: it waits for nothing more.
+        asked = len(namer.asked)
+        namer.name_mixes = lambda described, taken=(): {d["id"]: {"name": f"Name {d['id']}"} for d in described}
+        self.clock[0] = max(due for due, _, _ in self.mixes._unnamed.values())
+        got = self.mixes.make("max", TZ, at=NOW)
+        self.assertEqual(self.mixes._unnamed, {})
+        self.assertTrue(any(m["named"] == "ai" for s in got["shelves"] for m in s["mixes"]))
+        self.assertEqual(len(namer.asked), asked)  # this make's own ask is the stand-in's, not counted: nothing else asked
+
+    def test_an_ai_that_fails_is_left_alone_as_long(self):
+        namer = self._unnameable(RuntimeError("the model fell over"))
+        with self.assertLogs("siansa_beats.mixes", "ERROR"):
+            got = self.make()  # the mixes come all the same, under their own names
+        self.assertTrue(got["shelves"])
+        self.clock[0] += 60
+        self.make()
+        self.assertEqual(len(namer.asked), 1)
+
+    def test_made_again_by_hand_or_another_ai_is_asked_at_once(self):
+        namer = self._unnameable()
+        self.make()
+        self.clock[0] += 60
+        self.make()
+        self.assertEqual(len(namer.asked), 1)
+        # Made again by hand: asked now, whatever was left unnamed.
+        self.mixes.again("max", tz=TZ)
+        self.assertEqual([k for k in self.mixes._unnamed if k[0] == "max"], [])
+        self.make()
+        self.assertEqual(len(namer.asked), 2)
+        # Another model chosen: its answer isn't the last one's, so it's asked at once too.
+        chosen = {"provider": "OLLAMA", "address": "http://ai.example", "model": "one"}
+        namer.settings = lambda: dict(chosen)
+        self.clock[0] += 60
+        self.make()
+        self.assertEqual(len(namer.asked), 3)
+        self.clock[0] += 60
+        self.make()
+        self.assertEqual(len(namer.asked), 3)  # the same model: waits
+        chosen["model"] = "another"
+        self.make()
+        self.assertEqual(len(namer.asked), 4)
 
     def test_each_mix_has_a_line_on_whats_in_it_and_a_key_of_its_own(self):
         self.play("rock", "2026-11-10 06:30")
