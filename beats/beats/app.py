@@ -155,6 +155,7 @@ class App:
         from .listens import Listens
 
         self.listens = Listens(self.store, self.vault)
+        self._listener_servers = {}  # {listener: (what it was worked out from, server id)}: server_of_listener
         self._listening_zone = self.store.setting("listening_zone")
         # Mixes made from each listener's own listening (0.53): by when they listen, what, and the light outside.
         from .ai import Ai
@@ -253,6 +254,33 @@ class App:
                     _log.exception("Sending listens on to Last.fm went wrong")
 
         threading.Thread(target=loop, name="lastfm-relay", daemon=True).start()
+
+    def server_of_listener(self, user):
+        """The server listener ``user``'s own songs are on, or None when it can't be told: the one whose login has
+        their name (:meth:`beats.servers.Servers.of_listener`), else, with several servers, the one that has the most
+        of the songs they played (a listener named unlike any login, or like two). Asked with every request about a
+        listener, so what the plays say is kept until a listen or a library changes."""
+        user = self.listens.who(user)
+        if not user:
+            return None
+        named = self.servers.of_listener(user)
+        ids = [s["id"] for s in self.servers.all()]
+        if named or len(ids) < 2:
+            return named
+        from .listens import SONG
+
+        stamp = (self.listens.changes, self.store.library_changes, tuple(ids))
+        kept = self._listener_servers.get(user)
+        if kept and kept[0] == stamp:
+            return kept[1]
+        index = self.sound.index
+        rows = np.fromiter((index.get(r[SONG], -1) for r in self.listens.book(user).between(0, int(time.time()) + 1)), np.int64)
+        rows = rows[rows >= 0]
+        plays = {i: int(self.sound._mask(i)[rows].sum()) for i in ids} if len(rows) else {}
+        best = sorted(plays.items(), key=lambda one: -one[1])
+        found = best[0][0] if best and best[0][1] > 0 and best[0][1] > best[1][1] else None
+        self._listener_servers[user] = (stamp, found)
+        return found
 
     def default_listener(self):
         """Whose listening shows when no one is asked for: the first one with a name (the app's), else the first."""
