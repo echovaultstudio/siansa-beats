@@ -221,9 +221,14 @@ class PhoneMenuTest(unittest.TestCase):
         self.assertNotIn("box-shadow", closed)
         self.assertIn("visibility: visible", opened)
         self.assertIn("box-shadow", opened)
-        # Hidden only once it has slid out, and seen from the start as it comes in.
+        # Hidden only once it has slid out, and seen from the start as it comes in: the open menu takes the wait off and
+        # sets no transition of its own, which would bring the slide back for someone who asked for reduced motion.
         self.assertIn("visibility 0s linear 0.22s", closed)
-        self.assertNotIn("visibility 0s", opened)
+        self.assertIn("transition-delay: 0s", opened)
+        self.assertNotIn("transition:", opened)
+        self.assertRegex(page, r"@media \(prefers-reduced-motion: reduce\) \{ \.nav, \.scrim \{ transition: none; \} \}")
+        # Closed, it can't keep the focus: that goes back to the menu button.
+        self.assertIn('else if (was && ($("nav").contains(document.activeElement) || document.activeElement === document.body)) $("menu").focus();', page)
 
 if __name__ == "__main__":
     unittest.main()

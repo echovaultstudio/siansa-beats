@@ -96,7 +96,8 @@ main > section.on { display: grid; gap: 16px; }
     /* Closed, it's hidden once it has slid out: its links can't be reached with the keyboard, and it throws no shadow
        onto the page's left edge (a grey band there on a light page). */
     visibility: hidden; transition: transform 0.22s ease, visibility 0s linear 0.22s; }
-  body.menu-open .nav { transform: none; visibility: visible; transition: transform 0.22s ease; box-shadow: 0 0 40px rgba(0, 0, 0, 0.45); }
+  /* Open, it's seen from the start of its slide: only the wait is taken off, so with reduced motion (no transition, below) it still doesn't slide. */
+  body.menu-open .nav { transform: none; visibility: visible; transition-delay: 0s; box-shadow: 0 0 40px rgba(0, 0, 0, 0.45); }
   .nav-close { display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 16px 12px; }
   .nav-close button { border: 0; font-size: 1.125rem; padding: 8px 12px; }
   .nav a { padding: 12px 12px; font-size: 1rem; }
