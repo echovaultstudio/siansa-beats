@@ -17,6 +17,7 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     POST /api/v1/loves                 a heart given or taken back: {"user", "artist", "title", "loved"}, on to Last.fm
     GET  /api/v1/listens/top?user=&kind=&from=&to=&limit=   a listener's most listened songs, artists or albums
     GET  /api/v1/listens/totals?user=&from=&to=&tz=         that stretch in numbers: listens, seconds, artists, hours
+    GET  /api/v1/listens/since?user=&after=&limit=          a listener's listens one by one, for the app's own copy (1.4.6)
     GET  /api/v1/similar/albums?track_id=          albums that sound like that song's album (asked of AudioMuse-AI)
     GET  /api/v1/similar/artists?track_id=|artist= artists that sound like that one (asked of AudioMuse-AI)
     GET  /api/v1/mixes/settings?user=  what goes into a listener's mixes, each setting described (0.56)
@@ -60,6 +61,12 @@ SCHEMA_VERSION = 1  # of the profiles' layout: the plugin's, which the app reads
 MAX_IDS = 500
 SIMILAR_ASKED = ("track_id", "artist", "server", "limit")  # what the app asks similar albums and artists by
 SPEC = os.path.join(os.path.dirname(__file__), "openapi.json")
+
+
+def portal_ranges():
+    from . import portal as portal_module
+
+    return portal_module.RANGES
 
 
 def capabilities(app, server=None):
@@ -122,6 +129,12 @@ def capabilities(app, server=None):
             "mixes": {"available": bool(sound["sound"]), "listeners": len(app.mixes.listeners()), "ai_names": app.ai.ready,
                       "ahead": True, "keep_days": app.mixes.keep_days(), "about": True, "settings": True,
                       "covers": True},  # 0.85: each mix says its "cover", a picture drawn here  # 0.55: about, key, /mixes/kept
+            # The Portal (1.3): a stretch of a listener's listening as sides, where it's heading, then and now, forgotten
+            # favourites, the times of the week, the charts and a map (GET /api/v1/portal). Made from the songs' sound.
+            "portal": {"available": bool(sound["sound"]), "ranges": list(portal_ranges())},
+            # On this day (1.5): a year ago today, this month last year, last month and last year as lists to play, each
+            # with a cover (GET /api/v1/on-this-day). Made from the listens alone.
+            "on_this_day": {"available": True, "covers": True},
             # Plans for the app's own playlists (0.57): its vibes, Today's mix, Flow's words and the mood radios, by the
             # AI set up here (POST /api/v1/plan). While it's available the app uses no AI of its own.
             "plans": {"available": app.ai.ready},
@@ -135,6 +148,7 @@ def capabilities(app, server=None):
             "blend_picks": {"available": app.ai.ready},
             "scrobbling": {"available": True, "listens": kept["listens"], "most_at_once": listens_module.MOST_AT_ONCE,
                            "totals": True,  # /api/v1/listens/totals (0.33)
+                           "since": True,  # /api/v1/listens/since (1.4.6): the app keeps a copy of a listener's listens
                            "skips": True},  # POST /api/v1/skips (0.64): songs left before they counted, for the mixes
         },
         "limits": {"profile_ids": MAX_IDS, "genre_songs": None, "genre_ids": MAX_IDS},
@@ -263,6 +277,45 @@ def get(handler, path, query, server=None):
         if not found:
             return handler._error(HTTPStatus.NOT_FOUND, "Deezer has no preview of it") or True
         return handler._json({"schema_version": SCHEMA_VERSION, **found}) or True
+    if path == "/api/v1/portal":  # a stretch of a listener's listening as things to play (1.3): ?user=&tz=&range=&at=&size=
+        from . import portal as portal_module
+
+        try:
+            at, size = (int(arg(n)) if arg(n) else None for n in ("at", "size"))
+        except ValueError:
+            return handler._error(HTTPStatus.BAD_REQUEST, "at (seconds since 1970) and size are numbers") or True
+        if at is not None and not 0 <= at <= 4102444800:  # 1970 to 2100: what a clock can read
+            return handler._error(HTTPStatus.BAD_REQUEST, "at: seconds since 1970, up to the year 2100") or True
+        if arg("range") and arg("range") not in portal_module.RANGES:
+            return handler._error(HTTPStatus.BAD_REQUEST, "range: " + ", ".join(portal_module.RANGES)) or True
+        made = app.portal_for(arg("user"), arg("tz") or None, at, server, arg("range") or None, size)
+        # Each song by the id of the server the app plays from; a song that server hasn't is left out.
+        named = server or app.servers.default_id
+        every = app.portal._mixes_of(made)
+        ids = app.store.item_ids([s["id"] for m in every for s in m["songs"]] + [p["id"] for p in made["map"]["points"]], named)
+        for m in every:
+            m["songs"] = [{**s, "id": ids[s["id"]]} for s in m["songs"] if s["id"] in ids]
+            m["own"] = sum(1 for s in m["songs"] if s["own"])
+        made["map"] = dict(made["map"], points=[{**p, "id": ids[p["id"]]} for p in made["map"]["points"] if p["id"] in ids])
+        made.pop("listeners")
+        return handler._json({"schema_version": SCHEMA_VERSION, **made}) or True
+    if path == "/api/v1/on-this-day":  # what a listener played a year ago, and lately, as lists to play (1.5): ?user=&tz=&day=
+        import datetime
+
+        try:
+            day = datetime.date.fromisoformat(arg("day")) if arg("day") else None
+        except ValueError:
+            day = datetime.date.min
+        if day is not None and not listens_module.FIRST_YEAR < day.year <= 2100:
+            return handler._error(HTTPStatus.BAD_REQUEST, "day: the date looked back from, as 2026-12-23") or True
+        made = app.on_this_day_for(arg("user"), arg("tz") or None, day, server)
+        # Each song by the id of the server the app plays from: every one is there, as only that server's are listed.
+        ids = app.store.item_ids([s["id"] for m in made["lists"] for s in m["songs"]], server or app.servers.default_id)
+        for m in made["lists"]:
+            m["songs"] = [{**s, "id": ids[s["id"]]} for s in m["songs"] if s["id"] in ids]
+            m["people"] = [{**p, "song": ids[p["song"]]} for p in m["people"] if p["song"] in ids]
+            m["own"] = len(m["songs"])
+        return handler._json({"schema_version": SCHEMA_VERSION, **made}) or True
     if path == "/api/v1/mixes":  # mixes made for a listener from their own listening (0.53)
         from . import mixes as mixes_module
 
@@ -313,6 +366,14 @@ def get(handler, path, query, server=None):
             return handler._error(HTTPStatus.BAD_REQUEST, "from and to are numbers: seconds since 1970") or True
         user = arg("user")
         return handler._json({"user": user, "from": start, "to": end, **app.listens.totals(user, start, end, arg("tz"))}) or True
+    if path == "/api/v1/listens/since":  # a listener's listens one by one (1.4.6): the copy the app keeps
+        try:
+            after, limit = max(0, int(arg("after", "0") or 0)), int(arg("limit", "1000") or 1000)
+        except ValueError:
+            return handler._error(HTTPStatus.BAD_REQUEST, "after (the number of the last listen you have) and limit are numbers") or True
+        user = arg("user")
+        return handler._json({"schema_version": SCHEMA_VERSION, "user": user,
+                              **app.listens.since(user, after, limit, server or app.servers.default_id)}) or True
     if path == "/api/v1/genres":
         return handler._json({"styles": app.styles_status(server), "genres": app.genre_list(server),
                               "rules": app.genre_rules()}) or True

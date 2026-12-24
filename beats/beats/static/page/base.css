@@ -38,6 +38,7 @@ h4 .sub { text-transform: none; letter-spacing: 0; }
 /* The connections in one button and its menu (the row of them made the page too wide). */
 .status { position: relative; margin-left: auto; flex: 0 0 auto; }
 .status-button { gap: 8px; padding: 8px 12px; font-size: 0.875rem; color: var(--muted); max-width: 46vw; }
+.status-button:has(#status-label:empty) { visibility: hidden; }  /* until the status is known */
 .status-button .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-button .caret { font-size: 0.75rem; color: var(--faint); transition: transform 0.15s ease; }
 .status-button[aria-expanded=true] .caret { transform: rotate(180deg); }
@@ -91,9 +92,12 @@ main > section.on { display: grid; gap: 16px; }
      phone the last ones (Log, Setup) were below the screen and out of reach. */
   .nav { position: fixed; z-index: 30; top: 0; left: 0; bottom: 0; width: min(300px, 84vw); align-self: auto;
     height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding: 12px 12px 24px;
-    background: var(--raised); border-right: 1px solid var(--line); transform: translateX(-102%); transition: transform 0.22s ease;
-    box-shadow: 0 0 40px rgba(0, 0, 0, 0.45); }
-  body.menu-open .nav { transform: none; }
+    background: var(--raised); border-right: 1px solid var(--line); transform: translateX(-102%);
+    /* Closed, it's hidden once it has slid out: its links can't be reached with the keyboard, and it throws no shadow
+       onto the page's left edge (a grey band there on a light page). */
+    visibility: hidden; transition: transform 0.22s ease, visibility 0s linear 0.22s; }
+  /* Open, it's seen from the start of its slide: only the wait is taken off, so with reduced motion (no transition, below) it still doesn't slide. */
+  body.menu-open .nav { transform: none; visibility: visible; transition-delay: 0s; box-shadow: 0 0 40px rgba(0, 0, 0, 0.45); }
   .nav-close { display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 16px 12px; }
   .nav-close button { border: 0; font-size: 1.125rem; padding: 8px 12px; }
   .nav a { padding: 12px 12px; font-size: 1rem; }
@@ -107,3 +111,17 @@ main > section.on { display: grid; gap: 16px; }
 @media (prefers-reduced-motion: reduce) { .nav, .scrim { transition: none; } }
 
 .card { background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 16px; min-width: 0; }
+/* A box whose numbers take a moment to work out (1.4.5): its sign says what's being worked out, over what the box showed
+   until then, which fades (loading(), core.js). Both come 0.2 s late, so a quick answer shows none of it. */
+.loads { display: grid; gap: 16px; min-width: 0; position: relative; }
+.loads.waiting { min-height: 90px; }  /* the sign's own height: the box may hold nothing yet */
+.loads.bare > :not(.loading) { display: none; }
+.unsaid { visibility: hidden; }  /* a line about the former numbers, while others are on their way: it keeps its room */
+.loads > [inert] { opacity: 0.3; transition: opacity 0.15s 0.2s; }
+/* The sign is always there, with nothing to see while it says nothing: a screen reader says what comes in it. */
+.loading { position: absolute; inset: 0 0 auto; z-index: 1; }
+.loading:empty { padding: 0; border: 0; }
+.loading:not(:empty) { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 32px 16px; color: var(--muted);
+  overflow-wrap: anywhere; animation: loading 0.15s 0.2s backwards; }
+.loading .spinner { width: 24px; height: 24px; margin-top: 0; }
+@keyframes loading { from { opacity: 0; } }

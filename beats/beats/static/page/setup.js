@@ -193,7 +193,6 @@ async function chooseStyleModel(id) {
     void drawStyleModels(); void statusLoop();
   } catch (e) { $("style-note").textContent = e.message; void drawStyleModels(); }
 }
-void drawStyleModels();
 
 // ---- access, set here (0.24.0) ----
 $("pw-form").addEventListener("submit", async (e) => {
@@ -261,7 +260,6 @@ $("devices").addEventListener("click", async (e) => {
   try { await api("api/devices/" + encodeURIComponent(id), {method: "DELETE"}); void drawDevices(); }
   catch (err) { $("pw-note").textContent = err.message; }
 });
-void drawDevices();
 
 // The apps' backups (0.102): a line for each device, its name and Remove; whose it is, how many are kept and the
 // newest open under the name, as a device's details do. What's in a backup is never shown: it's locked on the device.
@@ -297,5 +295,4 @@ $("backups").addEventListener("click", async (e) => {
   $("backups-note").textContent = failed;
   void drawBackups();
 });
-void drawBackups();
 

@@ -45,10 +45,10 @@ ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
 # Downloads retry with a longer timeout: GitHub and the mirrors can be slow to answer from CI.
 ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
 RUN pip install --only-binary :all: --index-url "$TORCH_INDEX" torch==2.3.1 torchaudio==2.3.1 \
- && pip install --only-binary :all: numpy==1.26.4 einops==0.8.0 rotary-embedding-torch==0.6.4 soxr==0.3.7 tqdm==4.66.4 \
+ && pip install --only-binary :all: numpy==1.26.4 einops==0.8.0 rotary-embedding-torch==0.6.4 soxr==0.3.7 tqdm==4.70.2 \
 # cryptography: what Siansa Beats has to say to other servers is kept encrypted (beats/vault.py, 0.24.0).
 # pillow: an animated cover's first frame, for the listening page (beats/art.py, 0.34.1).
- && pip install --only-binary :all: cryptography==43.0.3 tzdata==2025.2 pillow==11.3.0
+ && pip install --only-binary :all: cryptography==51.0.1 tzdata==2026.6 pillow==13.0.0
 
 # Beat This! itself: version 1.1.0, the authors' own wheel on PyPI, the very file pinned by its hash. Its code is the same,
 # file for file, as their commit b95c8ab (28 May 2026) that this image took from GitHub until 0.101 (as a source archive,

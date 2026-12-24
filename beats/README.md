@@ -15,7 +15,7 @@ what songs sound like: the [app's API](#the-apps-api-v1). It needs no other serv
 |---|---|
 | **Reads** | The libraries chosen on its page (all of them, or leaving some out, as compilations) of Navidrome, Emby and Jellyfin, several of them and several users of one: each song's original file, BPM tag and genre. A song two servers have is analysed once. |
 | **Finds** | Every beat and downbeat (Beat This!, the `final0` model, on the CPU or an NVIDIA GPU), and from them the tempo of the whole song and of each end (the first and last 30 seconds), how steady it is, the beats a bar and the first downbeat. Each song's loudness (EBU R128) and how it fades in and out, and its key. |
-| **Keeps** | `/data/beats.db` (SQLite) in the container's volume. Each song is downloaded to `/data` while it's read, then deleted. |
+| **Keeps** | `/data/beats.db` (SQLite) in the container's volume. A copy of it is made every day into `/data/db-copies` ([Copies of the database](#copies-of-the-database)). Each song is downloaded to `/data` while it's read, then deleted. |
 | **Shows** | A page at port 8090: what it's doing, a table of every song with what the readings say together, and a page per song with its beats, a player with clicks on the beats, and its tempo along the song. |
 
 ## Set it up
@@ -314,6 +314,99 @@ its listens to a ListenBrainz server can send them here, each listener with a to
 Settings › Other apps). That brings in Navidrome, Jellyfin with its ListenBrainz add-on, and through Pano Scrobbler
 on Android, Spotify, Apple Music and any other app on the phone. See [Scrobbling from other apps (ListenBrainz)](#scrobbling-from-other-apps-listenbrainz).
 
+**The Portal (1.3.0).** A new page, first under Your listening, with two parts. **Your Sound** shows what a stretch
+of your listening is made of (the last 90 days, the last year, or all of it) as things to play: your daily mixes; your
+**sides**, the few kinds of music you play most, each with its share of your plays, its tempo and when you mostly play
+it; a **sound map** of your most played songs, the ones that sound alike together, with where all of it sits and where
+the last 30 days do; **where you're heading** (the last 30 days against the stretch before them: tempo, energy and
+mood) with **Next steps**, a mix one step further that way, mostly of songs you've played little; **then and now**
+(this month beside the same month a year ago); **forgotten favourites**; **your times** (the parts of the week you
+listen in most); and **play from your charts** (your most played genres, each as a mix of it nearest your own sound).
+Every mix opens its songs, is new each day, and is kept and given a cover as the mixes are. The **Time Machine** is the
+Portal's second part: it was a part of Listening, and works as before. Mixes left the menu and opens from the top
+of the Portal (All mixes and their settings). The Siansa app reads the same from
+`GET /api/v1/portal?user=&tz=&range=&at=&size=` (`features.portal` in the capabilities; `range` is `90`, `year` or
+`all`): `beats/portal.py`.
+
+**A copy of the database every day (1.2.0).** Your listens, the mixes' history and everything analysed live in one
+file, `beats.db`. Siansa Beats now makes a copy of it once a day into `db-copies` in the data folder, checks the copy,
+and keeps the newest three. Nothing waits while it's made. See [Copies of the database](#copies-of-the-database).
+
+**One look for each group of mixes (1.4.0).** Mix covers are drawn anew, from the mix's own pictures: **For now** as
+three of its albums' covers cut side by side, **Made for you** as the picture of the artist it has most of, running
+into a colour, and **Your sound**, and the Portal's mixes, as their artists in discs, the first one big in the middle. The colour is picked from
+the pictures; a black and white one leaves it to the next with a colour. A cover can have the mix's name on it in
+large letters, always on plain colour (Latin, Greek and Cyrillic letters; other names go without). There's nothing to
+set any more: the **Covers** tab of Mix settings, with its nine cover styles and **Designed by AI**, is gone, and the
+AI is no longer asked for covers. What was chosen there is left alone and does nothing. For apps:
+`api/mixes/cover/<key>` takes `name=0` as before and now `colour=glow` (all of the pictures' colours) or
+`colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
+its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
+
+**The AI is left alone when it can't name a mix (1.5.3).** With *Names and lines from the AI service* on, a mix the AI
+gave no name that could be used (one with the weather in it, an artist's name, a name another mix has, or no answer at
+all) was asked for again at every look at the mixes and at every minute's round in the background: all day, with nobody
+looking, so a model run at home was never left to rest. Such a mix keeps its own name and waits before it's asked for
+again: ten minutes, then twice as long each time, six hours at most. **Make again** and choosing another AI service or
+model ask at once (#308).
+
+**On a phone, the closed menu is really gone (1.5.2).** It left a grey shadow along the page's left edge, plain to see
+on a light page, and its links could still be reached with the keyboard.
+
+**The Time Machine's years are a list to open (1.5.1).** They were buttons side by side, and with a long history the
+earliest ones were cut off at the edge, out of a mouse's reach. Each year now also says how many plays it has.
+
+**On this day (1.5.0).** What you played **a year ago today**, **this month last year**, **last month** and **all of last
+year**, each as a list to play, its most played songs first (50 at most) with how often you played each. They're on the
+Portal, under Your Sound, and in the Siansa app: a row of Home and of its Portal, which the phone worked out by itself
+before. Each has a cover drawn here from its own artists' pictures, as the daily mixes have: whoever you played most then,
+and never the same artist on two of them. They come from your listens alone, so nothing needs to be analysed first; a day
+with fewer than 3 songs still in your library, or a month or year with fewer than 5, has none. The day turns on your own
+clock. For the app: `GET /api/v1/on-this-day?user=&tz=&day=` (`features.on_this_day` in the capabilities):
+`beats/on_this_day.py`.
+
+**The app can keep a copy of your listens (1.4.6).** A Siansa app asks for them one by one, only those it doesn't have
+yet, so your phone knows what you played on your TV, on another phone or before you had Siansa, also without a
+connection. Listens you remove here, or join to another name's, leave the phone too. For apps:
+`GET /api/v1/listens/since`, offered when `features.scrobbling.since` is true.
+
+**Listening is live, and a big library answers quicker (1.4.5).** While Listening is open, a song shows up to three
+seconds after it starts and goes by itself once its time is up, and the numbers follow each listen; before, that took up
+to 15 seconds, or loading the page again. The page you open asks for what it shows first, and for the rest (the counts,
+the libraries, the style models) once that's there. The **Portal** of each stretch is made ahead every day for who looks
+at it, and made again behind the one you see when your listening has grown; making one is quicker too (on 47,700 songs and
+69,000 listens: 0.3 s instead of 2.3 for all time, 0.2 s instead of 0.9 for the last year). While a page's numbers are
+being worked out, a sign at the top of them says what it is, with the last ones faded under it: on the Portal, the Time
+Machine, Listening with its settings, My profile, Discover, Mixes and an artist's page. When no answer comes, the page
+goes back to the numbers it has and says so. In the Time Machine, a month tapped while its year is still being worked out
+is that year's (it was the former one's), and a long listener's name no longer makes the page wider than a phone. And
+**similar artists and albums**, which the Siansa app asks for, are answered in 0.03 s instead of 3.5 while songs are
+analysed: with each analysed song, the sound of the whole library was read again and every list made anew at the next
+ask; now the song is added to what's there. The Overview's counts are worked out less often during an analysis, so they
+no longer hold the rest up: on a big library they can be half a minute behind. For apps: `GET /api/listens/now` says
+what's playing for each listener.
+
+**A song leaves Playing now sooner (1.4.4).** It goes 10 seconds after the song's length instead of 30 (after 10 minutes
+and 10 seconds when the app doesn't say how long the song is). A song stopped halfway still shows until then: scrobbling
+has no message for a stop.
+
+**Covers without a colour over them (1.4.3).** The Siansa app paints all its cards itself, so it can now ask for a mix's
+pictures alone, `api/mixes/cover/<key>?name=0&colour=none`: the artist of **Made for you** without the colour that ran
+into the photo, the three covers of **For now** with plain dark lines between them, and the discs of **Your sound** on a
+plain grey, in the same places at every size. The page's own covers look as before. Covers are drawn anew once after the
+update.
+
+**What's playing in Navidrome shows (1.4.2).** A song playing in an app that sends its listens to the ListenBrainz
+address (Navidrome, Pano Scrobbler and the others) shows under Playing now in Listening while it plays, and is told to
+the listener's Last.fm, as the Siansa app's is. Before, nothing showed until the song counted as a listen. The first
+message Navidrome sent right after linking could also be refused; it gets in now.
+
+**The address for Navidrome, as copied (1.4.1).** The ListenBrainz address on the page (Listening › Settings › Other
+apps) had no `1/` at the end, which Navidrome needs, so linking failed with "Siansa Beats doesn't answer validate-token".
+The page now shows and copies it with `1/`, names Navidrome's setting, and has the address without it for Jellyfin and
+Pano Scrobbler, which add the `1/` themselves.
+Apps already set up keep working.
+
 **Your sound works with an API key (1.1.2).** Signed in to Navidrome with an API key, Siansa Beats couldn't read your
 most played songs, so Siansa's Sonic fingerprint, and the mixes made from the sound of what you play most, failed with
 "Navidrome's own API takes a password, not an API key". It now finds them on the 60 albums you play most, which a key
@@ -484,7 +577,7 @@ longer shows Listening's artist picture: it has two colours of its own, a differ
 say) the leftovers of the other analyses are listed under *Leftovers to clear (no song is removed)*, and the button
 says **Clear leftovers**.
 
-**Mix settings made easy, and a cover style for each group (0.89).** Mixes › **Mix settings** is now five tabs,
+**Mix settings made easy, and a cover style for each group (0.89; the cover styles until 1.4).** Mixes › **Mix settings** is now five tabs,
 *Mixes*, *Covers*, *Songs*, *Timing* and *Siansa app*, each a few cards whose settings are always in view: a switch, a
 number with − and + a finger wide, a slider. Nothing has to be opened first, each change is saved as it's made, a
 changed card has its own **Reset**, and **Make the mixes again** stays at the foot of the screen. It's made for a small
@@ -496,7 +589,7 @@ each. A cover choice changes the picture only: the songs of the mix stay. The on
 For now's and Made for you's now. The small pictures are drawn by Siansa Beats from made-up art
 (`GET /api/mixes/cover-samples`).
 
-**A cover style for each mix (0.88).** Under Mixes › Settings › **Covers** each mix that's always there has its own
+**A cover style for each mix (0.88, until 1.4).** Under Mixes › Settings › **Covers** each mix that's always there has its own
 style, and every other mix shares one. Four styles came with it: **Artist collage** (up to ten artists' pictures as
 overlapping discs), **Albums and artists** (albums as tilted cards, artists as discs, on colour and lines), **Black
 and white mosaic** (covers in black and white with one tile of colour) and **Cover burst** (covers flying out from
@@ -505,7 +598,7 @@ albums and artists, Deep cuts the mosaic, New for you the burst; Forgotten artis
 for the mix" (the AI's choice, or Siansa Beats' own). A style made of many pictures asks the music server for more
 of the mix's songs (up to 40) the first time.
 
-**Covers from the mix's own art (0.87).** A mix's cover is now made from its own pictures: up to four different
+**Covers from the mix's own art (0.87, drawn otherwise since 1.4).** A mix's cover is now made from its own pictures: up to four different
 covers of its first songs' albums and its first artist's picture, as your music server has them (fetched once and
 kept in the data folder, as for Listening), in colours read from those pictures. Five styles: **duotone** (one picture
 in two inks), **collage** (three covers overlapped on bold colour), **backdrop** (a cover on its own blur),
@@ -516,7 +609,7 @@ the style, whether the artist or a cover leads, and inks of its own if it wants 
 for the mix here. A mix whose songs have no pictures, or whose server is away, gets the plain shapes cover described
 next; mixes kept before 0.87 get a style too.
 
-**Covers for the mixes (0.85).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
+**Covers for the mixes (0.85, drawn otherwise since 1.4).** Each mix has a cover drawn by Siansa Beats itself: a background, a few colours and
 a few plain shapes (circles, rings, bars, waves, lines, triangles), with the mix's name across the bottom. There's no
 image model: drawing one takes well under a second on any machine, with no GPU and nothing to download. The design
 comes from the AI set up under Settings › AI when there is one (asked once for the mixes it just named, with each
@@ -748,7 +841,9 @@ Settings › Connect apps shows the address.
 Siansa Beats takes listens the way a ListenBrainz server does (1.1, issue #274), so a player or tool that can send
 to ListenBrainz, and lets you change its address, can send to Siansa Beats instead. The address:
 
-    http://<the server>:8090/apis/listenbrainz/
+    http://<the server>:8090/apis/listenbrainz/1/
+
+Some tools add the `1/` themselves and want the address without it: the table says which.
 
 **A token for each listener.** On the page, **Listening › Settings › Other apps**: type whose listens they are (the
 name the Siansa app scrobbles as, your music server's user name) and **Make a token**. The token is shown once:
@@ -758,10 +853,10 @@ app's side).
 
 | Tool | Where to set it |
 |---|---|
-| **Navidrome** | `ND_LISTENBRAINZ_BASEURL=http://<the server>:8090/apis/listenbrainz/1/` in its settings; then in Navidrome, your user's **Personal › ListenBrainz**, paste the token. Every app that plays from Navidrome then counts. |
-| **Jellyfin** | The **ListenBrainz** add-on (from its catalogue), in a version that lets you change the server's address: set it to the address above and give each user their token. |
-| **Pano Scrobbler** (Android) | Settings › Accounts › add **ListenBrainz (custom)**: the address above and the token. It sees what any app on the phone plays: **Spotify**, **Apple Music**, YouTube Music, and the rest. |
-| **Web Scrobbler** (browser) | Its settings › Accounts › **Custom ListenBrainz**: the address above with `1/submit-listens` on the end, and the token. Music played in the browser counts. |
+| **Navidrome** | `ND_LISTENBRAINZ_BASEURL=http://<the server>:8090/apis/listenbrainz/1/` in its settings, and restart it; then in Navidrome, your user's **Personal › ListenBrainz**, paste the token. Every app that plays from Navidrome then counts. |
+| **Jellyfin** | The **ListenBrainz** add-on (from its catalogue), in a version that lets you change the server's address: set it to the address above without the `1/` and give each user their token. |
+| **Pano Scrobbler** (Android) | Settings › Accounts › add **ListenBrainz (custom)**: the address above without the `1/`, and the token. It sees what any app on the phone plays: **Spotify**, **Apple Music**, YouTube Music, and the rest. |
+| **Web Scrobbler** (browser) | Its settings › Accounts › **Custom ListenBrainz**: the address above with `submit-listens` on the end, and the token. Music played in the browser counts. |
 | **multi-scrobbler** | A `listenbrainz` client with `url` set to the address and the token. |
 
 - **Songs that aren't in your library** (a Spotify song you don't own) are kept too: they count in Listening (top
@@ -771,7 +866,11 @@ app's side).
   and Pano Scrobbler on one phone don't count a song double; Pano Scrobbler can stay on for everything else.
 - **On to Last.fm:** listens that come this way are sent on to the listener's Last.fm like the app's, when it's
   connected.
-- **What's playing now** (`playing_now`) is answered but not kept: it isn't a listen.
+- **What's playing now** (`playing_now`) shows in Listening while the song plays. It isn't a listen, so it isn't kept:
+  the song counts once the tool sends it as played. It leaves 10 seconds after the song's length; no tool says when a
+  song was stopped.
+- **In Navidrome, each user links their own account.** What a user plays is sent only with a token pasted while signed in
+  as that user.
 - At most 1,000 listens in one request. Ten wrong tokens from one address in a minute and it must wait.
 - Remove a token under **Other apps** and the tool using it can't send any more. To take away the listens that came
   this way: **Remove listens…** › `scrobbler`.
@@ -1220,6 +1319,7 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 | `BEATS_MEMORY` | `4g` | (`docker-compose.yml`) The most memory the container may hold. |
 | `BEATS_CPUS` | `4` | (docker-compose) The cores the container may use. |
 | `BEATS_OPENSUBSONIC` | `on` | `off`: Siansa Beats doesn't answer as an OpenSubsonic server ([Other apps](#other-apps-siansa-beats-as-an-opensubsonic-server)). |
+| `BEATS_DB_COPIES` | `3` | The daily copies of the database kept in the data folder's `db-copies` ([Copies of the database](#copies-of-the-database)). `0`: none are made. |
 | `BEATS_SECRET_KEY` | empty | The key the kept secrets are encrypted with, to keep it out of the data folder. Without it, a key file (`secret.key`) is made there. Changing it means entering the servers' passwords again. |
 | `BEATS_RESET_ACCESS` | empty | `yes`: takes the page's password and the app's key away at the start, when the password is forgotten. Take it off again afterwards. Simpler, and without a restart: `docker exec siansa-beats python -m beats.reset` (below). |
 
@@ -1254,6 +1354,46 @@ again, and the app keeps its key.
 A key for the app needs the page to have a password (without one the page is open to your home network only, and the
 app needs no key there), and goes when the password is removed.
 
+### Reaching it from outside your home
+
+Siansa Beats is made for a home network. Its web server is Python's own: simple and fine at home, but not built to
+face the internet by itself, and it speaks plain HTTP, so the page's password and the apps' keys cross the network
+unencrypted. To reach it from elsewhere, use one of these, and don't open its port (8090) on the router:
+
+- **A VPN into your home** (WireGuard, Tailscale): nothing is open to the internet. With a VPN that gives you an
+  address of your home network (WireGuard set up that way), Siansa Beats sees you as at home. Tailscale's own
+  addresses (`100.64.0.0/10`) don't count as home: set a password, and add a TV or phone (its QR code or **Add this
+  phone**) while on the home network itself.
+- **A reverse proxy with HTTPS** in front of it (Caddy, Traefik, nginx): only the proxy is reachable from outside, and
+  it encrypts everything. Have it pass on `X-Forwarded-For`, so Siansa Beats can tell requests from the internet from
+  those at home, and set a password on the page first (Settings › Access).
+
+Either way, set a password: without one, the page and its API answer only your home network. The page's password
+doesn't cover these, which have rules of their own:
+
+- `/api/health` (the version, the beat model's name and whether it's loaded) answers anyone.
+- `/apis/listenbrainz/`, for other apps' listens, says what it is to anyone and takes listens with a listener's token.
+- The OpenSubsonic side (`/rest/`) asks for a login of your music server on every call.
+
+### Copies of the database
+
+Once a day Siansa Beats copies `beats.db` into `db-copies` in the data folder, as `beats-2026-12-21.db`. SQLite checks
+each copy before it's kept; a copy that fails its check is thrown away and the ones before stay. The newest three are
+kept (`BEATS_DB_COPIES` changes how many; `0` makes none), so allow room for that many times the database's size, and ideally one more: a new copy is written before the
+oldest goes. When the disk is too full for that, the oldest copies make way first (never the last one), before the new copy is
+written and checked: if that copy then fails, the one removed for it is gone, and the newer ones stay.
+Activity says when a copy was made, and why when one couldn't be (no room on the disk, say).
+
+The copies sit on the same disk as the database. They protect against a damaged database or a mistake, not against
+losing the disk: for that, back up the data folder (or just `db-copies`) somewhere else.
+
+To go back to a copy:
+
+1. Stop the container.
+2. In the data folder, put the copy in the database's place: copy `db-copies/beats-2026-12-21.db` over `beats.db`,
+   and delete `beats.db-wal` and `beats.db-shm` if they're there.
+3. Start the container. What happened after that copy was made (listens, new analyses) isn't in it.
+
 ### A forgotten password
 
 On the server, with the container running:
@@ -1281,6 +1421,8 @@ What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/ope
 | `POST /api/v1/listens/now` | What's playing now: `{"user", "artist", "title", "album", "album_artist", "duration"}`. |
 | `GET /api/v1/listens/top?user=&kind=&from=&to=&limit=` | A listener's most listened `songs` (with the server's id, when it has the song), `artists` or `albums` in a stretch of time. |
 | `GET /api/v1/listens/totals?user=&from=&to=&tz=` | That stretch in numbers (0.33): `listens`, `seconds`, `artists`, `songs`, `albums`, `new_artists` and `hours` (listens per hour of the day in `tz`). Siansa's Time machine and listening reports read a listener's history from this and `listens/top`. |
+| `GET /api/v1/listens/since?user=&after=&limit=` | A listener's listens one by one, for the copy an app keeps (1.4.6): `{"listens": [{"n", "at", "artist", "title", "album", "duration", "id"}], "next", "more", "taken_away"}`, in the order they were kept here, at most 5,000 at a time. Ask again with `after` = the last `next` while `more` is true, and later for what came since. `id` is the song's on the named server (`null` when it hasn't the song). When `taken_away` isn't what it was, listens were removed or joined to another name's: start the copy again from `after=0`. |
+| `GET /api/v1/on-this-day?user=&tz=&day=` | On this day (1.5): what the listener played a year ago today, this month last year, last month and last year, each a list as a mix is (`key`, `cover`), its songs with their `plays` and its artists (`people`). `day` (`2026-12-23`) is the date looked back from; today without it. |
 | `GET /api/v1/songs/genres?ids=a,b` | The genres each of up to 500 songs is in by its sound, its best first (0.32): `{"songs": {"<id>": [{"name", "genre", "style", "score"}]}}`. Siansa picks a vibe's sound dials from it: what that mix has to offer. |
 | `GET /api/v1/genre/about?name=` | A short description of a genre, from Wikipedia. Every genre's (the sound's and the songs' tags) is fetched in the background every 6 hours and kept; one not fetched yet waits up to 3 s and then answers `"pending": true`, to ask again shortly. |
 | `GET /api/v1/similar/albums?track_id=` | Albums that sound like that song's album, among the named server's own (`?server=`; `source`: `beats`). An empty list, with a `note`, while that song's sound isn't known here yet. |
@@ -1327,7 +1469,7 @@ off yet), `alone`, `vocal_seconds` and `analysis_seconds`, and `working` has `fo
 `GET /api/health`, `/api/status`, `/api/libraries`, `/api/songs` (with `find`, `show`, `limit`, and for Browse `letter`, `artist`,
 `album`), `/api/browse?kind=artists|albums&letter=&find=&look=1&artist=&limit=&offset=`, `/api/songs/<id>` (with every beat),
 `/api/beats/<id>`, `/api/audio/<id>`, `/api/grids?ids=`, `/api/export.csv`, `/api/export.json`;
-`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `/api/listens/tokens` (the ListenBrainz tokens, 1.1; `POST {"user"}` makes one, shown once; `DELETE /api/listens/tokens/<id>` removes one), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
+`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/listens/now` (what's playing, with the seconds each song still shows as `left`, and `changes`, which moves with every listen: 1.4.5), `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `/api/listens/tokens` (the ListenBrainz tokens, 1.1; `POST {"user"}` makes one, shown once; `DELETE /api/listens/tokens/<id>` removes one), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
 `beats/server.py`.
 
 ## Building the image
@@ -1352,6 +1494,8 @@ Siansa Beats is built on other people's work, each under its own licence:
   (`beats/sound_concepts.json`) and the way they're used come from NeptuneHub's
   [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI), under AGPL-3.0 as this repository. Siansa Beats runs
   them itself and is not affiliated with that project.
+- **The letters on the mix covers:** Roboto by The Roboto Project Authors, cut down to the letters used
+  (`beats/fonts`), under the SIL Open Font License 1.1.
 - **Where the vocals are:** Hybrid Demucs by Alexandre Défossez (Meta, 2021), the weights torchaudio publishes as
   `HDEMUCS_HIGH_MUSDB_PLUS` (trained on MUSDB-HQ and 150 more songs), MIT licence.
 - **Genre descriptions:** Wikipedia (CC BY-SA), named and linked wherever one is shown.

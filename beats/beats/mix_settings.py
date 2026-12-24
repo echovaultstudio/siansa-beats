@@ -11,11 +11,6 @@ KEY = "mix_settings:"
 
 # name -> (default, kind, low, high, what it is, in the words the page and the app show). Kinds: "on" a switch,
 # "number" a whole number from low to high, "words" a list of names (genres, artists) to leave out.
-COVER_STYLES = ("auto", "duotone", "collage", "backdrop", "halftone", "slices", "artists", "mixed", "mono", "burst")
-# For a whole group of mixes (0.89): one style for all of them, or "mix", a different one for each.
-COVER_GROUP = ("auto", "mix") + COVER_STYLES[1:]
-# More of you's mixes are always the same six, so each can also keep a style of its own: "own".
-COVER_MORE = ("own",) + COVER_GROUP
 
 SETTINGS = {
     # Which mixes are made.
@@ -55,23 +50,8 @@ SETTINGS = {
     # when there's listening). Both off: at each part of the day, as before.
     "renew_hours": (0, "number", 0, 168, "New mixes at most every … hours (0: at each part of the day)"),
     "renew_listening": (False, "on", None, None, "New mixes only when you come back to listening after a break"),
-    # Their covers' styles, chosen here (0.88: one picture style for each card; 0.89: For now,
-    # Made for you and Your sound each get the design chosen for them, or a mix of all). One for each group: "auto" is the
-    # AI's choice, or Siansa Beats' own; "mix" a different style for each of its mixes; "own" (More of you) what each
-    # of its mixes says below. A choice's third field is what can be chosen.
-    "cover_now": ("auto", "choice", COVER_GROUP, None, "For now's covers"),
-    "cover_daily": ("auto", "choice", COVER_GROUP, None, "Made for you's covers"),
-    "cover_more": ("own", "choice", COVER_MORE, None, "More of you's covers"),
-    "cover_repeat": ("artists", "choice", COVER_STYLES, None, "On repeat's cover"),
-    "cover_rediscover": ("slices", "choice", COVER_STYLES, None, "Rediscover's cover"),
-    "cover_sound": ("mixed", "choice", COVER_STYLES, None, "Your sound's cover"),
-    "cover_deep": ("mono", "choice", COVER_STYLES, None, "Deep cuts' cover"),
-    "cover_new": ("burst", "choice", COVER_STYLES, None, "New for you's cover"),
-    "cover_forgotten": ("auto", "choice", COVER_STYLES, None, "Forgotten artists' cover"),
     # Their names.
     "ai_names": (True, "on", None, None, "Names and lines from the AI service"),
-    # Their covers (0.85): drawn here either way; designed by the AI service, or from the mix's energy and mood.
-    "ai_covers": (True, "on", None, None, "Covers designed by the AI service"),
 }
 
 MOST_WORDS = 50
@@ -94,10 +74,6 @@ def clean(given, base=None):
         if kind == "on":
             if not isinstance(value, bool):
                 raise ValueError(f"{name} is true or false")
-            out[name] = value
-        elif kind == "choice":
-            if value not in low:
-                raise ValueError(f"{name} is one of: {', '.join(low)}")
             out[name] = value
         elif kind == "number":
             if isinstance(value, bool):
@@ -125,11 +101,6 @@ def load(store, listener):
     """``listener``'s settings, every one (the defaults where they changed nothing)."""
     try:
         kept = dict(store.setting(KEY + (listener or ""), {}) or {})
-        # Before 0.89 one style was for "every other mix", For now's and Made for you's: it's theirs now.
-        other = kept.pop("cover_others", None)
-        if other in COVER_GROUP:
-            kept.setdefault("cover_now", other)
-            kept.setdefault("cover_daily", other)
         return clean(kept)
     except (ValueError, TypeError):  # written by hand, or by an older Siansa Beats: the defaults
         return defaults()
@@ -144,14 +115,11 @@ def save(store, listener, given):
 
 
 def described():
-    """Each setting for a page or an app to draw: ``[{"name", "kind", "default", "low", "high", "label"}]``, a choice
-    with its ``options``."""
-    return [{"name": name, "kind": kind, "default": default, "label": label,
-             **({"options": list(low), "low": None, "high": None} if kind == "choice" else {"low": low, "high": high})}
+    """Each setting for a page or an app to draw: ``[{"name", "kind", "default", "low", "high", "label"}]``."""
+    return [{"name": name, "kind": kind, "default": default, "label": label, "low": low, "high": high}
             for name, (default, kind, low, high, label) in SETTINGS.items()]
 
 
 def signature(settings):
-    """What mixes made with ``settings`` are kept by: changed settings make them again. Not a cover's style (0.89):
-    that changes the picture, and the mix under it stays as it is."""
-    return tuple((k, tuple(v) if isinstance(v, list) else v) for k, v in sorted(settings.items()) if not k.startswith("cover_"))
+    """What mixes made with ``settings`` are kept by: changed settings make them again."""
+    return tuple((k, tuple(v) if isinstance(v, list) else v) for k, v in sorted(settings.items()))

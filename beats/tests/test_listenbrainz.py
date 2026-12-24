@@ -91,6 +91,38 @@ class Address(Service):
         token_row = self.call("/api/listens/tokens")["tokens"][0]
         self.assertTrue(token_row["used"])
 
+    def test_whats_playing_shows_with_its_song(self):
+        token = self.token("max")
+        self.assertEqual(self.lb("submit-listens", token, {"listen_type": "playing_now", "payload": [
+            {"track_metadata": {"artist_name": self.song["artist"], "track_name": self.song["title"]}}]})[0], 200)
+        shown = self.app.listens.all_playing()
+        self.assertEqual([(p["user"], p["title"], p["song"]) for p in shown], [("max", self.song["title"], self.song["id"])])
+        self.assertEqual(self.lb("submit-listens", token, {"listen_type": "playing_now", "payload": [
+            {"track_metadata": {"artist_name": "Not", "track_name": "Here"}}]})[0], 200)
+        self.assertEqual([(p["title"], p["song"]) for p in self.app.listens.all_playing()], [("Here", None)])
+
+    def test_a_token_check_with_a_body_leaves_the_connection_good(self):
+        """Navidrome sends ``{}`` with its GET, then its first listen on the same connection."""
+        import http.client
+
+        token = self.token("max")
+        host, port = self.base[len("http://"):].split(":")
+        c = http.client.HTTPConnection(host, int(port), timeout=5)
+        auth = {"Authorization": f"Token {token}", "Content-Type": "application/json"}
+        for call, body, status in (("validate-token", "{}", 200), ("nothing-here", "{}", 404), ("validate-token", "{}", 200)):
+            c.request("GET", LB + call, body=body, headers=auth)
+            r = c.getresponse()
+            self.assertEqual((r.status, bool(json.loads(r.read()))), (status, True), call)
+        sock = c.sock
+        self.assertIsNotNone(sock)
+        c.request("POST", LB + "submit-listens", headers=auth, body=json.dumps(
+            {"listen_type": "single", "payload": [listen("A", "First", int(time.time()) - 600)]}))
+        r = c.getresponse()
+        self.assertEqual((r.status, json.loads(r.read())), (200, {"status": "ok"}))
+        self.assertIs(c.sock, sock)  # the same connection all along
+        c.close()
+        self.assertEqual([r["title"] for r in self.listens("max")], ["First"])
+
     def test_playing_now_is_not_a_listen(self):
         token = self.token("max")
         status, answer = self.lb("submit-listens", token, {"listen_type": "playing_now", "payload": [

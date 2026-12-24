@@ -33,6 +33,7 @@ import urllib.request
 from collections import Counter
 
 from . import log
+from .kept import Kept
 
 _log = log.get("listens")
 
@@ -60,10 +61,12 @@ SOURCES = {"siansa": "the Siansa app", "koito": "Koito", "lastfm": "Last.fm", "l
            "scrobbler": "other apps (the ListenBrainz address)"}
 RELAYED = ("siansa", "scrobbler")  # listens as they come, sent on to Last.fm; files and OpenSubsonic's aren't
 MOST_AT_ONCE = 500  # listens in one request from the app
+MOST_SINCE = 5000  # listens in one answer to the app that keeps a copy (:meth:`Listens.since`)
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
 FIRST_YEAR = 2002  # Last.fm started counting then: a listen from before is a broken date
+PLAYING_GRACE = 10  # seconds a song still shows as playing after its length: for a slow start or a short pause
 TYPICAL_SECONDS = 210  # a listen whose song's length nothing says
 
 
@@ -491,12 +494,16 @@ class Listens:
         self.importing = {"running": False}
         self.relay_state = {}  # listener -> {"error", "at"}: the last trouble sending on to Last.fm
         self._kept, self._lock = {}, threading.Lock()
+        self._reading = threading.Lock()  # one listener's listens are read into memory at a time
         self._working = set()  # the summaries being worked out again in the background
         self._relay_lock = threading.Lock()
         self._names = (None, [])  # (the change they were read at, the listeners with a listen kept)
         self._books, self._forgot = {}, 0  # listener -> Book; counts the times everything in memory was dropped
         self._library_kept = None
-        self._facts = None  # (when, {song: year}, {song: style}): Listening's genres and decades
+        # ({song: year}, {song: style or tag}, {song: style by its sound}): read once, and then again behind the answer
+        # when a library was read or ten minutes went by (1.4.5: the first look at Listening after ten minutes waited
+        # for it, seconds on a big library).
+        self._facts = Kept(store.listening_facts, 600, lambda: store.library_changes, name="song-facts")
         self._clock = {}  # time zone -> {quarter of an hour since 1970: (year, month, day, hour, weekday, day number)}
         self._keys_kept = {}  # a name -> as compared
         self._marked = 0  # counts the changes to what's sent on to Last.fm
@@ -603,9 +610,14 @@ class Listens:
         return had
 
     def book(self, user):
-        """``user``'s listens in memory, as they are now: read whole once, then only what came since."""
+        """``user``'s listens in memory, as they are now: read whole once, then only what came since. One at a time
+        (1.4.5): the page asks for two things at once, and whoever comes second gets what the first one read."""
         library = self.library()
         self._used = self.now()
+        with self._reading:
+            return self._read(user, library)
+
+    def _read(self, user, library):
         with self._lock:
             book, forgot = self._books.get(user), self._forgot
         seen = self.changes
@@ -688,6 +700,8 @@ class Listens:
                 continue
             akey, tkey = key(artist) or artist.casefold(), key(title) or title.casefold()
             song_id = by_id.get(str(r.get("id"))) if r.get("id") else None
+            if song_id is None and songs is None and len(rows) <= A_FEW_LISTENS:
+                song_id = self._named(artist, title)
             if song_id is None:
                 if songs is None:
                     songs = self._songs()
@@ -753,6 +767,17 @@ class Listens:
         return {(key(r["artist"]), key(r["title"])): r["id"]
                 for r in self.store._rows("SELECT id, artist, title FROM songs WHERE title IS NOT NULL")}
 
+    def song_named(self, artist, title):
+        """The id of the song here with this artist and title, compared as a listen's are, or None."""
+        return self._named(artist, title) or self._songs().get((key(artist) or artist.casefold(), key(title) or title.casefold()))
+
+    def _named(self, artist, title):
+        """The id of a song here written just so (capitals aside), found by its index; None when there's none. A music
+        server says a song as it has it, so nearly every one is found here, and the rest among all of them
+        (:meth:`_songs`)."""
+        found = self.store._rows("SELECT id FROM songs WHERE artist=? COLLATE NOCASE AND title=? COLLATE NOCASE LIMIT 1", (artist, title))
+        return found[0]["id"] if found else None
+
     def count(self, user=None):
         if user is None:
             return self.store._rows("SELECT COUNT(*) AS n FROM listens")[0]["n"]
@@ -811,7 +836,7 @@ class Listens:
 
     def all_playing(self):
         """``[{"user", "artist", "title", …}]``: what's playing now for each listener."""
-        return [dict(self.now_playing(u), user=u) for u in list(self.playing) if self.now_playing(u)]
+        return [dict(playing, user=user) for user, playing in ((u, self.now_playing(u)) for u in list(self.playing)) if playing]
 
     def rename(self, old, new):
         """Makes ``old``'s listens ``new``'s (a history brought in without a name, then the app's listens under the
@@ -822,9 +847,11 @@ class Listens:
             return 0
         with self.store._write():
             moved = self.store.db.execute("UPDATE OR IGNORE listens SET user=? WHERE user=?", (new, old)).rowcount
-            self.store.db.execute("DELETE FROM listens WHERE user=?", (old,))  # the ones new had already
+            both = self.store.db.execute("DELETE FROM listens WHERE user=?", (old,)).rowcount  # the ones new had already
             self.store.db.execute("UPDATE OR IGNORE skips SET user=? WHERE user=?", (new, old))
             self.store.db.execute("DELETE FROM skips WHERE user=?", (old,))
+            if moved or both:
+                self._took_away(old, new)
         relays = dict(self._relays())
         if old in relays:
             mine = relays.pop(old)
@@ -843,12 +870,13 @@ class Listens:
         return moved
 
     def now_playing(self, user):
-        """What's playing for ``user``, while it can still be: said within the song's length (10 minutes without)."""
+        """What's playing for ``user``, while it can still be: said within the song's length (10 minutes without one)
+        and :data:`PLAYING_GRACE`. No tool says when a song was stopped. With the seconds it still has (``left``), so
+        the page takes it away by itself (1.4.5)."""
         user = self.who(user)
         playing = self.playing.get(user)
-        if playing and self.now() - playing["at"] <= (playing.get("duration") or 600) + 30:
-            return playing
-        return None
+        left = playing["at"] + (playing.get("duration") or 600) + PLAYING_GRACE - self.now() if playing else -1
+        return dict(playing, left=round(left, 1)) if left >= 0 else None
 
     # ---- files ----
 
@@ -910,10 +938,42 @@ class Listens:
             else:
                 gone = self.store.db.execute("DELETE FROM listens WHERE user=?", (user,)).rowcount
                 self.store.db.execute("DELETE FROM skips WHERE user=?", (user,))  # the whole history: its skips too
+            if gone:
+                self._took_away(user)
         if gone:
             self.changes += 1
             self._forget_kept()
         return gone
+
+    # ---- a copy of them in the app ----
+
+    def _took_away(self, *users):
+        """Listens of ``users`` went, or came from another name: an app with a copy of theirs starts it again
+        (:meth:`since`, which only gives what was kept after the last one it has). Called while they go, so both are
+        written or neither, and two that go at once are both counted."""
+        counts = dict(self.store.setting("listens_taken_away") or {})
+        for user in users:
+            counts[user] = counts.get(user, 0) + 1
+        self.store.set_setting("listens_taken_away", counts)
+
+    def since(self, user, after=0, limit=1000, server=None):
+        """``user``'s listens one by one, in the order they were kept here, from the one after number ``after`` (0:
+        all of them): what the app copies to the phone, and later only what came since, from its other devices and
+        from files too (1.4.6). ``{"listens": [{"n", "at", "artist", "title", "album", "duration", "id"}], "next": the
+        number to go on after, "more": whether there are more now, "taken_away"}``. ``id`` is the song's on ``server``,
+        None when it hasn't one here. ``taken_away`` is a count that moves when listens were removed or joined to
+        another name's: a copy made under another count is started again."""
+        user, limit = self.who(user), max(1, min(MOST_SINCE, int(limit)))
+        taken = (self.store.setting("listens_taken_away") or {}).get(user, 0)
+        # The plus keeps SQLite from going by the listener, whose listens it would then have to put in order.
+        rows = self.store._rows("SELECT id, at, artist, title, album, duration, song_id FROM listens "
+                                "WHERE id>? AND +user=? ORDER BY id LIMIT ?", (int(after), user, limit + 1))
+        more, rows = len(rows) > limit, rows[:limit]
+        songs = [r["song_id"] for r in rows if r["song_id"]]
+        ids = self.store.item_ids(songs, server) if server else {s: s for s in songs}
+        return {"listens": [{"n": r["id"], "at": r["at"], "artist": r["artist"], "title": r["title"], "album": r["album"],
+                             "duration": r["duration"], "id": ids.get(r["song_id"])} for r in rows],
+                "next": rows[-1]["id"] if rows else int(after), "more": more, "taken_away": taken}
 
     # ---- the numbers ----
 
@@ -1017,7 +1077,8 @@ class Listens:
         a new listen has made them old (0.42.3: the page took seconds to open with 69,000 listens
         while songs were analysed), and worked out again in the background for the next time; quick ones are worked
         out again there and then. What's playing and the latest listens are always the present ones. After a change
-        that isn't a listen or two (a history brought in, listens removed or renamed) nothing old is given."""
+        that isn't a listen or two (a history brought in, listens removed or renamed) nothing old is given.
+        ``changes`` is the count of changes (:attr:`changes`) the numbers are from: not the present one, they're old."""
         user = self.who(user)
         self.library()
         self._used = self.now()
@@ -1040,7 +1101,7 @@ class Listens:
         """Works a summary out and keeps it, with the changes it has seen and how long it took."""
         try:
             seen, started = self.changes, time.monotonic()
-            answer = self._summary(*kept_as)
+            answer = dict(self._summary(*kept_as), changes=seen)
             with self._lock:
                 if len(self._kept) > 60:
                     self._kept.clear()
@@ -1166,12 +1227,18 @@ class Listens:
                 "points": [per[i] for i in range(1, length + 1)]}
 
     def song_facts(self):
-        """``({song id: year}, {song id: its strongest style})`` of the songs here, for the genres and decades of what
-        was played: read from the database at most every ten minutes, and again when a library was read."""
-        stamp = (self.store.library_changes, int(self.now() // 600))
-        if self._facts is None or self._facts[0] != stamp:
-            self._facts = (stamp, *self.store.listening_facts())
-        return self._facts[1], self._facts[2]
+        """``({song id: year}, {song id: its strongest style, or else its first tag})`` of the songs here, for the
+        genres and decades of what was played."""
+        return self._facts.get()[:2]
+
+    def heard_styles(self, song_ids):
+        """``{song id: its strongest style by its sound}`` of ``song_ids``, for what a mix is like: no tags among them.
+        From what's kept of the whole library; a song heard since that was read is asked for by itself."""
+        known = self._facts.get()[2]
+        found = {song_id: known.get(song_id) for song_id in song_ids}
+        found.update((song_id, styles[0][0]) for song_id, styles in
+                     self.store.heard_of([i for i, style in found.items() if style is None], 0, 1).items())
+        return {song_id: style for song_id, style in found.items() if style}
 
     def profile(self, user, tz_name=None, artists=8):
         """How ``user`` listens, over all their history (0.59: charts of how and when they listen, what's

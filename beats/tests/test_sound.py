@@ -4,9 +4,11 @@ app can ask Siansa Beats the same things. The vectors here are made up: songs of
 import base64
 import os
 import sys
+import threading
 import time
 import unittest
 import urllib.error
+from unittest import mock
 
 import numpy as np
 
@@ -51,6 +53,11 @@ LIBRARY = [
     song("j2", "Smoke", "Flo", "Late", "jazz", wobble=12, other="relaxed:0.9,sad:0.6"),
     song("r1", "Riff", "Gus", "Loud", "rock", wobble=13, other="aggressive:0.9"),
 ]
+
+
+def here(s, **more):
+    """``s`` of :data:`LIBRARY` as a server says it, without what's heard of it."""
+    return {**{k: v for k, v in s.items() if k not in ("vector", "other")}, **more}
 
 
 def filled(store, server="main", songs=LIBRARY):
@@ -202,6 +209,116 @@ class SoundTest(Base):
         filled(self.store, songs=[song("r2", "Chord", "Hal", "Louder", "rock", wobble=14)])
         self.assertEqual(self.sound.count(), len(LIBRARY) + 1)
         self.assertEqual(self.ids(self.sound.similar("r1", 1)), ["r2"])
+
+    # ---- songs that come, change and go while it's in memory (1.4.5) ----
+
+    def assert_as_read_whole(self):
+        """What's in memory is, song for song, what a start reads."""
+        whole = sound.Sound(self.store)
+        self.assertEqual(self.sound.count(), whole.count())
+        said = [{s: (of.rows[i], of.matrix[i].tolist(), of.raw[i].tolist(), of.moods[i].tolist()) for s, i in of.index.items()}
+                for of in (self.sound.songs, whole.songs)]
+        self.assertEqual(said[0], said[1])
+
+    def test_a_song_heard_since_is_read_alone_and_comes_after_the_others(self):
+        self.assertEqual(self.ids(self.sound.similar("r1", 1, server="main")), ["h1"])
+        before, asked, read = self.sound.songs, [], self.store.sound_vectors
+        self.store.sound_vectors = lambda kind="musicnn", among=None: asked.append(among) or read(kind, among)
+        filled(self.store, songs=[song("a1", "Chord", "Hal", "Louder", "rock", wobble=14)])
+        self.assertEqual(self.ids(self.sound.similar("r1", 1, server="main")), ["a1"])  # the server's own at once, too
+        self.assertEqual(asked, [["a1"]])
+        self.assertEqual((self.sound.ids, len(before.ids)), ([*before.ids, "a1"], len(LIBRARY)))  # what was read stays as it was
+        self.assert_as_read_whole()
+
+    def test_a_song_heard_again_or_named_otherwise_keeps_its_place(self):
+        self.sound.count()
+        ids = list(self.sound.ids)
+        filled(self.store, songs=[song("t5", "Peak", "Bo", "Tops", "jazz", wobble=5, other="sad:0.8")])
+        self.assertIn("t5", self.ids(self.sound.similar("j1", 2)))
+        self.store.link_songs("main", "1", [here(LIBRARY[0], title="Lifted", album="Upwards")])
+        self.assertEqual(self.sound.similar_albums("t1")[0], "Upwards")
+        self.assertEqual(self.sound.ids, ids)
+        self.assert_as_read_whole()
+
+    def test_when_a_song_goes_or_too_much_is_new_all_are_read_again(self):
+        self.sound.count()
+        self.store.remove("t5")
+        self.assertNotIn("t5", self.ids(self.sound.similar("t1", 20)))
+        self.assert_as_read_whole()
+        with mock.patch.object(sound, "MANY", 1):
+            filled(self.store, songs=[song(f"n{n}", f"New {n}", "Ina", "News", "house", wobble=15 + n) for n in range(3)])
+            self.assertEqual(self.sound.count(), len(LIBRARY) + 2)
+        self.assert_as_read_whole()
+
+    def test_what_a_mix_is_made_from_doesnt_change_under_it(self):
+        with self.sound.still() as songs:
+            filled(self.store, songs=[song("a1", "Chord", "Hal", "Louder", "rock", wobble=14)])
+            self.assertEqual(self.sound.count(), len(LIBRARY))
+            with self.sound.still() as inner:  # one step of it asks for the same: they're the first's
+                self.assertIs(inner, songs)
+            self.assertIs(self.sound.songs, songs)
+            elsewhere = []
+            thread = threading.Thread(target=lambda: elsewhere.append(self.sound.count()))
+            thread.start()
+            thread.join(10)
+            self.assertEqual(elsewhere, [len(LIBRARY) + 1])  # who asks meanwhile gets the new one
+        self.assertEqual(self.sound.count(), len(LIBRARY) + 1)
+
+    def test_while_a_new_one_is_read_the_ones_from_before_answer(self):
+        self.sound.count()
+        filled(self.store, songs=[song("a1", "Chord", "Hal", "Louder", "rock", wobble=14)])
+        with self.sound._reading["musicnn"]:  # as while another ask reads it
+            self.assertEqual(self.sound.count(), len(LIBRARY))
+        self.assertEqual(self.sound.count(), len(LIBRARY) + 1)
+
+    def until(self, there):
+        end = time.monotonic() + 5
+        while not there() and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertTrue(there())
+
+    def test_similar_albums_and_artists_count_a_song_in_as_its_heard(self):
+        """They're the same lists as if all were grouped anew, whatever the order the songs came in."""
+        rng = np.random.default_rng(4)
+        some = [dict(song(f"s{n:02}", f"Song {n}", f"Artist {n % 7}", f"Album {n % 13}", "jazz"),
+                     vector=rng.normal(0, 1, sound.DIMENSIONS).astype(np.float32)) for n in range(60)]
+        filled(self.store, songs=some[:30])
+        self.sound.similar_albums("s00")
+        self.sound.similar_artists("s00", server="main")
+        with mock.patch.object(self.sound, "_regroup", side_effect=AssertionError("grouped again")):
+            for one in some[30:]:
+                filled(self.store, songs=[one])
+                self.sound.similar_artists("s00")
+            whole = sound.Sound(self.store)
+            for ask in (lambda of: of.similar_albums("s03"), lambda of: of.similar_artists("s03", server="main"), lambda of: of.similar_albums("s45")):
+                got, anew = ask(self.sound), ask(whole)
+                self.assertEqual(got[:-1], anew[:-1])
+                self.assertEqual([[r[k] for k in r if k != "score"] for r in got[-1]], [[r[k] for k in r if k != "score"] for r in anew[-1]])
+                np.testing.assert_allclose([r["score"] for r in got[-1]], [r["score"] for r in anew[-1]], atol=2e-4)
+
+    def test_albums_are_grouped_again_behind_the_answer_when_songs_went(self):
+        albums = lambda **of: [a["album"] for a in self.sound.similar_albums("t1", **of)[2]]  # noqa: E731
+        self.assertIn("Tops", albums())
+        self.store.remove("t5")
+        albums()
+        self.until(lambda: "Tops" not in albums())
+        # A server that has another song now: once which songs it has is read again.
+        self.store.link_songs("emby", "lib", [here(s, id="e-" + s["id"]) for s in LIBRARY if s["id"] in ("t1", "j1")])
+        self.assertEqual(albums(server="emby"), ["Late"])
+        self.store.link_songs("emby", "lib", [here(s, id="e-" + s["id"]) for s in LIBRARY if s["id"] == "h1"])
+        self.assertEqual(albums(server="emby"), ["Late"])
+        with mock.patch.object(sound, "MASK_SECONDS", -1):
+            self.until(lambda: albums(server="emby") == ["Floor", "Late"])
+
+    def test_songs_heard_again_are_grouped_again_now_and_then(self):
+        nearest = lambda: self.sound.similar_albums("j1")[2][0]["album"]  # noqa: E731
+        self.assertNotEqual(nearest(), "Tops")
+        filled(self.store, songs=[song("t5", "Peak", "Bo", "Tops", "jazz", wobble=5)])
+        with mock.patch.object(self.sound, "_regroup", side_effect=AssertionError("so soon")):
+            self.assertNotEqual(nearest(), "Tops")
+        with mock.patch.object(sound, "REGROUP", -1):
+            nearest()
+            self.until(lambda: nearest() == "Tops")
 
     def test_audiomuses_tempo_kept_by_the_first_builds_goes(self):
         """0.25's first builds kept AudioMuse-AI's tempo beside the sound: opening the database removes it."""

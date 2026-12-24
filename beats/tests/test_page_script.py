@@ -60,11 +60,14 @@ class PageScriptTest(unittest.TestCase):
         self.assertEqual({b for _, b in menu} - sections, set())
         self.assertEqual(sections, views)
         # 0.83: eight entries. Your music, Settings and Activity hold the rest as tabs, and every tab opens something.
-        self.assertEqual([b for _, b in menu], ["overview", "libraries", "songs", "listening", "mixes", "loudness", "setup", "activity"])
+        # 1.3: the Portal is one of them, with Your Sound and the Time Machine as its tabs; Mixes opens from it.
+        self.assertEqual([b for _, b in menu], ["overview", "libraries", "songs", "portal", "listening", "loudness", "setup", "activity"])
         tabs = re.findall(r'\["(\w+)", "[^"]+"\]', page[page.index("const FAMILIES"):page.index("const TAB_OF")])
         parts = {x.split(":")[0].strip() for x in re.search(r"const SETUP_TABS = \{(.*?)\}", page).group(1).split(",")}
         self.assertEqual(set(tabs) - sections - parts, set())
-        self.assertEqual({"loudness", "keys", "genres", "voice", "similar", "blends", "report", "activity", "setup"} - set(tabs), set())
+        self.assertEqual({"portal", "machine", "loudness", "keys", "genres", "voice", "similar", "blends", "report", "activity", "setup"} - set(tabs), set())
+        portal = page[page.index('<section data-view="portal">'):page.index('<section data-view="portalmix">')]
+        self.assertIn('href="#mixes"', portal)  # Mixes left the menu: it opens from the Portal's daily mixes
         # Every part of Settings has a card, and every card a part; what was doubled is said once.
         self.assertEqual(set(re.findall(r'data-part="(\w+)"', page)), {"servers", "analysis", "ai", "access", "connect", "maintenance"})
         self.assertEqual(page.count("<button data-vocals-alone"), 1)  # under Settings only
@@ -82,19 +85,36 @@ class PageScriptTest(unittest.TestCase):
 
 
 class ListeningTabsTest(unittest.TestCase):
-    def test_four_tabs_on_one_line_and_settings_behind_the_cog(self):
-        """0.91.2: Listening's tabs are
-        four, as its one-line grid has four columns, and its settings open from the cog in the heading."""
+    def test_three_tabs_on_one_line_and_settings_behind_the_cog(self):
+        """0.91.2: Listening's tabs fit one line, as many as its grid has columns, and its settings open from the cog in
+        the heading. 1.3: three of them, the Time Machine being a part of the Portal with a page of its own."""
         page = web.whole("page")
         tabs = page[page.index('<div class="tm-tabs"'):page.index('<div class="card tm-empty"')]
-        self.assertEqual(re.findall(r'data-tab="(\w+)"', tabs), ["month", "profile", "machine", "discover"])
-        self.assertNotIn("repeat(5", "".join(re.findall(r"\.tm-tabs \{[^}]*\}", page)))
+        self.assertEqual(re.findall(r'data-tab="(\w+)"', tabs), ["month", "profile", "discover"])
+        self.assertNotIn("repeat(4", "".join(re.findall(r"\.tm-tabs \{[^}]*\}", page)))
+        machine = page[page.index('<section data-view="machine">'):page.index('<section data-view="listening">')]
+        self.assertIn('id="tm-years"', machine)
+        self.assertNotIn('data-tab="machine"', page)
         hero = page[page.index('<div class="tm-hero">'):page.index('<div class="tm-tabs"')]
         self.assertIn('id="tm-cog"', hero)
         self.assertIn('aria-label="Listening settings"', hero)
-        self.assertIn('<div class="tm-panel" data-tab="settings"', page)  # the settings themselves are still there
+        self.assertIn('<div class="tm-panel loads" data-tab="settings"', page)  # the settings themselves are still there
         self.assertIn('tmTab(tm.tab === "settings" ? (tm.before || "month") : "settings")', page)
 
+
+
+class LoadingSignTest(unittest.TestCase):
+    """1.4.5: numbers on their way are said by a sign at the top of the box they come in, the same on every page that
+    works some out."""
+
+    def test_every_box_that_waits_has_the_sign_first_and_the_script_shows_it(self):
+        page = web.whole("page")
+        boxes = re.findall(r'<div class="(?:tm-panel )?loads"[^>]*? id="([\w-]+)"[^>]*>\s*<div class="card loading" role="status"></div>', page)
+        self.assertEqual(boxes, ["mx-loads", "pt-loads", "lt-loads", "dv-loads", "lm-loads", "lp-loads", "ls-loads", "ar-loads"])
+        self.assertEqual((page.count('class="card loading"'), len(re.findall(r'class="[^"]*\bloads\b', page))), (len(boxes), len(boxes)))
+        script = "\n".join(_scripts(page))
+        for box in boxes:
+            self.assertIn(f'"{box}"', script)
 
 
 class PageDownloadsTest(unittest.TestCase):
@@ -113,9 +133,7 @@ class PageDownloadsTest(unittest.TestCase):
         for names in re.findall(r"more: \[(.*?)\]", parts):
             placed += re.findall(r'"(\w+)"', names)
         self.assertEqual(sorted(placed), sorted(mix_settings.SETTINGS))
-        self.assertEqual(re.findall(r'^  \["([^"]+)"', parts, re.M), ["Mixes", "Covers", "Songs", "Timing", "Siansa app"])
-        covers = parts[parts.index('["Covers"'):parts.index('["Songs"')]
-        self.assertEqual(re.findall(r'more: \["(cover_\w+)"', covers), ["cover_now", "cover_daily", "cover_more"])
+        self.assertEqual(re.findall(r'^  \["([^"]+)"', parts, re.M), ["Mixes", "Songs", "Timing", "Siansa app"])
         words = page[page.index("var MX_WORDS"):page.index("var MX_UNITS")]
         self.assertEqual(set(mix_settings.SETTINGS) - set(re.findall(r"(\w+): \[", words)), {"now", "daily"})  # those two are their card's name
 
@@ -191,6 +209,26 @@ class BackupsListTest(unittest.TestCase):
         self.assertIn("locked on the device", told)
         self.assertIn("a forgotten one can't be reset", told)
 
+
+class PhoneMenuTest(unittest.TestCase):
+    def test_the_closed_menu_is_hidden_and_throws_no_shadow(self):
+        """1.5.2: on a phone the menu slides out to the left. Closed, it's hidden, so its links can't be reached with the
+        keyboard, and it has its shadow only while it's open (closed, the shadow lay on the page's left edge)."""
+        page = web.whole("page")
+        closed = re.search(r"\n  \.nav \{ position: fixed;[^}]*\}", page).group(0)
+        opened = re.search(r"body\.menu-open \.nav \{[^}]*\}", page).group(0)
+        self.assertIn("visibility: hidden", closed)
+        self.assertNotIn("box-shadow", closed)
+        self.assertIn("visibility: visible", opened)
+        self.assertIn("box-shadow", opened)
+        # Hidden only once it has slid out, and seen from the start as it comes in: the open menu takes the wait off and
+        # sets no transition of its own, which would bring the slide back for someone who asked for reduced motion.
+        self.assertIn("visibility 0s linear 0.22s", closed)
+        self.assertIn("transition-delay: 0s", opened)
+        self.assertNotIn("transition:", opened)
+        self.assertRegex(page, r"@media \(prefers-reduced-motion: reduce\) \{ \.nav, \.scrim \{ transition: none; \} \}")
+        # Closed, it can't keep the focus: that goes back to the menu button.
+        self.assertIn('else if (was && ($("nav").contains(document.activeElement) || document.activeElement === document.body)) $("menu").focus();', page)
 
 if __name__ == "__main__":
     unittest.main()

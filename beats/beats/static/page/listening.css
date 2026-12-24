@@ -11,7 +11,8 @@
 .tm-kicker { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber-text); font-weight: 700; }
 .tm-hero h2 { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.05; letter-spacing: -0.03em; margin: 8px 0 4px; }
 .tm-hero .sub { font-size: 0.9375rem; color: var(--muted); }
-.tm-who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
+.tm-who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; min-width: 0; }
+.tm-who select { min-width: 0; max-width: 100%; }  /* a long listener's name made the whole page wider than a phone */
 .tm-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; margin-top: 12px; scrollbar-width: thin; }
 .tm-strip button { flex: 0 0 auto; padding: 8px 12px; font-variant-numeric: tabular-nums; }
 .tm-strip button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); border-color: var(--amber); font-weight: 700; }
@@ -107,7 +108,7 @@
 .tm-facts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; margin: 0; }
 .tm-facts dt { color: var(--muted); } .tm-facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .tm-empty { text-align: center; padding: 32px 16px; color: var(--muted); }
-.tm-tabs { position: sticky; top: var(--header-h); z-index: 4; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px;
+.tm-tabs { position: sticky; top: var(--header-h); z-index: 4; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px;
   background: color-mix(in srgb, var(--raised) 92%, transparent); backdrop-filter: blur(10px); border: 1px solid var(--line); }
 .tm-tabs button { justify-content: center; text-align: center; min-width: 0; border: 0; padding: 8px 4px; font-weight: 600; color: var(--muted); background: none;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.15s ease, color 0.15s ease; }
@@ -235,7 +236,8 @@
 .lx-picker button[aria-pressed=true] { background: var(--amber); color: var(--on-amber); border-color: var(--amber); font-weight: 700; }
 .lx-travel { display: grid; gap: 4px; }
 .lx-travel .tm-strip { margin-top: 4px; }
-.tm-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lx-travel .tm-who { margin-top: 0; }
+.tm-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 400px) { .tm-tabs button { font-size: 0.75rem; } }
 @media (max-width: 1200px) { .lx-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1000px) { .lx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lx-grid > .wide { grid-column: 1 / -1; } }
@@ -251,7 +253,7 @@
   .lx-list:not(.open) li:nth-child(n+5) { display: none; }
   .lx-more { display: inline-flex; }
   .lx-row { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto; }
-  .tm-tabs { grid-template-columns: repeat(4, auto); } .tm-tabs button { font-size: 0.8125rem; padding: 8px 6px; }
+  .tm-tabs { grid-template-columns: repeat(3, auto); } .tm-tabs button { font-size: 0.8125rem; padding: 8px 6px; }
   .tm-hero h2 { font-size: clamp(1.75rem, 8vw, 2.4rem); }
 }
 .lx-stat .v.name { font-size: 1.125rem; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

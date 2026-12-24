@@ -140,7 +140,6 @@ async function startAnalysis(fromOverview) {
 }
 $("start").addEventListener("click", () => startAnalysis(false));
 $("start-now").addEventListener("click", () => startAnalysis(true));
-void showLastChecks();
 $("left-out").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-remove]");
   if (!b || !confirm(`Remove the ${b.dataset.songs} songs of ${b.dataset.name} from Siansa Beats, with their beats and marks (a song another server has too stays)? Nothing changes on the server.`)) return;

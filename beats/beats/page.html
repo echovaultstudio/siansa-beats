@@ -16,7 +16,7 @@
     <span class="page-name" id="page-name"></span>
     <div class="status">
       <button class="status-button" id="status-button" aria-haspopup="true" aria-expanded="false" aria-controls="status-panel">
-        <span class="dot" id="status-dot"></span><span class="label" id="status-label">Connecting…</span><span class="caret" aria-hidden="true">▾</span>
+        <span class="dot" id="status-dot"></span><span class="label" id="status-label"></span><span class="caret" aria-hidden="true">▾</span>
       </button>
       <div class="status-panel" id="status-panel" role="dialog" aria-label="Connections and the model" hidden>
         <div id="status-rows" aria-live="polite"></div>
@@ -43,8 +43,8 @@
     </div>
     <div class="group">
       <div class="group-name">Your listening</div>
+      <a href="#portal" data-view="portal" data-family="portal">Portal</a>
       <a href="#listening" data-view="listening">Listening</a>
-      <a href="#mixes" data-view="mixes">Mixes</a>
     </div>
     <div class="group">
       <div class="group-name">What Beats found</div>
@@ -270,7 +270,7 @@
         <div class="tm-kicker">Made for you</div>
         <a class="btn mx-set-open" href="#mixsettings" id="mx-set-open">Mix settings</a>
         <h2 id="mx-title">Mixes</h2>
-        <p class="sub" id="mx-note" role="status">Loading…</p>
+        <p class="sub" id="mx-note" role="status">&nbsp;</p>
         <p class="sub" id="mx-based"></p>
         <div class="tm-who" id="mx-who" hidden>
           <label for="mx-user" class="sub">Listener</label>
@@ -282,8 +282,11 @@
           <button type="button" data-days="weekend" aria-pressed="false">Weekend</button>
         </div>
       </div>
-      <div class="card" id="mx-none" hidden><p class="sub" id="mx-none-text"></p></div>
-      <div id="mx-shelves" class="mx-shelves"></div>
+      <div class="loads" id="mx-loads">
+        <div class="card loading" role="status"></div>
+        <div class="card" id="mx-none" hidden><p class="sub" id="mx-none-text"></p></div>
+        <div id="mx-shelves" class="mx-shelves"></div>
+      </div>
       <div class="card">
         <details class="how"><summary>How these are made</summary>
           <p class="sub">Siansa Beats looks at when you play what. The week is cut in ten parts: early morning, morning, afternoon, evening and night, on weekdays and at the weekend. The songs you play in a part fall into a few kinds that sound alike, and each kind is a mix: some of your own songs, and around them songs that sound like them and that you haven't played for a while. A recent listen counts for more, and so does one from this time of year in earlier years.</p>
@@ -402,6 +405,115 @@
     </section>
 
     <!-- Activity -->
+    <!-- The Portal (1.3): a stretch of a listener's listening as things to play. Two parts, as tabs: Your Sound
+         (#portal) and the Time Machine (#machine), which was a part of Listening before. -->
+    <section data-view="portal">
+      <div class="page-head pt-head">
+        <div>
+          <h2>Your Sound</h2>
+          <p class="sub" id="pt-sub" role="status">&nbsp;</p>
+          <a class="sub" href="#mixes">All mixes and their settings ›</a>
+        </div>
+        <div class="pt-picks">
+          <div class="tm-who" id="pt-who" hidden>
+            <label for="pt-user" class="sub">Listener</label>
+            <select id="pt-user" title="Whose Portal is shown"></select>
+          </div>
+          <div class="seg" role="group" aria-label="Made from" id="pt-ranges">
+            <button type="button" data-range="90" aria-pressed="true">Last 90 days</button>
+            <button type="button" data-range="year" aria-pressed="false">Last year</button>
+            <button type="button" data-range="all" aria-pressed="false">All time</button>
+          </div>
+        </div>
+      </div>
+      <div class="loads" id="pt-loads">
+        <div class="card loading" role="status"></div>
+        <div class="tm-empty card" id="pt-empty" hidden></div>
+        <div class="pt-body" id="pt-body">
+          <div class="card pt-shelf" id="pt-daily-card" hidden>
+            <div class="pt-shelf-head"><h3>Daily mixes</h3></div>
+            <div class="mx-tiles" id="pt-daily"></div>
+          </div>
+          <div class="card pt-shelf" id="pt-onday-card" hidden>
+            <div class="pt-shelf-head"><h3>On this day</h3><p class="sub">What you played a year ago, and last month.</p></div>
+            <div class="mx-tiles" id="pt-onday"></div>
+          </div>
+          <div class="card pt-shelf" id="pt-sides-card" hidden>
+            <div class="pt-shelf-head"><h3>Your sides</h3><p class="sub">The kinds of music you play most, each its own mix.</p></div>
+            <div class="pt-sides" id="pt-sides"></div>
+          </div>
+          <div class="pt-two">
+            <div class="card" id="pt-map-card" hidden>
+              <div class="pt-shelf-head"><h3>Sound map</h3><p class="sub">Each dot is a song you played. Songs that sound alike sit together.</p></div>
+              <div class="pt-map" id="pt-map"></div>
+              <ul class="lx-legend" id="pt-map-legend"></ul>
+            </div>
+            <div class="card pt-heading" id="pt-heading-card" hidden>
+              <div class="pt-kicker">Where you're heading</div>
+              <h3 id="pt-heading-said">Where you're heading</h3>
+              <dl class="pt-moves" id="pt-moves"></dl>
+              <div class="mx-tiles pt-one" id="pt-next"></div>
+            </div>
+          </div>
+          <div class="pt-three">
+            <div class="card" id="pt-then-card" hidden><div class="pt-shelf-head"><h3>Then and now</h3><p class="sub">A month of yours beside this one.</p></div><div class="mx-tiles" id="pt-then"></div></div>
+            <div class="card" id="pt-forgotten-card" hidden><div class="pt-shelf-head"><h3>Forgotten favourites</h3><p class="sub">Played a lot, then left alone.</p></div><div class="mx-tiles pt-one" id="pt-forgotten"></div></div>
+            <div class="card" id="pt-times-card" hidden><div class="pt-shelf-head"><h3>Your times</h3><p class="sub">When you listen most, and what to.</p></div><ul class="pt-rows" id="pt-times"></ul></div>
+          </div>
+          <div class="card" id="pt-charts-card" hidden>
+            <div class="pt-shelf-head"><h3>Play from your charts</h3><p class="sub">Your most played genres, each as a mix nearest your own sound.</p></div>
+            <ul class="pt-charts" id="pt-charts"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- One of the Portal's mixes: its songs. -->
+    <section data-view="portalmix">
+      <div class="page-head"><button type="button" id="pt-back">‹ Portal</button><h2 id="pt-mix-name">Mix</h2><p class="sub" id="pt-mix-why" role="status"></p>
+        <div class="mx-tags" id="pt-mix-tags"></div></div>
+      <div class="card"><ul class="tm-listens mx-songs" id="pt-mix-songs"></ul></div>
+    </section>
+
+    <!-- The Time Machine: any year, or a month of it, as boxes, with a graph of your choice. A part of the Portal
+         (1.3); a part of Listening before. -->
+    <section data-view="machine">
+      <div class="page-head pt-head">
+        <div>
+          <h2 id="lt-label">Time Machine</h2>
+          <p class="sub" id="lt-sub" role="status">&nbsp;</p>
+        </div>
+        <div class="tm-who" id="lt-who" hidden>
+          <label for="lt-user" class="sub">Listener</label>
+          <select id="lt-user" title="Whose Time Machine is shown"></select>
+        </div>
+      </div>
+      <div class="pt-machine">
+        <div class="card lx-travel" id="tm-travel">
+          <div class="tm-who" id="tm-years-pick">
+            <label for="tm-years" class="sub">Year</label>
+            <select id="tm-years" title="The year to travel to"></select>
+          </div>
+          <div class="tm-strip" id="tm-months" role="group" aria-label="Month" hidden></div>
+        </div>
+        <div class="loads" id="lt-loads">
+          <div class="card loading" role="status"></div>
+          <div class="tm-empty card" id="lt-empty" hidden></div>
+          <div class="lx-stats" id="lt-stats"></div>
+          <div class="lx-grid" id="lt-body">
+            <div class="card lx-card full"><div class="lx-head"><h3 id="lt-graph-title">When</h3>
+                <div class="lx-picker" role="group" aria-label="Graph" id="lt-picker"></div></div>
+              <div class="lx-chart" id="lt-graph"></div><ul class="lx-legend" id="lt-graph-legend"></ul><p class="note" id="lt-graph-note"></p></div>
+            <div class="card lx-card" style="--c: var(--c3)"><div class="lx-head"><h3><i></i>Top artists</h3></div><div id="lt-artists"></div></div>
+            <div class="card lx-card" style="--c: var(--c4)"><div class="lx-head"><h3><i></i>Top albums</h3></div><div id="lt-albums"></div></div>
+            <div class="card lx-card" style="--c: var(--c5)"><div class="lx-head"><h3><i></i>Top songs</h3></div><div id="lt-songs"></div></div>
+            <div class="card lx-card" style="--c: var(--c7)"><div class="lx-head"><h3><i></i>New to you</h3></div><div id="lt-new"></div></div>
+            <div class="card lx-card wide"><div class="lx-head"><h3>Records</h3></div><dl class="tm-facts" id="lt-records"></dl></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Listening: the history, a month or a year at a time -->
     <section data-view="listening">
       <div class="tm-hero">
@@ -409,7 +521,7 @@
           <div>
             <div class="tm-kicker" id="tm-kicker">Listening</div>
             <h2 id="tm-label">Listening</h2>
-            <p class="sub" id="tm-sub" role="status">Loading…</p>
+            <p class="sub" id="tm-sub" role="status">&nbsp;</p>
           </div>
           <!-- Listening's settings, behind a cog in the heading (0.91.2): five tabs wrapped onto two lines on a phone; four fit on one. -->
           <button type="button" class="tm-cog" id="tm-cog" aria-label="Listening settings" title="Listening settings" aria-pressed="false">
@@ -428,7 +540,6 @@
       <div class="tm-tabs" role="tablist" aria-label="Part of your listening">
         <button type="button" role="tab" data-tab="month" aria-selected="true">This month</button>
         <button type="button" role="tab" data-tab="profile" aria-selected="false">My profile</button>
-        <button type="button" role="tab" data-tab="machine" aria-selected="false">Time machine</button>
         <button type="button" role="tab" data-tab="discover" aria-selected="false">Discover</button>
       </div>
       <div class="card tm-empty" id="tm-empty" hidden></div>
@@ -437,7 +548,7 @@
            music this listener doesn't have yet, worked out once a night from what they play, most of all this month. -->
       <div class="tm-panel" data-tab="discover" hidden>
         <div class="card dv-top">
-          <p class="sub" id="dv-state" role="status">Loading…</p>
+          <p class="sub" id="dv-state" role="status">&nbsp;</p>
           <div class="seg" role="group" aria-label="Part of Discover" id="dv-parts">
             <button type="button" data-dv="artists" aria-pressed="true">Artists like yours</button>
             <button type="button" data-dv="releases" aria-pressed="false">New releases</button>
@@ -445,11 +556,15 @@
           </div>
           <button type="button" id="dv-again">Look again now</button>
         </div>
-        <div class="card"><ul class="dv-list" id="dv-list"></ul></div>
+        <div class="loads" id="dv-loads">
+          <div class="card loading" role="status"></div>
+          <div class="card"><ul class="dv-list" id="dv-list"></ul></div>
+        </div>
       </div>
 
       <!-- This month: its numbers beside last month's, then what, when and how new. -->
-      <div class="tm-panel" data-tab="month">
+      <div class="tm-panel loads" data-tab="month" id="lm-loads">
+        <div class="card loading" role="status"></div>
         <div class="lx-stats" id="lm-stats"></div>
         <div class="lx-grid">
           <div class="card lx-card wide" style="--c: var(--c1)"><div class="lx-head"><h3><i></i>Day by day</h3><p class="sub" id="lm-days-note"></p></div>
@@ -468,7 +583,8 @@
       </div>
 
       <!-- My profile: how you listen, over all of your history. -->
-      <div class="tm-panel" data-tab="profile" hidden>
+      <div class="tm-panel loads" data-tab="profile" id="lp-loads" hidden>
+        <div class="card loading" role="status"></div>
         <div class="lx-stats" id="lp-stats"></div>
         <div class="lx-grid">
           <div class="card lx-card full"><div class="lx-head"><h3>Top artists over time</h3><p class="sub" id="lp-lines-note">Plays added up, month by month</p>
@@ -484,28 +600,9 @@
         </div>
       </div>
 
-      <!-- Time machine: any year, or a month of it, as boxes, with a graph of your choice. -->
-      <div class="tm-panel" data-tab="machine" hidden>
-        <div class="card lx-travel">
-          <div class="tm-strip" id="tm-years" role="group" aria-label="Year"></div>
-          <div class="tm-strip" id="tm-months" role="group" aria-label="Month" hidden></div>
-        </div>
-        <div class="card tm-empty" id="lt-empty" hidden></div>
-        <div class="lx-stats" id="lt-stats"></div>
-        <div class="lx-grid" id="lt-body">
-          <div class="card lx-card full"><div class="lx-head"><h3 id="lt-graph-title">When</h3>
-              <div class="lx-picker" role="group" aria-label="Graph" id="lt-picker"></div></div>
-            <div class="lx-chart" id="lt-graph"></div><ul class="lx-legend" id="lt-graph-legend"></ul><p class="note" id="lt-graph-note"></p></div>
-          <div class="card lx-card" style="--c: var(--c3)"><div class="lx-head"><h3><i></i>Top artists</h3></div><div id="lt-artists"></div></div>
-          <div class="card lx-card" style="--c: var(--c4)"><div class="lx-head"><h3><i></i>Top albums</h3></div><div id="lt-albums"></div></div>
-          <div class="card lx-card" style="--c: var(--c5)"><div class="lx-head"><h3><i></i>Top songs</h3></div><div id="lt-songs"></div></div>
-          <div class="card lx-card" style="--c: var(--c7)"><div class="lx-head"><h3><i></i>New to you</h3></div><div id="lt-new"></div></div>
-          <div class="card lx-card wide"><div class="lx-head"><h3>Records</h3></div><dl class="tm-facts" id="lt-records"></dl></div>
-        </div>
-      </div>
-
       <!-- What Listening is set up with, in one place (0.47): who the listeners are, files brought in, Last.fm. -->
-      <div class="tm-panel" data-tab="settings" hidden>
+      <div class="tm-panel loads" data-tab="settings" id="ls-loads" hidden>
+        <div class="card loading" role="status"></div>
         <div class="card">
           <h3>Listeners</h3>
           <p class="sub">Every name the app scrobbles as, or a file was brought in for, has a history of its own. Two that are one person's can be joined: a listen both have is kept once.</p>
@@ -514,8 +611,10 @@
         <!-- Other apps' scrobbles (1.1): the ListenBrainz address and each listener's tokens. -->
         <div class="card" data-fold id="lb-card">
           <h3>Other apps (ListenBrainz)</h3>
-          <p class="sub">Apps and tools that can send listens to a ListenBrainz server can send them here instead: Navidrome, Jellyfin with its ListenBrainz add-on, Pano Scrobbler on Android (Spotify, Apple Music and any other app on the phone), Web Scrobbler in a browser. In the tool, set the ListenBrainz URL to this address and paste a token: the token says whose listens they are.</p>
+          <p class="sub">Apps and tools that can send listens to a ListenBrainz server can send them here instead: Navidrome, Jellyfin with its ListenBrainz add-on, Pano Scrobbler on Android (Spotify, Apple Music and any other app on the phone), Web Scrobbler in a browser. In the tool, set the ListenBrainz URL to this address and paste a token: the token says whose listens they are. For Navidrome, the address goes in its <code>ND_LISTENBRAINZ_BASEURL</code> setting. Restart Navidrome, then paste the token there under Personal › ListenBrainz. Web Scrobbler needs <code>submit-listens</code> after the address.</p>
           <div class="controls"><code id="lb-address"></code><button type="button" id="lb-address-copy">Copy</button></div>
+          <p class="sub">Jellyfin's add-on and Pano Scrobbler add the <code>1/</code> themselves, so they take this one:</p>
+          <div class="controls"><code id="lb-address-bare"></code><button type="button" id="lb-address-bare-copy">Copy</button></div>
           <form class="form" id="lb-make">
             <label class="wide">Whose listens<input type="text" id="lb-user" autocomplete="off" list="tm-user-names" placeholder="The listener's name (your music server's user name)"></label>
             <div class="controls"><button type="submit" class="primary" id="lb-make-go">Make a token</button></div>
@@ -573,16 +672,19 @@
         <span id="ar-face"></span>
         <div class="tm-kicker" id="ar-kicker">Artist</div>
         <h2 id="ar-name"></h2>
-        <p id="ar-sub" role="status">Loading…</p>
+        <p id="ar-sub" role="status">&nbsp;</p>
       </div>
-      <div class="tiles tm-tiles" id="ar-tiles"></div>
-      <div class="tm-cols">
-        <div class="card"><h3>Year by year</h3><div class="tm-chart" id="ar-years"></div><p class="sub">Press a year for that year on Listening.</p></div>
-        <div class="card"><h3>Around the clock</h3><div class="tm-chart small" id="ar-hours"></div><p class="sub" id="ar-hours-note"></p></div>
+      <div class="loads" id="ar-loads">
+        <div class="card loading" role="status"></div>
+        <div class="tiles tm-tiles" id="ar-tiles"></div>
+        <div class="tm-cols">
+          <div class="card"><h3>Year by year</h3><div class="tm-chart" id="ar-years"></div><p class="sub">Press a year for that year on Listening.</p></div>
+          <div class="card"><h3>Around the clock</h3><div class="tm-chart small" id="ar-hours"></div><p class="sub" id="ar-hours-note"></p></div>
+        </div>
+        <div class="card"><h3>Most played songs</h3><ol class="tm-rank" id="ar-songs" data-cap="10"></ol></div>
+        <div class="card"><h3>Albums</h3><div class="ar-albums" id="ar-albums"></div></div>
+        <div class="card"><h3>Last listens</h3><ul class="tm-listens" id="ar-recent" data-cap="5"></ul></div>
       </div>
-      <div class="card"><h3>Most played songs</h3><ol class="tm-rank" id="ar-songs" data-cap="10"></ol></div>
-      <div class="card"><h3>Albums</h3><div class="ar-albums" id="ar-albums"></div></div>
-      <div class="card"><h3>Last listens</h3><ul class="tm-listens" id="ar-recent" data-cap="5"></ul></div>
     </section>
 
     <section data-view="activity">

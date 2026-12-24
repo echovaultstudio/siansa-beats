@@ -6,7 +6,7 @@
 .card > .sub + .controls, .card > .sub + button, .card > .sub + .btn, .card > .sub + a.btn, .card > .sub + .hbars,
 .card > .sub + .choices, .card > .sub + dl, .card > .sub + ul, .card > .sub + ol, .card > .sub + details, .card > .sub + form { margin-top: 12px; }
 .card > .sub + *:not(.sub):not([hidden]) { margin-top: 12px; }
-.card dl + .sub, .card form .controls + .sub, .card form .sub + .sub, .card form .controls + div { margin-top: 12px; }
+.card dl + .sub, .card form .controls + .sub, #lb-card > .controls + .sub, .card form .sub + .sub, .card form .controls + div { margin-top: 12px; }
 .card > .controls.row-gap { margin: 12px 0 0; }
 .card > .controls.row-gap + * { margin-top: 12px; }
 button, .btn, summary, select, label.toggle, .choice, input[type=checkbox], input[type=radio], input[type=range] { cursor: pointer; }
