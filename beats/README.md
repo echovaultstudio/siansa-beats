@@ -343,6 +343,9 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**On a phone, the closed menu is really gone (1.5.2).** It left a grey shadow along the page's left edge, plain to see
+on a light page, and its links could still be reached with the keyboard.
+
 **The Time Machine's years are a list to open (1.5.1).** They were buttons side by side, and with a long history the
 earliest ones were cut off at the edge, out of a mouse's reach. Each year now also says how many plays it has.
 

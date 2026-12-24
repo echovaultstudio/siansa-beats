@@ -210,5 +210,25 @@ class BackupsListTest(unittest.TestCase):
         self.assertIn("a forgotten one can't be reset", told)
 
 
+class PhoneMenuTest(unittest.TestCase):
+    def test_the_closed_menu_is_hidden_and_throws_no_shadow(self):
+        """1.5.2: on a phone the menu slides out to the left. Closed, it's hidden, so its links can't be reached with the
+        keyboard, and it has its shadow only while it's open (closed, the shadow lay on the page's left edge)."""
+        page = web.whole("page")
+        closed = re.search(r"\n  \.nav \{ position: fixed;[^}]*\}", page).group(0)
+        opened = re.search(r"body\.menu-open \.nav \{[^}]*\}", page).group(0)
+        self.assertIn("visibility: hidden", closed)
+        self.assertNotIn("box-shadow", closed)
+        self.assertIn("visibility: visible", opened)
+        self.assertIn("box-shadow", opened)
+        # Hidden only once it has slid out, and seen from the start as it comes in: the open menu takes the wait off and
+        # sets no transition of its own, which would bring the slide back for someone who asked for reduced motion.
+        self.assertIn("visibility 0s linear 0.22s", closed)
+        self.assertIn("transition-delay: 0s", opened)
+        self.assertNotIn("transition:", opened)
+        self.assertRegex(page, r"@media \(prefers-reduced-motion: reduce\) \{ \.nav, \.scrim \{ transition: none; \} \}")
+        # Closed, it can't keep the focus: that goes back to the menu button.
+        self.assertIn('else if (was && ($("nav").contains(document.activeElement) || document.activeElement === document.body)) $("menu").focus();', page)
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,9 +1,13 @@
 // ---- the menu: a drawer on a phone; folded away or not on a wide screen (0.42), remembered ----
 const WIDE = window.matchMedia("(min-width: 901px)");
 function menu(open) {
+  const was = document.body.classList.contains("menu-open");
   document.body.classList.toggle("menu-open", open);
   $("menu").setAttribute("aria-expanded", String(open));
   if (open) $("nav").querySelector('[aria-current="page"]')?.focus();
+  // Closed, the drawer is hidden and can't keep the focus (1.5.2): it goes back to the button that opens it, also after ✕
+  // or a tap beside the drawer, which leaves the focus on nothing.
+  else if (was && ($("nav").contains(document.activeElement) || document.activeElement === document.body)) $("menu").focus();
 }
 function foldMenu(folded) {
   document.body.classList.toggle("nav-folded", folded);

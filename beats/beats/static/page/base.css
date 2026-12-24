@@ -92,9 +92,12 @@ main > section.on { display: grid; gap: 16px; }
      phone the last ones (Log, Setup) were below the screen and out of reach. */
   .nav { position: fixed; z-index: 30; top: 0; left: 0; bottom: 0; width: min(300px, 84vw); align-self: auto;
     height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding: 12px 12px 24px;
-    background: var(--raised); border-right: 1px solid var(--line); transform: translateX(-102%); transition: transform 0.22s ease;
-    box-shadow: 0 0 40px rgba(0, 0, 0, 0.45); }
-  body.menu-open .nav { transform: none; }
+    background: var(--raised); border-right: 1px solid var(--line); transform: translateX(-102%);
+    /* Closed, it's hidden once it has slid out: its links can't be reached with the keyboard, and it throws no shadow
+       onto the page's left edge (a grey band there on a light page). */
+    visibility: hidden; transition: transform 0.22s ease, visibility 0s linear 0.22s; }
+  /* Open, it's seen from the start of its slide: only the wait is taken off, so with reduced motion (no transition, below) it still doesn't slide. */
+  body.menu-open .nav { transform: none; visibility: visible; transition-delay: 0s; box-shadow: 0 0 40px rgba(0, 0, 0, 0.45); }
   .nav-close { display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 16px 12px; }
   .nav-close button { border: 0; font-size: 1.125rem; padding: 8px 12px; }
   .nav a { padding: 12px 12px; font-size: 1rem; }
