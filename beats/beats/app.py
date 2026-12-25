@@ -5,6 +5,7 @@ the handler (beats.server) needs, so the tests can make one with stand-ins. Its 
 Moved out of beats/server.py (1.2.1), which keeps the HTTP side: nothing here changed in the move.
 """
 
+import collections
 import csv
 import hashlib
 import io
@@ -273,10 +274,13 @@ class App:
         kept = self._listener_servers.get(user)
         if kept and kept[0] == stamp:
             return kept[1]
-        index = self.sound.index
-        rows = np.fromiter((index.get(r[SONG], -1) for r in self.listens.book(user).between(0, int(time.time()) + 1)), np.int64)
-        rows = rows[rows >= 0]
-        plays = {i: int(self.sound._mask(i)[rows].sum()) for i in ids} if len(rows) else {}
+        # Counted from the libraries' own song lists, not from the songs with their sound: those are loaded later than
+        # the first question after a start, and change under a count.
+        played = collections.Counter(r[SONG] for r in self.listens.book(user).between(0, int(time.time()) + 1) if r[SONG])
+        plays = {}
+        for i in ids if played else ():
+            has = self.store.server_song_ids(i, played)
+            plays[i] = sum(n for song, n in played.items() if song in has)
         best = sorted(plays.items(), key=lambda one: -one[1])
         found = best[0][0] if best and best[0][1] > 0 and best[0][1] > best[1][1] else None
         self._listener_servers[user] = (stamp, found)
