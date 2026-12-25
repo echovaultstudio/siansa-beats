@@ -138,6 +138,10 @@ class WhatARequestIsAbout(unittest.TestCase):
         self.assertEqual(handler._server({}, "/api/v1/mixes"), "second")
         self.assertEqual(handler._server({"server": ["main"]}, "/api/v1/mixes"), "main")  # an app's named server
         self.assertEqual(handler._server({"server": ["main"]}, "/api/songs"), "main")
+        # An app's copy of the listening without a name is the unnamed listener's, not the default one's.
+        for path in ("/api/v1/listens/since", "/api/v1/listens/top", "/api/v1/listens/totals"):
+            self.assertEqual(handler._server({}, path), "main")
+            self.assertEqual(handler._server({"user": ["kids"]}, path), "second")
 
     def test_without_a_listener_nothing_changes(self):
         self.assertEqual(self.handler._server({}, "/api/portal"), "main")
