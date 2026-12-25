@@ -142,7 +142,8 @@ class Answers:
         own = None
         app = path.startswith("/api/v1/")  # the app's path of the same thing: /api/v1/mixes
         if ("/api" + path[len("/api/v1"):] if app else path).startswith(LISTENERS) and not (app and asked.strip()):
-            own = self.app.server_of_listener((query.get("user") or [""])[0])
+            # With no listener named the answer is the default one's (mixes_for, portal_for), so theirs is the server.
+            own = self.app.server_of_listener((query.get("user") or [""])[0].strip() or self.app.default_listener())
         found = own or self.app.servers.find(asked)
         if found is None:
             names = ", ".join(s["name"] for s in self.app.servers.all()) or "none"

@@ -4,8 +4,6 @@ import os
 import sys
 import unittest
 
-import numpy as np
-
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from beats.app import App  # noqa: E402
 from beats.http_answers import Answers  # noqa: E402
@@ -51,22 +49,21 @@ class FakeListens:
     def book(self, user):
         return Book(self.played.get(user, []))
 
-
-class FakeSound:
-    index = {"a": 0, "b": 1, "c": 2}
-    has = {"main": [True, True, False], "second": [False, False, True]}
-
-    def _mask(self, server):
-        return np.array(self.has[server], bool)
+    def users(self):
+        return [{"user": name} for name in self.played]
 
 
 class FakeStore:
     library_changes = 0
+    has = {"main": {"a", "b"}, "second": {"c"}}
+
+    def server_song_ids(self, server, among=None):
+        return {song for song in self.has[server] if among is None or song in among}
 
 
 def app(servers, played):
     made = App.__new__(App)
-    made.servers, made.listens, made.sound, made.store = FakeServers(servers), FakeListens(played), FakeSound(), FakeStore()
+    made.servers, made.listens, made.store = FakeServers(servers), FakeListens(played), FakeStore()  # no sound: not loaded yet
     made._listener_servers = {}
     return made
 
@@ -133,6 +130,14 @@ class WhatARequestIsAbout(unittest.TestCase):
         for path in ("/api/portal", "/api/mixes", "/api/on-this-day", "/api/listens"):
             self.assertEqual(self.handler._server({"user": ["kids"], "server": ["main"]}, path), "second")
         self.assertEqual(self.handler._server({"user": ["max"], "server": ["second"]}, "/api/portal"), "main")
+
+    def test_with_no_listener_named_it_is_the_default_listeners(self):
+        """A page just opened names no listener: its answer is the default one's, so the server is theirs too."""
+        handler = Handler(app(TWO, {"kids": ["c"], "max": ["a"]}))
+        self.assertEqual(handler._server({"server": ["main"]}, "/api/portal"), "second")
+        self.assertEqual(handler._server({}, "/api/v1/mixes"), "second")
+        self.assertEqual(handler._server({"server": ["main"]}, "/api/v1/mixes"), "main")  # an app's named server
+        self.assertEqual(handler._server({"server": ["main"]}, "/api/songs"), "main")
 
     def test_without_a_listener_nothing_changes(self):
         self.assertEqual(self.handler._server({}, "/api/portal"), "main")
