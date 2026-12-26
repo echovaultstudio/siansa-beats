@@ -5,11 +5,11 @@ The app's mixes for the time of day were a fixed list by the clock. These are ma
 
 - **when you listen**: every listen's hour and day, on the listener's own clock. The week is cut in ten *slots*: five
   parts of the day (:data:`PARTS`) on weekdays and at the weekend. A slot's songs are the ones played in it, a recent
-  listen counting for more (:data:`HALF_LIFE` days halve it) and a listen from the same weeks of an earlier year for a
+  listen counting for more (``half_life`` days halve it: :mod:`beats.mix_settings`) and a listen from the same weeks of an earlier year for a
   little more again (:data:`SEASON_DAYS`, :data:`SEASON_WEIGHT`): December sounds like last December;
 - **what you listen to**: the slot's songs fall into a few groups that sound alike (their MusiCNN vectors, the same the
   similar songs come from). Each group is a mix: some of its own songs, and around them songs that sound like them and
-  weren't played lately (:data:`FRESH_DAYS`), at most :data:`PER_ARTIST` by one artist;
+  weren't played lately (``fresh_days``), at most :data:`PER_ARTIST` by one artist;
 - **what it's like outside**: where the sun is, worked out from the day and the place (the time zone's city, or a
   latitude and longitude from the app): no weather service is asked. In the dark the calmer, darker groups come
   first; the less is known of a slot, the more the hour and the daylight count (:data:`LEAN`);
@@ -21,7 +21,7 @@ A slot with too little listening (:data:`ENOUGH` songs) borrows from that part o
 the listening; with none at all the mixes are made from the library, so there is always something to play.
 
 Beside the slot's mixes: the listener's all-time groups ("Made for you"), **On repeat** (the most played of the last
-:data:`REPEAT_DAYS` days), **Rediscover** (played often, not for :data:`FORGOTTEN_DAYS` days) and **New for you**
+``repeat_days`` days), **Rediscover** (played often, not for ``forgotten_days`` days) and **New for you**
 (never played, close to what is).
 
 A mix is the same all day: what's picked by chance is picked by the day's date, and what's made is kept until the
@@ -74,7 +74,6 @@ _log = log.get("mixes")
 PARTS = (("early", "early morning", 5, 9), ("morning", "morning", 9, 12), ("afternoon", "afternoon", 12, 17),
          ("evening", "evening", 17, 22), ("night", "night", 22, 5))
 DAYS = ("weekdays", "weekend")
-HALF_LIFE = 120  # days after which a listen counts half
 SEASON_DAYS = 30  # a listen within this many days of today's date in an earlier year…
 SEASON_WEIGHT = 0.35  # …counts this much more, however old
 ENOUGH = 25  # songs a slot needs to stand on its own
@@ -82,14 +81,11 @@ A_FEW = 8  # the fewest songs anything is made from, and the fewest a mix has
 SKIP_OUT = 0.5  # skipped this much (one skip, until it has faded by half): the song isn't brought as a new find
 SIZE = 40  # songs in a mix
 FAMILIAR = 0.4  # the share of a mix that's the listener's own songs of that group
-FRESH_DAYS = 45  # the songs around them weren't played for this long
 PER_ARTIST = 2
 # The covers drawn ahead for the mixes of now (0.90), each its size, whether the name is on it (1.4) and its colour: for the
 # page, for the Siansa app (the pictures alone, 1.4.3) and for the app as it was before that.
 COVERS_AHEAD = ((300, True, ""), (300, False, ""), (640, True, ""), (640, False, ""), (300, False, "none"), (640, False, "none"))
 COVERS_LOOKED = ((300, False, ""),)  # of another time's mixes, made for the page's look (0.101): the one size it shows
-REPEAT_DAYS = 30
-FORGOTTEN_DAYS = 180
 # How much the hour and the daylight move a group up or down, by what the mixes are made from: the less Siansa Beats
 # knows of the slot, the more they count.
 LEAN = {"slot": 0.15, "part": 0.35, "all": 0.6, "library": 0.8}
@@ -1094,7 +1090,7 @@ class Mixes:
     def _played(self, user, at, server, local, ordinal, chosen=None, out=lambda row: False):
         """The listener's listens of songs whose sound is known (and that ``server`` has), by row of the sound's
         matrix: ``{"slots": {(part, days): {row: weight}}, "parts": {part: {…}}, "all": {…}, "last": {row: at},
-        "count": {row: listens}, "recent": {row: listens in the last REPEAT_DAYS days}, "listens": how many,
+        "count": {row: listens}, "recent": {row: listens in the last ``repeat_days`` days}, "listens": how many,
         "skipped": {row: how much it was skipped}}``. Each whole skip (:meth:`_skipped`) halves what the song's listens
         weigh, so a song skipped as often as it's played sinks, and one skipped once in a hundred listens hardly
         moves."""

@@ -4,7 +4,9 @@
 name: Siansa Beats
 
 on:
+  # A branch's own commits are checked by its pull request: the images took two builds each for every commit.
   push:
+    branches: [main, dev]
     paths:
       - "beats/**"
       - ".github/workflows/beats.yml"
@@ -162,8 +164,9 @@ jobs:
       - name: Build
         env:
           CACHE: ${{ env.IMAGE }}:buildcache-${{ matrix.variant }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx create --name beats --driver docker-container --use
           docker buildx build --progress=plain --build-arg TORCH_INDEX=${{ matrix.index }} \
             --cache-from "type=registry,ref=$CACHE" --load -t siansa-beats:test beats 2>&1 | tail -40
@@ -200,19 +203,17 @@ jobs:
           docker history --format '{{.Size}}\t{{.CreatedBy}}' siansa-beats:test | cut -c1-110 | head -25
 
       - name: Publish
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/beats-sound') && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && github.event_name != 'pull_request'
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           version=$(python3 -c "import re;print(re.search(r'__version__ = \"(.+)\"', open('beats/beats/__init__.py').read())[1])")
           suffix="${{ matrix.suffix }}"
           if [ "$GITHUB_REF" = refs/heads/dev ]; then
             # dev / dev-cuda: the dev branch, never latest or cuda
             first=$([ -z "$suffix" ] && echo dev || echo dev-cuda)
             version="$version-dev"
-          elif [ "$GITHUB_REF" = refs/heads/beats-sound ]; then
-            # sound / sound-cuda: the try-out of 0.25 (what songs sound like), beside dev, until it's merged
-            first=$([ -z "$suffix" ] && echo sound || echo sound-cuda)
-            version="$version-sound"
           else
             first=$([ -z "$suffix" ] && echo latest || echo cuda)
           fi
