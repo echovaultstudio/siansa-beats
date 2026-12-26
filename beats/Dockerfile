@@ -86,7 +86,7 @@ RUN mkdir -p /models && for name in $CHECKPOINTS; do \
 # On a GPU it runs through PyTorch instead, converted with onnx2torch (checked below against ONNX Runtime).
 # onnx2torch without its dependencies, so torch stays at Beat This!'s version; torchvision (its converters import it)
 # from the same index, matching torch 2.3.1.
-RUN pip install --only-binary :all: onnxruntime==1.19.2 onnx==1.17.0 \
+RUN pip install --only-binary :all: onnxruntime==1.19.2 onnx==1.22.0 \
  && pip install --only-binary :all: --index-url "$TORCH_INDEX" torchvision==0.18.1 \
  && pip install --only-binary :all: --no-deps onnx2torch==1.5.15 \
  && python -c "import torch, torchaudio, torchvision, onnx2torch; assert torch.__version__.startswith('2.3.1'), torch.__version__; print('torch', torch.__version__, 'torchvision', torchvision.__version__)"
