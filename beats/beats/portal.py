@@ -339,7 +339,7 @@ class Portal:
             return answer
 
         # The map: the songs played most, flat, and what puts anything else on it.
-        map_rows, map_weights = self._top(window, MAP_SONGS)
+        map_rows, _ = self._top(window, MAP_SONGS)
         points, place = flat(self.sound.matrix[map_rows])
         side_of = {}
 

@@ -588,16 +588,6 @@ class App:
         self.end_session()
         self.store.event("The page's password was " + ("set" if password else "taken away (and the app's key with it)"))
 
-    def new_api_key(self):
-        """Makes a new key for the app (the one before stops working): the key, said this once; its hash is kept."""
-        if not self.access().get("password"):
-            # Without a password the page is open and a key would only shut browsers out of it.
-            raise ValueError("Set the page's password first: the app's key is for a page that asks for one")
-        key, hashed = Vault.new_key()
-        self.store.set_setting("access", {**self.access(), "api_key": hashed})
-        self.store.event("A new key for the app was made")
-        return key
-
     def remove_api_key(self):
         self.store.set_setting("access", {k: v for k, v in self.access().items() if k != "api_key"})
         self.store.event("The app's key was taken away")
@@ -697,15 +687,10 @@ class App:
         beats, bpm, per_bar = full["beats"], full["bpm"], full.get("beats_per_bar") or 4
         return grid.with_sound(grid.steady_grid(beats, full["downbeats"], bpm, per_bar), full.get("levels"))
 
-    def export(self, find=None, show="all", server=None):
-        """The analysed songs the table finds (every one without ``find`` and ``show``) with what the grid and
-        phrases are worked out from (the model's beats and downbeats, the sound's levels) and what they came to: to
-        tune them on real music. Song names and genres, no addresses."""
-        out = [s for s in (self.song_data(row["id"], row) for row in self.songs(find, show, 0, server)) if s]
-        return {"version": __version__, "model": self.config.model, "songs": out}
-
     def export_chunks(self, find=None, show="all", server=None):
-        """:meth:`export` as it's made: the same JSON, a song at a time, for :meth:`Handler._stream`."""
+        """The analysed songs the table finds (every one without ``find`` and ``show``) with what the grid and phrases are
+        worked out from (the model's beats and downbeats, the sound's levels) and what they came to: to tune them on
+        real music. Song names and genres, no addresses. JSON, a song at a time, for :meth:`Handler._stream`."""
         yield json.dumps({"version": __version__, "model": self.config.model})[:-1].encode() + b', "songs": ['
         first = True
         for row in self.songs(find, show, 0, server):

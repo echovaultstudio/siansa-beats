@@ -237,7 +237,7 @@ class MediaBrowser:
         return song_from(self._as_user(one))
 
     def picture(self, song_id, of="cover", size=300):
-        """``(bytes, content type)`` of the song's cover (``of="cover"``: its album's, else its own) or its artist's
+        """``(bytes, content type, False)`` of the song's cover (``of="cover"``: its album's, else its own) or its artist's
         picture (``"artist"``), about ``size`` px wide; None when the server has none."""
         def fetch(user_id, token):
             item = urllib.parse.quote(str(song_id), safe="")
@@ -254,7 +254,7 @@ class MediaBrowser:
                                     token, headers={"Accept": "image/*"}) as response:
                         kind = response.headers.get("Content-Type") or ""
                         if kind.startswith("image/"):
-                            return response.read(), kind
+                            return response.read(), kind, False
                 except ServerError as e:
                     if "HTTP 404" not in str(e):
                         raise

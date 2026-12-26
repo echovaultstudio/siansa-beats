@@ -479,11 +479,6 @@ def end_tempo(beats, start, end):
     return bpm, share, len(part)
 
 
-def section(beats, start, end):
-    """:func:`tempo` of the beats between ``start`` and ``end`` (seconds)."""
-    return tempo([b for b in beats if start <= b <= end])
-
-
 def bars(beats, downbeats):
     """``(beats_per_bar, share)``: how many beats a bar usually has, and the share of bars that have that many.
     ``(None, 0.0)`` when there are too few downbeats."""

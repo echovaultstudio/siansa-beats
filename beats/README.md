@@ -1509,6 +1509,9 @@ The Beat This! checkpoints are downloaded while the image is built: from this re
 first, then from the authors' host, and each must have the SHA-256 written in the Dockerfile. The release is made
 by the **Model files** workflow (run by hand), which copies them out of the published image.
 
+The image's ONNX library is 1.22.0 since 1.6.1: the versions before it have known security problems in reading model
+files. Siansa Beats only reads the models built into its image, each checked by its SHA-256.
+
 ## Credits
 
 Siansa Beats is built on other people's work, each under its own licence:

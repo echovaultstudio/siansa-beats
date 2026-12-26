@@ -441,10 +441,6 @@ class Store:
             out[r["source"]] = out.get(r["source"], 0) + r["n"]
         return out
 
-    def sound_prints(self):
-        """``{song id: fp}``: what AudioMuse-AI's analysis of each song looked like when it was pulled."""
-        return {r["song_id"]: r["fp"] for r in self._rows("SELECT song_id, fp FROM sound")}
-
     def sound_vectors(self, column="musicnn", among=None):
         """Every song with a ``column`` vector (only of the songs ``among``, when given), with what's said of it in an
         answer: rows of ``{"song_id", "vector" (bytes), "title", "artist", "album", "album_artist", "other"}``, by song
@@ -1355,14 +1351,6 @@ class Store:
         if task == "loudness":
             self.measure_changes += 1
         return len(touched)
-
-    def maps_left_out(self):
-        """Songs with a map that every library of theirs leaves out of fingerprints (0.78.4)."""
-        return self.data_left_out("maps")
-
-    def remove_maps(self, song_ids):
-        """Forgets the maps of ``song_ids``, nothing else of them. How many went."""
-        return self.remove_data("maps", song_ids)
 
     def has_map(self, song_id, version):
         """Whether ``song_id`` has its map by ``version``, or is known to have none (it failed): nothing to make."""
