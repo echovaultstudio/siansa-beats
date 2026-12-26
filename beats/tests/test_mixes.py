@@ -194,6 +194,39 @@ class TheMixes(Library):
                          [[x["id"] for x in m["songs"]] for m in rainy["shelves"][0]["mixes"]])
         self.assertTrue(page["shelves"][0]["mixes"][0]["name"].startswith("Rainy"))
 
+    def test_a_run_brings_the_liveliest_first_for_whoever_asks_until_its_old(self):
+        """1.7: the app says what the listener is doing and the light they're in; the mixes of now lean by it."""
+        calm = self.make()
+        self.assertEqual(self.kinds(calm["shelves"][0]["mixes"][0]), {"piano"})  # 6:40 in the dark: the calm first
+        running = self.make(movement="running")
+        first = running["shelves"][0]["mixes"][0]
+        self.assertEqual(self.kinds(first), {"rock"})  # livelier leads; in the dark the brightest still waits
+        self.assertTrue(first["name"].startswith("Running"), first["name"])
+        # The page asks without saying: the same set, as with the weather's word.
+        page = self.make()
+        self.assertEqual([[x["id"] for x in m["songs"]] for m in page["shelves"][0]["mixes"]],
+                         [[x["id"] for x in m["songs"]] for m in running["shelves"][0]["mixes"]])
+        # A look at another time of day is of that time, not of the run.
+        self.assertFalse(any(m["name"].startswith("Running") for m in self.make(part="night")["shelves"][0]["mixes"]))
+        # Sitting still again: as it was. And a run nobody has said anything of for half an hour is over.
+        self.assertEqual(self.kinds(self.make(movement="still")["shelves"][0]["mixes"][0]), {"piano"})
+        self.make(movement="running")
+        self.clock[0] += M.MOMENT_LASTS + 1
+        self.assertEqual(self.kinds(self.make()["shelves"][0]["mixes"][0]), {"piano"})
+
+    def test_a_dark_room_is_calmer_and_a_bright_one_livelier(self):
+        """1.7: the light the listener is in moves what suits now a little, a run much more; unknown words do nothing."""
+        self.assertLess(M.ROOM["dark"], 0)
+        self.assertGreater(M.ROOM["bright"], 0)
+        self.assertGreater(M.MOVING["running"], M.MOVING["walking"])
+        self.assertEqual(M.MOVING["still"], 0)
+        self.make(at=at("2026-11-17 13:00"), room="dark")
+        self.assertEqual(self.mixes._moment_of("max"), (None, "dark"))
+        self.mixes.say_moment("max", "flying", "purple")  # neither is a word it knows: what was said stands
+        self.assertEqual(self.mixes._moment_of("max"), (None, "dark"))
+        self.assertEqual(M.moment_words("afternoon", 1, 6, movement="walking")[0], "Walking")
+        self.assertNotIn("Still", M.moment_words("afternoon", 1, 6, movement="still"))
+
     def test_with_no_listening_they_come_from_the_library_the_calm_ones_first_in_the_dark(self):
         got = self.make()
         self.assertEqual((got["part"], got["days"], got["basis"], got["listens"], got["songs"]), ("early", "weekdays", "library", 0, 180))
