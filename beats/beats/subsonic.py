@@ -331,7 +331,7 @@ class Subsonic:
         return song_from(self._get("getSong", id=song_id).get("song") or {})
 
     def picture(self, song_id, of="cover", size=300):
-        """``(bytes, content type)`` of the song's cover (``of="cover"``) or its artist's picture (``"artist"``), about
+        """``(bytes, content type, alone)`` (:meth:`_picture`) of the song's cover (``of="cover"``) or its artist's picture (``"artist"``), about
         ``size`` px; None when the server has none. Navidrome answers a picture it doesn't have with its stand-in (a
         blue disc, a star) as an ordinary picture, marked "don't keep" and without a version: that isn't a picture."""
         song = self._get("getSong", id=song_id).get("song") or {}
@@ -357,8 +357,8 @@ class Subsonic:
         return found
 
     def _picture(self, cover, size):
-        """Navidrome's picture ``cover`` (an id of getCoverArt): ``(bytes, content type)``; None for none or its
-        stand-in. An animated one comes as its first frame alone, with a third value, True (0.101): Navidrome gives an
+        """Navidrome's picture ``cover`` (an id of getCoverArt): ``(bytes, content type, alone)``; None for none or
+        its stand-in. An animated one comes as its first frame alone, ``alone`` True (0.101): Navidrome gives an
         animated WebP or PNG as it is whatever size is asked, a hundred megabytes and more, and only the frame at its
         start is ever shown, so the download stops there (:mod:`beats.frames`)."""
         try:
@@ -379,7 +379,7 @@ class Subsonic:
                     _log.debug("getCoverArt %s: animated%s; its first frame alone was fetched (%.1f MB read)", cover,
                                f", {int(said) / 1e6:.1f} MB" if said and said.isdigit() else "", len(reader.data) / 1e6)
                     return still[0], still[1], True
-                return reader.rest(frames.MOST_PICTURE), kind
+                return reader.rest(frames.MOST_PICTURE), kind, False
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 _log.debug("getCoverArt %s: none (HTTP 404)", cover)
@@ -393,12 +393,12 @@ class Subsonic:
             raise SubsonicError(f"getCoverArt: {getattr(e, 'reason', e)}") from None
 
     def _outside(self, address):
-        """A picture at an address Navidrome gave (an artist photo its agents found); None when it can't be had."""
+        """A picture at an address Navidrome gave (an artist photo its agents found), as :meth:`_picture`; None when it can't be had."""
         try:
             request = urllib.request.Request(address, headers={"User-Agent": "SiansaBeats", "Accept": "image/*"})
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 kind = response.headers.get("Content-Type") or ""
-                return (response.read(8 * 1024 * 1024), kind) if kind.startswith("image/") else None
+                return (response.read(8 * 1024 * 1024), kind, False) if kind.startswith("image/") else None
         except (urllib.error.URLError, OSError, ValueError) as e:
             _log.debug("The artist photo at %s couldn't be had: %s", address.split("?")[0], getattr(e, "reason", e))
             return None
