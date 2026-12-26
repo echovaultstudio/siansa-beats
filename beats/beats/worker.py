@@ -139,6 +139,7 @@ class Worker:
         self.preparing = None  # the same, for the next song being downloaded and decoded
         self._waited_for_memory = False  # said once in the log
         self.last_error = None
+        self.on_loaded = None  # told once the model is loaded, with why it isn't where it was asked to be (or None)
         self.scan_lock = threading.Lock()
         # What's being read right now, for the page (0.24.1: adding a library took minutes with nothing to show):
         # {"server", "server_name", "library", "libraries", "done", "songs", "started", "why"}, or None.
@@ -1094,6 +1095,8 @@ class Worker:
                 note = getattr(self.tracker, "device_note", None)
                 if note:
                     self.store.event(note, "warn")
+                if self.on_loaded:
+                    self.on_loaded(note)
 
             _log.debug("%s – %s: the model found %d beats, %d downbeats in %.2fs", song["artist"], song["title"],
                        len(beats), len(downbeats), model_seconds)

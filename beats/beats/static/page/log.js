@@ -51,6 +51,22 @@ $("log-debug").addEventListener("change", async (e) => {
   }
   void refreshStatus(); void refreshLog(true);
 });
+// Help improve Siansa Beats (1.6.0): off until it's switched on here.
+function drawHelpImprove(on) {
+  if (document.activeElement !== $("help-improve")) $("help-improve").checked = !!on;
+  $("help-improve-note").textContent = on ? "On: sent to errors.siansa.app." : "Off: nothing is sent.";
+}
+$("help-improve").addEventListener("change", async (e) => {
+  try {
+    const set = await api("api/improve", {method: "POST", body: JSON.stringify({on: e.target.checked}),
+      headers: {"Content-Type": "application/json"}});
+    drawHelpImprove(set.on);
+  } catch (err) {
+    e.target.checked = !e.target.checked;  // not changed: the box says what's so
+    banner(err.message);
+  }
+  void refreshStatus();
+});
 document.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => {
   logShow = b.dataset.log;
   document.querySelectorAll("[data-log]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));

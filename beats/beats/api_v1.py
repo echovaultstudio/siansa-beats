@@ -752,6 +752,7 @@ def add_bad_blend(app, body, server=None):
     details = body.get("details") if isinstance(body.get("details"), dict) else {}
     technique = str(body.get("technique") or "")[:80]
     blend_id = app.store.add_bad_blend(from_id, to_id, technique, details)
+    app.tell.blend(technique, details, lambda: [app.store.result(s, app.config.model) for s in (from_id, to_id)])
     names = {s: (app.store.song(s) or {}).get("title", s) for s in (from_id, to_id)}
     app.store.event(f"Bad blend marked in the app: {names[from_id]} into {names[to_id]}"
                     + (f" ({technique})" if technique else ""), "warn")

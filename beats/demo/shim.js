@@ -226,6 +226,7 @@
     }
     if (path === "api/beats/follow") { answers["api/beats/follow"] = {on: !!body.on}; return ok(answers["api/beats/follow"]); }
     if (path === "api/log/level") { answers["api/status"].log_level = body.level; answers["api/log?after=0&limit=1000"].level = body.level; return ok({level: body.level}); }
+    if (path === "api/improve") { answers["api/status"].help_improve = !!body.on; return ok({on: !!body.on}); }
     if (path === "api/pause" || path === "api/resume") { answers["api/status"].paused = path === "api/pause"; return ok({paused: answers["api/status"].paused}); }
     if (path === "api/listens/memory") { const m = answers["api/listens"]; if (m && m.memory) m.memory.minutes = body.minutes; return ok({minutes: body.minutes}); }
     if (path === "api/signout") return ok({});

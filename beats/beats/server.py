@@ -93,6 +93,7 @@ id or name: the default server's without it.
                                       ``analysis=1``: only the analysis' own, of the last ten minutes
     GET  /api/log/download            every kept log line, as a text file
     POST /api/log/level {"level"}     "debug" or "info": how much the log says (kept across restarts)
+    POST /api/improve {"on"}          Help improve Siansa Beats on or off (beats/tell.py; /api/status has "help_improve")
     GET  /api/debug                   the debug report: versions, setup (no secrets), threads with where each one is,
                                       the queue, the database and the log, as a file to send
     POST /api/pause, /api/resume
@@ -644,6 +645,10 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 app.store.set_setting("log_level", name)
                 app.store.event("Debug details on: the log says every step" if name == "debug" else "Debug details off")
                 return self._json({"level": name})
+            if path == "/api/improve":
+                if not isinstance(body.get("on"), bool):
+                    return self._error(HTTPStatus.BAD_REQUEST, '"on" needed: true or false')
+                return self._json({"on": app.help_improve(body["on"])})
             if path in ("/api/pause", "/api/resume"):
                 app.vocals.run_alone(False)  # Pause stops Only vocals too; Carry on brings the rest back
                 app.worker.pause(path == "/api/pause")
@@ -792,6 +797,19 @@ def main():
     _log.info("Siansa Beats %s starting: model %s, device %s, data in %s", __version__, config.model, config.device,
               config.data_dir)
     app = App(config)
+    app.tag_tells()
+    log.logger.addHandler(app.tell)  # Help improve Siansa Beats: nothing is sent until it's switched on
+    try:
+        serve(app)
+    except Exception:
+        _log.exception("Siansa Beats stopped")
+        raise
+    finally:
+        app.tell.wait()
+
+
+def serve(app):
+    config = app.config
     chosen = app.store.setting("log_level")  # the page's switch wins over LOG_LEVEL
     if chosen:
         log.set_level(chosen)
@@ -868,7 +886,11 @@ def main():
         app.store.event(f"The container may hold {memory_module.said(limit)} of memory: Siansa Beats needs about "
                         f"{memory_module.said(memory_module.ENOUGH_MB)} with every model loaded, and is stopped by the "
                         "system when it goes over. Give it more if it keeps restarting.", "warn")
-    for song_id in getattr(app.store, "stopped_on", ()):
+    stopped_on = getattr(app.store, "stopped_on", ())
+    if stopped_on:
+        app.tell.trouble("Stopped twice while working on one song", songs=len(stopped_on), container_mb=limit,
+                         longest_s=max((app.store.song(s) or {}).get("duration") or 0 for s in stopped_on))
+    for song_id in stopped_on:
         song = app.store.song(song_id) or {}
         app.store.event(f"{song.get('artist') or '?'} – {song.get('title') or song_id}: left out, Siansa Beats stopped "
                         "twice while working on it (most often it takes more memory than the container has)", "error")

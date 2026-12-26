@@ -510,7 +510,7 @@ ADDRESSES = {
     # made in the browser: pictures drawn, a sound for each song
     "made": {"api/art/", "api/audio/", "api/discover"},  # Discover: made-up artists, as the real one asks Deezer
     # a switch or a number, kept until the page is closed
-    "kept": {"api/discover/again", "api/mixes/keep", "api/mixes/again", "api/log/level", "api/pause", "api/resume", "api/listens/memory", "api/signout"},
+    "kept": {"api/discover/again", "api/mixes/keep", "api/mixes/again", "api/log/level", "api/improve", "api/pause", "api/resume", "api/listens/memory", "api/signout"},
     # needs a real service: the demo says so, and changes nothing
     "not here": {"api/", "api/access/key", "api/access/password", "api/ai/test", "api/analyse-again", "api/analyse-all",
                  "api/analysis/start", "api/bad-blends/", "api/clean", "api/genres/about/fetch", "api/libraries/",
