@@ -3,7 +3,7 @@
 # Every pip install takes ready-made wheels only (--only-binary :all:), so no package runs a setup script of its own
 # while the image is built, and every version is pinned exactly.
 #
-# Two builds from this file: the CPU one (the default) and, with --build-arg TORCH_INDEX=…/whl/cu121, the cuda one
+# Two builds from this file: the CPU one (the default) and, with --build-arg TORCH_INDEX=…/whl/cu126, the cuda one
 # for an NVIDIA GPU (it also runs without one, on the CPU). The model's checkpoints are downloaded while the image is
 # built and kept in /models, so the service itself needs no internet: only your music server.
 # How energetic a song is (0.35): Essentia's emoMusic arousal model (MTG, UPF; CC BY-NC-SA 4.0), published as a
@@ -39,12 +39,13 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
-# Beat This!'s own "known working versions for inference" (its requirements.txt): torch for the CPU, or for CUDA 12.1
-# (NVIDIA driver 525 or newer on the host).
+# torch for the CPU, or for CUDA 12.6 (NVIDIA driver 525 or newer on the host). 2.13.0 is the first without the known
+# security problems of the 2.3.1 that Beat This! names; its CUDA 12.6 wheels still run on every card 2.3.1 did.
+# torchaudio 2.11.1 is its last release, made to go with later torch versions.
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
 # Downloads retry with a longer timeout: GitHub and the mirrors can be slow to answer from CI.
 ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
-RUN pip install --only-binary :all: --index-url "$TORCH_INDEX" torch==2.3.1 torchaudio==2.3.1 \
+RUN pip install --only-binary :all: --index-url "$TORCH_INDEX" torch==2.13.0 torchaudio==2.11.1 \
  && pip install --only-binary :all: numpy==1.26.4 einops==0.8.0 rotary-embedding-torch==0.6.4 soxr==0.3.7 tqdm==4.70.2 \
 # cryptography: what Siansa Beats has to say to other servers is kept encrypted (beats/vault.py, 0.24.0).
 # pillow: an animated cover's first frame, for the listening page (beats/art.py, 0.34.1).
@@ -84,13 +85,13 @@ RUN mkdir -p /models && for name in $CHECKPOINTS; do \
 # The style model (each song's genre from its sound): Essentia's Discogs-EffNet (MTG, UPF; CC BY-NC-ND 4.0), as ONNX
 # with any batch size, and its metadata (the 400 Discogs styles in its order). It runs on the CPU with ONNX Runtime.
 # On a GPU it runs through PyTorch instead, converted with onnx2torch (checked below against ONNX Runtime).
-# onnx2torch without its dependencies, so torch stays at Beat This!'s version; torchvision (its converters import it)
-# from the same index, matching torch 2.3.1.
+# onnx2torch without its dependencies, so torch stays at the version above; torchvision (its converters import it)
+# from the same index, matching torch 2.13.0.
 # ml_dtypes and protobuf come with onnx: ml_dtypes from 0.6 on needs numpy 2, and everything here goes with 1.26.4.
 RUN pip install --only-binary :all: onnxruntime==1.19.2 onnx==1.22.0 ml_dtypes==0.5.4 protobuf==7.37.1 numpy==1.26.4 \
- && pip install --only-binary :all: --index-url "$TORCH_INDEX" torchvision==0.18.1 \
+ && pip install --only-binary :all: --index-url "$TORCH_INDEX" torchvision==0.28.0 \
  && pip install --only-binary :all: --no-deps onnx2torch==1.5.15 \
- && python -c "import torch, torchaudio, torchvision, onnx2torch; assert torch.__version__.startswith('2.3.1'), torch.__version__; print('torch', torch.__version__, 'torchvision', torchvision.__version__)"
+ && python -c "import torch, torchaudio, torchvision, onnx2torch; assert torch.__version__.startswith('2.13.0'), torch.__version__; print('torch', torch.__version__, 'torchvision', torchvision.__version__)"
 ARG ESSENTIA_MODELS=https://essentia.upf.edu/models/feature-extractors/discogs-effnet
 RUN for file in discogs-effnet-bsdynamic-1.onnx discogs-effnet-bs64-1.json; do \
       for try in 1 2 3 4 5; do \
