@@ -41,11 +41,11 @@ RUN apt-get update \
 
 # torch for the CPU, or for CUDA 12.6 (NVIDIA driver 525 or newer on the host). 2.13.0 is the first without the known
 # security problems of the 2.3.1 that Beat This! names; its CUDA 12.6 wheels still run on every card 2.3.1 did.
-# torchaudio 2.11.1 is its last release, made to go with later torch versions.
+# torchaudio 2.11 is its last version, made to go with later torch versions (2.11.0: the one with CUDA 12.6 wheels).
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
 # Downloads retry with a longer timeout: GitHub and the mirrors can be slow to answer from CI.
 ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
-RUN pip install --only-binary :all: --index-url "$TORCH_INDEX" torch==2.13.0 torchaudio==2.11.1 \
+RUN pip install --only-binary :all: --index-url "$TORCH_INDEX" torch==2.13.0 torchaudio==2.11.0 \
  && pip install --only-binary :all: numpy==1.26.4 einops==0.8.0 rotary-embedding-torch==0.6.4 soxr==0.3.7 tqdm==4.70.2 \
 # cryptography: what Siansa Beats has to say to other servers is kept encrypted (beats/vault.py, 0.24.0).
 # pillow: an animated cover's first frame, for the listening page (beats/art.py, 0.34.1).
