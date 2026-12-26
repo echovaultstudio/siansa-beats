@@ -1,7 +1,7 @@
 # Siansa Beats
 
 The companion service of the Siansa app. The app's repository is `echovaultstudio/siansa`; its `CLAUDE.md` holds the
-shared rules (branches, the running list). Three parts, each with its own tests and version:
+shared rules (branches). Three parts, each with its own tests and version:
 
 - `beats/` (the Python service): each test file runs on its own, `cd beats && python3 -P tests/test_<name>.py`.
   `cd beats && python3 -P tests/run_all.py` runs every `tests/test_*.py` (add `--coverage` to measure which code they
@@ -19,15 +19,16 @@ The web pages (`beats/beats/static/`) follow the design set shared with the app,
 ## Pull requests
 
 - **Never write the owner's words into either repository.** No quotes of what the owner said or asked, and no "the
-  owner said / asked / wants" with a date, in code, comments, tests, commit messages, the README, docs, issues, pull
-  requests or the running list. Say what the code does and why, in your own words; point to an issue or pull request
+  owner said / asked / wants" with a date, in code, comments, tests, commit messages, the README, docs, issues or pull
+  requests. Say what the code does and why, in your own words; point to an issue or pull request
   number when the reason needs a source. The app's `CLAUDE.md` gets the same rule (echovaultstudio/siansa#1740).
 - Work goes to `dev`: branch from `dev` and open the pull request against `dev`, so the owner can test it first. `dev`
   reaches `main` when the owner says so. The one standing exception is the screens update, started by the owner from
   siansa-dev: its pull request brings the README's pictures (`docs/screenshots/`, taken from the demo by siansa-dev's
   `deploy/beats-readme-shots.py`) and the READMEs' words up to date on `main`, and changes nothing under `beats/beats/`.
 - Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
-  README for anything a user would notice.
+  README for anything a user would notice. A note says the finished result, not the steps on the way: a change to
+  something no release has yet edits that thing's note, and undoing it takes the note out.
 - **Read every AI review in full before merging, every time, whichever bot wrote it.** The review bots change from time
   to time; this rule doesn't. Look at the pull request itself for who reviewed it (its reviews, inline comments,
   conversation comments and checks), not at a name in this file, and when several bots are installed, read them all.
@@ -49,5 +50,4 @@ The web pages (`beats/beats/static/`) follow the design set shared with the app,
 - **At most three review rounds for small findings.** When, after three rounds of fixes, the bots still find only
   nitpicks (wording, style, naming, small refactors), stop: list what's left in the pull request comment and leave
   the call to the owner. Bugs, security findings and failed checks are never left this way: they always get fixed.
-- Add every change to the running list, issue 69 in `echovaultstudio/siansa-dev`, under today's date (**Siansa Beats**).
 - The repository is public: never commit secrets, tokens or addresses of anyone's servers.
