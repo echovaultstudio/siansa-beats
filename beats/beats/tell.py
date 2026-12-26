@@ -64,7 +64,8 @@ OWN_WORDS = frozenset((
     "numpy._core._exceptions._ArrayMemoryError", "numpy.core._exceptions._ArrayMemoryError", "torch.cuda.OutOfMemoryError",
     "torch.OutOfMemoryError",
 ))
-_ADDRESS = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]{0,20}://\S+|(?<!\S)[^\s@]++@\S+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
+_WORD = re.compile(r"\S+")
+_IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 _FILE = re.compile(r"(?:\b[A-Za-z]:)?[\\/][^\\/]*[\\/].*")  # to the line's end: a folder's name can have spaces in it
 _TEXT = re.compile(r'"[^"]*"?')
 
@@ -72,7 +73,9 @@ _TEXT = re.compile(r'"[^"]*"?')
 def clean(words):
     """The first line of an error's own words, without secrets, addresses, files and quoted text."""
     text = log.redact(str(words).strip().split("\n", 1)[0])
-    text = _ADDRESS.sub("[address]", text)
+    # Web and mail addresses, the whole word they're in.
+    text = _WORD.sub(lambda word: "[address]" if "://" in word[0] or "@" in word[0] else word[0], text)
+    text = _IP.sub("[address]", text)
     text = _FILE.sub("[file]", text)
     return _TEXT.sub("[text]", text)[:MOST_WORDS]
 
