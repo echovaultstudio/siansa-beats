@@ -127,6 +127,7 @@ function statusRows(s) {
 }
 function drawStatus(s) {
   drawLogLevel(s.log_level);
+  drawHelpImprove(s.help_improve);
   const rows = statusRows(s), rank = {off: 0, ok: 0, wait: 1, bad: 2};
   const worst = rows.reduce((w, r) => rank[r[0]] > rank[w] ? r[0] : w, "ok");
   const off = rows.filter((r) => r[0] === "wait" || r[0] === "bad");

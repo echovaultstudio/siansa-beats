@@ -78,8 +78,9 @@ def who_said(query, address):
 class Requests:
     """Says each request as the level asks (see the module), counts the pictures and folds the slow ones."""
 
-    def __init__(self, now=time.monotonic, started=None):
+    def __init__(self, now=time.monotonic, started=None, on_slow=None):
         self.now = now
+        self.on_slow = on_slow  # told (command, path, times, fastest, slowest) with each warning of a slow path
         self.started = now() if started is None else started
         self.lock = threading.Lock()
         self.pictures = {"count": 0, "bytes": 0, "slowest": 0.0, "since": self.now()}
@@ -149,6 +150,8 @@ class Requests:
         seconds = [s for _, s in times]
         _log.warning("%s %s was slow %d times in the last %d minutes (%.1f to %.1f s)", command, path, len(times),
                      SLOW_WINDOW // 60, min(seconds), max(seconds))
+        if self.on_slow:
+            self.on_slow(command, path, len(times), min(seconds), max(seconds))
 
     def _say_pictures(self):
         p = self.pictures

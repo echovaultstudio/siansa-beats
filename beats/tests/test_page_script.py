@@ -162,6 +162,21 @@ class DebugSwitchTest(unittest.TestCase):
         self.assertIn("Settings › Maintenance", page[page.index("function drawLogLevel"):page.index("function drawLogLevel") + 700])
 
 
+class HelpImproveTest(unittest.TestCase):
+    """1.6.0: Help improve Siansa Beats is a card of Settings › Maintenance, off as the page opens, and says what is sent."""
+
+    def test_the_switch_is_under_maintenance_and_off_until_the_service_says_so(self):
+        page = web.whole("page")
+        self.assertEqual(page.count('id="help-improve"'), 1)
+        at = page.index('id="help-improve"')
+        card = page[page.rindex('<div class="card"', 0, at):page.index('id="help-improve-note"')]
+        self.assertIn('data-part="maintenance"', card)
+        self.assertIn("<h3>Help improve Siansa Beats</h3>", card)
+        self.assertNotIn("checked", page[page.rindex("<input", 0, at):page.index(">", at)])
+        self.assertIn("drawHelpImprove(s.help_improve)", page)
+        self.assertIn('api/improve"', page)
+
+
 class DevicesListTest(unittest.TestCase):
     """0.101.3 (on a phone each device was three lines of grey text with its Remove in the middle; now one line, the
     rest behind a tap): a device is its name and Remove; the rest opens under the name."""

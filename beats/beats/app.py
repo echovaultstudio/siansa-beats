@@ -27,6 +27,7 @@ from .kept import Kept
 from .requests import Requests
 from .servers import Servers, folders_key
 from .store import Store
+from .tell import Teller
 from .vault import Vault
 from .worker import Worker
 from . import genres as genres_module
@@ -95,6 +96,7 @@ class App:
         self.devices = Devices(self.store)  # the TVs added from their QR code, each with a key of its own (0.96)
         self.backups = Backups(os.path.join(config.data_dir, "backups"))  # the apps' backups, locked on the device (0.102)
         self.servers = Servers(self.store, config, self.vault)
+        self.tell = Teller(self.store)  # Help improve Siansa Beats (1.6.0): off until switched on; main() has it hear the log
         self._take_from_container()
         self.tracker = tracker or analyser.BeatThis(config.model, config.device, config.models_dir, config.threads,
                                                     config.float16)
@@ -129,6 +131,7 @@ class App:
         self.fingerprinter = fingerprinter if fingerprinter is not None else Fingerprinter(config.models_dir, config.device)
         self.worker = Worker(self.store, self.servers, self.tracker, decode or analyser.decode,
                              config.data_dir, config.model, measure, self.style, sound, self.hearer, self.fingerprinter)
+        self.worker.on_loaded = self.model_loaded
         # Where each song's vocals are at its ends (0.60, beats.vocals): separated when nothing else is being done.
         from .vocals import Separator, Vocals
 
@@ -179,7 +182,7 @@ class App:
         from .discover import Discover
 
         self.discover = Discover(self.store, self.listens)
-        self.requests = Requests()  # the request log (0.95)
+        self.requests = Requests(on_slow=self.tell.slow)  # the request log (0.95)
         self._discover_nightly()
         from .copies import Copies
 
@@ -872,6 +875,7 @@ class App:
         events = timed("events", self.store.events)
         self.status_parts = parts
         worker = self.worker
+        self.tag_tells(servers)  # a server added or removed since
         shown = self.servers.get(server) or {}
         current = dict(worker.current) if worker.current else None
         if current:
@@ -923,6 +927,7 @@ class App:
             "model_load_seconds": getattr(self.tracker, "load_seconds", None),
             "navidrome": shown.get("url") or None,  # the shown server's address (its name from before 0.23)
             "log_level": log.level(),
+            "help_improve": self.tell.on,
             "uptime_seconds": round(time.time() - self.started),
             "events": events,
         }
@@ -1297,6 +1302,27 @@ class App:
         return {"name": name, "styles": sorted(styles), "genres": sorted(families), "ids": [i for i, _ in found],
                 "weights": [round(w, 3) for _, w in found], "songs": count, "sure": sure,
                 "by": "tags and sound" if rules["tags"] else "sound", "why": None if found else "no songs in a genre of that name"}
+
+    def tag_tells(self, servers=None):
+        """What each thing told is sent with (Help improve Siansa Beats, :mod:`beats.tell`): the device and the kinds of music server."""
+        device = str(getattr(self.tracker, "device", None) or self.config.device).partition(":")[0]
+        kinds = sorted({str(s.get("kind") or "navidrome") for s in (self.servers.all() if servers is None else servers)})
+        self.tell.tags = {"device": device, "servers": ",".join(kinds) or "none"}
+
+    def model_loaded(self, note):
+        """The model is loaded: ``note`` says why it isn't where it was asked to be."""
+        self.tag_tells()
+        if note:
+            self.tell.trouble("The model isn't on the GPU it was asked to run on")
+
+    def help_improve(self, on):
+        """Switches Help improve Siansa Beats. Returns whether it's on."""
+        was = self.tell.on
+        self.tag_tells()
+        if self.tell.switch(on) != was:
+            self.store.event("Help improve Siansa Beats is on: its makers are told what goes wrong, without your music or names"
+                             if on else "Help improve Siansa Beats is off: nothing is sent")
+        return self.tell.on
 
     def debug_report(self):
         """Everything that helps find out why something's wrong, in one file: versions, the setup (addresses, never
