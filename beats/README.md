@@ -86,7 +86,7 @@ count. A mix is named by its sound ("Calm Indie Rock"), never by the weather, an
 the listener's all-time kinds ("Made for you"), On repeat, Rediscover and New for you. With too little listening a
 part borrows from that time on other days, then from all the listening, then from the library. Skips aren't counted:
 the app sends finished listens only. The page has **Mixes** in its menu (any part of the week can be looked at), and
-the app reads the same from `GET /api/v1/mixes?user=&tz=&at=&lat=&lon=&part=&days=&size=` (`features.mixes` in the
+the app reads the same from `GET /api/v1/mixes?user=&tz=&at=&lat=&lon=&part=&days=&size=&weather=&movement=&room=` (`features.mixes` in the
 capabilities). The app's own mixes stay as they are.
 
 **Mix names by AI, and mixes made ahead (0.54).** On Setup, **AI for mix names** takes the same AI services as the
@@ -342,6 +342,27 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `api/mixes/cover/<key>` takes `name=0` as before and now `colour=glow` (all of the pictures' colours) or
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
+
+**Security fixes: update to this one (1.7.1).** The image now has PyTorch 2.13.0 (2.3.1 before) and ONNX 1.22.0 (1.17.0
+before): the older versions have known security problems in reading model files. Siansa Beats only reads the models
+built into its image, each checked by its SHA-256, but updating is still the safe choice. Nothing needs analysing
+again, your settings stay, and the NVIDIA driver asked for is the same (525 or newer). This update downloads most of
+the image once.
+
+**The Overview's numbers keep up (1.7.1).** A song given its styles or its loudness, or removed, at the very moment the
+page counted the songs could leave the count one behind for half a minute.
+
+**The mixes of now fit the moment (1.7.0).** The Siansa app can say two more things with its ask for your mixes, each
+only when its switch is on (Settings › Mixes › Use the moment): whether you're sitting still, walking or running
+(`movement=`), and whether the room is dark, dim or bright (`room=`). With the hour, the daylight and the weather's word
+that makes the moment, and the mixes of now follow it in two ways. The kinds of music you play at this hour come in
+another order: the livelier ones first on a run, the calmer ones in a dark room, the brighter ones under a clear sky. And
+each mix takes the songs of its kind that fit: every analysed song has an energy and a mood, and the ones furthest from
+what the moment wants are left out, so a sunny morning leaves a kind's darkest songs out and a run its slowest. A song
+not analysed yet counts as fitting, and a mix is never shorter for it: when too few fit, the nearest of the rest fill it.
+It never brings music you don't play at this time. A walk or a run can name a mix ("Running Indie Rock"). Whoever asks
+next, the page too, gets the same set; what the app said of you holds for half an hour, and a sky that wants another mood
+makes a new set. Made for you and the mixes of other times of day don't change. Nothing about where you are is sent.
 
 **The AI is left alone when it can't name a mix (1.5.3).** With *Names and lines from the AI service* on, a mix the AI
 gave no name that could be used (one with the weather in it, an artist's name, a name another mix has, or no answer at
@@ -760,7 +781,7 @@ Each page has its own address (`#songs`, `#loudness`…), so Back and bookmarks 
 | | **Browse** | Find music without a long list (0.84; "Songs" before, every song in one table): **Artists**, **Albums** or **Songs**, by a search or a letter, 25 at a time with **Show more**. An artist opens its albums, an album its songs, and a song its page (its beats, loudness, fades, key and genres). **Only what needs a look** shows the artists or albums with a failed song |
 | Your listening | **Listening** | This month beside the last, how you listen over all your history (My profile), and any month or year (Time machine), with charts |
 | What Beats found | **Your music** | One page with five tabs (0.83; five pages before). **Loudness**: how loud the songs are and how they start and end. **Keys**: each song's musical key. **Genres**: the genres heard from each song's sound, their descriptions, and every genre by songs. **Voice and mood**. **Similar music**: a song to try, with the albums and artists like it. The Siansa app reads all of it; nothing to set up |
-| Service | **Settings** | Six tabs (0.83; "Setup" before, one long page). **Servers**; **Analysis** (the models, the genre model, tempo changes, vocals and Only vocals); **AI**; **Access** (the page's password, the app's key); **Connect apps**; **Maintenance** (Clean database and Start over, from Libraries) |
+| Service | **Settings** | Six tabs (0.83; "Setup" before, one long page). **Servers**; **Analysis** (the models, the genre model, tempo changes, vocals and Only vocals); **AI**; **Access** (the page's password, the app's key); **Connect apps**; **Maintenance** (Clean database, Debug details, Help improve Siansa Beats and Start over) |
 | | **Activity** | What was done, newest first; **Show detail** is the service's log (Debug details are switched under Settings › Maintenance). Tabs: **Bad blends** (the song changes marked as bad in Siansa Dev: a testing tool) and **Debug report** (the one file to send when asking for help) |
 
 The old addresses still open the same thing (`#setup`, `#log`, `#blends`, `#keys`…). The Overview has one feed (the analysis log, only while something is analysed) and, under the tiles, each job in detail with its time left; that list was under Libraries.
@@ -1310,6 +1331,31 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   model: about 40 ms a song, so half an hour for 45,000; the top shows how far it is), and analyses again the songs
   that failed on the two bugs it fixes.
 
+## Help improve Siansa Beats
+
+**Settings › Maintenance › Help improve Siansa Beats** (1.6.0) is off unless you turn it on. While it's off, nothing
+about what goes wrong leaves your home. Turning it off again also forgets what hasn't been sent yet.
+
+While it's on, Siansa Beats tells its makers' own tracker, errors.siansa.app, about:
+
+- **errors in its code:** the kind of error, where in the code it happened and the log line without what was put in it.
+  The error's own words go along only when Python, its database or its maths libraries wrote them, with addresses and
+  file names taken out. The same error goes once a day
+- **blends marked as bad in the Siansa app:** how the blend was made and both songs' tempos, grids and timing, as numbers
+- **answers that keep being slow:** which one, without the ids in it, how often and how many seconds
+- **trouble:** it stopped twice while working on one song (most often too little memory; with the container's memory limit
+  and that song's length), or the model isn't on the GPU you asked for
+
+With each go the version of Siansa Beats and of Python, the system (such as Linux, x86_64), CPU or GPU, the kinds of music
+server (Navidrome, Emby, Jellyfin) and a random id, made when you turn it on and forgotten when you turn it off, so ten errors from
+one home can be told from one error in ten homes.
+
+It **never** sends a song, an artist, an album, a listener's name, your listening, a server's name or address, a password or
+key, or the log. The tracker keeps at most a shortened internet address (its last part set to 0). What was sent is deleted
+after 90 days.
+
+To see that it works, with it on: `docker exec siansa-beats python -m beats.tell` sends a test.
+
 ## Settings
 
 | Variable | Default | |
@@ -1475,7 +1521,7 @@ off yet), `alone`, `vocal_seconds` and `analysis_seconds`, and `working` has `fo
 `GET /api/health`, `/api/status`, `/api/libraries`, `/api/songs` (with `find`, `show`, `limit`, and for Browse `letter`, `artist`,
 `album`), `/api/browse?kind=artists|albums&letter=&find=&look=1&artist=&limit=&offset=`, `/api/songs/<id>` (with every beat),
 `/api/beats/<id>`, `/api/audio/<id>`, `/api/grids?ids=`, `/api/export.csv`, `/api/export.json`;
-`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/listens/now` (what's playing, with the seconds each song still shows as `left`, and `changes`, which moves with every listen: 1.4.5), `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `/api/listens/tokens` (the ListenBrainz tokens, 1.1; `POST {"user"}` makes one, shown once; `DELETE /api/listens/tokens/<id>` removes one), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
+`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/listens/now` (what's playing, with the seconds each song still shows as `left`, and `changes`, which moves with every listen: 1.4.5), `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `/api/listens/tokens` (the ListenBrainz tokens, 1.1; `POST {"user"}` makes one, shown once; `DELETE /api/listens/tokens/<id>` removes one), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `POST /api/improve {"on": bool}` (Help improve Siansa Beats, 1.6.0), `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
 `beats/server.py`.
 
 ## Building the image
@@ -1483,6 +1529,13 @@ off yet), `alone`, `vocal_seconds` and `analysis_seconds`, and `working` has `fo
 The Beat This! checkpoints are downloaded while the image is built: from this repository's release `models-1`
 first, then from the authors' host, and each must have the SHA-256 written in the Dockerfile. The release is made
 by the **Model files** workflow (run by hand), which copies them out of the published image.
+
+The image's ONNX library is 1.22.0 since 1.7.1 (1.17.0 before): the versions before it have known security problems in reading model
+files. Siansa Beats only reads the models built into its image, each checked by its SHA-256.
+
+PyTorch is 2.13.0 since 1.7.1 (2.3.1 before), for the same reason, with CUDA 12.6 in the `cuda` image: the driver asked
+for is still 525 or newer. What was analysed before stays as it is: nothing needs analysing again. This update downloads
+most of the image once.
 
 ## Credits
 

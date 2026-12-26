@@ -27,6 +27,7 @@ from .kept import Kept
 from .requests import Requests
 from .servers import Servers, folders_key
 from .store import Store
+from .tell import Teller
 from .vault import Vault
 from .worker import Worker
 from . import genres as genres_module
@@ -95,6 +96,7 @@ class App:
         self.devices = Devices(self.store)  # the TVs added from their QR code, each with a key of its own (0.96)
         self.backups = Backups(os.path.join(config.data_dir, "backups"))  # the apps' backups, locked on the device (0.102)
         self.servers = Servers(self.store, config, self.vault)
+        self.tell = Teller(self.store)  # Help improve Siansa Beats (1.6.0): off until switched on; main() has it hear the log
         self._take_from_container()
         self.tracker = tracker or analyser.BeatThis(config.model, config.device, config.models_dir, config.threads,
                                                     config.float16)
@@ -129,6 +131,7 @@ class App:
         self.fingerprinter = fingerprinter if fingerprinter is not None else Fingerprinter(config.models_dir, config.device)
         self.worker = Worker(self.store, self.servers, self.tracker, decode or analyser.decode,
                              config.data_dir, config.model, measure, self.style, sound, self.hearer, self.fingerprinter)
+        self.worker.on_loaded = self.model_loaded
         # Where each song's vocals are at its ends (0.60, beats.vocals): separated when nothing else is being done.
         from .vocals import Separator, Vocals
 
@@ -179,7 +182,7 @@ class App:
         from .discover import Discover
 
         self.discover = Discover(self.store, self.listens)
-        self.requests = Requests()  # the request log (0.95)
+        self.requests = Requests(on_slow=self.tell.slow)  # the request log (0.95)
         self._discover_nightly()
         from .copies import Copies
 
@@ -434,14 +437,15 @@ class App:
         user = self.listens.who(user or self.default_listener())
         return {"user": user, "times": self.mixes.again(user, tz=tz or self._listening_zone)}
 
-    def mixes_for(self, user=None, tz=None, at=None, server=None, lat=None, lon=None, part=None, days=None, size=None, weather=None):
+    def mixes_for(self, user=None, tz=None, at=None, server=None, lat=None, lon=None, part=None, days=None, size=None, weather=None,
+                  movement=None, room=None):
         """The mixes made for ``user`` (:meth:`beats.mixes.Mixes.make`; the listener Listening shows first without
         one) from ``server``'s songs, on the clock of ``tz`` (the one Listening last used without one). With
         ``"listeners"``: who they can be made for."""
         if not user:
             user = self.default_listener()
         answer = self.mixes.make(user, tz or self._listening_zone, at, self.only(server or self.servers.default_id),
-                                 lat, lon, part, days, size or mixes_module.SIZE, weather)
+                                 lat, lon, part, days, size or mixes_module.SIZE, weather, movement, room)
         return {"listeners": self.mixes.listeners(), "parts": [{"key": key, "said": name, "hours": mixes_module.hours(key)}
                                                                for key, name, _, _ in mixes_module.PARTS], **answer}
 
@@ -585,16 +589,6 @@ class App:
         self.end_session()
         self.store.event("The page's password was " + ("set" if password else "taken away (and the app's key with it)"))
 
-    def new_api_key(self):
-        """Makes a new key for the app (the one before stops working): the key, said this once; its hash is kept."""
-        if not self.access().get("password"):
-            # Without a password the page is open and a key would only shut browsers out of it.
-            raise ValueError("Set the page's password first: the app's key is for a page that asks for one")
-        key, hashed = Vault.new_key()
-        self.store.set_setting("access", {**self.access(), "api_key": hashed})
-        self.store.event("A new key for the app was made")
-        return key
-
     def remove_api_key(self):
         self.store.set_setting("access", {k: v for k, v in self.access().items() if k != "api_key"})
         self.store.event("The app's key was taken away")
@@ -694,15 +688,10 @@ class App:
         beats, bpm, per_bar = full["beats"], full["bpm"], full.get("beats_per_bar") or 4
         return grid.with_sound(grid.steady_grid(beats, full["downbeats"], bpm, per_bar), full.get("levels"))
 
-    def export(self, find=None, show="all", server=None):
-        """The analysed songs the table finds (every one without ``find`` and ``show``) with what the grid and
-        phrases are worked out from (the model's beats and downbeats, the sound's levels) and what they came to: to
-        tune them on real music. Song names and genres, no addresses."""
-        out = [s for s in (self.song_data(row["id"], row) for row in self.songs(find, show, 0, server)) if s]
-        return {"version": __version__, "model": self.config.model, "songs": out}
-
     def export_chunks(self, find=None, show="all", server=None):
-        """:meth:`export` as it's made: the same JSON, a song at a time, for :meth:`Handler._stream`."""
+        """The analysed songs the table finds (every one without ``find`` and ``show``) with what the grid and phrases are
+        worked out from (the model's beats and downbeats, the sound's levels) and what they came to: to tune them on
+        real music. Song names and genres, no addresses. JSON, a song at a time, for :meth:`Handler._stream`."""
         yield json.dumps({"version": __version__, "model": self.config.model})[:-1].encode() + b', "songs": ['
         first = True
         for row in self.songs(find, show, 0, server):
@@ -872,6 +861,7 @@ class App:
         events = timed("events", self.store.events)
         self.status_parts = parts
         worker = self.worker
+        self.tag_tells(servers)  # a server added or removed since
         shown = self.servers.get(server) or {}
         current = dict(worker.current) if worker.current else None
         if current:
@@ -923,6 +913,7 @@ class App:
             "model_load_seconds": getattr(self.tracker, "load_seconds", None),
             "navidrome": shown.get("url") or None,  # the shown server's address (its name from before 0.23)
             "log_level": log.level(),
+            "help_improve": self.tell.on,
             "uptime_seconds": round(time.time() - self.started),
             "events": events,
         }
@@ -1297,6 +1288,27 @@ class App:
         return {"name": name, "styles": sorted(styles), "genres": sorted(families), "ids": [i for i, _ in found],
                 "weights": [round(w, 3) for _, w in found], "songs": count, "sure": sure,
                 "by": "tags and sound" if rules["tags"] else "sound", "why": None if found else "no songs in a genre of that name"}
+
+    def tag_tells(self, servers=None):
+        """What each thing told is sent with (Help improve Siansa Beats, :mod:`beats.tell`): the device and the kinds of music server."""
+        device = str(getattr(self.tracker, "device", None) or self.config.device).partition(":")[0]
+        kinds = sorted({str(s.get("kind") or "navidrome") for s in (self.servers.all() if servers is None else servers)})
+        self.tell.tags = {"device": device, "servers": ",".join(kinds) or "none"}
+
+    def model_loaded(self, note):
+        """The model is loaded: ``note`` says why it isn't where it was asked to be."""
+        self.tag_tells()
+        if note:
+            self.tell.trouble("The model isn't on the GPU it was asked to run on")
+
+    def help_improve(self, on):
+        """Switches Help improve Siansa Beats. Returns whether it's on."""
+        was = self.tell.on
+        self.tag_tells()
+        if self.tell.switch(on) != was:
+            self.store.event("Help improve Siansa Beats is on: its makers are told what goes wrong, without your music or names"
+                             if on else "Help improve Siansa Beats is off: nothing is sent")
+        return self.tell.on
 
     def debug_report(self):
         """Everything that helps find out why something's wrong, in one file: versions, the setup (addresses, never

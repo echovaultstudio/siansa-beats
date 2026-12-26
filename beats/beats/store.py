@@ -441,10 +441,6 @@ class Store:
             out[r["source"]] = out.get(r["source"], 0) + r["n"]
         return out
 
-    def sound_prints(self):
-        """``{song id: fp}``: what AudioMuse-AI's analysis of each song looked like when it was pulled."""
-        return {r["song_id"]: r["fp"] for r in self._rows("SELECT song_id, fp FROM sound")}
-
     def sound_vectors(self, column="musicnn", among=None):
         """Every song with a ``column`` vector (only of the songs ``among``, when given), with what's said of it in an
         answer: rows of ``{"song_id", "vector" (bytes), "title", "artist", "album", "album_artist", "other"}``, by song
@@ -676,7 +672,6 @@ class Store:
         return ("", ()) if server is None else (f" AND {column} IN (SELECT song_id FROM links WHERE server=?)", (server,))
 
     def set_genres(self, song_id, source, labels, weights=None):
-        self.genre_changes += 1
         with self._write():
             self.db.execute("DELETE FROM genres WHERE song_id=? AND source=?", (song_id, source))
             if source == "sound":  # heard again: the doubted styles go
@@ -684,6 +679,8 @@ class Store:
             for i, label in enumerate(labels):
                 weight = weights[i] if weights else 1.0
                 self.db.execute("INSERT OR REPLACE INTO genres VALUES (?,?,?,?)", (song_id, source, label, weight))
+        # Counted once it's written (1.7.1): an answer worked out in between was kept as if it had the change.
+        self.genre_changes += 1
 
     # ---- genres (beats.genres): the styles each song's sound has, and its tags beside them ----
 
@@ -795,10 +792,10 @@ class Store:
                         ("grid_reports", "song_id"), ("grid_fixes", "song_id"))
 
     def remove(self, song_id):
-        self.genre_changes += 1
         with self._write():
             for table, key in self.GONE_WITH_A_SONG:
                 self.db.execute(f"DELETE FROM {table} WHERE {key}=?", (song_id,))
+        self.genre_changes += 1
         self._sound_changed()
         self.song_changes += 1
 
@@ -836,7 +833,6 @@ class Store:
         return before - len(self._rows("SELECT id FROM songs"))
 
     def _unlink(self, where, args):
-        self.genre_changes += 1
         with self._write():
             ids = [r[0] for r in self.db.execute(f"SELECT DISTINCT song_id FROM links WHERE {where}", args)]
             self.db.execute(f"DELETE FROM links WHERE {where}", args)
@@ -849,6 +845,7 @@ class Store:
                 else:  # it lives on where it still is
                     self.db.execute("UPDATE songs SET server=?, folder=? WHERE id=?",
                                     (None if left["server"] == MAIN else left["server"], left["folder"], song_id))
+        self.genre_changes += 1
         if ids:  # the songs in memory, and which of them each server has
             self._sound_changed()
             self.song_changes += 1
@@ -1099,10 +1096,10 @@ class Store:
         measured by ``version``."""
         ends = [json.dumps(values.get(f)) if f.endswith("_sound") and values.get(f) is not None else values.get(f)
                 for f in END_FIELDS]
-        self.measure_changes += 1
         with self._write():
             self.db.execute(f"UPDATE measures SET {', '.join(f'{f}=?' for f in END_FIELDS)}, version=?, measured_at=? "
                             "WHERE song_id=?", (*ends, version, time.time(), song_id))
+        self.measure_changes += 1
 
     def stale_results(self, version):
         """``(song_id, model)`` of results worked out by an older Siansa Beats (``analysis_version`` below
@@ -1167,7 +1164,6 @@ class Store:
         """``values``: :func:`beats.loudness.profile` with :func:`beats.key.find`'s fields (either may be missing);
         ``error`` when the song couldn't be measured, so it isn't tried again and again. ``source``: "beats" (measured
         here) or "plugin" (taken from AudioMuse-AI's Siansa plugin)."""
-        self.measure_changes += 1
         ends = [json.dumps(values.get(f)) if f.endswith("_sound") and values.get(f) is not None else values.get(f)
                 for f in END_FIELDS]
         with self._write():
@@ -1178,6 +1174,7 @@ class Store:
                 (song_id, values.get("ref_lufs"), values.get("start_ramp"), values.get("end_ramp"),
                  values.get("duration_ms"), values.get("key"), values.get("scale"), values.get("key_strength"),
                  version, time.time(), (error or None) and str(error)[:300], source, *ends))
+        self.measure_changes += 1
 
     END_SOUND_KEEP = 6 * 3600  # how long the library's typical end (end_sound_mean) is kept before it's worked out again
 
@@ -1355,14 +1352,6 @@ class Store:
         if task == "loudness":
             self.measure_changes += 1
         return len(touched)
-
-    def maps_left_out(self):
-        """Songs with a map that every library of theirs leaves out of fingerprints (0.78.4)."""
-        return self.data_left_out("maps")
-
-    def remove_maps(self, song_ids):
-        """Forgets the maps of ``song_ids``, nothing else of them. How many went."""
-        return self.remove_data("maps", song_ids)
 
     def has_map(self, song_id, version):
         """Whether ``song_id`` has its map by ``version``, or is known to have none (it failed): nothing to make."""

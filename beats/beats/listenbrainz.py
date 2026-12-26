@@ -21,7 +21,6 @@ from .listens import key
 
 _log = log.get("listenbrainz")
 
-PREFIX = "/apis/listenbrainz/"
 SETTING = "listenbrainz_tokens"  # [{"id", "hash", "user", "made", "used", "client"}]
 SOURCE = "scrobbler"  # how these listens are told apart from the app's and from files
 

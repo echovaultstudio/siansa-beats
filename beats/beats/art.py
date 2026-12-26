@@ -150,7 +150,7 @@ class Art:
                 return None
             if not found or not found[0] or len(found[0]) > MOST_ANIMATED:
                 continue
-            alone = len(found) > 2 and bool(found[2])  # the first frame alone was fetched, not the whole animation
+            alone = found[2]  # the first frame alone was fetched, not the whole animation
             made = stills(found[0], always=alone)
             if made:
                 _log.info("The %s picture of %s is animated%s: its first frame is shown", kind, song_id,
@@ -165,7 +165,7 @@ class Art:
                 except ImportError:
                     return found[:2] if len(found[0]) <= MOST_BYTES else None
             if len(found[0]) <= MOST_BYTES:
-                return found
+                return found[:2]
         _log.info("No %s picture of %s: none of its servers has one now (asked again in %d min)", kind, song_id, NONE_FOR // 60)
         return None
 

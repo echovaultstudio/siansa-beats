@@ -973,7 +973,7 @@ class ServiceTest(Service):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.call("/api/mixes/keep", "POST", {"days": "a week"})
         self.assertEqual(caught.exception.code, 400)
-        for wrong in ("at=soon", "lat=60", "lat=95&lon=0", "part=teatime", "days=someday"):
+        for wrong in ("at=soon", "lat=60", "lat=95&lon=0", "part=teatime", "days=someday", "movement=flying", "room=purple"):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call("/api/v1/mixes?" + wrong)
             self.assertEqual(caught.exception.code, 400, wrong)

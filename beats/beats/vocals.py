@@ -41,7 +41,6 @@ SEGMENT_SECONDS = 10.0  # the model hears this much at once (with 10 % more, ove
 OVERLAP = 0.1
 SOURCES = ("drums", "bass", "other", "vocals")
 WEIGHTS = "hdemucs_high_trained.pt"
-WEIGHTS_URL = "https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt"
 
 # What counts as sung (tuned on the ends of songs: a whisper under a full mix still counts, a reverb tail doesn't).
 QUIETEST_DB = -48.0  # vocals quieter than this (dBFS, the frame's RMS) are nothing

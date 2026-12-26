@@ -194,6 +194,93 @@ class TheMixes(Library):
                          [[x["id"] for x in m["songs"]] for m in rainy["shelves"][0]["mixes"]])
         self.assertTrue(page["shelves"][0]["mixes"][0]["name"].startswith("Rainy"))
 
+    def test_a_run_brings_the_liveliest_first_for_whoever_asks_until_its_old(self):
+        """1.7: the app says what the listener is doing and the light they're in; the mixes of now lean by it."""
+        calm = self.make()
+        self.assertEqual(self.kinds(calm["shelves"][0]["mixes"][0]), {"piano"})  # 6:40 in the dark: the calm first
+        running = self.make(movement="running")
+        first = running["shelves"][0]["mixes"][0]
+        self.assertEqual(self.kinds(first), {"rock"})  # livelier leads; in the dark the brightest still waits
+        self.assertTrue(first["name"].startswith("Running"), first["name"])
+        # The page asks without saying: the same set, as with the weather's word.
+        page = self.make()
+        self.assertEqual([[x["id"] for x in m["songs"]] for m in page["shelves"][0]["mixes"]],
+                         [[x["id"] for x in m["songs"]] for m in running["shelves"][0]["mixes"]])
+        # So does an ask that names the time it is now (6:40 on a Tuesday).
+        named = self.make(part="early", days="weekdays")
+        self.assertEqual([[x["id"] for x in m["songs"]] for m in named["shelves"][0]["mixes"]],
+                         [[x["id"] for x in m["songs"]] for m in running["shelves"][0]["mixes"]])
+        # A look at another time of day is of that time, not of the run.
+        self.assertFalse(any(m["name"].startswith("Running") for m in self.make(part="night")["shelves"][0]["mixes"]))
+        # Sitting still again: as it was. And a run nobody has said anything of for half an hour is over.
+        self.assertEqual(self.kinds(self.make(movement="still")["shelves"][0]["mixes"][0]), {"piano"})
+        self.make(movement="running")
+        self.clock[0] += M.MOMENT_LASTS + 1
+        self.assertEqual(self.kinds(self.make()["shelves"][0]["mixes"][0]), {"piano"})
+
+    def test_the_songs_of_a_mix_fit_the_moment(self):
+        """1.7: of a kind of music played now, a mix takes the songs that fit the moment: the brighter ones under a clear
+        sky on a light morning, the livelier ones on a run. In this library a kind's songs differ a little in energy
+        and mood (``n % 5``), the two together."""
+        when = at("2026-06-16 10:00")  # a Tuesday morning, light outside
+        self.clock[0] = when
+        self.play("rock", "2026-06-09 10:30", songs=range(10))
+        scored = {r["song_id"]: (r["value"], r["valence"]) for r in self.store._rows("SELECT song_id, value, valence FROM arousal")}
+
+        def first(**said):
+            got = self.make(at=when, size=20, **said)  # short mixes: this library has 60 songs of a kind to choose from
+            self.clock[0] += M.MOMENT_LASTS + 1  # what was said of the listener is over before the next ask
+            mix = got["shelves"][0]["mixes"][0]
+            self.assertEqual(self.kinds(mix), {"rock"})
+            ids = [song["id"] for song in mix["songs"]]
+            return ids, sum(scored[i][0] for i in ids) / len(ids), sum(scored[i][1] for i in ids) / len(ids)
+
+        rainy, _, rainy_mood = first(weather="rain")
+        clear, _, clear_mood = first(weather="clear")
+        self.assertGreater(clear_mood, rainy_mood)
+        darkest = lambda ids: sum(1 for i in ids if int(i[4:]) % 5 == 0)  # noqa: E731
+        self.assertEqual(darkest(clear), 0)  # rock's darkest fifth stays out
+        self.assertEqual((len(rainy), len(clear)), (20, 20))
+        # The sky that wants another mood is another set for whoever asks, the page too, as with the run.
+        self.assertEqual(first()[0], clear)
+        _, still, _ = first(weather="rain", movement="still")
+        _, run, _ = first(weather="rain", movement="running")
+        self.assertGreater(run, still)
+
+    def test_a_kind_far_from_the_moment_still_fills_its_mix_and_unscored_songs_are_neutral(self):
+        """1.7: piano, the library's darkest and calmest, under a clear sky on a light morning: every song is far from
+        the moment, and the mix is as long as ever, of the ones nearest to it. A song nothing has scored is never far."""
+        when = at("2026-06-16 10:00")
+        self.clock[0] = when
+        self.play("piano", "2026-06-09 10:30")
+        mix = self.make(at=when, weather="clear")["shelves"][0]["mixes"][0]
+        self.assertEqual(self.kinds(mix), {"piano"})
+        self.assertEqual(len(mix["songs"]), 40)
+        far, miss = self.mixes._moment_fit(0.9, 0.9)
+        row = self.sound.ids.index("piano0")
+        self.assertTrue(far(row))
+        self.assertGreater(miss(row), miss(self.sound.ids.index("techno4")))
+        self.store.db.execute("DELETE FROM arousal WHERE song_id = 'piano0'")
+        self.store.db.commit()
+        self.store.energy_changes += 1
+        far, miss = self.mixes._moment_fit(0.9, 0.9)
+        self.assertFalse(far(row))
+        self.assertEqual(miss(row), 0.0)
+        self.assertEqual(self.mixes._moment_fit(None, None), (None, None))  # a moment that says nothing changes nothing
+
+    def test_a_dark_room_is_calmer_and_a_bright_one_livelier(self):
+        """1.7: the light the listener is in moves what suits now a little, a run much more; unknown words do nothing."""
+        self.assertLess(M.ROOM["dark"], 0)
+        self.assertGreater(M.ROOM["bright"], 0)
+        self.assertGreater(M.MOVING["running"], M.MOVING["walking"])
+        self.assertEqual(M.MOVING["still"], 0)
+        self.make(at=at("2026-11-17 13:00"), room="dark")
+        self.assertEqual(self.mixes._moment_of("max"), (None, "dark"))
+        self.mixes.say_moment("max", "flying", "purple")  # neither is a word it knows: what was said stands
+        self.assertEqual(self.mixes._moment_of("max"), (None, "dark"))
+        self.assertEqual(M.moment_words("afternoon", 1, 6, movement="walking")[0], "Walking")
+        self.assertNotIn("Still", M.moment_words("afternoon", 1, 6, movement="still"))
+
     def test_with_no_listening_they_come_from_the_library_the_calm_ones_first_in_the_dark(self):
         got = self.make()
         self.assertEqual((got["part"], got["days"], got["basis"], got["listens"], got["songs"]), ("early", "weekdays", "library", 0, 180))
@@ -250,7 +337,7 @@ class TheMixes(Library):
     def test_the_same_all_day_and_new_the_next(self):
         self.play("rock", "2026-11-10 06:30")
         first = self.make()
-        again = self.make(at=NOW + 3600)
+        again = self.make(at=NOW + 900)  # still dark: once it gets light the moment is another, and so are its songs (1.7)
         ids = lambda got: [s["id"] for s in got["shelves"][0]["mixes"][0]["songs"]]  # noqa: E731
         self.assertEqual(ids(first), ids(again))
         self.clock[0] = NOW + 86400

@@ -54,6 +54,9 @@ install, and nothing you change there is kept.
 - **Other apps.** Any OpenSubsonic app can sign in to Siansa Beats instead of the music server and get the same
   library with Siansa Beats' similar songs, song paths and mixes
   ([how](beats/README.md#other-apps-siansa-beats-as-an-opensubsonic-server)).
+- **Yours alone.** What goes wrong stays with you too, unless you switch on Help improve Siansa Beats: it then tells its
+  makers about errors, slow answers and bad blends, without your music or names
+  ([what is sent](beats/README.md#help-improve-siansa-beats)).
 - **Housekeeping.** Songs removed from the server are forgotten; new ones are analysed as they arrive.
 
 It reads Navidrome, Emby and Jellyfin, several servers and several users of one, without changing anything on them

@@ -435,7 +435,7 @@ class Rest:
         """Passed on to the server; and kept here as the caller's listen, so the mixes learn from any app. Not from
         the Siansa app, which tells Siansa Beats what it played itself."""
         if (params.get("submission") or "true").lower() == "false" or (params.get("c") or "").lower().startswith("siansa"):
-            return False
+            return
         try:
             self._base(server, params)  # only a listener the server knows
             pairs = handler.rest_pairs
@@ -457,7 +457,6 @@ class Rest:
             pass  # the server says why itself, below
         except Exception:  # noqa: BLE001 - the listen still reaches the server
             _log.exception("A scrobble couldn't be kept as a listen")
-        return False
 
 
 OURS = ("getOpenSubsonicExtensions", "getSonicSimilarTracks", "findSonicPath", "getSimilarSongs", "getSimilarSongs2",

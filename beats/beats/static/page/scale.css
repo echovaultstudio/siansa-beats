@@ -1,6 +1,5 @@
 /* ---- 0.43: one scale for type (12 to 26 px) and for space (4, 8, 12, 16, 24, 32), the menu's
    groups said in a line, and the same gap between a card's text and what follows it. ---- */
-.nav .group-note { font-size: 0.75rem; color: var(--faint); padding: 0 12px 8px; line-height: 1.35; }
 .nav .group-name { font-size: 0.75rem; padding: 0 12px 4px; }
 .card > h3 + .sub, .card > .card-head + .sub { margin-top: -4px; }
 .card > .sub + .controls, .card > .sub + button, .card > .sub + .btn, .card > .sub + a.btn, .card > .sub + .hbars,

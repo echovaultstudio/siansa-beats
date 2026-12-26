@@ -1,0 +1,10 @@
+# Python bytecode and the tests' coverage data
+__pycache__/
+*.pyc
+.coverage
+.coverage.*
+coverage.xml
+
+# The Navidrome plugin's build (the packed one people install is dist/siansabeats.ndp)
+navidrome-plugin/plugin.wasm
+navidrome-plugin/siansabeats.ndp
