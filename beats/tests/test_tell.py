@@ -81,6 +81,10 @@ class WordsTest(unittest.TestCase):
         for private in PRIVATE:
             self.assertNotIn(private, said)
         self.assertIn("[file]", said)
+        for path in ("/mnt/music/Ana Artist/x.flac", "/Ana Artist/x.flac", "C:\\Music\\Ana Artist\\x.flac"):
+            self.assertEqual(tell.clean(f"cannot open {path} here"), "cannot open [file]")
+        self.assertEqual(tell.clean("unsupported operand type(s) for /: 'int' and 'str'"),
+                         "unsupported operand type(s) for /: 'int' and 'str'")
         self.assertLessEqual(len(tell.clean("x" * 5000)), tell.MOST_WORDS)
 
 

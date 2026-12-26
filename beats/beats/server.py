@@ -803,8 +803,9 @@ def main():
         serve(app)
     except Exception:
         _log.exception("Siansa Beats stopped")
-        app.tell.wait()
         raise
+    finally:
+        app.tell.wait()
 
 
 def serve(app):

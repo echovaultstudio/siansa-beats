@@ -64,8 +64,8 @@ OWN_WORDS = frozenset((
     "numpy._core._exceptions._ArrayMemoryError", "numpy.core._exceptions._ArrayMemoryError", "torch.cuda.OutOfMemoryError",
     "torch.OutOfMemoryError",
 ))
-_ADDRESS = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+|\S+@\S+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
-_FILE = re.compile(r"(?:[A-Za-z]:)?[\\/](?:[^\s\\/'\"()]+[\\/])+[^\s'\"()]*")
+_ADDRESS = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]{0,20}://\S+|(?<!\S)[^\s@]++@\S+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
+_FILE = re.compile(r"(?:\b[A-Za-z]:)?[\\/][^\\/]*[\\/].*")  # to the line's end: a folder's name can have spaces in it
 _TEXT = re.compile(r'"[^"]*"?')
 
 
