@@ -344,7 +344,7 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
 **The mixes of now lean by what you're doing (1.7.0).** The Siansa app can say two more things with its ask for your
-mixes, each only when its switch is on (Settings › Mixes › Today's mix and vibes › Use the moment): whether you're
+mixes, each only when its switch is on (Settings › Mixes › Use the moment): whether you're
 sitting still, walking or running (`movement=`), and whether the room is dark, dim or bright (`room=`). The mixes of
 now then lead with what suits it: the livelier kinds of what you play at this hour on a run, the calmer ones in a dark
 room; a walk or a run can name one ("Running Indie Rock"). It moves which of your kinds come first, and never brings
