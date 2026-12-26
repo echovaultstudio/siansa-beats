@@ -1530,10 +1530,10 @@ The Beat This! checkpoints are downloaded while the image is built: from this re
 first, then from the authors' host, and each must have the SHA-256 written in the Dockerfile. The release is made
 by the **Model files** workflow (run by hand), which copies them out of the published image.
 
-The image's ONNX library is 1.22.0 since 1.6.1: the versions before it have known security problems in reading model
+The image's ONNX library is 1.22.0 since 1.7.1 (1.17.0 before): the versions before it have known security problems in reading model
 files. Siansa Beats only reads the models built into its image, each checked by its SHA-256.
 
-PyTorch is 2.13.0 since 1.6.2 (2.3.1 before), for the same reason, with CUDA 12.6 in the `cuda` image: the driver asked
+PyTorch is 2.13.0 since 1.7.1 (2.3.1 before), for the same reason, with CUDA 12.6 in the `cuda` image: the driver asked
 for is still 525 or newer. What was analysed before stays as it is: nothing needs analysing again. This update downloads
 most of the image once.
 
