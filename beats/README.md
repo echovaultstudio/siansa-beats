@@ -343,6 +343,9 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**The Overview's numbers keep up (1.7.1).** A song given its styles or its loudness, or removed, at the very moment the
+page counted the songs could leave the count one behind for half a minute.
+
 **The mixes of now fit the moment (1.7.0).** The Siansa app can say two more things with its ask for your mixes, each
 only when its switch is on (Settings › Mixes › Use the moment): whether you're sitting still, walking or running
 (`movement=`), and whether the room is dark, dim or bright (`room=`). With the hour, the daylight and the weather's word
