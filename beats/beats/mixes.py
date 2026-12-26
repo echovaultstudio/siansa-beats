@@ -105,6 +105,21 @@ MORE_NAMES = (
 # can say it. The mixes made for all day never do.
 WEATHER = {"rain": "Rainy", "snow": "Snowy", "storm": "Stormy", "fog": "Foggy", "cloudy": "Grey-sky", "clear": "Clear-sky",
            "hot": "Heatwave", "cold": "Frosty"}
+# What the listener is doing and the light they're in, as the app reads them (1.7: its Movement and Light, each only
+# when switched on): how much livelier (or calmer) the mixes of now lean than the hour alone would have them, on the
+# scale of :data:`SUITS`. A run wants the liveliest of what's played now first; a dark room the calmest.
+MOVING = {"still": 0.0, "walking": 0.1, "running": 0.3}
+ROOM = {"dark": -0.08, "dim": 0.0, "bright": 0.04}
+# Which songs a mix of now takes, by the moment (1.7): where the sky, the daylight and the room put the mood wanted
+# (0 the library's darkest … 1 its brightest; 0.5 says nothing), and how far from the moment's energy or mood a song
+# may be before it's left out: of a kind of music played now, a sunny morning leaves the darkest out, a run the slowest.
+SKY = {"clear": 0.12, "hot": 0.08, "cloudy": -0.04, "rain": -0.08, "fog": -0.08, "storm": -0.1}
+BRIGHT_PARTS = ("early", "morning")  # with the sun up, these want it brighter still
+SUN_UP = 0.08
+ROOM_MOOD = {"dark": -0.06, "bright": 0.04}
+FAR = 0.4
+MOVING_WORDS = {"walking": "Walking", "running": "Running"}  # for a name of a mix of now; sitting still names none
+MOMENT_LASTS = 30 * 60  # seconds what the app said of them holds: after that nobody is taken to be running still
 SEASONS = ("Winter", "Spring", "Summer", "Autumn")  # by month, December to February first; turned round in the south
 MOMENTS = {"early": "Early", "morning": "Morning", "afternoon": "Afternoon", "evening": "Evening", "night": "Late-night"}
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -160,10 +175,13 @@ def part_of(hour):
     return "night"
 
 
-def moment_words(part, weekday, month, light=None, weather=None, south=False):
-    """Words for what it's like now, the likeliest first, for the names of the mixes of now (0.61): the weather (when
-    the app says), the dark, a Friday or the weekend's day, the part of the day, then the season."""
+def moment_words(part, weekday, month, light=None, weather=None, south=False, movement=None):
+    """Words for what it's like now, the likeliest first, for the names of the mixes of now (0.61): a walk or a run
+    (1.7, when the app says), the weather (when the app says), the dark, a Friday or the weekend's day, the part of
+    the day, then the season."""
     words = []
+    if movement in MOVING_WORDS:
+        words.append(MOVING_WORDS[movement])
     if weather in WEATHER:
         words.append(WEATHER[weather])
     if light == "dark" and part in ("early", "morning", "afternoon"):
@@ -393,6 +411,7 @@ class Mixes:
         self._kept = {}  # what was asked -> its answer, while nothing it's made from changed
         self._names = {}  # (listener, day, mix id, its songs) -> the AI's name for it
         self._weather = {}  # listener -> the last weather word the app said (0.61.3)
+        self._moment = {}  # listener -> (movement, room, when the app said them) (1.7)
         # Made again by hand (0.60.4: a button to make the mixes again after changing how they're made):
         # listener -> (the day, how many times), so the same day's mixes are picked anew; a new day starts afresh.
         self._again = {}
@@ -425,13 +444,17 @@ class Mixes:
         """Who mixes can be made for: the listeners, most listens first."""
         return [u["user"] for u in self.listens.users() if u["listens"]]
 
-    def make(self, user, tz=None, at=None, server=None, lat=None, lon=None, part=None, days=None, size=SIZE, weather=None):
+    def make(self, user, tz=None, at=None, server=None, lat=None, lon=None, part=None, days=None, size=SIZE, weather=None,
+             movement=None, room=None):
         """The mixes for ``user`` at ``at`` (now) on the clock of ``tz``: ``{"user", "at", "tz", "part", "days",
         "said", "hours", "basis", "based", "listens", "songs", "daylight", "shelves": [{"key", "title", "note",
         "mixes": [{"id", "name", "why", "tags", "artists", "energy", "mood", "own", "songs": [{"id", "title",
         "artist", "album", "own"}]}]}]}``. ``part`` and ``days`` ask for another slot than ``at``'s (the page's look
-        at another time); ``lat`` and ``lon`` say where the listener is, instead of the time zone's city."""
+        at another time); ``lat`` and ``lon`` say where the listener is, instead of the time zone's city. ``movement``
+        (:data:`MOVING`) and ``room`` (:data:`ROOM`) say what the listener is doing and the light they're in, as the
+        app reads them: the mixes of now lean by them (1.7)."""
         user = self.listens.who(user)
+        self.say_moment(user, movement, room)
         at = int(at if at is not None else self.now())
         # The moment they're made for: now, or an earlier one while the listener's mixes aren't due to change (0.86).
         made_for = self._when(user, at) if part is None and days is None else at
@@ -447,6 +470,24 @@ class Mixes:
         if part is None and days is None:  # the mixes of now: their covers drawn before they're asked for
             self.covers_ahead(user, answer)
         return answer
+
+    def say_moment(self, user, movement=None, room=None):
+        """What the app says ``user`` is doing (``movement``) and the light they're in (``room``), kept for
+        :data:`MOMENT_LASTS`: whoever asks for their mixes meanwhile, the page too, gets the set that leans by it, as
+        with the weather's word (0.61.3). An ask that says neither leaves what was said standing until it's old."""
+        movement, room = movement if movement in MOVING else None, room if room in ROOM else None
+        if movement is None and room is None:
+            return
+        with self._lock:
+            if len(self._moment) > 50:
+                self._moment.clear()
+            self._moment[user] = (movement, room, self.now())
+
+    def _moment_of(self, user):
+        """``(movement, room)`` as the app last said them for ``user``, each None when it didn't or it's too long ago."""
+        with self._lock:
+            movement, room, said_at = self._moment.get(user, (None, None, 0))
+        return (movement, room) if self.now() - said_at < MOMENT_LASTS else (None, None)
 
     def _answer(self, user, at, made_for, tz, kept):
         """What's said of the mixes ``kept``: named, kept playable, each with where its cover is."""
@@ -650,21 +691,26 @@ class Mixes:
         # The listener's own size, from the page or the app's settings; the app's ask only when they set none.
         size = max(A_FEW, min(100, int(chosen["size"] if chosen["size"] != mix_settings.SETTINGS["size"][0] else size)))
         self.sound._load()
-        # The weather names the mixes of now but never makes another set of them (0.61.3: Siansa Beats
-        # and the app showed different mixes: the app's asks with the weather and its page's without got
-        # two sets). The last word the app said is kept, so a set made by anyone's ask is named the same way.
+        # The last word the app said of the weather is kept, so a set made by anyone's ask is named and filled the same
+        # way (0.61.3: Siansa Beats and the app showed different mixes: the app's asks with the weather and its page's
+        # without got two sets). A sky that wants another mood (1.7, :data:`SKY`) makes another set, for whoever asks.
         if weather in WEATHER:
             self._weather[user] = weather
         weather = self._weather.get(user)
+        # What the listener is doing counts for the mixes of now only: a look at another time of day is of that time.
+        # An ask that names the slot it is now is of now too, and gets the set an ask that names none does.
+        of_now = slot_part == part_of(hour) and slot_days == days_of(weekday)
+        movement, room = self._moment_of(user) if of_now else (None, None)
         key = (user, tz, server, ordinal, slot_part, slot_days, spot and (round(spot[0], 1), round(spot[1], 1)),
-               sun and sun["light"], size, self._grown(user), mix_settings.signature(chosen), self._times_again(user, ordinal))
+               sun and sun["light"], size, self._grown(user), mix_settings.signature(chosen), self._times_again(user, ordinal),
+               movement, room, SKY.get(weather, 0.0))
         with self._lock:
             kept = self._kept.get(key)
         if kept is None:
             started = time.monotonic()
             with self.sound.still():  # the same songs from its first step to its last, whatever is analysed meanwhile
                 kept = self._make(user, tz, at, server, slot_part, slot_days, sun, size, local, ordinal, chosen, self._times_again(user, ordinal),
-                                  weather, bool(spot and spot[0] < 0))
+                                  weather, bool(spot and spot[0] < 0), movement, room)
             with self._lock:
                 if len(self._kept) > KEPT:
                     self._kept.clear()
@@ -1218,19 +1264,29 @@ class Mixes:
     # ---- a mix's songs ----
 
     def _fill(self, centre, own, stale, server, size, rng, taken=(), familiar=FAMILIAR, reach=None, per_artist=PER_ARTIST,
-              out=lambda row: False, lately=None):
+              out=lambda row: False, lately=None, far=None, miss=None):
         """Up to ``size`` songs around ``centre``: ``familiar`` of them from ``own`` (the listener's rows of this
         group, the heaviest first), the rest the nearest songs not in ``stale`` (played or skipped lately), in turns,
         none further off than ``reach`` (a mix is of one kind: a small library gives a shorter mix, not another
         kind's songs); ``[(row, own)]``. The songs in ``lately`` (``{row: when}``, played in the listener's "leave
         out" days) aren't taken from ``own`` either (0.64.1): the mix then has fewer the listener knows and more
-        around them, and only a mix that would come out short takes some, the longest unplayed first."""
+        around them, and only a mix that would come out short takes some, the longest unplayed first.
+
+        ``far`` and ``miss`` are the moment's (1.7; see :meth:`_moment_fit`): a song ``far(row)`` from it isn't taken,
+        and of those around the centre the third that ``miss`` it most make way for the others. A mix that would come
+        out short takes the far ones after all, the nearest the moment first."""
         lately = lately or {}
         near = self.sound.near(centre, server, wanted=min(len(self.sound.ids), size * 8 + 50))
         if reach is not None:
             near = [f for f in near if f[1] <= reach]
         near = [f for f in near if not out(f[0])]
         own = [row for row in own if not out(row)]
+        apart, own_apart = [], []
+        if far is not None:
+            apart = [f for f in near if far(f[0])]
+            near = [f for f in near if not far(f[0])]
+            own_apart = [row for row in own if far(row)]
+            own = [row for row in own if not far(row)]
         waiting = sorted((row for row in own if row in lately), key=lambda row: (lately[row], row))
         own = [row for row in own if row not in lately]
         wanted = min(len(own), round(size * familiar))
@@ -1238,6 +1294,10 @@ class Mixes:
         mine = sorted(rng.sample(pool, wanted), key=pool.index) if wanted else []
         avoid = set(mine) | set(stale) | set(taken)
         around = [(row, d) for row, d in near if row not in avoid][:max(0, size - wanted) * 3]
+        if miss is not None and len(around) > size - wanted:  # the ones that fit the moment least make way
+            keep = max(size - wanted, len(around) * 2 // 3)
+            fits = set(sorted(range(len(around)), key=lambda i: (miss(around[i][0]), i))[:keep])
+            around = [f for i, f in enumerate(around) if i in fits]
         fresh = sorted(rng.sample(around, min(len(around), size - wanted)), key=lambda f: f[1])
         distance = {row: d for row, d in near}
         found, mine_left, fresh_left = [], list(mine), list(fresh)
@@ -1261,7 +1321,37 @@ class Mixes:
                                     short, taken=have | set(taken), per_artist=per_artist)
             picked += more
             mine |= {row for row, _ in more}
+        if len(picked) < size and (apart or own_apart):  # too few fit the moment: the nearest to it of the rest, not a short mix
+            have = {row for row, _ in picked}
+            theirs = set(own_apart)  # the listener's own among them too; the ones played lately after the others
+            rest = [f for f in apart if f[0] not in have and f[0] not in avoid]
+            rest += [(row, distance.get(row, 1.0 - float(self.sound.matrix[row] @ centre))) for row in own_apart
+                     if row not in have and row not in taken and all(row != f[0] for f in rest)]
+            rest.sort(key=lambda f: (f[0] in lately, miss(f[0]) if miss else 0.0, f[1]))
+            more = self.sound._pick(rest, size - len(picked), taken=have | set(taken), per_artist=per_artist)
+            picked += more
+            mine |= {row for row, _ in more if row in theirs}
         return [(row, row in mine) for row, _ in picked]
+
+    def _moment_fit(self, energy, mood):
+        """How a song fits a moment that wants ``energy`` and ``mood`` (each 0 … 1 of the library's, or None when the
+        moment says nothing of it): ``(far, miss)``, for :meth:`_fill`. ``miss(row)`` is how far off the song is, and
+        ``far(row)`` whether that's further than :data:`FAR` in either. A song nothing has scored yet is neither."""
+        if energy is None and mood is None:
+            return None, None
+        energies, valences, of = self._scales()
+        seen = {}
+
+        def off(row):
+            if row not in seen:
+                pair = of.get(self.sound.ids[row])
+                seen[row] = tuple(
+                    abs(float(np.searchsorted(sorted_values, pair[which]) / len(sorted_values)) - wanted)
+                    if wanted is not None and pair is not None and pair[which] is not None and len(sorted_values) else 0.0
+                    for which, wanted, sorted_values in ((0, energy, energies), (1, mood, valences)))
+            return seen[row]
+
+        return (lambda row: max(off(row)) > FAR), (lambda row: sum(off(row)))
 
     def _mix(self, mix_id, picked, why, taken, name=None, like=None, used=None, moment=None, turn=0):
         rows = [row for row, _ in picked]
@@ -1384,7 +1474,8 @@ class Mixes:
         centre = unit((self.sound.matrix[rows] * weights[:, None]).sum(axis=0))[0]
         return centre, max(0.02, REACH * float(np.quantile(1.0 - self.sound.matrix[rows] @ centre, REACH_OF)))
 
-    def _make(self, user, tz, at, server, part, days, sun, size, local, ordinal, chosen=None, again=0, weather=None, south=False):
+    def _make(self, user, tz, at, server, part, days, sun, size, local, ordinal, chosen=None, again=0, weather=None, south=False,
+              movement=None, room=None):
         chosen = chosen or mix_settings.defaults()
         # One page, no first word twice (0.61): For now's, Made for you's and the others' names together.
         used = set()
@@ -1441,25 +1532,39 @@ class Mixes:
             k = min(max(4, chosen["now_count"]), max(1, len(weights) // GROUP))
             found = self._grouped(weights, 150, k, least=min(chosen["now_count"], k, len(weights) // KIND))
         suits = (SUITS[part] if chosen["time_of_day"] else 0.5) + (DARK_SUITS if sun and sun["light"] == "dark" else 0.0)
+        # What the listener is doing and the light they're in (1.7), on top of the hour's: a run, livelier; a dark room, calmer.
+        suits = min(1.0, max(0.0, suits + MOVING.get(movement, 0.0) + ROOM.get(room, 0.0)))
+        # The mood the moment wants (1.7): the sky's, the room's, and a morning with the sun up; 0.5 when none says so.
+        mood = 0.5 + SKY.get(weather, 0.0) + ROOM_MOOD.get(room, 0.0)
+        if sun and sun["light"] == "light" and part in BRIGHT_PARTS:
+            mood += SUN_UP
+        mood = min(1.0, max(0.0, mood)) if abs(mood - 0.5) > 1e-9 else None
         ranked = []
         for own, own_w, centre, reach in found:
             like = self._like(own[:60], own_w[:60])
             fit = 1.0 - LEAN[basis] * 2 * abs(like["energy"] - suits) if like["energy"] is not None else 1.0
             if sun and sun["light"] == "dark" and like["mood"] is not None:  # in the dark, the brightest wait
                 fit -= LEAN[basis] * max(0.0, like["mood"] - 0.5)
+            if mood is not None and like["mood"] is not None:  # and the kinds whose mood is the moment's go first
+                fit -= LEAN[basis] * abs(like["mood"] - mood)
             ranked.append((float(own_w.sum()) / max(1e-9, sum(float(f[1].sum()) for f in found)) * max(0.05, fit), own, centre, like, reach))
         ranked.sort(key=lambda r: -r[0])
+        # Which songs each takes (1.7): the ones that fit the moment. The energy is the hour's (when the hour is to
+        # count) with what the listener is doing; the mood is the one above, when anything says one.
+        far, miss = self._moment_fit(suits if chosen["time_of_day"] or movement or room else None, mood)
         mixes = []
         for n, (_, own, centre, like, reach) in enumerate(ranked[:chosen["now_count"]] if chosen["now"] else []):
-            picked = fill(centre, list(map(int, own)) if weights is not None else [], stale, server, size, seed(f"now-{n}"), reach=reach)
+            picked = fill(centre, list(map(int, own)) if weights is not None else [], stale, server, size, seed(f"now-{n}"), reach=reach, far=far, miss=miss)
             if len(picked) >= A_FEW:
                 why = ("Like " + _and(like["artists"]) + ".") if like["artists"] and weights is not None else "From your library."
                 _, month, _, _, weekday, _ = local(at)
-                moment = moment_words(part, weekday, month, sun and sun["light"], weather, south)
+                moment = moment_words(part, weekday, month, sun and sun["light"], weather, south, movement)
                 mix = self._mix(f"now-{n + 1}", picked, why, taken, used=used, moment=moment, turn=n)
                 # For the AI's name (0.61.2): what right now is like, which its name may draw on.
                 mix["moment"] = {k: v for k, v in (("part of the day", said(part)), ("day", WEEKDAYS[weekday]),
                                                     ("light", sun and sun["light"]), ("weather", weather),
+                                                    ("listener", movement if movement in MOVING_WORDS else None),
+                                                    ("room", f"{room} room" if room in ("dark", "bright") else None),
                                                     ("season", SEASONS[((month % 12) // 3 + 2) % 4 if south else (month % 12) // 3].lower())) if v}
                 mixes.append(mix)
         note = " · ".join(x for x in (f"{weekly.capitalize()}, {hours(part)}", sun and sun["said"]) if x)

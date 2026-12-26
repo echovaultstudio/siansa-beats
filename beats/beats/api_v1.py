@@ -334,10 +334,15 @@ def get(handler, path, query, server=None):
         weather = arg("weather") or None
         if weather and weather not in mixes_module.WEATHER:
             return handler._error(HTTPStatus.BAD_REQUEST, "weather: " + ", ".join(mixes_module.WEATHER)) or True
+        # What the listener is doing and the light they're in, as the app reads them (1.7; each only when its switch is
+        # on): the mixes of now lean livelier or calmer by them. Never where they are.
+        movement, room = arg("movement") or None, arg("room") or None
+        if (movement and movement not in mixes_module.MOVING) or (room and room not in mixes_module.ROOM):
+            return handler._error(HTTPStatus.BAD_REQUEST, "movement: " + ", ".join(mixes_module.MOVING) + "; room: " + ", ".join(mixes_module.ROOM)) or True
         if not part and not days and at is None:  # asked for now: this listener's are made ahead the same way (0.54)
             app.mixes.remember(arg("user") or app.default_listener(), arg("tz") or None, lat, lon,
                                app.only(server or app.servers.default_id), size or mixes_module.SIZE, weather)
-        made = app.mixes_for(arg("user"), arg("tz") or None, at, server, lat, lon, part, days, size, weather)
+        made = app.mixes_for(arg("user"), arg("tz") or None, at, server, lat, lon, part, days, size, weather, movement, room)
         # Each song by the id of the server the app plays from; a song that server hasn't is left out.
         named = server or app.servers.default_id
         ids = app.store.item_ids([s["id"] for shelf in made["shelves"] for m in shelf["mixes"] for s in m["songs"]], named)
