@@ -343,6 +343,12 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**Security fixes: update to this one (1.7.1).** The image now has PyTorch 2.13.0 (2.3.1 before) and ONNX 1.22.0 (1.17.0
+before): the older versions have known security problems in reading model files. Siansa Beats only reads the models
+built into its image, each checked by its SHA-256, but updating is still the safe choice. Nothing needs analysing
+again, your settings stay, and the NVIDIA driver asked for is the same (525 or newer). This update downloads most of
+the image once.
+
 **The Overview's numbers keep up (1.7.1).** A song given its styles or its loudness, or removed, at the very moment the
 page counted the songs could leave the count one behind for half a minute.
 
