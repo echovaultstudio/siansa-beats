@@ -343,14 +343,17 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
-**The mixes of now lean by what you're doing (1.7.0).** The Siansa app can say two more things with its ask for your
-mixes, each only when its switch is on (Settings › Mixes › Use the moment): whether you're
-sitting still, walking or running (`movement=`), and whether the room is dark, dim or bright (`room=`). The mixes of
-now then lead with what suits it: the livelier kinds of what you play at this hour on a run, the calmer ones in a dark
-room; a walk or a run can name one ("Running Indie Rock"). It moves which of your kinds come first, and never brings
-music you don't play at this time. Whoever asks next, the page too, gets the same set, as with the weather's word; what
-the app said holds for half an hour, and Made for you and the mixes of other times of day don't change. The weather
-still only names a mix. Nothing about where you are is sent.
+**The mixes of now fit the moment (1.7.0).** The Siansa app can say two more things with its ask for your mixes, each
+only when its switch is on (Settings › Mixes › Use the moment): whether you're sitting still, walking or running
+(`movement=`), and whether the room is dark, dim or bright (`room=`). With the hour, the daylight and the weather's word
+that makes the moment, and the mixes of now follow it in two ways. The kinds of music you play at this hour come in
+another order: the livelier ones first on a run, the calmer ones in a dark room, the brighter ones under a clear sky. And
+each mix takes the songs of its kind that fit: every analysed song has an energy and a mood, and the ones furthest from
+what the moment wants are left out, so a sunny morning leaves a kind's darkest songs out and a run its slowest. A song
+not analysed yet counts as fitting, and a mix is never shorter for it: when too few fit, the nearest of the rest fill it.
+It never brings music you don't play at this time. A walk or a run can name a mix ("Running Indie Rock"). Whoever asks
+next, the page too, gets the same set; what the app said of you holds for half an hour, and a sky that wants another mood
+makes a new set. Made for you and the mixes of other times of day don't change. Nothing about where you are is sent.
 
 **The AI is left alone when it can't name a mix (1.5.3).** With *Names and lines from the AI service* on, a mix the AI
 gave no name that could be used (one with the weather in it, an artist's name, a name another mix has, or no answer at
