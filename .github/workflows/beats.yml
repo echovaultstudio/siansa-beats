@@ -142,7 +142,7 @@ jobs:
             index: https://download.pytorch.org/whl/cpu
             suffix: ""
           - variant: cuda
-            index: https://download.pytorch.org/whl/cu121
+            index: https://download.pytorch.org/whl/cu126
             suffix: "-cuda"
     permissions:
       contents: read

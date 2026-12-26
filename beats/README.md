@@ -1521,6 +1521,10 @@ by the **Model files** workflow (run by hand), which copies them out of the publ
 The image's ONNX library is 1.22.0 since 1.6.1: the versions before it have known security problems in reading model
 files. Siansa Beats only reads the models built into its image, each checked by its SHA-256.
 
+PyTorch is 2.13.0 since 1.6.2 (2.3.1 before), for the same reason, with CUDA 12.6 in the `cuda` image: the driver asked
+for is still 525 or newer. What was analysed before stays as it is: nothing needs analysing again. This update downloads
+most of the image once.
+
 ## Credits
 
 Siansa Beats is built on other people's work, each under its own licence:
