@@ -206,6 +206,10 @@ class TheMixes(Library):
         page = self.make()
         self.assertEqual([[x["id"] for x in m["songs"]] for m in page["shelves"][0]["mixes"]],
                          [[x["id"] for x in m["songs"]] for m in running["shelves"][0]["mixes"]])
+        # So does an ask that names the time it is now (6:40 on a Tuesday).
+        named = self.make(part="early", days="weekdays")
+        self.assertEqual([[x["id"] for x in m["songs"]] for m in named["shelves"][0]["mixes"]],
+                         [[x["id"] for x in m["songs"]] for m in running["shelves"][0]["mixes"]])
         # A look at another time of day is of that time, not of the run.
         self.assertFalse(any(m["name"].startswith("Running") for m in self.make(part="night")["shelves"][0]["mixes"]))
         # Sitting still again: as it was. And a run nobody has said anything of for half an hour is over.

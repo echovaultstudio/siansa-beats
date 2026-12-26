@@ -698,7 +698,9 @@ class Mixes:
             self._weather[user] = weather
         weather = self._weather.get(user)
         # What the listener is doing counts for the mixes of now only: a look at another time of day is of that time.
-        movement, room = self._moment_of(user) if part not in SUITS and days not in DAYS else (None, None)
+        # An ask that names the slot it is now is of now too, and gets the set an ask that names none does.
+        of_now = slot_part == part_of(hour) and slot_days == days_of(weekday)
+        movement, room = self._moment_of(user) if of_now else (None, None)
         key = (user, tz, server, ordinal, slot_part, slot_days, spot and (round(spot[0], 1), round(spot[1], 1)),
                sun and sun["light"], size, self._grown(user), mix_settings.signature(chosen), self._times_again(user, ordinal),
                movement, room, SKY.get(weather, 0.0))
