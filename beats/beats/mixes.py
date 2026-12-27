@@ -431,7 +431,6 @@ class Mixes:
         self.looked = {}
         self._looks_made = {}  # (listener, how it was asked) -> what every other time's set was last made for, whole
         self._kept_dropped = 0  # how many times the kept sets were all dropped (too many of them)
-        self._stored = {}  # (listener, key) -> (name, about, cover, songs) as kept in the database: written again only when changed
         self._drawn = {}  # (a cover's version, size, its art) -> its JPEG, drawn once
         self.art = None  # beats.art.Art, set by the service: a mix's covers are made from its own pictures (0.87)
         with store._write():
@@ -850,21 +849,25 @@ class Mixes:
         return days
 
     def _keep(self, user, answer):
-        """Keeps the mixes of ``answer`` (new ones, and ones whose name or line changed), and lets go of old ones."""
+        """Keeps the mixes of ``answer`` (new ones, and ones whose name, line, songs or cover changed), and lets go of
+        old ones. What's kept is read from the table each time (1.7.2): remembered here instead, a mix whose write
+        failed, or that was let go of while it was still given out, counted as kept, and its cover was not found."""
+        given = {m["key"]: m for shelf in answer["shelves"] for m in shelf["mixes"]}
+        if not given:
+            return
+        there = {r["key"]: (r["name"], r["about"], r["cover"], r["songs"]) for r in self.store._rows(
+            f"SELECT key, name, about, cover, songs FROM kept_mixes WHERE user=? AND made >= ? AND key IN ({','.join('?' * len(given))})",
+            (user, self._kept_since(), *given))}
         rows = []
-        for shelf in answer["shelves"]:
-            for m in shelf["mixes"]:
-                design = json.dumps(m.get("design"), separators=(",", ":")) if m.get("design") else None
-                songs = json.dumps([s["id"] for s in m["songs"]])
-                said = (m["name"], m["about"], design, songs)
-                if self._stored.get((user, m["key"])) == said:
-                    continue
-                rows.append((user, m["key"], m["name"], m["about"], m["why"], songs, self.now(), design))
-                self._stored[(user, m["key"])] = said
+        for key, m in given.items():
+            design = json.dumps(m.get("design"), separators=(",", ":")) if m.get("design") else None
+            songs = json.dumps([s["id"] for s in m["songs"]])
+            if there.get(key) != (m["name"], m["about"], design, songs):
+                rows.append((user, key, m["name"], m["about"], m["why"], songs, self.now(), design))
         if not rows:
             return
-        if len(self._stored) > 5000:
-            self._stored.clear()
+        # The old ones go first: one still given out is kept anew, from today, not changed and then let go of.
+        self._tidy()
         with self.store._write():
             # A mix kept before keeps the day it was first made: it's let go of that many days after.
             self.store.db.executemany(
@@ -872,11 +875,14 @@ class Mixes:
                 # Its songs too (0.91.3): a mix made again later that day has other songs, and its cover is drawn from them.
                 "ON CONFLICT (user, key) DO UPDATE SET name=excluded.name, about=excluded.about, why=excluded.why, "
                 "songs=excluded.songs, cover=excluded.cover", rows)
-        self._tidy()
+
+    def _kept_since(self):
+        """A mix kept before this second is an old one."""
+        return self.now() - self.keep_days() * 86400
 
     def _tidy(self):
         with self.store._write():
-            self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self.now() - self.keep_days() * 86400,))
+            self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self._kept_since(),))
 
     def kept(self, user, key=None, server=None):
         """``user``'s kept mixes, the newest first (or the one by ``key``): ``[{"key", "name", "about", "why", "made",
@@ -884,7 +890,7 @@ class Mixes:
         mixes are kept apart, their keys ending in ``@server``; none without one, as with a single server)."""
         user = self.listens.who(user)
         sql, args = "SELECT key, name, about, why, songs, made, cover FROM kept_mixes WHERE user=? AND made >= ?", \
-            [user, self.now() - self.keep_days() * 86400]
+            [user, self._kept_since()]
         if key is not None:
             sql, args = sql + " AND key=?", args + [key]
         return [dict(r, songs=json.loads(r["songs"] or "[]"), made=int(r["made"]), cover=json.loads(r["cover"]) if r["cover"] else None)
