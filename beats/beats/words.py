@@ -90,6 +90,13 @@ class Words:
         self.load_seconds = round(time.monotonic() - started, 1)
         _log.info("The text model is loaded (%.1fs)", self.load_seconds)
 
+    def ready(self):
+        """Loads the models ahead of a search; they're let go like after one."""
+        with self._lock:
+            self._load()
+            self._load_steering()
+            self.last_used = time.time()
+
     def _load_steering(self):
         if self._encoder is not None:
             return True

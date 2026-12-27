@@ -343,6 +343,13 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**Quicker after a restart (1.8.1).** The app's first check of Siansa Beats after a restart waited while the library was
+counted, and the first search by words while every song's vector was read: two seconds or so each on a big library. Both
+are done as Siansa Beats starts now. The text model is loaded while the AI plans a vibe, not once it has answered, so
+that search is quicker after a while without one too. An AI model that thinks for its whole first answer is given room
+for both at once from then on, so names for mixes don't take two asks each time. And a plan, which waits for the AI, is
+called slow from five seconds, not one.
+
 **A mix picked for a sound in words (1.8.0).** An app can now describe a sound and have Siansa Beats pick the mix for
 it: `POST /api/v1/mixes/pick` with the words (`query`, and `steering` as the search by words takes it), how many songs
 (`size`; your "Songs in a mix" without it) and the moment as the app reads it (`weather`, `movement`, `room`). The
