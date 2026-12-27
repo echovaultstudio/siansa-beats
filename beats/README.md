@@ -355,7 +355,15 @@ near the words. The hour itself doesn't lean it, since the words already say wha
 songs out (another mix has them), and `seed` gives another pick for another number and the same pick for the same one.
 Each song says whether it's one you know (`own`), and `why` says in a line what the pick went by. It needs the search
 by words (`features.mixes.pick` in the capabilities says whether it's there); without it the answer is 503 with the
-reason. The Siansa app will use it for Today's mix.
+reason.
+
+**Today's mix, made here (1.8.0).** The same call without a `query` makes Today's mix for the Siansa app, so the app
+needs no vibe for it. Siansa Beats chooses the sound itself: from what you play at this time of day (weekends apart from
+weekdays, as For now does), it takes the three kinds of music that suit the hour, the light outside and the moment best,
+and mixes a few songs of each, where every For now mix is of one kind. Your Mix settings hold as in any mix. The answer
+has a `title` from the moment ("Rainy Sunday evening", "Friday afternoon run"), a line on what's in it (`about`), `why`
+it was picked and the `part` of the day it's for. It needs only the songs' sound, not the search by words
+(`features.mixes.today` in the capabilities); 503 with the reason while too little of that is known.
 
 **Every mix has its cover (1.7.2).** A mix still shown on Home could lose its cover: Siansa Beats took it for kept
 when it wasn't any more, and answered that its cover was not found until it was restarted or made new mixes. For now's
@@ -1504,7 +1512,7 @@ What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/ope
 | `POST /api/v1/sound/yours` | `{"n"}`: songs near what this server's user has played most (or near `ids`, when given). |
 | `POST /api/v1/sound/search` | `{"query", "limit", "steering": [{"term", "direction": "more" or "less", "weight"}]}`: the songs that sound like the description (0.26), each with its `similarity`; `steering_warnings` names terms that aren't concepts. |
 | `GET /api/v1/sound/concepts` | The concepts a search can be steered by, in their groups. |
-| `POST /api/v1/mixes/pick` | `{"user", "tz", "query", "steering", "size", "weather", "movement", "room", "exclude", "seed"}`: a mix for a sound in words (1.8), the songs nearest the words picked as the listener's mixes are (their Mix settings, plays and skips) and leaned by the moment; each song says `own`, and `why` says what the pick went by. 503 without the search by words. |
+| `POST /api/v1/mixes/pick` | `{"user", "tz", "query", "steering", "size", "weather", "movement", "room", "exclude", "seed"}`: a mix for a sound in words (1.8), the songs nearest the words picked as the listener's mixes are (their Mix settings, plays and skips) and leaned by the moment; each song says `own`, and `why` says what the pick went by. 503 without the search by words. Without `query` it's Today's mix, whose sound is chosen here, with its `title`, `about` and `part`. |
 | `GET /api/v1/sound/songs?ids=` | Up to 500 songs' tempo (Beat This!'s, `tempo_source`: `beat_this`), key, moods, genres and energy, without the vectors. `energy_source` says where the energy is from (`beats`, `converted`: the same scale; `audiomuse`: kept from before 0.43, as it was). `arousal` (0.35) is how energetic the song is to a listener, the one to order songs by. |
 | `POST /api/v1/bad-blends` | A song change marked as bad in the app. |
 | `GET /api/v1/discover?user=&tz=` | A listener's Discover (0.91): `seeds`, `artists`, `releases` and `missing`, each with the `servers` its artists are on; `made` and `working`. Worked out once a night; the first ask starts it. |

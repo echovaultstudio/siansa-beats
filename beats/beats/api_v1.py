@@ -23,7 +23,8 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     GET  /api/v1/mixes/settings?user=  what goes into a listener's mixes, each setting described (0.56)
     POST /api/v1/mixes/settings        {"user", "settings": {name: value}}: changes the ones named
     POST /api/v1/mixes/pick            {"user", "tz", "query", "steering", "size", "weather", "movement", "room", "exclude",
-                                       "seed"}: a mix for a sound in words, picked for the listener and the moment (1.8)
+                                       "seed"}: a mix for a sound in words, picked for the listener and the moment; without
+                                       "query" Today's mix, whose sound, title and line are chosen here (1.8)
     POST /api/v1/plan                  {"brief"}: a playlist's title, sound search, line and steering, by the AI set up here (0.57)
     POST /api/v1/meet                  {"from", "to"}: how each song's end meets each one's start, by fingerprint (0.78)
     POST /api/v1/blend-pick            {"options", "facts"}: which of the app's DJ blends that fit about as well, by the AI (0.76)
@@ -133,7 +134,9 @@ def capabilities(app, server=None):
                       "covers": True,  # 0.85: each mix says its "cover", a picture drawn here  # 0.55: about, key, /mixes/kept
                       # A mix for a sound in words, picked for the listener and the moment (1.8): POST /api/v1/mixes/pick.
                       # It needs the search by words: the songs' vectors for it and the text model.
-                      "pick": bool(sound["sound"]) and bool(sound["words"]) and app.words.available},
+                      "pick": bool(sound["sound"]) and bool(sound["words"]) and app.words.available,
+                      # Today's mix (1.8): the same call without a "query". It needs the songs' sound alone.
+                      "today": bool(sound["sound"])},
             # The Portal (1.3): a stretch of a listener's listening as sides, where it's heading, then and now, forgotten
             # favourites, the times of the week, the charts and a map (GET /api/v1/portal). Made from the songs' sound.
             "portal": {"available": bool(sound["sound"]), "ranges": list(portal_ranges())},
@@ -688,14 +691,17 @@ def sound_get(handler, path, arg, server):
 def mix_pick(handler, body, server):
     """``POST /api/v1/mixes/pick``: the songs nearest ``query`` (with ``steering``, as the search by words takes them),
     picked as a mix is for the listener and the moment (:meth:`beats.mixes.Mixes.pick`). ``exclude`` and the answer's
-    songs are in the asking server's ids."""
+    songs are in the asking server's ids. Without a ``query`` it's Today's mix (:meth:`beats.mixes.Mixes.today`), which
+    also says its ``title`` and what's in it (``about``)."""
     from . import mixes as mixes_module
     from .words import NotThere
 
     app = handler.app
     query = body.get("query")
-    if not isinstance(query, str) or not query.strip():
-        return handler._error(HTTPStatus.BAD_REQUEST, 'Missing "query" in request body') or True
+    if query is not None and (not isinstance(query, str) or not query.strip()):
+        return handler._error(HTTPStatus.BAD_REQUEST, "query is the sound in words; leave it out for Today's mix") or True
+    if query is None and body.get("steering"):
+        return handler._error(HTTPStatus.BAD_REQUEST, "steering goes with a query") or True
 
     def whole(name):
         value = body.get(name)
@@ -716,29 +722,35 @@ def mix_pick(handler, body, server):
     exclude = body.get("exclude") or []
     if not isinstance(exclude, list):
         return handler._error(HTTPStatus.BAD_REQUEST, "exclude is a list of song ids") or True
-    if not app.sound.word_count():
-        return handler._error(HTTPStatus.SERVICE_UNAVAILABLE,
-                              "No song has the vector the search by words needs yet: they're made as the "
-                              "songs are heard (Overview shows how far that is)") or True
-    steering, warnings = app.words.terms(body.get("steering"))
-    if body.get("steering") and not steering and warnings:
-        return handler._error(HTTPStatus.BAD_REQUEST, warnings[0]) or True
-    try:
-        vector = app.words.steer(app.words.embed(query.strip()), steering)
-    except NotThere as e:
-        return handler._error(HTTPStatus.SERVICE_UNAVAILABLE, str(e)) or True
     left_out = list(app.store.resolve([str(i) for i in exclude], server).values())
-    made = app.mix_pick(body.get("user"), vector, body.get("tz") or None, at, server, size, weather, movement, room, left_out, seed)
+    said = {}
+    if query is None:
+        made = app.mix_today(body.get("user"), body.get("tz") or None, at, server, size, weather, movement, room, left_out, seed)
+        if not made["songs"]:
+            return handler._error(HTTPStatus.SERVICE_UNAVAILABLE, made["why"]) or True
+    else:
+        if not app.sound.word_count():
+            return handler._error(HTTPStatus.SERVICE_UNAVAILABLE,
+                                  "No song has the vector the search by words needs yet: they're made as the "
+                                  "songs are heard (Overview shows how far that is)") or True
+        steering, warnings = app.words.terms(body.get("steering"))
+        if body.get("steering") and not steering and warnings:
+            return handler._error(HTTPStatus.BAD_REQUEST, warnings[0]) or True
+        try:
+            vector = app.words.steer(app.words.embed(query.strip()), steering)
+        except NotThere as e:
+            return handler._error(HTTPStatus.SERVICE_UNAVAILABLE, str(e)) or True
+        said["query"] = query.strip()
+        if steering:
+            said["steering"] = steering
+        if warnings:
+            said["steering_warnings"] = warnings
+        made = app.mix_pick(body.get("user"), vector, body.get("tz") or None, at, server, size, weather, movement, room, left_out, seed)
     # Each song by the id of the server the app plays from; a song that server hasn't is left out.
     ids = app.store.item_ids([s["id"] for s in made["songs"]], server or app.servers.default_id)
     made["songs"] = [{**s, "id": ids[s["id"]]} for s in made["songs"] if s["id"] in ids]
     made["own"] = sum(1 for s in made["songs"] if s["own"])
-    answer = {"schema_version": SCHEMA_VERSION, "query": query.strip(), **made}
-    if steering:
-        answer["steering"] = steering
-    if warnings:
-        answer["steering_warnings"] = warnings
-    return handler._json(answer) or True
+    return handler._json({"schema_version": SCHEMA_VERSION, **said, **made}) or True
 
 
 def sound_post(handler, path, body, server):

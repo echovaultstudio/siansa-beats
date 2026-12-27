@@ -2338,12 +2338,12 @@
     "/api/v1/backups/file": {"get": {"summary": "One of a listener's backups, as it was sent (0.102)", "parameters": [{"name": "user", "in": "query", "description": "The listener", "schema": {"type": "string"}}, {"name": "id", "in": "query", "required": true, "description": "The backup's id", "schema": {"type": "string"}}], "responses": {"200": {"description": "The locked backup", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "No such backup"}}}},
     "/api/v1/mixes/pick": {
       "post": {
-        "summary": "A mix for a sound in words, picked for a listener and the moment (1.8): the songs nearest the words, and among them the pick a mix makes by the listener's own mix settings (what's left out, songs played or skipped lately, songs by one artist, the share of songs they know)",
+        "summary": "A mix for a sound in words, picked for a listener and the moment (1.8): the songs nearest the words, and among them the pick a mix makes by the listener's own mix settings (what's left out, songs played or skipped lately, songs by one artist, the share of songs they know). Without a query it's Today's mix: a few of the kinds of music they play at this time of day that suit the moment, with a title and a line",
         "parameters": [{"name": "server", "in": "query", "description": "Which music server's songs and ids (the default server without it)", "schema": {"type": "string"}}],
-        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["query"], "properties": {
+        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {
           "user": {"type": "string", "description": "The listener"},
           "tz": {"type": "string", "description": "IANA time zone, for the day and the daylight"},
-          "query": {"type": "string", "description": "The sound in words, as the search by words takes it"},
+          "query": {"type": "string", "description": "The sound in words, as the search by words takes it. Leave it out for Today's mix"},
           "steering": {"type": "array", "description": "Concepts to steer by, as the search by words takes them", "items": {"type": "object", "properties": {
             "term": {"type": "string"}, "weight": {"type": "number"}, "direction": {"type": "string", "enum": ["more", "less"]}}}},
           "size": {"type": "integer", "description": "How many songs, 1 to 100 (the listener's \"Songs in a mix\" without it)"},
@@ -2355,7 +2355,10 @@
           "at": {"type": "integer", "description": "Seconds since 1970 (now without it)"}}}}}},
         "responses": {
           "200": {"description": "The pick", "content": {"application/json": {"schema": {"type": "object", "properties": {
-            "schema_version": {"type": "integer"}, "query": {"type": "string"}, "user": {"type": "string"},
+            "schema_version": {"type": "integer"}, "query": {"type": "string", "description": "Not in Today's mix"}, "user": {"type": "string"},
+            "title": {"type": "string", "description": "Today's mix only: its title, from the moment (\"Rainy Sunday evening\")"},
+            "about": {"type": "string", "description": "Today's mix only: what's in it, in a line"},
+            "part": {"type": "string", "enum": ["early", "morning", "afternoon", "evening", "night"], "description": "Today's mix only: the part of the day it's for"},
             "at": {"type": "integer"}, "size": {"type": "integer"}, "seed": {"type": "integer"},
             "own": {"type": "integer", "description": "How many of the songs the listener knows"},
             "why": {"type": "string", "description": "What the pick went by, in a line"},
@@ -2364,8 +2367,8 @@
               "album": {"type": "string"}, "own": {"type": "boolean", "description": "One the listener has played"}}}},
             "steering": {"type": "array", "items": {"type": "object"}, "description": "The concepts it was steered by, when any"},
             "steering_warnings": {"type": "array", "items": {"type": "string"}}}}}}},
-          "400": {"description": "No query, a word for the moment it doesn't know, or nothing usable to steer by"},
-          "503": {"description": "The search by words isn't there yet: no song has its vector for it, or the text model is missing"}}
+          "400": {"description": "An empty query, steering without one, a word for the moment it doesn't know, or nothing usable to steer by"},
+          "503": {"description": "The search by words isn't there yet: no song has its vector for it, or the text model is missing. For Today's mix: too few songs' sound is known"}}
       }
     },
     "/api/v1/mixes/again": {

@@ -125,6 +125,10 @@ MOVING_PICK = {"walking": "a little livelier for a walk", "running": "livelier f
 ROOM_PICK = {"dark": "calmer for a dark room", "bright": "a little brighter for a bright room"}
 WEATHER_PICK = {"clear": "brighter for a clear sky", "hot": "brighter for the heat", "cloudy": "a little darker for a grey sky",
                 "rain": "darker for the rain", "fog": "darker for the fog", "storm": "darker for the storm"}
+# Today's mix (1.8, :meth:`Mixes.today`): made of this many of the kinds of music that suit the moment best, in turns.
+TODAY_KINDS = 3
+TODAY_ROUNDS = 4  # how often it goes round them, at most, to fill the mix
+MOVING_TITLE = {"walking": "walk", "running": "run"}  # the end of its title: "Sunday morning run"
 MOVING_WORDS = {"walking": "Walking", "running": "Running"}  # for a name of a mix of now; sitting still names none
 MOMENT_LASTS = 30 * 60  # seconds what the app said of them holds: after that nobody is taken to be running still
 SEASONS = ("Winter", "Spring", "Summer", "Autumn")  # by month, December to February first; turned round in the south
@@ -201,6 +205,15 @@ def moment_words(part, weekday, month, light=None, weather=None, south=False, mo
     season = (month % 12) // 3
     words.append(SEASONS[(season + 2) % 4 if south else season])
     return words
+
+
+def today_title(part, hour, weekday, light=None, weather=None, movement=None):
+    """Today's mix's title (1.8), from the moment it's made for: "Rainy Sunday evening", "Dark Monday morning", "Friday
+    afternoon run". After midnight it's still the night of the day before."""
+    day = WEEKDAYS[(weekday - 1) % 7 if part == "night" and hour < 12 else weekday]
+    first = WEATHER.get(weather) or ("Dark" if light == "dark" and part in ("early", "morning", "afternoon") else None)
+    when = {"early": "early morning"}.get(part, part)
+    return " ".join(word for word in (first, day, when, MOVING_TITLE.get(movement)) if word)
 
 
 def one_row(shelves, chosen):
@@ -1424,6 +1437,86 @@ class Mixes:
         _log.info("A pick for %s by words: %d songs (%d known) from the %d nearest", user or "nobody", len(songs), known, len(near))
         return {"user": user, "at": at, "size": size, "seed": seed, "own": known, "why": why, "songs": songs}
 
+    def today(self, user, tz=None, at=None, server=None, size=None, weather=None, movement=None, room=None, exclude=(),
+              seed=None):
+        """Today's mix (1.8): one mix for ``user`` and the moment, with nobody saying how it should sound. ``{"user",
+        "at", "part", "size", "seed", "own", "title", "about", "why", "songs": [{"id", "title", "artist", "album",
+        "own"}]}``. It's made from what the mixes of now are (:meth:`_basis`), but across kinds of music where each of
+        those is of one: the :data:`TODAY_KINDS` that suit the hour, the light and the moment best (:meth:`_kinds`), a
+        few songs of each in turns. The listener's own settings hold as in any mix. ``title`` says the moment, ``about``
+        what's in it. ``exclude`` (song ids) are left out; ``seed`` gives another pick for another number and the same
+        for the same one (the day's and its part's without)."""
+        user = self.listens.who(user)
+        at = int(at if at is not None else self.now())
+        local = self.listens._local(tz)
+        _, _, _, hour, weekday, ordinal = local(at)
+        part, days = part_of(hour), days_of(weekday)
+        chosen = self.settings(user)
+        size = max(1, min(100, int(size or chosen["size"])))
+        seed = ordinal if seed is None else seed
+        spot = place(tz)
+        sun = daylight(spot[0], spot[1], at, tz) if spot and chosen["daylight"] else None
+        weather = weather if weather in WEATHER else None
+        movement, room = movement if movement in MOVING else None, room if room in ROOM else None
+        rng = random.Random(int(hashlib.sha256(f"{user}|today|{part}|{seed}".encode()).hexdigest()[:12], 16))
+        self.sound._load()
+        with self.sound.still():
+            out = self._left_out(chosen)
+            played = self._played(user, at, server, local, ordinal, chosen, out)
+            basis, weights, based = self._basis(played, part, days, chosen)
+            mask = self.sound._mask(server)
+            have = np.flatnonzero(mask) if mask is not None else np.arange(len(self.sound.ids))
+            ranked, far, miss = self._kinds(basis, weights, have, chosen, rng, out, sun, part, weather, movement, room)
+            kinds = ranked[:TODAY_KINDS]
+            lately = {row: when for row, when in played["last"].items() if at - when < chosen["fresh_days"] * 86400}
+            stale = set(lately) | {row for row, weight in played["skipped"].items() if weight >= SKIP_OUT}
+            taken = {self.sound.index[song] for song in exclude if song in self.sound.index}
+            picked = []
+            # A share of each kind; then round again for what a kind had too few of, or one artist too many.
+            for _ in range(TODAY_ROUNDS):
+                for n, (_, own, centre, _, reach) in enumerate(kinds):
+                    left = size - len(picked)
+                    share = min(left, -(-left // (len(kinds) - n)))
+                    if share <= 0:
+                        break
+                    have_them = {row for row, _ in picked}
+                    # An artist with as many songs in it as one may have, from any of the kinds, has no more.
+                    names = [self.sound._signature(row)[1] for row in have_them]
+                    full = {name for name in names if names.count(name) >= chosen["per_artist"]}
+                    past = lambda row, full=full: out(row) or self.sound._signature(row)[1] in full  # noqa: E731
+                    theirs = [row for row in map(int, own) if not past(row)] if weights is not None else []
+                    some = self._fill(centre, theirs, stale, server, share, rng,
+                                      taken=taken | have_them, familiar=chosen["familiar"] / 100, reach=reach,
+                                      per_artist=chosen["per_artist"], out=past, lately=lately, far=far, miss=miss)
+                    mine = dict(some)
+                    picked += [(row, mine[row]) for row, _ in
+                               self.sound._pick([(row, 0.0) for row, _ in some], share, taken=taken | have_them,
+                                                per_artist=chosen["per_artist"], with_them=have_them)]
+            # In turns, so it's one mix and not three after each other.
+            kind_of = {row: int(np.argmax([float(self.sound.matrix[row] @ k[2]) for k in kinds])) for row, _ in picked}
+            turns = [[p for p in picked if kind_of[p[0]] == n] for n in range(len(kinds))]
+            order = sorted(((i + 0.5) / len(turn), n, i) for n, turn in enumerate(turns) for i in range(len(turn)))
+            picked = [turns[n][i] for _, n, i in order]
+            like = self._like([row for row, _ in picked]) if picked else None
+            songs = [{"id": self.sound.ids[row], "title": self.sound.rows[row]["title"] or "",
+                      "artist": self.sound.rows[row]["artist"] or "", "album": self.sound.rows[row]["album"] or "",
+                      "own": mine} for row, mine in picked]
+        known = sum(1 for s in songs if s["own"])
+        genres = list(dict.fromkeys(k[3]["genres"][0].lower() for k in kinds if k[3]["genres"]))
+        feel = _word(like["energy"], ("Calm", "Steady", "High-energy")) if like else None
+        about = " ".join(x for x in (feel, _and(genres) or "music") if x) if songs else ""
+        leans = [words for words in (MOVING_PICK.get(movement), ROOM_PICK.get(room), WEATHER_PICK.get(weather)) if words]
+        fresh = lately and not any(row in lately for row, _ in picked)
+        why = ("Too few songs' sound is known yet to make a mix (Overview shows how far that is)." if not songs else
+               based + f" {known} of {len(songs)} are songs you know"
+               + (f", none you played in the last {chosen['fresh_days']} days" if fresh else "")
+               + (". It's " + _and(leans) if leans else "") + ".")
+        _log.info("Today's mix for %s, %s on %s: %d songs (%d known) from %d kinds, made from %s", user or "nobody", said(part),
+                  days, len(songs), known, len(kinds), basis)
+        return {"user": user, "at": at, "part": part, "size": size, "seed": seed, "own": known,
+                "title": today_title(part, hour, weekday, sun and sun["light"], weather, movement),
+                "about": about[:1].upper() + about[1:], "why": why, "songs": songs}
+
     def _moment_fit(self, energy, mood):
         """How a song fits a moment that wants ``energy`` and ``mood`` (each 0 … 1 of the library's, or None when the
         moment says nothing of it): ``(far, miss)``, for :meth:`_fill`. ``miss(row)`` is how far off the song is, and
@@ -1565,30 +1658,11 @@ class Mixes:
         centre = unit((self.sound.matrix[rows] * weights[:, None]).sum(axis=0))[0]
         return centre, max(0.02, REACH * float(np.quantile(1.0 - self.sound.matrix[rows] @ centre, REACH_OF)))
 
-    def _make(self, user, tz, at, server, part, days, sun, size, local, ordinal, chosen=None, again=0, weather=None, south=False,
-              movement=None, room=None):
-        chosen = chosen or mix_settings.defaults()
-        # One page, no first word twice (0.61): For now's, Made for you's and the others' names together.
-        used = set()
-        out = self._left_out(chosen)
-        played = self._played(user, at, server, local, ordinal, chosen, out)
-        familiar, per_artist = chosen["familiar"] / 100, chosen["per_artist"]
-        repeat_days, forgotten_days = chosen["repeat_days"], chosen["forgotten_days"]
-        if not chosen["daylight"]:  # the light outside isn't to count: as if it were always light
-            sun = None
-        fill = lambda *a, **k: self._fill(*a, familiar=k.pop("familiar", familiar), per_artist=per_artist, out=out, lately=lately, **k)  # noqa: E731
-        # Made again by hand (0.60.4): another pick from the same songs, as many times as asked.
-        mark = f"|again {again}" if again else ""
-        seed = lambda what: random.Random(int(hashlib.sha256(f"{user}|{ordinal}|{what}{mark}".encode()).hexdigest()[:12], 16))  # noqa: E731
-        stale = {row for row, when in played["last"].items() if at - when < chosen["fresh_days"] * 86400}
-        # Left out of For now and Made for you altogether (0.64.1, 24 Nov: a song played the day
-        # before was in a mix): they were only kept from a mix's new songs, and came back as one of the
-        # listener's own. Only a mix that would come out short takes some. On repeat is what's played lately: it keeps them.
-        lately = {row: played["last"][row] for row in stale}
-        # A song skipped lately doesn't come back as a find around the listener's own (0.64): not as one of a mix's
-        # new songs, and not in New for you. One skip keeps it away for a half-life; skipped again, longer.
-        passed = {row for row, weight in played["skipped"].items() if weight >= SKIP_OUT}
-        stale |= passed
+    @staticmethod
+    def _basis(played, part, days, chosen):
+        """What the mixes of now are made from: ``(basis, weights, based)``. ``basis`` is the most particular of the
+        listener's listening that has enough in it ("slot", "part", "all", or "library" with none), ``weights`` its songs
+        by row (None for the library), ``based`` a line saying so."""
         weekly = "weekdays" if days == DAYS[0] else "the weekend"
         slot = played["slots"].get((part, days), {}) if chosen["weekend_apart"] else {}
         if not chosen["time_of_day"] and len(played["all"]) >= A_FEW:
@@ -1606,13 +1680,13 @@ class Mixes:
         else:
             basis, weights = "library", None
             based = "From your library: not enough of your listening is known yet. Play more and these become yours."
-        mask = self.sound._mask(server)
-        have = np.flatnonzero(mask) if mask is not None else np.arange(len(self.sound.ids))
-        shelves, taken = [], set()  # taken: the names in one shelf, where no two are the same
+        return basis, weights, based
 
-        # For now: the slot's groups, the ones that suit the hour and the light first.
+    def _kinds(self, basis, weights, have, chosen, rng, out, sun, part, weather=None, movement=None, room=None):
+        """The kinds of music in ``weights`` (or, without any, in a sample of the library's ``have``), the ones that suit
+        the moment first: ``(ranked, far, miss)``. ``ranked`` is ``[(score, rows, centre, like, reach)]``; ``far`` and
+        ``miss`` say how a song fits the moment (:meth:`_moment_fit`)."""
         if weights is None:
-            rng = seed("library")
             have_in = [int(row) for row in have if not out(int(row))] if chosen["leave_genres"] or chosen["leave_artists"] else list(map(int, have))
             sample = np.array(sorted(rng.sample(have_in, min(len(have_in), 1500)))) if have_in else np.array([], int)
             ones = np.ones(len(sample), np.float32)
@@ -1643,6 +1717,40 @@ class Mixes:
         # Which songs each takes (1.7): the ones that fit the moment. The energy is the hour's (when the hour is to
         # count) with what the listener is doing; the mood is the one above, when anything says one.
         far, miss = self._moment_fit(suits if chosen["time_of_day"] or movement or room else None, mood)
+        return ranked, far, miss
+
+    def _make(self, user, tz, at, server, part, days, sun, size, local, ordinal, chosen=None, again=0, weather=None, south=False,
+              movement=None, room=None):
+        chosen = chosen or mix_settings.defaults()
+        # One page, no first word twice (0.61): For now's, Made for you's and the others' names together.
+        used = set()
+        out = self._left_out(chosen)
+        played = self._played(user, at, server, local, ordinal, chosen, out)
+        familiar, per_artist = chosen["familiar"] / 100, chosen["per_artist"]
+        repeat_days, forgotten_days = chosen["repeat_days"], chosen["forgotten_days"]
+        if not chosen["daylight"]:  # the light outside isn't to count: as if it were always light
+            sun = None
+        fill = lambda *a, **k: self._fill(*a, familiar=k.pop("familiar", familiar), per_artist=per_artist, out=out, lately=lately, **k)  # noqa: E731
+        # Made again by hand (0.60.4): another pick from the same songs, as many times as asked.
+        mark = f"|again {again}" if again else ""
+        seed = lambda what: random.Random(int(hashlib.sha256(f"{user}|{ordinal}|{what}{mark}".encode()).hexdigest()[:12], 16))  # noqa: E731
+        stale = {row for row, when in played["last"].items() if at - when < chosen["fresh_days"] * 86400}
+        # Left out of For now and Made for you altogether (0.64.1, 24 Nov: a song played the day
+        # before was in a mix): they were only kept from a mix's new songs, and came back as one of the
+        # listener's own. Only a mix that would come out short takes some. On repeat is what's played lately: it keeps them.
+        lately = {row: played["last"][row] for row in stale}
+        # A song skipped lately doesn't come back as a find around the listener's own (0.64): not as one of a mix's
+        # new songs, and not in New for you. One skip keeps it away for a half-life; skipped again, longer.
+        passed = {row for row, weight in played["skipped"].items() if weight >= SKIP_OUT}
+        stale |= passed
+        weekly = "weekdays" if days == DAYS[0] else "the weekend"
+        basis, weights, based = self._basis(played, part, days, chosen)
+        mask = self.sound._mask(server)
+        have = np.flatnonzero(mask) if mask is not None else np.arange(len(self.sound.ids))
+        shelves, taken = [], set()  # taken: the names in one shelf, where no two are the same
+
+        # For now: the slot's groups, the ones that suit the hour and the light first.
+        ranked, far, miss = self._kinds(basis, weights, have, chosen, seed("library"), out, sun, part, weather, movement, room)
         mixes = []
         for n, (_, own, centre, like, reach) in enumerate(ranked[:chosen["now_count"]] if chosen["now"] else []):
             picked = fill(centre, list(map(int, own)) if weights is not None else [], stale, server, size, seed(f"now-{n}"), reach=reach, far=far, miss=miss)
