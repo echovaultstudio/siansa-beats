@@ -343,6 +343,13 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**Quicker after a restart (1.7.3).** The app's first check of Siansa Beats after a restart waited while the library was
+counted, and the first search by words while every song's vector was read: two seconds or so each on a big library. Both
+are done as Siansa Beats starts now. The text model is loaded while the AI plans a vibe, not once it has answered, so
+that search is quicker after a while without one too. An AI model that thinks for its whole first answer is given room
+for both at once from then on, so names for mixes don't take two asks each time. And a plan, which waits for the AI, is
+called slow from five seconds, not one.
+
 **Every mix has its cover (1.7.2).** A mix still shown on Home could lose its cover: Siansa Beats took it for kept
 when it wasn't any more, and answered that its cover was not found until it was restarted or made new mixes. For now's
 cards were plain grey then. A mix that's shown is now always kept, with its cover.

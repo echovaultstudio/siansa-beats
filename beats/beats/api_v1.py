@@ -482,6 +482,7 @@ def post(handler, path, body, server=None):
             return handler._error(HTTPStatus.BAD_REQUEST, 'brief needed: what the playlist is for, as text') or True
         if not handler.app.ai.ready:
             return handler._error(HTTPStatus.SERVICE_UNAVAILABLE, "No AI service is set up on Siansa Beats") or True
+        handler.app.ready_search()  # its search is what the app asks next
         try:
             return handler._json({"schema_version": SCHEMA_VERSION, **handler.app.ai.plan(brief)}) or True
         except AiError as e:

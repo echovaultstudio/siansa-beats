@@ -14,6 +14,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+from beats import ai as A  # noqa: E402
 from beats import sound  # noqa: E402
 from beats.store import Store  # noqa: E402
 from test_service import CATALOG, Base, Service  # noqa: E402
@@ -528,6 +529,43 @@ class AnswersTest(Service):
         self.assertAlmostEqual(sum(fam["share"].values()), 1.0, places=2)
         self.assertEqual(got["t140"]["song"]["title"], "Control")
         self.assertIn("gated", got["t140"])
+
+    def test_what_the_apps_ask_for_first_is_ready_before_they_ask(self):
+        """1.7.3: the first capabilities after a start counted the library, and the first search read every vector."""
+        self.words = FakeWords()
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.heard()
+        self.app._kept.clear()
+        self.app.sound._kept.clear()
+        self.app.ready_first()
+        self.assertIn("clap", self.app.sound._kept)
+        with mock.patch.object(self.app.store, "sound_counts", side_effect=AssertionError("counted while the app waits")):
+            self.assertEqual(self.call("/api/v1/capabilities")["service"], "siansa-beats")
+        # Without the text model nothing is searched by words: its vectors aren't read.
+        self.app.sound._kept.clear()
+        self.words.available = False
+        self.app.ready_first()
+        self.assertNotIn("clap", self.app.sound._kept)
+        # Whatever goes wrong, the start goes on.
+        with mock.patch("beats.api_v1.capabilities", side_effect=ValueError("broken")), self.assertLogs("siansa_beats", "ERROR"):
+            self.app.ready_first()
+
+    def test_a_plan_loads_the_text_model_for_the_search_that_follows(self):
+        """1.7.3: it's loaded while the AI answers, not after it."""
+        self.words = FakeWords()
+        self.start()
+        loaded = threading.Event()
+        self.words.loaded, self.words.ready = False, loaded.set
+        with mock.patch.object(A.Ai, "ready", True), mock.patch.object(
+                self.app.ai, "plan", side_effect=lambda brief: {"title": "t", "query": "q", "loaded": loaded.wait(5)}):
+            self.assertTrue(self.call("/api/v1/plan", "POST", {"brief": "Time slot: Morning"})["loaded"])
+        self.words.loaded = True
+        self.assertIsNone(self.app.ready_search())  # there already
+        self.words.loaded, self.words.ready = False, mock.Mock(side_effect=OSError("no memory"))
+        with self.assertLogs("siansa_beats", "ERROR"):
+            self.app.ready_search().join()
 
     def test_music_is_found_by_describing_it(self):
         """The search by words (0.26): the songs nearest the words, steered by concepts."""

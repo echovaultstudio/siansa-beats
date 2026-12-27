@@ -214,6 +214,25 @@ class Thinking(unittest.TestCase):
         with self.assertRaisesRegex(A.AiError, "only thought"):
             self.ai.complete("sys", "hi")
 
+    def test_a_model_that_thought_for_its_whole_answer_gets_room_at_once_from_then_on(self):
+        """1.7.3: each naming of the mixes waited for a first answer that was only thinking, then for a second."""
+        self.fake.reply = lambda body: {"choices": [{"message": {"content": "ready" if body["max_tokens"] >= A.ROOM_AFTER_THINKING else None,
+                                                                 "reasoning_content": "Hm"}}]}
+        self.ai.save(on=True, provider="OTHER", address="http://lm.local:1234/v1", model="thinker")
+        rooms = lambda: [b["max_tokens"] for _, _, b in self.fake.sent]  # noqa: E731
+        self.assertEqual([self.ai.complete("sys", "hi"), self.ai.complete("sys", "hi")], ["ready", "ready"])
+        self.assertEqual(rooms(), [A.ROOM, A.ROOM_AFTER_THINKING, A.ROOM_AFTER_THINKING])
+        # Known to think, and nothing but thinking with all that room: said at once, not asked a second time.
+        self.fake.reply = lambda body: {"choices": [{"message": {"content": "<think>still going"}}]}
+        with self.assertRaisesRegex(A.AiError, "only thought"):
+            self.ai.complete("sys", "hi")
+        self.assertEqual(len(rooms()), 4)
+        # Another model starts with the usual room.
+        self.fake.reply = "ready"
+        self.ai.save(model="plain")
+        self.ai.complete("sys", "hi")
+        self.assertEqual(rooms()[-1], A.ROOM)
+
     def test_a_service_that_refuses_the_field_is_asked_again_without_it(self):
         def reply(body):
             if "reasoning_effort" in body:

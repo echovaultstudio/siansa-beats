@@ -23,6 +23,9 @@ from . import log
 _log = log.get("requests")
 
 SLOW = 1.0  # seconds: a request slower than this is marked slow
+# These wait for the AI service, which takes a second or more at its best: slow from here on (1.7.3).
+SLOW_AI = 5.0  # seconds
+AI_PATHS = ("/api/v1/plan", "/api/v1/blend-pick")
 SLOW_TIMES = 3  # a path slow this often in SLOW_WINDOW is warned about, once a window
 SLOW_WINDOW = 300.0  # seconds
 QUIET_START = 120.0  # seconds after the start in which slowness isn't warned about: everything is first worked out
@@ -95,7 +98,7 @@ class Requests:
         if command == "GET" and path.startswith("/api/log"):
             return  # the page reading the log: a line about it would only fill the log with itself
         kind = kind_of(command, path, content_type)
-        slow = took > SLOW
+        slow = took > (SLOW_AI if path in AI_PATHS else SLOW)
         line = self._line(command, target, code, took, size, address, query, agent, request_id, slow, parts)
         if code >= 500:
             _log.warning("%s", line)

@@ -107,6 +107,7 @@ class Ai:
         self.opener = opener or urllib.request.urlopen
         self._lock = threading.Lock()
         self.last_error = None
+        self._thinkers = set()  # (service, address, model) that thought for a whole answer: given room at once (1.7.3)
 
     # ---- the settings ----
 
@@ -164,12 +165,16 @@ class Ai:
         s = saved or self._saved()
         provider = s.get("provider") or "OPENROUTER"
         quiet = provider in QUIET
+        asked = (provider, s.get("address"), s.get("model"))
+        if asked in self._thinkers:  # its short answer would only be thinking again, waited for in vain
+            room = max(ROOM_AFTER_THINKING, room)
         try:
             content, thought = self._ask(system, user, s, room, quiet, temperature)
         except _Refused:
             content, thought = self._ask(system, user, s, room, False, temperature)
             quiet = False
-        if not content and thought:
+        if not content and thought and asked not in self._thinkers:
+            self._thinkers.add(asked)
             # It thought anyway (asking it not to isn't understood everywhere) and ran out before answering.
             _log.info("%s thought for its whole answer: asked again with more room", PROVIDERS.get(provider, ("AI",))[0])
             content, thought = self._ask(system, user, s, max(ROOM_AFTER_THINKING, room), quiet, temperature)

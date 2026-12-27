@@ -831,6 +831,7 @@ def serve(app):
         except SubsonicError as e:
             app.store.event(f"{server['name']} doesn't answer: {e}", "error")
     def background():  # after the page is up: a big library takes minutes
+        app.ready_first()
         try:
             app.worker.regrid()
         except Exception:

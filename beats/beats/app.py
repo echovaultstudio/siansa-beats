@@ -602,6 +602,38 @@ class App:
         """What the store is asked for ``server``'s songs: nothing to leave out while it's the only server."""
         return server if self.servers.several() else None
 
+    def ready_first(self):
+        """What an app asks for first after a start, worked out before it asks (1.7.3): each server's capabilities (their
+        first ask counts the library, about two seconds on a big one) and the songs' vectors for the search by words
+        (as long again)."""
+        from . import api_v1
+
+        started = time.monotonic()
+        try:
+            for server in self.servers.all():
+                api_v1.capabilities(self, server["id"])
+            if self.words.available:
+                self.sound.word_count()
+            _log.info("What the apps ask for first is ready (%.1fs)", time.monotonic() - started)
+        except Exception:  # worked out when it's asked for, then
+            _log.exception("Getting ready what the apps ask for first went wrong")
+
+    def ready_search(self):
+        """Loads the text model behind the answer when it isn't there (1.7.3): a plan's search comes as soon as the AI
+        has answered, and waited for the model then. The thread, or None when there's nothing to load."""
+        if self.words.loaded or not self.words.available:
+            return None
+
+        def load():
+            try:
+                self.words.ready()
+            except Exception:  # the search says what's wrong
+                _log.exception("The text model couldn't be loaded ahead of a search")
+
+        thread = threading.Thread(target=load, name="words-ahead", daemon=True)
+        thread.start()
+        return thread
+
     def kept(self, name, server, work, seconds, changes):
         """The kept answer ``name`` for ``server``'s songs (:class:`Kept`), made the first time it's asked for."""
         key = (name, self.only(server))

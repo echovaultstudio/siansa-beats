@@ -69,6 +69,14 @@ class RequestLogTest(unittest.TestCase):
         warns = [m for level, m in lines if level == "WARNING"]
         self.assertEqual(["GET /api/v1/capabilities was slow 3 times in the last 5 minutes (1.1 to 2.6 s)"], warns)
 
+    def test_a_path_that_waits_for_the_ai_is_slow_later(self):
+        """1.7.3: the AI alone takes more than a second, so every plan was slow."""
+        lines = self.said(*[lambda s=s: self.log.seen("POST", "/api/v1/plan?server=main", 200, s) for s in (1.1, 1.3, 4.9)])
+        self.assertFalse([m for level, m in lines if level == "WARNING" or "slow" in m])
+        lines = self.said(*[lambda: self.log.seen("POST", "/api/v1/plan?server=main", 200, 6.0) for _ in range(3)])
+        self.assertEqual(["POST /api/v1/plan was slow 3 times in the last 5 minutes (6.0 to 6.0 s)"],
+                         [m for level, m in lines if level == "WARNING"])
+
     def test_no_slowness_warning_right_after_the_start(self):
         fresh = R.Requests(now=self.clock, started=self.clock.at)
         lines = self.said(*[lambda: fresh.seen("GET", "/api/v1/capabilities", 200, 2.0) for _ in range(11)])
