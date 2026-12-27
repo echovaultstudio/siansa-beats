@@ -653,6 +653,34 @@ class AnswersTest(Service):
                 self.call("/api/v1/mixes/pick", "POST", {**ask, **wrong})
             self.assertEqual(e.exception.code, 400, wrong)
 
+    def test_todays_mix_is_made_without_any_words(self):
+        """1.8: the same call without a query is Today's mix (its songs are tests/test_mix_today.py's): it needs no search
+        by words, and 503 says when too few songs' sound is known."""
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        ask = {"user": "max", "tz": "Europe/Helsinki", "size": 2}
+        self.assertFalse(self.call("/api/v1/capabilities")["features"]["mixes"]["today"])
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/v1/mixes/pick", "POST", ask)
+        self.assertEqual(e.exception.code, 503)
+        self.assertIn("Too few songs", json.loads(e.exception.read())["error"])
+        self.heard()
+        self.assertTrue(self.call("/api/v1/capabilities")["features"]["mixes"]["today"])
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/v1/mixes/pick", "POST", {**ask, "steering": [{"term": "waltz"}]})
+        self.assertEqual(e.exception.code, 400)
+        made = {"user": "max", "at": 5, "part": "night", "size": 2, "seed": 1, "own": 2, "title": "Friday night", "about": "Calm folk",
+                "why": "From your library.", "songs": [{"id": "gone", "title": "", "artist": "", "album": "", "own": True},
+                                                        {"id": "t122", "title": "Deep", "artist": "House Test", "album": "Test", "own": True}]}
+        with mock.patch.object(self.app.mixes, "today", return_value=made) as today:
+            got = self.call("/api/v1/mixes/pick", "POST", {**ask, "weather": "rain", "movement": "running", "room": "dim", "seed": 1})
+        self.assertEqual((got["title"], got["about"], got["part"], [s["id"] for s in got["songs"]], got["own"]),
+                         ("Friday night", "Calm folk", "night", ["t122"], 1))
+        self.assertNotIn("query", got)
+        self.assertEqual(today.call_args.args[0], "max")
+        self.assertEqual(today.call_args.args[4:8], (2, "rain", "running", "dim"))
+
     def test_new_songs_are_heard_here(self):
         """0.27: Siansa Beats hears each song's sound itself while it analyses it; what can't be heard is kept and
         not tried again."""

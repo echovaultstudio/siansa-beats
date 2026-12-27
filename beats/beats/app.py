@@ -457,6 +457,13 @@ class App:
         return self.mixes.pick(user or self.default_listener(), vector, tz or self._listening_zone, at,
                                self.only(server or self.servers.default_id), size, weather, movement, room, exclude, seed)
 
+    def mix_today(self, user, tz=None, at=None, server=None, size=None, weather=None, movement=None, room=None, exclude=(),
+                  seed=None):
+        """Today's mix for ``user`` and the moment, no sound asked for (:meth:`beats.mixes.Mixes.today`), as
+        :meth:`mix_pick` takes the rest."""
+        return self.mixes.today(user or self.default_listener(), tz or self._listening_zone, at,
+                                self.only(server or self.servers.default_id), size, weather, movement, room, exclude, seed)
+
     def portal_for(self, user=None, tz=None, at=None, server=None, stretch=None, size=None):
         """``user``'s Portal (:meth:`beats.portal.Portal.make`; the listener Listening shows first without one) from
         ``server``'s songs, on the clock of ``tz`` (the one Listening last used without one). With ``"listeners"``:
