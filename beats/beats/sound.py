@@ -460,7 +460,12 @@ class Sound:
         if mask is not None:
             scores = np.where(mask, scores, -np.inf)
         index, found = self.index, []
-        for i in np.argsort(-scores, kind="stable"):
+        if wanted < 1:
+            return found
+        # The nearest only, not the whole library sorted: twice as many as wanted, for the few whose sound isn't known.
+        most = min(len(songs.ids), wanted * 2 + 50)
+        top = np.argpartition(-scores, most - 1)[:most]
+        for i in top[np.argsort(-scores[top], kind="stable")]:
             if len(found) >= wanted or not np.isfinite(scores[i]):
                 break
             row = index.get(songs.ids[i])

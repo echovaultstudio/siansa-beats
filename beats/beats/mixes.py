@@ -1416,10 +1416,11 @@ class Mixes:
                       "artist": self.sound.rows[row]["artist"] or "", "album": self.sound.rows[row]["album"] or "",
                       "own": mine} for row, mine in picked]
         known = sum(1 for s in songs if s["own"])
+        late = any(row in lately for row, _ in picked)  # a short pick took some played lately after all: not said then
         leans = [words for words in (MOVING_PICK.get(movement), ROOM_PICK.get(room), WEATHER_PICK.get(weather)) if words]
         why = ("No song near these words is here yet." if not songs else
                f"The nearest to the words, {known} of {len(songs)} that you know"
-               + (f", none you played in the last {chosen['fresh_days']} days" if lately and chosen["fresh_days"] else "")
+               + (f", none you played in the last {chosen['fresh_days']} days" if lately and chosen["fresh_days"] and not late else "")
                + (", leaning " + _and(leans) if leans else "") + ".")
         _log.info("A pick for %s by words: %d songs (%d known) from the %d nearest", user or "nobody", len(songs), known, len(near))
         return {"user": user, "at": at, "size": size, "seed": seed, "own": known, "why": why, "songs": songs}

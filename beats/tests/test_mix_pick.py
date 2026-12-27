@@ -106,6 +106,8 @@ class APickForWords(Library):
         got = self.pick()
         self.assertEqual((len(got["songs"]), got["own"]), (10, 10))
         self.assertTrue(all(song.startswith("piano") and self.number(song) < 30 for song in self.ids(got)), self.ids(got))
+        # And it doesn't say none of them were played lately, when they all were.
+        self.assertEqual(got["why"], "The nearest to the words, 10 of 10 that you know.")
 
     def test_songs_another_mix_has_are_left_out(self):
         taken = [f"piano{n}" for n in range(15)]
@@ -187,6 +189,14 @@ class APickForWords(Library):
         self.assertEqual([self.sound.ids[row] for row, _ in found], [f"rock{n}" for n in range(5)])
         self.assertTrue(all(a[1] <= b[1] for a, b in zip(found, found[1:])))
         self.assertAlmostEqual(found[0][1], 0.0, places=5)
+        self.assertEqual(self.sound.worded(words("rock"), 0), [])
+        self.assertEqual(len(self.sound.worded(words("rock"), 1000)), 180)  # more than there are: all of them
+        # A song with the words' vector whose sound isn't known is passed over, and the next takes its place.
+        self.store.db.execute("UPDATE sound SET musicnn = NULL WHERE song_id IN ('rock0', 'rock2')")
+        self.store.db.commit()
+        self.store._sound_changed(None)
+        self.mixes.make("max", TZ)
+        self.assertEqual([self.sound.ids[row] for row, _ in self.sound.worded(words("rock"), 5)], ["rock1", "rock3", "rock4", "rock5", "rock6"])
 
 
 if __name__ == "__main__":
