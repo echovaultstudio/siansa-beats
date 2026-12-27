@@ -264,13 +264,17 @@ class Sound:
         top = top[np.argsort(-scores[top], kind="stable")]
         return [(int(i), float(1.0 - scores[i])) for i in top if np.isfinite(scores[i])]
 
-    def _pick(self, found, n, taken=(), per_artist=PER_ARTIST, mood_of=None, away=None, asked=None):
+    def _pick(self, found, n, taken=(), per_artist=PER_ARTIST, mood_of=None, away=None, asked=None, with_them=()):
         """From ``found`` (``[(row, distance)]``, nearest first) the first ``n`` that make a varied answer: no song
         twice (by title and artist, nor one of ``taken``'s), no recording again, at most ``per_artist`` by one artist;
         with ``mood_of`` (a row), only songs in its mood; with ``away`` (vectors), none near one of them; with ``asked``
-        (vectors), none that is the same recording as one of them."""
+        (vectors), none that is the same recording as one of them. ``with_them`` (rows of ``taken``) are songs these
+        join in one answer: their artists count towards ``per_artist`` too."""
         signatures = {self._signature(i) for i in taken}
         artists, picked = {}, []
+        for row in with_them:
+            artist = self._signature(row)[1]
+            artists[artist] = artists.get(artist, 0) + 1
         for row, distance in found:
             if len(picked) >= n:
                 break
@@ -441,6 +445,28 @@ class Sound:
             picked.append(int(i))
         return [{"item_id": rows[i]["song_id"], "title": rows[i]["title"] or "", "author": rows[i]["artist"] or "",
                  "album": rows[i]["album"] or "", "similarity": round(float(scores[i]), 6)} for i in picked]
+
+    @_steady
+    def worded(self, vector, wanted=MOST, server=None):
+        """The songs nearest ``vector`` (a description, from :meth:`beats.words.Words.embed`) whose sound is known too,
+        by their rows of the sound's matrix: ``[(row, distance)]``, the nearest the words first (cosine distance). For
+        what picks among them by those rows, as a mix does (:meth:`beats.mixes.Mixes.pick`); :meth:`described` is the
+        search's own answer."""
+        songs = self._read("clap")
+        if not songs.ids:
+            return []
+        scores = songs.matrix @ unit(vector)[0]
+        mask = self._mask(server, songs)
+        if mask is not None:
+            scores = np.where(mask, scores, -np.inf)
+        index, found = self.index, []
+        for i in np.argsort(-scores, kind="stable"):
+            if len(found) >= wanted or not np.isfinite(scores[i]):
+                break
+            row = index.get(songs.ids[i])
+            if row is not None:
+                found.append((int(row), float(1.0 - scores[i])))
+        return found
 
     # ---- moods ----
 
