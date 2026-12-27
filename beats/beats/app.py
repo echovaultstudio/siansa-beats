@@ -619,7 +619,10 @@ class App:
         started = time.monotonic()
         try:
             for server in self.servers.all():
-                api_v1.capabilities(self, server["id"])
+                try:
+                    api_v1.capabilities(self, server["id"])
+                except Exception:  # the other servers and the vectors are still made ready
+                    _log.exception("Getting the capabilities of server %s ready went wrong", server["id"])
             if self.words.available:
                 self.sound.word_count()
             _log.info("What the apps ask for first is ready (%.1fs)", time.monotonic() - started)

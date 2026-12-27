@@ -549,8 +549,14 @@ class AnswersTest(Service):
         self.words.available = False
         self.app.ready_first()
         self.assertNotIn("clap", self.app.sound._kept)
-        # Whatever goes wrong, the start goes on.
-        with mock.patch("beats.api_v1.capabilities", side_effect=ValueError("broken")), self.assertLogs("siansa_beats", "ERROR"):
+        # Whatever goes wrong, the start goes on: one server's trouble leaves the others and the vectors to be made ready.
+        self.words.available = True
+        with mock.patch.object(self.app.servers, "all", return_value=[{"id": "bad"}, {"id": "good"}]), mock.patch(
+                "beats.api_v1.capabilities", side_effect=[ValueError("broken"), {}]) as asked, self.assertLogs("siansa_beats", "ERROR"):
+            self.app.ready_first()
+        self.assertEqual(["bad", "good"], [call.args[1] for call in asked.call_args_list])
+        self.assertIn("clap", self.app.sound._kept)
+        with mock.patch.object(self.app.sound, "word_count", side_effect=OSError("broken")), self.assertLogs("siansa_beats", "ERROR"):
             self.app.ready_first()
 
     def test_a_plan_loads_the_text_model_for_the_search_that_follows(self):
