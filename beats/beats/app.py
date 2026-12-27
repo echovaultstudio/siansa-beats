@@ -449,6 +449,14 @@ class App:
         return {"listeners": self.mixes.listeners(), "parts": [{"key": key, "said": name, "hours": mixes_module.hours(key)}
                                                                for key, name, _, _ in mixes_module.PARTS], **answer}
 
+    def mix_pick(self, user, vector, tz=None, at=None, server=None, size=None, weather=None, movement=None, room=None,
+                 exclude=(), seed=None):
+        """A mix for a sound in words (``vector``), picked for ``user`` and the moment
+        (:meth:`beats.mixes.Mixes.pick`; the listener Listening shows first without one) from ``server``'s songs, on the
+        clock of ``tz`` (the one Listening last used without one)."""
+        return self.mixes.pick(user or self.default_listener(), vector, tz or self._listening_zone, at,
+                               self.only(server or self.servers.default_id), size, weather, movement, room, exclude, seed)
+
     def portal_for(self, user=None, tz=None, at=None, server=None, stretch=None, size=None):
         """``user``'s Portal (:meth:`beats.portal.Portal.make`; the listener Listening shows first without one) from
         ``server``'s songs, on the clock of ``tz`` (the one Listening last used without one). With ``"listeners"``:
