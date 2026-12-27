@@ -107,7 +107,7 @@ class Ai:
         self.opener = opener or urllib.request.urlopen
         self._lock = threading.Lock()
         self.last_error = None
-        self._thinkers = set()  # (service, address, model) that thought for a whole answer: given room at once (1.7.3)
+        self._thinkers = set()  # (service, address, model) that thought for a whole answer: given room at once (1.8.1)
 
     # ---- the settings ----
 

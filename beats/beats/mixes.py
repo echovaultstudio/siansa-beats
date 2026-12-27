@@ -118,6 +118,13 @@ BRIGHT_PARTS = ("early", "morning")  # with the sun up, these want it brighter s
 SUN_UP = 0.08
 ROOM_MOOD = {"dark": -0.06, "bright": 0.04}
 FAR = 0.4
+# A mix picked for a sound in words (1.8, :meth:`Mixes.pick`): how many times its size of the songs nearest the words
+# it picks from, and what its "why" says the moment leaned it to.
+PICK_FROM = 8
+MOVING_PICK = {"walking": "a little livelier for a walk", "running": "livelier for a run"}
+ROOM_PICK = {"dark": "calmer for a dark room", "bright": "a little brighter for a bright room"}
+WEATHER_PICK = {"clear": "brighter for a clear sky", "hot": "brighter for the heat", "cloudy": "a little darker for a grey sky",
+                "rain": "darker for the rain", "fog": "darker for the fog", "storm": "darker for the storm"}
 MOVING_WORDS = {"walking": "Walking", "running": "Running"}  # for a name of a mix of now; sitting still names none
 MOMENT_LASTS = 30 * 60  # seconds what the app said of them holds: after that nobody is taken to be running still
 SEASONS = ("Winter", "Spring", "Summer", "Autumn")  # by month, December to February first; turned round in the south
@@ -1270,7 +1277,7 @@ class Mixes:
     # ---- a mix's songs ----
 
     def _fill(self, centre, own, stale, server, size, rng, taken=(), familiar=FAMILIAR, reach=None, per_artist=PER_ARTIST,
-              out=lambda row: False, lately=None, far=None, miss=None):
+              out=lambda row: False, lately=None, far=None, miss=None, near=None):
         """Up to ``size`` songs around ``centre``: ``familiar`` of them from ``own`` (the listener's rows of this
         group, the heaviest first), the rest the nearest songs not in ``stale`` (played or skipped lately), in turns,
         none further off than ``reach`` (a mix is of one kind: a small library gives a shorter mix, not another
@@ -1280,9 +1287,15 @@ class Mixes:
 
         ``far`` and ``miss`` are the moment's (1.7; see :meth:`_moment_fit`): a song ``far(row)`` from it isn't taken,
         and of those around the centre the third that ``miss`` it most make way for the others. A mix that would come
-        out short takes the far ones after all, the nearest the moment first."""
+        out short takes the far ones after all, the nearest the moment first.
+
+        ``near`` gives the songs to pick from (``[(row, distance)]``, nearest first) in place of the ones around
+        ``centre``, which is then None: a mix picked for words (:meth:`pick`), with ``own`` among them. Such a pick
+        counts an artist's songs over all its steps: the songs that fill a place left open never take it past
+        ``per_artist``."""
         lately = lately or {}
-        near = self.sound.near(centre, server, wanted=min(len(self.sound.ids), size * 8 + 50))
+        if near is None:
+            near = self.sound.near(centre, server, wanted=min(len(self.sound.ids), size * 8 + 50))
         if reach is not None:
             near = [f for f in near if f[1] <= reach]
         near = [f for f in near if not out(f[0])]
@@ -1306,38 +1319,111 @@ class Mixes:
             around = [f for i, f in enumerate(around) if i in fits]
         fresh = sorted(rng.sample(around, min(len(around), size - wanted)), key=lambda f: f[1])
         distance = {row: d for row, d in near}
+        if centre is None:  # picked from the songs given: each has its distance, the ones far from the moment too
+            distance.update(apart)
+        away = lambda row: distance[row] if row in distance else 1.0 - float(self.sound.matrix[row] @ centre)  # noqa: E731
         found, mine_left, fresh_left = [], list(mine), list(fresh)
         while mine_left or fresh_left:  # one of the listener's own, then two around it
             if mine_left:
                 row = mine_left.pop(0)
-                found.append((row, distance.get(row, 1.0 - float(self.sound.matrix[row] @ centre))))
+                found.append((row, away(row)))
             found += [fresh_left.pop(0) for _ in range(min(2, len(fresh_left)))]
         picked = self.sound._pick(found, size, taken=set(taken), per_artist=per_artist)
+        joined = (lambda: [row for row, _ in picked]) if centre is None else (lambda: ())  # whose artists count on
         if len(picked) < size:  # an artist too often, a song twice: the next nearest fill the places
             have = {row for row, _ in picked}
             picked += self.sound._pick([f for f in near if f[0] not in have and f[0] not in avoid], size - len(picked),
-                                       taken=have | set(taken), per_artist=per_artist)
+                                       taken=have | set(taken), per_artist=per_artist, with_them=joined())
         mine = set(mine)
         if len(picked) < size and waiting:  # a library too small to do without them: the longest unplayed first
             have = {row for row, _ in picked}
             short = size - len(picked)
             oldest = [row for row in waiting if row not in have and row not in taken][:short * 3]
             some = sorted(rng.sample(oldest, min(len(oldest), short)), key=oldest.index)  # another few each day
-            more = self.sound._pick([(row, distance.get(row, 1.0 - float(self.sound.matrix[row] @ centre))) for row in some],
-                                    short, taken=have | set(taken), per_artist=per_artist)
+            more = self.sound._pick([(row, away(row)) for row in some],
+                                    short, taken=have | set(taken), per_artist=per_artist, with_them=joined())
             picked += more
             mine |= {row for row, _ in more}
         if len(picked) < size and (apart or own_apart):  # too few fit the moment: the nearest to it of the rest, not a short mix
             have = {row for row, _ in picked}
             theirs = set(own_apart)  # the listener's own among them too; the ones played lately after the others
             rest = [f for f in apart if f[0] not in have and f[0] not in avoid]
-            rest += [(row, distance.get(row, 1.0 - float(self.sound.matrix[row] @ centre))) for row in own_apart
+            rest += [(row, away(row)) for row in own_apart
                      if row not in have and row not in taken and all(row != f[0] for f in rest)]
             rest.sort(key=lambda f: (f[0] in lately, miss(f[0]) if miss else 0.0, f[1]))
-            more = self.sound._pick(rest, size - len(picked), taken=have | set(taken), per_artist=per_artist)
+            more = self.sound._pick(rest, size - len(picked), taken=have | set(taken), per_artist=per_artist, with_them=joined())
             picked += more
             mine |= {row for row, _ in more if row in theirs}
         return [(row, row in mine) for row, _ in picked]
+
+    def pick(self, user, vector, tz=None, at=None, server=None, size=None, weather=None, movement=None, room=None,
+             exclude=(), seed=None):
+        """A mix for a sound in words, picked for ``user`` and the moment (1.8): ``{"user", "at", "size", "seed",
+        "own", "why", "songs": [{"id", "title", "artist", "album", "own"}]}``. ``vector`` is the description
+        (:meth:`beats.words.Words.embed`, steered or not). The songs to pick from are the nearest the words
+        (:data:`PICK_FROM` times ``size`` of them, of ``server``'s), and the pick among them is a mix's
+        (:meth:`_fill`), by the listener's own settings: what they left out stays out, songs played in their "leave
+        out" days and songs skipped lately wait, "by one artist" and "songs you know" hold. The moment leans it as it
+        does the mixes of now, by what the app reads (``movement``, ``room``, ``weather``) and a morning's sun; the
+        hour's own energy doesn't, since the words already say what the hour wants. ``exclude`` (song ids) are left
+        out; ``seed`` gives another pick for another number and the same pick for the same one (the day's without).
+        With no listens it's a pick from the songs nearest the words alone; a pick that would come out short takes
+        songs played lately after all, as a mix does."""
+        user = self.listens.who(user)
+        at = int(at if at is not None else self.now())
+        local = self.listens._local(tz)
+        _, _, _, hour, _, ordinal = local(at)
+        chosen = self.settings(user)
+        size = max(1, min(100, int(size or chosen["size"])))
+        seed = ordinal if seed is None else seed
+        spot = place(tz)
+        sun = daylight(spot[0], spot[1], at, tz) if spot and chosen["daylight"] else None
+        self.sound._load()
+        if weather not in WEATHER:
+            weather = None
+        movement, room = movement if movement in MOVING else None, room if room in ROOM else None
+        with self.sound.still():
+            out = self._left_out(chosen)
+            played = self._played(user, at, server, local, ordinal, chosen, out)
+            taken = {self.sound.index[song] for song in exclude if song in self.sound.index}
+            near = [f for f in self.sound.worded(vector, size * PICK_FROM + 50, server) if not out(f[0])]
+            lately = {row: when for row, when in played["last"].items() if at - when < chosen["fresh_days"] * 86400}
+            passed = {row for row, weight in played["skipped"].items() if weight >= SKIP_OUT}
+            # The listener's own among them: the ones they've played, the nearest the words first.
+            # Three times the size of them at most, so the ones played lately that a short pick falls back on (the
+            # longest unplayed first) are still songs near the words.
+            own = [row for row, _ in near if row in played["count"] and row not in passed and row not in taken][:size * 3]
+            # Livelier or calmer than the words alone, by what the listener is doing and the light they're in;
+            # sitting still in a dim room says nothing.
+            lean = MOVING.get(movement, 0.0) + ROOM.get(room, 0.0)
+            energy = min(1.0, max(0.0, 0.5 + lean)) if abs(lean) > 1e-9 else None
+            mood = 0.5 + SKY.get(weather, 0.0) + ROOM_MOOD.get(room, 0.0)
+            if sun and sun["light"] == "light" and part_of(hour) in BRIGHT_PARTS:
+                mood += SUN_UP
+            mood = min(1.0, max(0.0, mood)) if abs(mood - 0.5) > 1e-9 else None
+            far, miss = self._moment_fit(energy, mood)
+            rng = random.Random(int(hashlib.sha256(f"{user}|pick|{seed}".encode()).hexdigest()[:12], 16))
+            # Every song they've played is kept from the new ones, so "songs you know" is the share it says.
+            picked = self._fill(None, own, set(played["count"]) | passed, server, size, rng, taken=taken,
+                                familiar=chosen["familiar"] / 100, per_artist=chosen["per_artist"], out=out, lately=lately,
+                                far=far, miss=miss, near=near)
+            if len(picked) < size:  # too few new to them near the words: more of the ones they know, the nearest first
+                have, distance = {row for row, _ in picked}, dict(near)
+                rest = [(row, distance[row]) for row in own if row not in have and row not in lately]
+                picked += [(row, True) for row, _ in self.sound._pick(rest, size - len(picked), taken=have | taken,
+                                                                       per_artist=chosen["per_artist"], with_them=have)]
+            songs = [{"id": self.sound.ids[row], "title": self.sound.rows[row]["title"] or "",
+                      "artist": self.sound.rows[row]["artist"] or "", "album": self.sound.rows[row]["album"] or "",
+                      "own": mine} for row, mine in picked]
+        known = sum(1 for s in songs if s["own"])
+        late = any(row in lately for row, _ in picked)  # a short pick took some played lately after all: not said then
+        leans = [words for words in (MOVING_PICK.get(movement), ROOM_PICK.get(room), WEATHER_PICK.get(weather)) if words]
+        why = ("No song near these words is here yet." if not songs else
+               f"The nearest to the words, {known} of {len(songs)} that you know"
+               + (f", none you played in the last {chosen['fresh_days']} days" if lately and chosen["fresh_days"] and not late else "")
+               + (", leaning " + _and(leans) if leans else "") + ".")
+        _log.info("A pick for %s by words: %d songs (%d known) from the %d nearest", user or "nobody", len(songs), known, len(near))
+        return {"user": user, "at": at, "size": size, "seed": seed, "own": known, "why": why, "songs": songs}
 
     def _moment_fit(self, energy, mood):
         """How a song fits a moment that wants ``energy`` and ``mood`` (each 0 … 1 of the library's, or None when the

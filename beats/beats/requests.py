@@ -23,7 +23,7 @@ from . import log
 _log = log.get("requests")
 
 SLOW = 1.0  # seconds: a request slower than this is marked slow
-# These wait for the AI service, which takes a second or more at its best: slow from here on (1.7.3).
+# These wait for the AI service, which takes a second or more at its best: slow from here on (1.8.1).
 SLOW_AI = 5.0  # seconds
 AI_PATHS = ("/api/v1/plan", "/api/v1/blend-pick")
 SLOW_TIMES = 3  # a path slow this often in SLOW_WINDOW is warned about, once a window

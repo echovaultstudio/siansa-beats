@@ -449,6 +449,14 @@ class App:
         return {"listeners": self.mixes.listeners(), "parts": [{"key": key, "said": name, "hours": mixes_module.hours(key)}
                                                                for key, name, _, _ in mixes_module.PARTS], **answer}
 
+    def mix_pick(self, user, vector, tz=None, at=None, server=None, size=None, weather=None, movement=None, room=None,
+                 exclude=(), seed=None):
+        """A mix for a sound in words (``vector``), picked for ``user`` and the moment
+        (:meth:`beats.mixes.Mixes.pick`; the listener Listening shows first without one) from ``server``'s songs, on the
+        clock of ``tz`` (the one Listening last used without one)."""
+        return self.mixes.pick(user or self.default_listener(), vector, tz or self._listening_zone, at,
+                               self.only(server or self.servers.default_id), size, weather, movement, room, exclude, seed)
+
     def portal_for(self, user=None, tz=None, at=None, server=None, stretch=None, size=None):
         """``user``'s Portal (:meth:`beats.portal.Portal.make`; the listener Listening shows first without one) from
         ``server``'s songs, on the clock of ``tz`` (the one Listening last used without one). With ``"listeners"``:
@@ -603,7 +611,7 @@ class App:
         return server if self.servers.several() else None
 
     def ready_first(self):
-        """What an app asks for first after a start, worked out before it asks (1.7.3): each server's capabilities (their
+        """What an app asks for first after a start, worked out before it asks (1.8.1): each server's capabilities (their
         first ask counts the library, about two seconds on a big one) and the songs' vectors for the search by words
         (as long again)."""
         from . import api_v1
@@ -619,7 +627,7 @@ class App:
             _log.exception("Getting ready what the apps ask for first went wrong")
 
     def ready_search(self):
-        """Loads the text model behind the answer when it isn't there (1.7.3): a plan's search comes as soon as the AI
+        """Loads the text model behind the answer when it isn't there (1.8.1): a plan's search comes as soon as the AI
         has answered, and waited for the model then. The thread, or None when there's nothing to load."""
         if self.words.loaded or not self.words.available:
             return None

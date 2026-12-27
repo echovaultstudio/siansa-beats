@@ -215,7 +215,7 @@ class Thinking(unittest.TestCase):
             self.ai.complete("sys", "hi")
 
     def test_a_model_that_thought_for_its_whole_answer_gets_room_at_once_from_then_on(self):
-        """1.7.3: each naming of the mixes waited for a first answer that was only thinking, then for a second."""
+        """1.8.1: each naming of the mixes waited for a first answer that was only thinking, then for a second."""
         self.fake.reply = lambda body: {"choices": [{"message": {"content": "ready" if body["max_tokens"] >= A.ROOM_AFTER_THINKING else None,
                                                                  "reasoning_content": "Hm"}}]}
         self.ai.save(on=True, provider="OTHER", address="http://lm.local:1234/v1", model="thinker")

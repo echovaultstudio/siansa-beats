@@ -70,7 +70,7 @@ class RequestLogTest(unittest.TestCase):
         self.assertEqual(["GET /api/v1/capabilities was slow 3 times in the last 5 minutes (1.1 to 2.6 s)"], warns)
 
     def test_a_path_that_waits_for_the_ai_is_slow_later(self):
-        """1.7.3: the AI alone takes more than a second, so every plan was slow."""
+        """1.8.1: the AI alone takes more than a second, so every plan was slow."""
         lines = self.said(*[lambda s=s: self.log.seen("POST", "/api/v1/plan?server=main", 200, s) for s in (1.1, 1.3, 4.9)])
         self.assertFalse([m for level, m in lines if level == "WARNING" or "slow" in m])
         lines = self.said(*[lambda: self.log.seen("POST", "/api/v1/plan?server=main", 200, 6.0) for _ in range(3)])

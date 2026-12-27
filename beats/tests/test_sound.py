@@ -2,6 +2,7 @@
 app can ask Siansa Beats the same things. The vectors here are made up: songs of a "style" point the same way."""
 
 import base64
+import json
 import os
 import sys
 import threading
@@ -531,7 +532,7 @@ class AnswersTest(Service):
         self.assertIn("gated", got["t140"])
 
     def test_what_the_apps_ask_for_first_is_ready_before_they_ask(self):
-        """1.7.3: the first capabilities after a start counted the library, and the first search read every vector."""
+        """1.8.1: the first capabilities after a start counted the library, and the first search read every vector."""
         self.words = FakeWords()
         self.start()
         self.call("/api/libraries", "POST", {"ids": ["1"]})
@@ -553,7 +554,7 @@ class AnswersTest(Service):
             self.app.ready_first()
 
     def test_a_plan_loads_the_text_model_for_the_search_that_follows(self):
-        """1.7.3: it's loaded while the AI answers, not after it."""
+        """1.8.1: it's loaded while the AI answers, not after it."""
         self.words = FakeWords()
         self.start()
         loaded = threading.Event()
@@ -608,6 +609,43 @@ class AnswersTest(Service):
         self.assertEqual(e.exception.code, 400)
         self.assertEqual(self.call(f"{am}/api/clap/concepts")["categories"][0]["terms"][0]["term"], "deep")
         self.assertEqual(self.call("/api/status")["sound"]["text_model"]["available"], True)
+
+    def test_a_mix_is_picked_for_a_sound_in_words(self):
+        """1.8: the songs nearest the words, picked as a mix is for the listener and the moment
+        (``POST /api/v1/mixes/pick``; the pick itself is tests/test_mix_pick.py's)."""
+        self.words = FakeWords()
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        ask = {"user": "max", "tz": "Europe/Helsinki", "query": "something deep", "size": 2}
+        self.assertFalse(self.call("/api/v1/capabilities")["features"]["mixes"]["pick"])  # nothing heard yet
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/v1/mixes/pick", "POST", ask)
+        self.assertEqual(e.exception.code, 503)
+        self.assertIn("search by words", json.loads(e.exception.read())["error"])
+
+        self.heard()
+        self.assertTrue(self.call("/api/v1/capabilities")["features"]["mixes"]["pick"])
+        self.assertIn("/api/v1/mixes/pick", self.call("/api/v1/openapi.json")["paths"])
+        got = self.call("/api/v1/mixes/pick", "POST", {**ask, "seed": 5})
+        self.assertEqual((got["schema_version"], got["query"], got["user"], got["size"], got["seed"]), (1, "something deep", "max", 2, 5))
+        self.assertEqual(got["songs"][0], {"id": "t122", "title": "Deep", "artist": "House Test", "album": "Test", "own": False})
+        self.assertEqual((len(got["songs"]), got["own"]), (2, 0))
+        self.assertEqual(got["why"], "The nearest to the words, 0 of 2 that you know.")
+        self.assertEqual(self.call("/api/v1/mixes/pick", "POST", {**ask, "seed": 5})["songs"], got["songs"])
+        # Songs another mix has are left out, by the ids the app knows them by.
+        self.assertNotIn("t122", [s["id"] for s in self.call("/api/v1/mixes/pick", "POST", {**ask, "exclude": ["t122", "nope"]})["songs"]])
+        # Steered as the search is; the moment's words are the ones the mixes take.
+        steered = self.call("/api/v1/mixes/pick", "POST", {**ask, "size": 1, "movement": "running", "room": "bright", "weather": "clear",
+                                                            "steering": [{"term": "waltz", "direction": "more"}, {"term": "bagpipes"}]})
+        self.assertEqual([s["id"] for s in steered["songs"]], ["t96w"])
+        self.assertEqual(steered["steering"], [{"term": "waltz", "weight": 3.0, "direction": "more"}])
+        self.assertEqual(steered["steering_warnings"], ['"bagpipes" is not a validated concept for this library'])
+        for wrong in ({"query": "  "}, {"movement": "flying"}, {"room": "pink"}, {"weather": "frogs"}, {"size": "many"},
+                      {"seed": 1.5}, {"exclude": "t122"}, {"steering": [{"term": "bagpipes"}]}):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.call("/api/v1/mixes/pick", "POST", {**ask, **wrong})
+            self.assertEqual(e.exception.code, 400, wrong)
 
     def test_new_songs_are_heard_here(self):
         """0.27: Siansa Beats hears each song's sound itself while it analyses it; what can't be heard is kept and

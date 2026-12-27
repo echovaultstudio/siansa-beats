@@ -343,12 +343,26 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
-**Quicker after a restart (1.7.3).** The app's first check of Siansa Beats after a restart waited while the library was
+**Quicker after a restart (1.8.1).** The app's first check of Siansa Beats after a restart waited while the library was
 counted, and the first search by words while every song's vector was read: two seconds or so each on a big library. Both
 are done as Siansa Beats starts now. The text model is loaded while the AI plans a vibe, not once it has answered, so
 that search is quicker after a while without one too. An AI model that thinks for its whole first answer is given room
 for both at once from then on, so names for mixes don't take two asks each time. And a plan, which waits for the AI, is
 called slow from five seconds, not one.
+
+**A mix picked for a sound in words (1.8.0).** An app can now describe a sound and have Siansa Beats pick the mix for
+it: `POST /api/v1/mixes/pick` with the words (`query`, and `steering` as the search by words takes it), how many songs
+(`size`; your "Songs in a mix" without it) and the moment as the app reads it (`weather`, `movement`, `room`). The
+songs it picks from are the ones nearest the words, and the pick among them is made as your mixes are, by your own Mix
+settings: genres and artists you left out stay out, songs you played in your "leave out" days and songs you skipped
+lately wait, "songs by one artist" holds, and "songs you know" decides how many are ones you've played, the rest new to
+you. Siansa Beats knows your listening from every device, so the pick does too. The moment leans it as it does the
+mixes of now: livelier for a run, calmer in a dark room, darker for rain, brighter under a clear sky, among the songs
+near the words. The hour itself doesn't lean it, since the words already say what the hour wants. `exclude` leaves
+songs out (another mix has them), and `seed` gives another pick for another number and the same pick for the same one.
+Each song says whether it's one you know (`own`), and `why` says in a line what the pick went by. It needs the search
+by words (`features.mixes.pick` in the capabilities says whether it's there); without it the answer is 503 with the
+reason. The Siansa app will use it for Today's mix.
 
 **Every mix has its cover (1.7.2).** A mix still shown on Home could lose its cover: Siansa Beats took it for kept
 when it wasn't any more, and answered that its cover was not found until it was restarted or made new mixes. For now's
@@ -1497,6 +1511,7 @@ What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/ope
 | `POST /api/v1/sound/yours` | `{"n"}`: songs near what this server's user has played most (or near `ids`, when given). |
 | `POST /api/v1/sound/search` | `{"query", "limit", "steering": [{"term", "direction": "more" or "less", "weight"}]}`: the songs that sound like the description (0.26), each with its `similarity`; `steering_warnings` names terms that aren't concepts. |
 | `GET /api/v1/sound/concepts` | The concepts a search can be steered by, in their groups. |
+| `POST /api/v1/mixes/pick` | `{"user", "tz", "query", "steering", "size", "weather", "movement", "room", "exclude", "seed"}`: a mix for a sound in words (1.8), the songs nearest the words picked as the listener's mixes are (their Mix settings, plays and skips) and leaned by the moment; each song says `own`, and `why` says what the pick went by. 503 without the search by words. |
 | `GET /api/v1/sound/songs?ids=` | Up to 500 songs' tempo (Beat This!'s, `tempo_source`: `beat_this`), key, moods, genres and energy, without the vectors. `energy_source` says where the energy is from (`beats`, `converted`: the same scale; `audiomuse`: kept from before 0.43, as it was). `arousal` (0.35) is how energetic the song is to a listener, the one to order songs by. |
 | `POST /api/v1/bad-blends` | A song change marked as bad in the app. |
 | `GET /api/v1/discover?user=&tz=` | A listener's Discover (0.91): `seeds`, `artists`, `releases` and `missing`, each with the `servers` its artists are on; `made` and `working`. Worked out once a night; the first ask starts it. |

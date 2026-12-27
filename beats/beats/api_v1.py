@@ -22,6 +22,8 @@ that would break that is v2, next to v1. The full description is ``openapi.json`
     GET  /api/v1/similar/artists?track_id=|artist= artists that sound like that one (asked of AudioMuse-AI)
     GET  /api/v1/mixes/settings?user=  what goes into a listener's mixes, each setting described (0.56)
     POST /api/v1/mixes/settings        {"user", "settings": {name: value}}: changes the ones named
+    POST /api/v1/mixes/pick            {"user", "tz", "query", "steering", "size", "weather", "movement", "room", "exclude",
+                                       "seed"}: a mix for a sound in words, picked for the listener and the moment (1.8)
     POST /api/v1/plan                  {"brief"}: a playlist's title, sound search, line and steering, by the AI set up here (0.57)
     POST /api/v1/meet                  {"from", "to"}: how each song's end meets each one's start, by fingerprint (0.78)
     POST /api/v1/blend-pick            {"options", "facts"}: which of the app's DJ blends that fit about as well, by the AI (0.76)
@@ -128,7 +130,10 @@ def capabilities(app, server=None):
             # 0.54: named by an AI when one is set up on the page ("named" on each mix), and made ahead.
             "mixes": {"available": bool(sound["sound"]), "listeners": len(app.mixes.listeners()), "ai_names": app.ai.ready,
                       "ahead": True, "keep_days": app.mixes.keep_days(), "about": True, "settings": True,
-                      "covers": True},  # 0.85: each mix says its "cover", a picture drawn here  # 0.55: about, key, /mixes/kept
+                      "covers": True,  # 0.85: each mix says its "cover", a picture drawn here  # 0.55: about, key, /mixes/kept
+                      # A mix for a sound in words, picked for the listener and the moment (1.8): POST /api/v1/mixes/pick.
+                      # It needs the search by words: the songs' vectors for it and the text model.
+                      "pick": bool(sound["sound"]) and bool(sound["words"]) and app.words.available},
             # The Portal (1.3): a stretch of a listener's listening as sides, where it's heading, then and now, forgotten
             # favourites, the times of the week, the charts and a map (GET /api/v1/portal). Made from the songs' sound.
             "portal": {"available": bool(sound["sound"]), "ranges": list(portal_ranges())},
@@ -462,6 +467,8 @@ def post(handler, path, body, server=None):
             return handler._error(HTTPStatus.BAD_REQUEST, "name needed") or True
         handler.app.discover.hide(body.get("user") or handler.app.default_listener(), name)
         return handler._json({"schema_version": SCHEMA_VERSION, "hidden": name}) or True
+    if path == "/api/v1/mixes/pick":  # a mix for a sound in words, picked for the listener and the moment (1.8)
+        return mix_pick(handler, body, server)
     if path == "/api/v1/mixes/again":  # {"user", "tz"}: their mixes made again now, picked anew (0.60.4)
         return handler._json({"schema_version": SCHEMA_VERSION, **handler.app.mixes_again(body.get("user"), body.get("tz"))}) or True
     if path == "/api/v1/loves":  # a heart from the app: on to Last.fm for a listener who sends listens on
@@ -677,6 +684,62 @@ def sound_get(handler, path, arg, server):
     except Unknown as e:
         return handler._error(HTTPStatus.NOT_FOUND, str(e)) or True
     return False
+
+
+def mix_pick(handler, body, server):
+    """``POST /api/v1/mixes/pick``: the songs nearest ``query`` (with ``steering``, as the search by words takes them),
+    picked as a mix is for the listener and the moment (:meth:`beats.mixes.Mixes.pick`). ``exclude`` and the answer's
+    songs are in the asking server's ids."""
+    from . import mixes as mixes_module
+    from .words import NotThere
+
+    app = handler.app
+    query = body.get("query")
+    if not isinstance(query, str) or not query.strip():
+        return handler._error(HTTPStatus.BAD_REQUEST, 'Missing "query" in request body') or True
+
+    def whole(name):
+        value = body.get(name)
+        if value is None or value == "":
+            return None
+        if isinstance(value, bool) or (isinstance(value, float) and value != int(value)):
+            raise ValueError(name)
+        return int(value)
+    try:
+        size, seed, at = whole("size"), whole("seed"), whole("at")
+    except (TypeError, ValueError):
+        return handler._error(HTTPStatus.BAD_REQUEST, "size, seed and at (seconds since 1970) are whole numbers") or True
+    weather, movement, room = body.get("weather") or None, body.get("movement") or None, body.get("room") or None
+    if weather and weather not in mixes_module.WEATHER:
+        return handler._error(HTTPStatus.BAD_REQUEST, "weather: " + ", ".join(mixes_module.WEATHER)) or True
+    if (movement and movement not in mixes_module.MOVING) or (room and room not in mixes_module.ROOM):
+        return handler._error(HTTPStatus.BAD_REQUEST, "movement: " + ", ".join(mixes_module.MOVING) + "; room: " + ", ".join(mixes_module.ROOM)) or True
+    exclude = body.get("exclude") or []
+    if not isinstance(exclude, list):
+        return handler._error(HTTPStatus.BAD_REQUEST, "exclude is a list of song ids") or True
+    if not app.sound.word_count():
+        return handler._error(HTTPStatus.SERVICE_UNAVAILABLE,
+                              "No song has the vector the search by words needs yet: they're made as the "
+                              "songs are heard (Overview shows how far that is)") or True
+    steering, warnings = app.words.terms(body.get("steering"))
+    if body.get("steering") and not steering and warnings:
+        return handler._error(HTTPStatus.BAD_REQUEST, warnings[0]) or True
+    try:
+        vector = app.words.steer(app.words.embed(query.strip()), steering)
+    except NotThere as e:
+        return handler._error(HTTPStatus.SERVICE_UNAVAILABLE, str(e)) or True
+    left_out = list(app.store.resolve([str(i) for i in exclude], server).values())
+    made = app.mix_pick(body.get("user"), vector, body.get("tz") or None, at, server, size, weather, movement, room, left_out, seed)
+    # Each song by the id of the server the app plays from; a song that server hasn't is left out.
+    ids = app.store.item_ids([s["id"] for s in made["songs"]], server or app.servers.default_id)
+    made["songs"] = [{**s, "id": ids[s["id"]]} for s in made["songs"] if s["id"] in ids]
+    made["own"] = sum(1 for s in made["songs"] if s["own"])
+    answer = {"schema_version": SCHEMA_VERSION, "query": query.strip(), **made}
+    if steering:
+        answer["steering"] = steering
+    if warnings:
+        answer["steering_warnings"] = warnings
+    return handler._json(answer) or True
 
 
 def sound_post(handler, path, body, server):
