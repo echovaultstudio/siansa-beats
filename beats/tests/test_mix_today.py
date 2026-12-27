@@ -20,6 +20,9 @@ class ItsTitle(unittest.TestCase):
         # A dark evening is what evenings are; sitting still and an unknown word say nothing.
         self.assertEqual(M.today_title("evening", 19, 6, light="dark", weather="frogs", movement="still"), "Sunday evening")
 
+    def test_another_pick_says_how_it_sounds(self):
+        self.assertEqual(M.today_title("evening", 19, 6, weather="rain", movement="walking", sound="Smoky"), "Smoky Sunday evening walk")
+
     def test_after_midnight_its_still_the_night_before(self):
         self.assertEqual(M.today_title("night", 23, 5), "Saturday night")
         self.assertEqual(M.today_title("night", 1, 6), "Saturday night")
@@ -80,6 +83,22 @@ class TodaysMix(Library):
         self.assertEqual(self.ids(self.today()), self.ids(self.today()))
         self.assertEqual(self.ids(self.today(seed=4)), self.ids(self.today(seed=4)))
         self.assertNotEqual(self.ids(self.today(seed=4)), self.ids(self.today(seed=5)))
+
+    def test_another_pick_has_another_title_and_it_fits_its_sound(self):
+        self.play_everything()
+        self.assertEqual(self.today()["title"], "Dark Tuesday early morning")
+        words = [w for row in M.MORE_NAMES for cell in row for w in cell]
+        titles = [self.today(seed=seed)["title"] for seed in range(12)]
+        for before, after in zip(titles, titles[1:]):
+            self.assertNotEqual(before, after, titles)
+        for title in titles:
+            self.assertRegex(title, f"^({'|'.join(words)}) Tuesday early morning$")
+        # The day's own keeps its title, whatever was asked for in between.
+        self.assertEqual(self.today()["title"], "Dark Tuesday early morning")
+
+    def test_a_pick_whose_energy_isnt_known_keeps_the_moments_title(self):
+        self.assertIsNone(self.mixes._sound_word("max", {"energy": None, "mood": None}, None))
+        self.assertIsNone(self.mixes._sound_word("max", None, None))
 
     def test_what_you_left_out_skipped_or_played_lately_stays_out(self):
         self.play_everything()

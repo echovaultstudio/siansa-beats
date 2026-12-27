@@ -207,11 +207,12 @@ def moment_words(part, weekday, month, light=None, weather=None, south=False, mo
     return words
 
 
-def today_title(part, hour, weekday, light=None, weather=None, movement=None):
+def today_title(part, hour, weekday, light=None, weather=None, movement=None, sound=None):
     """Today's mix's title (1.8), from the moment it's made for: "Rainy Sunday evening", "Dark Monday morning", "Friday
-    afternoon run". After midnight it's still the night of the day before."""
+    afternoon run". After midnight it's still the night of the day before. ``sound`` is a word for how the mix sounds, in
+    place of the weather's or the light's: another pick for the same moment (1.8.2), "Smoky Sunday evening"."""
     day = WEEKDAYS[(weekday - 1) % 7 if part == "night" and hour < 12 else weekday]
-    first = WEATHER.get(weather) or ("Dark" if light == "dark" and part in ("early", "morning", "afternoon") else None)
+    first = sound or WEATHER.get(weather) or ("Dark" if light == "dark" and part in ("early", "morning", "afternoon") else None)
     when = {"early": "early morning"}.get(part, part)
     return " ".join(word for word in (first, day, when, MOVING_TITLE.get(movement)) if word)
 
@@ -431,6 +432,7 @@ class Mixes:
         self._kept = {}  # what was asked -> its answer, while nothing it's made from changed
         self._names = {}  # (listener, day, mix id, its songs) -> the AI's name for it
         self._weather = {}  # listener -> the last weather word the app said (0.61.3)
+        self._today_word = {}  # listener -> the sound word in the title of their last other pick of Today's mix (1.8.2)
         self._moment = {}  # listener -> (movement, room, when the app said them) (1.7)
         # Made again by hand (0.60.4: a button to make the mixes again after changing how they're made):
         # listener -> (the day, how many times), so the same day's mixes are picked anew; a new day starts afresh.
@@ -1243,6 +1245,15 @@ class Mixes:
         return {"energy": energy, "mood": mood, "genres": genres, "sure": sure, "tags": tags,
                 "artists": [name for name, _ in sorted(artists.items(), key=lambda kv: (-kv[1], kv[0]))][:3]}
 
+    def _sound_word(self, user, like, rng):
+        """A word for how a mix of ``like`` sounds, for the title of another pick of Today's mix (1.8.2); never the one
+        ``user``'s last had. None when its energy isn't known."""
+        if like is None or like["energy"] is None:
+            return None
+        words = [w for w in _sound_words(like) if w != self._today_word.get(user)]
+        self._today_word[user] = word = rng.choice(words)
+        return word
+
     @staticmethod
     def _name(like, taken, used=None, moment=None, turn=0):
         """A mix's name: never one of ``taken``, its first word none of ``used`` (the page's other names') where it
@@ -1251,13 +1262,8 @@ class Mixes:
         sound ("Smoky Alternative Rock"); never from who's in it."""
         used = used if used is not None else set()
 
-        def band(share):
-            return 0 if share < LOW else 2 if share > HIGH else 1
-
         genre = (like["genres"] or [None])[0] if like.get("sure", 1.0) >= NAMED_FOR else None
-        sound = []
-        if like["energy"] is not None:
-            sound = list(MORE_NAMES[band(like["energy"])][1 if like["mood"] is None else band(like["mood"])])
+        sound = _sound_words(like)
         # Never who's in it (0.61.2).
         ways = ["moment", "sound"] if moment else ["sound"]
         ways = ways[turn % len(ways):] + ways[:turn % len(ways)]
@@ -1446,8 +1452,10 @@ class Mixes:
         those is of one: the :data:`TODAY_KINDS` that suit the hour, the light and the moment best (:meth:`_kinds`), a
         few songs of each in turns. The listener's own settings hold as in any mix. ``title`` says the moment, ``about``
         what's in it. ``exclude`` (song ids) are left out; ``seed`` gives another pick for another number and the same
-        for the same one (the day's and its part's without)."""
+        for the same one (the day's and its part's without). Another pick's title says how it sounds too (1.8.2), so
+        two made for one moment aren't called the same."""
         user = self.listens.who(user)
+        another = seed is not None
         at = int(at if at is not None else self.now())
         local = self.listens._local(tz)
         _, _, _, hour, weekday, ordinal = local(at)
@@ -1508,6 +1516,7 @@ class Mixes:
         about = " ".join(x for x in (feel, _and(genres) or "music") if x) if songs else ""
         leans = [words for words in (MOVING_PICK.get(movement), ROOM_PICK.get(room), WEATHER_PICK.get(weather)) if words]
         fresh = lately and not any(row in lately for row, _ in picked)
+        sound = self._sound_word(user, like, rng) if another else None
         why = ("Too few songs' sound is known yet to make a mix (Overview shows how far that is)." if not songs else
                based + f" {known} of {len(songs)} are songs you know"
                + (f", none you played in the last {chosen['fresh_days']} days" if fresh else "")
@@ -1515,7 +1524,7 @@ class Mixes:
         _log.info("Today's mix for %s, %s on %s: %d songs (%d known) from %d kinds, made from %s", user or "nobody", said(part),
                   days, len(songs), known, len(kinds), basis)
         return {"user": user, "at": at, "part": part, "size": size, "seed": seed, "own": known,
-                "title": today_title(part, hour, weekday, sun and sun["light"], weather, movement),
+                "title": today_title(part, hour, weekday, sun and sun["light"], weather, movement, sound),
                 "about": about[:1].upper() + about[1:], "why": why, "songs": songs}
 
     def _moment_fit(self, energy, mood):
@@ -1844,6 +1853,13 @@ def _about(like):
     tag = next((t.lower() for t in like["tags"] if t in ("Mostly instrumental", "Sung")), None)
     words = f"{feel} {genre}" if feel else genre[:1].upper() + genre[1:]
     return words + (f", {tag}" if tag else "")
+
+
+def _sound_words(like):
+    """The words of :data:`MORE_NAMES` for a mix's energy and mood; none when its energy isn't known."""
+    def band(share):
+        return 0 if share < LOW else 2 if share > HIGH else 1
+    return [] if like["energy"] is None else list(MORE_NAMES[band(like["energy"])][1 if like["mood"] is None else band(like["mood"])])
 
 
 def _word(share, words):

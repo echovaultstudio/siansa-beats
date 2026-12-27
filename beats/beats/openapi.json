@@ -2356,7 +2356,7 @@
         "responses": {
           "200": {"description": "The pick", "content": {"application/json": {"schema": {"type": "object", "properties": {
             "schema_version": {"type": "integer"}, "query": {"type": "string", "description": "Not in Today's mix"}, "user": {"type": "string"},
-            "title": {"type": "string", "description": "Today's mix only: its title, from the moment (\"Rainy Sunday evening\")"},
+            "title": {"type": "string", "description": "Today's mix only: its title, from the moment (\"Rainy Sunday evening\"); with a seed, from how it sounds too (\"Smoky Sunday evening\")"},
             "about": {"type": "string", "description": "Today's mix only: what's in it, in a line"},
             "part": {"type": "string", "enum": ["early", "morning", "afternoon", "evening", "night"], "description": "Today's mix only: the part of the day it's for"},
             "at": {"type": "integer"}, "size": {"type": "integer"}, "seed": {"type": "integer"},

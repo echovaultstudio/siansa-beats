@@ -369,8 +369,10 @@ needs no vibe for it. Siansa Beats chooses the sound itself: from what you play 
 weekdays, as For now does), it takes the three kinds of music that suit the hour, the light outside and the moment best,
 and mixes a few songs of each, where every For now mix is of one kind. Your Mix settings hold as in any mix. The answer
 has a `title` from the moment ("Rainy Sunday evening", "Friday afternoon run"), a line on what's in it (`about`), `why`
-it was picked and the `part` of the day it's for. It needs only the songs' sound, not the search by words
-(`features.mixes.today` in the capabilities); 503 with the reason while too little of that is known.
+it was picked and the `part` of the day it's for. Another pick for the same moment (a `seed`, as the app's refresh
+sends) is titled by how it sounds, "Smoky Sunday evening", never with the word of the one before (1.8.2). It needs only
+the songs' sound, not the search by words (`features.mixes.today` in the capabilities); 503 with the reason while too
+little of that is known.
 
 **Every mix has its cover (1.7.2).** A mix still shown on Home could lose its cover: Siansa Beats took it for kept
 when it wasn't any more, and answered that its cover was not found until it was restarted or made new mixes. For now's
