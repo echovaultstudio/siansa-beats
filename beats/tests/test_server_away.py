@@ -144,8 +144,8 @@ class AwayTest(unittest.TestCase):
         for _ in range(4):  # a short restart doesn't end it
             finder.turn(), finder.turn()
         self.assertTrue(finder.alone)
-        for _ in range(4):
-            finder.turn(), finder.turn()
+        finder._away_since -= 300
+        finder.turn(), finder.turn()
         self.assertEqual((finder.alone, ended), (False, [1]))
         self.assertEqual(w.store.without_vocals(1, limit=5), ["a"], "still to be found")
 
