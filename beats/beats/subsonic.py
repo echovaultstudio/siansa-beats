@@ -36,6 +36,10 @@ class ServerError(Exception):
     """A music server answered with an error, or couldn't be reached."""
 
 
+class ServerAway(ServerError):
+    """No server that has the song answers now: nothing is wrong with the song, and it's asked for again later."""
+
+
 SubsonicError = ServerError  # its name until 0.23, when Emby and Jellyfin came
 
 # A song's file is never bigger than this (0.40): a stream that doesn't end, or a server sending something else,
@@ -417,7 +421,7 @@ class Subsonic:
             with urllib.request.urlopen(self.address("stream", id=song_id, format="raw"), timeout=self.timeout) as r, \
                     open(path, "wb") as out:
                 kind = r.headers.get("Content-Type", "")
-                if "json" in kind or "xml" in kind:
+                if "json" in kind or "xml" in kind or "html" in kind:  # html: a proxy's page in front of it
                     said = r.read(300).decode(errors="replace")
                     _log.warning("stream %s: Navidrome sent %s instead of the file: %s", song_id, kind, said)
                     raise SubsonicError(f"stream: {said}")

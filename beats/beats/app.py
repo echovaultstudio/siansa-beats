@@ -138,7 +138,7 @@ class App:
         self.vocals = Vocals(self.store, Separator(config.models_dir, config.device, config.threads), self.worker.download,
                              self.vocal_grid, lambda ids: {k: v["voice"] for k, v in self.traits.of(ids).items()},
                              # Only vocals (0.60.2): the rest is paused, and only a song still being worked on waits.
-                             lambda: self.worker.busy() or (not self.vocals.alone and (self.store.has_queued()
+                             lambda: self.worker.busy() or (not self.vocals.alone and (self.worker.queue_waits()
                                                                                        or self.worker.paused)),
                              config.data_dir, voice_known=lambda: self.traits.available)
         self.vocals.done_alone = lambda: self.worker.pause(False)

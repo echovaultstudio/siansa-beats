@@ -36,7 +36,7 @@ from . import loudness
 from . import memory
 from .servers import MAIN, folders_key
 from .store import TASKS
-from .subsonic import ServerError, SubsonicError
+from .subsonic import ServerAway, ServerError, SubsonicError
 
 _log = log.get("worker")
 
@@ -95,6 +95,8 @@ def measure_sound(path, samples, rate):
 
 
 class Worker:
+    AWAY_SECONDS = 60.0  # a server that didn't answer is left alone this long
+    TROUBLE_SECONDS = 30.0  # rested after a job of the worker's broke off (a full disk, a locked database), before it goes on
     MEASURE_IDLE_SECONDS = 60.0  # between looks for songs to measure, when there were none
     def __init__(self, store, navidrome, tracker, decode, data_dir, model_name, measure=None, style=None,
                  sound=None, hearer=None, fingerprinter=None):
@@ -130,6 +132,8 @@ class Worker:
             self.decode_takes_rate = len(inspect.signature(decode).parameters) >= 2
         except (TypeError, ValueError):
             self.decode_takes_rate = False
+        self._away = {}  # server id: until when (time.monotonic()) it's left alone, since it didn't answer
+        self._away_said = set()  # the servers the activity says are away
         self.data_dir = data_dir
         self.model_name = model_name
         self.paused = False
@@ -157,9 +161,20 @@ class Worker:
             for target, name in ((self._prepare_loop, "beats-prepare"), (self._run, "beats-model"),
                                  (self._library_loop, "beats-library"), (self._style_loop, "beats-style"),
                                  (self._catch_up_loop, "beats-catch-up")):
-                thread = threading.Thread(target=target, name=name, daemon=True)
+                thread = threading.Thread(target=self._keep_going, args=(target,), name=name, daemon=True)
                 thread.start()
                 self._threads.append(thread)
+
+    def _keep_going(self, loop):
+        """Runs ``loop`` until the service stops: when something it didn't expect ends it, it's logged and the loop
+        starts again after a rest, where its thread was gone until the next restart."""
+        while not self._stop.is_set():
+            try:
+                return loop()
+            except Exception:  # noqa: BLE001 - whatever it was, the work goes on
+                _log.exception("The thread %s broke off; it goes on in %d seconds", threading.current_thread().name,
+                               self.TROUBLE_SECONDS)
+                self._stop.wait(self.TROUBLE_SECONDS)
 
     def stop(self):
         self._stop.set()
@@ -192,14 +207,65 @@ class Worker:
         return self.servers.client()
 
     def download(self, song_id, path):
-        """The song's original file from the server it came from, or another that has it: its size in bytes."""
-        problem = None
-        for server, item_id in self.store.where(song_id) or [(MAIN, song_id)]:
+        """The song's original file from the server it came from, or another that has it: its size in bytes. Raises
+        :class:`ServerAway` when none of them answers at all, so a server's restart isn't taken for songs that can't be
+        read (thousands of them failed for good while it was away)."""
+        problem, places = None, self.store.where(song_id) or [(MAIN, song_id)]
+        away = self.away()
+        for server, item_id in places:
+            if server in away:
+                continue
             try:
-                return self.servers.client(server).download(item_id, path)
+                size = self.servers.client(server).download(item_id, path)
             except ServerError as e:
                 problem = problem or e
-        raise problem
+                continue
+            self._back(server)
+            return size
+        if any([server not in away and self._answers(server) for server, _ in places]):
+            raise problem
+        raise ServerAway(str(problem) if problem else "the music server doesn't answer")
+
+    def away(self):
+        """The ids of the servers that didn't answer a moment ago."""
+        now = time.monotonic()
+        return [server for server, until in list(self._away.items()) if until > now]
+
+    def queue_waits(self):
+        """Whether a song waits for its beats that can be had now."""
+        return self.store.has_queued(self.away())
+
+    def _within_reach(self, song_ids, most=20):
+        """The first ``most`` of ``song_ids`` that a server not away has: all of them while every server answers."""
+        away = self.away()
+        if not away:
+            return song_ids[:most]
+        found = []
+        for song_id in song_ids:
+            if any(server not in away for server, _ in self.store.where(song_id) or [(MAIN, song_id)]):
+                found.append(song_id)
+                if len(found) == most:
+                    break
+        return found
+
+    def _answers(self, server):
+        """Whether ``server`` answers and takes the login; when not, it's left alone for a while, which is said once."""
+        try:
+            self.servers.client(server).ping()
+            return True
+        except ServerError as e:
+            self._away[server] = time.monotonic() + self.AWAY_SECONDS
+            if server not in self._away_said:
+                self._away_said.add(server)
+                self.store.event(f"{(self.servers.get(server) or {}).get('name', server)} doesn't answer ({e}): its songs "
+                                 "wait, and carry on once it does", "warn")
+            return False
+
+    def _back(self, server):
+        if server in self._away_said:
+            self._away_said.discard(server)
+            self._away.pop(server, None)
+            self.store.event(f"{(self.servers.get(server) or {}).get('name', server)} answers again: carrying on")
 
     def chosen(self, server=None):
         """The ids of ``server``'s libraries to analyse (kept across restarts): none until some are chosen."""
@@ -600,9 +666,9 @@ class Worker:
         while not self._stop.wait(2.0):
             if self.style is None or not self.style.available or self.paused or self.held:
                 continue
-            if self.current or self.preparing or self.store.has_queued():
+            if self.current or self.preparing or self.queue_waits():
                 continue  # new songs first: they get their styles on the way
-            waiting = self.store.songs_without_style(limit=20)
+            waiting = self._within_reach(self.store.songs_without_style(limit=2000 if self.away() else 20))
             if not waiting:
                 if done_since_report:
                     self.compare_with_tags()
@@ -636,7 +702,7 @@ class Worker:
 
             ahead()
             while fetched:
-                if self._stop.is_set() or self.paused or self.held or self.store.has_queued():
+                if self._stop.is_set() or self.paused or self.held or self.queue_waits():
                     for f in fetched:  # what's already fetched is let go: its file is removed in _style_pass
                         f.cancel()
                     for f in fetched:
@@ -677,6 +743,8 @@ class Worker:
         heard = []
         try:
             for got in group:
+                if isinstance(got.get("error"), ServerAway):  # nothing wrong with the song: heard once the server's back
+                    continue
                 if "error" in got:  # marked, so it isn't tried again and again
                     e, song = got["error"], got["song"]
                     _log.warning("%s – %s: couldn't get its sound for its style: %s", song.get("artist"), song.get("title"), e)
@@ -783,9 +851,11 @@ class Worker:
         it."""
         while not self._stop.wait(3.0):
             if (self.paused or self.held or self.current or self.preparing or self.styling or self.regridding
-                    or self.store.has_queued()):
+                    or self.queue_waits()):
                 continue
-            waiting = self._lacking()
+            waiting = self._lacking(2000 if self.away() else 20)
+            reach = set(self._within_reach([song_id for song_id, _ in waiting]))
+            waiting = [w for w in waiting if w[0] in reach]
             if not waiting:
                 self._stop.wait(self._catch_up_idle())
                 continue
@@ -794,7 +864,7 @@ class Worker:
             try:
                 for i, (song_id, lacks) in enumerate(waiting):
                     if (self._stop.is_set() or self.paused or self.held or self.styling or self.regridding
-                            or self.store.has_queued()):
+                            or self.queue_waits()):
                         break
                     fetched = ahead.result() if ahead is not None else None
                     ahead = self._fetch_ahead(waiting[i + 1][0], for_map="map" in waiting[i + 1][1]) if i + 1 < len(waiting) else None
@@ -826,7 +896,9 @@ class Worker:
                 os.close(fd)
                 try:
                     self.download(song_id, path)
-                except Exception as e:  # the server away, a file gone
+                except ServerAway:  # it still lacks what it lacked: made once the server is back
+                    return
+                except Exception as e:  # a file gone
                     why = str(e) or e.__class__.__name__
                     _log.warning("%s – %s: couldn't get the song for its %s: %s", song.get("artist"), song.get("title"),
                                  ", ".join(sorted(lacks)), e)
@@ -972,7 +1044,7 @@ class Worker:
                               memory.said(memory.rss_mb()), memory.said(memory.limit_mb()))
                 self._wake.wait(timeout=1.0)
                 continue
-            song_id = None if self.paused or self.held else self.store.claim_next()
+            song_id = None if self.paused or self.held else self.store.claim_next(self.away())
             if song_id is not None:
                 _log.debug("Next song: %s", song_id)
             if song_id is None:
@@ -1053,6 +1125,10 @@ class Worker:
             self._step(holder, song_id, "ready")
             return {"song": song, "samples": samples, "levels": levels, "size": size,
                     "download_seconds": download_seconds, "decode_seconds": decode_seconds}
+        except ServerAway:  # back in the queue, where it was
+            self.preparing = None
+            self.store.set_state(song_id, "queued")
+            return None
         except Exception as e:  # one song failing never stops the queue
             self.preparing = None
             self._failed(song, e)

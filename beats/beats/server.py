@@ -564,6 +564,8 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 app.store.event(f"Removed {gone} listens of {body['user'] or 'the listener'} ({body['source']})")
                 return self._json({"removed": gone})
             if path == "/api/access/password":
+                if not self._signed_in_here():  # an app's or a device's key can't change who gets in
+                    return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to change its password")
                 try:
                     app.set_password(body.get("password"))
                 except ValueError as e:
@@ -693,6 +695,8 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
         if not self._guard():
             return
         path = self.path.split("?", 1)[0]
+        if path in ("/api/access/password", "/api/access/key") and not self._signed_in_here():
+            return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to change who gets in")
         if path == "/api/access/password":
             self.app.set_password("")
             return self._json({"password": False})

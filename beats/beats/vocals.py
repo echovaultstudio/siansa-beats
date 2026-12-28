@@ -30,6 +30,7 @@ import time
 import numpy as np
 
 from . import log
+from .subsonic import ServerAway
 
 _log = log.get("vocals")
 
@@ -388,17 +389,24 @@ class Vocals:
             self._finish_alone()
             self.state = "all done"
             return 60
-        moved = 0
+        moved, away = 0, 0
         for song_id in waiting:
             if self._stop.is_set() or self.busy():
                 break
-            if self.one(song_id) != "waiting":
+            found = self.one(song_id)
+            if found == "away":
+                away += 1
+            elif found != "waiting":
                 moved += 1
         if not moved:
             self._past += len(waiting)  # none of these can be done yet: the next ones
         else:
             self._moved += moved
             self.stuck = 0
+        if away:  # looked at again from the top in a while: the round isn't one in which nothing can be done
+            self._moved += 1
+            self.state = "waits for the music server"
+            return 5.0
         self.state = "working"
         return 0.5 if not moved else 5.0
 
@@ -410,7 +418,8 @@ class Vocals:
 
     def one(self, song_id):
         """Finds and keeps one song's vocals (or why not): ``"separated"``, ``"none"`` (instrumental, by the voice
-        model), ``"waiting"`` (its voice or beats aren't known yet) or ``"failed"``."""
+        model), ``"waiting"`` (its voice or beats aren't known yet), ``"away"`` (its music server doesn't answer) or
+        ``"failed"``."""
         import os
         import tempfile
 
@@ -461,6 +470,8 @@ class Vocals:
             _log.debug("%s – %s: vocals %s in %.1fs", song.get("artist"), song.get("title"),
                        values and values["vocal_sections_ms"], self.last_seconds)
             return "separated"
+        except ServerAway:  # nothing wrong with the song: tried again once the server is back
+            return "away"
         except Exception as e:  # noqa: BLE001 - kept, so it isn't tried again and again
             _log.warning("%s – %s: couldn't find its vocals: %s", song.get("artist"), song.get("title"), e)
             self.store.save_vocals(song_id, "failed", None, VERSION, error=str(e) or e.__class__.__name__)
