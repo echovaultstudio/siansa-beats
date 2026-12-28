@@ -222,7 +222,7 @@ class Worker:
                 continue
             self._back(server)
             return size
-        if any([server not in away and self._answers(server) for server, _ in places]):
+        if any(server not in away and self._answers(server) for server, _ in places):
             raise problem
         raise ServerAway(str(problem) if problem else "the music server doesn't answer")
 
