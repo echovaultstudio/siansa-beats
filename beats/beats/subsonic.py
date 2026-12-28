@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPException
 
 from . import frames, log
 
@@ -58,6 +59,8 @@ def save(response, out, song_id="?", label="the server"):
     while True:
         chunk = response.read(1 << 20)
         if not chunk:
+            if said and said.isdigit() and size < int(said):  # half a song would be analysed as if it were whole
+                raise ServerError(f"stream: cut off after {size:,} of {int(said):,} bytes")
             return size
         size += len(chunk)
         if size > most:
@@ -432,7 +435,7 @@ class Subsonic:
         except urllib.error.HTTPError as e:
             _log.warning("stream %s: HTTP %s after %.2fs", song_id, e.code, time.monotonic() - started)
             raise SubsonicError(f"stream: HTTP {e.code}") from None
-        except (urllib.error.URLError, OSError) as e:
+        except (urllib.error.URLError, HTTPException, OSError) as e:
             _log.warning("stream %s: %s after %.2fs", song_id, getattr(e, "reason", e), time.monotonic() - started)
             raise SubsonicError(f"stream: {getattr(e, 'reason', e)}") from None
 

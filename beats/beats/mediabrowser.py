@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPException
 
 from . import __version__, log
 from .subsonic import ServerError, save
@@ -289,7 +290,7 @@ class MediaBrowser:
 
         try:
             size, kind = self._as_user(fetch)
-        except OSError as e:
+        except (HTTPException, OSError) as e:
             raise ServerError(f"stream: {getattr(e, 'reason', e)}") from None
         _log.debug("%s stream %s: %.1f MB (%s) in %.2fs", self.label, song_id, size / 1e6, kind or "no type",
                    time.monotonic() - started)

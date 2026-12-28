@@ -176,6 +176,7 @@ def decode(path, start, seconds, rate=RATE):
     return np.frombuffer(done.stdout, dtype=np.float32).reshape(-1, 2).T.copy()
 
 
+AWAY_ROUNDS = 5  # rounds, a minute apart, in which every song left was out of reach: Only vocals ends then
 STUCK_REST = 600  # seconds before looking again when every song left can't be done yet
 
 class Separator:
@@ -295,6 +296,8 @@ class Vocals:
         # Songs a whole round over the list couldn't do, none done between (0.61.1: songs that were done were still
         # reported as being looked for): the page counts them apart, and it rests longer before looking again.
         self._moved = 0
+        self._out = 0  # songs of this round over the list whose server didn't answer
+        self._away_rounds = 0  # rounds in a row that found nothing but those
         self.stuck = 0
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -375,6 +378,15 @@ class Vocals:
         waiting = self.store.without_vocals(VERSION, limit=20, again_none=not only, need_voice=only, offset=self._past)
         if not waiting:
             if self._past:  # the end of the list, with songs stepped past: from the top again in a while
+                if self._out:  # some server didn't answer: its songs are looked at again from the top
+                    self._away_rounds += not self._moved
+                    self._past, self._moved, self._out = 0, 0, 0
+                    if self._away_rounds >= AWAY_ROUNDS and self.alone:  # the rest needn't wait for it
+                        self.alone = False
+                        self.store.event("Only vocals: the music server of the songs left doesn't answer; the rest carries on", "warn")
+                        self.done_alone()
+                    self.state = "waits for the music server"
+                    return 60
                 if not self._moved:  # a whole round and none done: these can't be, for now; the rest is done
                     if self.stuck != self._past:
                         _log.info("Vocals: every song that can be is done; %d can't be yet (their beats or voice aren't known)", self._past)
@@ -402,9 +414,10 @@ class Vocals:
             self._past += len(waiting)  # none of these can be done yet: the next ones
         else:
             self._moved += moved
+            self._away_rounds = 0
             self.stuck = 0
-        if away:  # looked at again from the top in a while: the round isn't one in which nothing can be done
-            self._moved += 1
+        if away:
+            self._out += away
             self.state = "waits for the music server"
             return 5.0
         self.state = "working"

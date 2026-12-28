@@ -132,6 +132,75 @@ class AwayTest(unittest.TestCase):
         self.assertEqual(finder.one("a"), "away")
         self.assertEqual(sum(w.store.vocal_counts(1).values()), w.store.vocal_counts(1)["waiting"])
 
+    def test_only_vocals_ends_when_the_rest_is_out_of_reach(self):
+        w = self.worker({"a": ["main"]}, main=Client(on=False))
+        w.store.set_state("a", "done")
+        finder = Vocals(w.store, type("S", (), {"available": True, "model": None})(), w.download,
+                        lambda song: ([0.0, 2.0], 0.0, 30.0, 30.0), lambda ids: {}, lambda: False, w.data_dir,
+                        voice_known=lambda: False)
+        finder.set_on(True)
+        ended = []
+        finder.alone, finder.done_alone = True, lambda: ended.append(1)
+        for _ in range(4):  # a short restart doesn't end it
+            finder.turn(), finder.turn()
+        self.assertTrue(finder.alone)
+        for _ in range(4):
+            finder.turn(), finder.turn()
+        self.assertEqual((finder.alone, ended), (False, [1]))
+        self.assertEqual(w.store.without_vocals(1, limit=5), ["a"], "still to be found")
+
+    def test_a_server_back_just_after_a_download_failed_gets_it_asked_again(self):
+        main = Client()
+        w = self.worker({"a": ["main"]}, main=main)
+        given = main.download
+
+        def refused_once(item_id, path):
+            main.download = given
+            raise ServerError("stream: connection refused")
+        main.download = refused_once
+        self.assertIsNotNone(w.prepare(w.store.claim_next()))
+
+    def test_a_file_cut_off_isnt_taken_for_the_song(self):
+        import io
+
+        from beats.subsonic import save
+
+        answer = io.BytesIO(b"x" * 500)
+        answer.headers = {"Content-Length": "1000"}
+        with self.assertRaisesRegex(ServerError, "cut off after 500"):
+            save(answer, io.BytesIO())
+
+    def test_the_song_a_loop_broke_off_on_goes_back_in_the_queue(self):
+        w = self.worker({"a": ["main"]}, main=Client())
+        w.TROUBLE_SECONDS = 0.01
+        prepare, tried = w.prepare, []
+
+        def breaks_once(song_id):
+            tried.append(song_id)
+            if len(tried) == 1:
+                raise OSError("database is locked")
+            w._stop.set()
+            return prepare(song_id)
+        w.prepare = breaks_once
+        thread = threading.Thread(target=w._keep_going, args=(w._prepare_loop,), daemon=True)
+        thread.start()
+        thread.join(5)
+        self.assertEqual(tried, ["a", "a"])
+
+    def test_songs_fetched_for_their_style_are_let_go_when_it_breaks_off(self):
+        w = self.worker({s: ["main"] for s in "abcdef"}, main=Client())
+        for s in "abcdef":
+            w.store.set_state(s, "done")
+
+        def full(group):
+            for got in group:
+                w._drop_fetched(got)
+            raise OSError("No space left on device")
+        w._style_pass = full
+        with self.assertRaises(OSError):
+            w._style_round(list("abcdef"))
+        self.assertEqual([f for f in os.listdir(w.data_dir) if f.startswith("style-")], [])
+
     def test_a_loop_that_breaks_off_goes_on(self):
         w = self.worker({}, main=Client())
         w.TROUBLE_SECONDS = 0.01
