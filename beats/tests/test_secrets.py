@@ -195,6 +195,11 @@ class SecretsTest(Service):
         self.assertNotIn(first["key"], json.dumps(self.call("/api/devices")))
         # An app's key can't make another or remove one: only the page's password or a browser signed in.
         self.assertEqual(self.refused("/api/access/key", body={"name": "x"}, password="", headers=bearer(first["key"]))[0], 403)
+        # Nor can it change, or take away, the password or the shared key (1.8.3).
+        for path, method, body in (("/api/access/password", "POST", {"password": "somebody else's"}),
+                                   ("/api/access/password", "DELETE", None), ("/api/access/key", "DELETE", None)):
+            self.assertEqual(self.refused(path, method, body=body, password="", headers=bearer(first["key"]))[0], 403, (method, path))
+        self.assertTrue(self.call("/api/status")["connections"]["password"])
         self.call(f"/api/devices/{first['id']}", "DELETE")
         self.assertEqual(self.refused("/api/v1/capabilities", "GET", password="", headers=bearer(first["key"]))[0], 401)
         self.assertEqual(self.call("/api/v1/capabilities", password="", headers=bearer(second["key"]))["api"], 1)

@@ -713,7 +713,7 @@ def mix_pick(handler, body, server):
         return int(value)
     try:
         size, seed, at = whole("size"), whole("seed"), whole("at")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return handler._error(HTTPStatus.BAD_REQUEST, "size, seed and at (seconds since 1970) are whole numbers") or True
     weather, movement, room = body.get("weather") or None, body.get("movement") or None, body.get("room") or None
     if weather and weather not in mixes_module.WEATHER:

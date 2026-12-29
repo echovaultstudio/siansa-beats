@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPException
 
 from . import frames, log
 
@@ -34,6 +35,10 @@ NO_SUCH_LIST = (10, 40, 41, 50, 70)
 
 class ServerError(Exception):
     """A music server answered with an error, or couldn't be reached."""
+
+
+class ServerAway(ServerError):
+    """No server that has the song answers now: nothing is wrong with the song, and it's asked for again later."""
 
 
 SubsonicError = ServerError  # its name until 0.23, when Emby and Jellyfin came
@@ -54,6 +59,8 @@ def save(response, out, song_id="?", label="the server"):
     while True:
         chunk = response.read(1 << 20)
         if not chunk:
+            if said and said.isdigit() and size < int(said):  # half a song would be analysed as if it were whole
+                raise ServerError(f"stream: cut off after {size:,} of {int(said):,} bytes")
             return size
         size += len(chunk)
         if size > most:
@@ -417,7 +424,7 @@ class Subsonic:
             with urllib.request.urlopen(self.address("stream", id=song_id, format="raw"), timeout=self.timeout) as r, \
                     open(path, "wb") as out:
                 kind = r.headers.get("Content-Type", "")
-                if "json" in kind or "xml" in kind:
+                if "json" in kind or "xml" in kind or "html" in kind:  # html: a proxy's page in front of it
                     said = r.read(300).decode(errors="replace")
                     _log.warning("stream %s: Navidrome sent %s instead of the file: %s", song_id, kind, said)
                     raise SubsonicError(f"stream: {said}")
@@ -428,7 +435,7 @@ class Subsonic:
         except urllib.error.HTTPError as e:
             _log.warning("stream %s: HTTP %s after %.2fs", song_id, e.code, time.monotonic() - started)
             raise SubsonicError(f"stream: HTTP {e.code}") from None
-        except (urllib.error.URLError, OSError) as e:
+        except (urllib.error.URLError, HTTPException, OSError) as e:
             _log.warning("stream %s: %s after %.2fs", song_id, getattr(e, "reason", e), time.monotonic() - started)
             raise SubsonicError(f"stream: {getattr(e, 'reason', e)}") from None
 

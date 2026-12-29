@@ -343,6 +343,14 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**A music server that's away no longer costs you songs (1.8.3).** When your music server restarted, or your network went
+down, while songs were being analysed, every song asked for meanwhile was marked as failed and stayed so. Siansa Beats now
+checks whether the server answers at all: while it doesn't, its songs wait in the queue, the activity says so, and they
+carry on by themselves once it's back. A song that really can't be read still shows as failed. Work that breaks off for
+another reason, such as a full disk, goes on after half a minute instead of at the next restart. An app's or a TV's key
+can no longer change or remove the page's password: that takes the password itself, or a browser signed in with it. And
+a sign-in page sent in place of a song is no longer taken for the song.
+
 **Quicker after a restart (1.8.1).** The app's first check of Siansa Beats after a restart waited while the library was
 counted, and the first search by words while every song's vector was read: two seconds or so each on a big library. Both
 are done as Siansa Beats starts now. The text model is loaded while the AI plans a vibe, not once it has answered, so

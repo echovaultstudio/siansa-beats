@@ -708,7 +708,7 @@ class Listens:
                 song_id = songs.get((akey, tkey))
             try:
                 duration = int(float(r.get("duration") or 0)) or None
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 duration = None
             values.append((user, int(at), artist, title, str(r.get("album") or "").strip() or None, duration, song_id,
                            source, str(r.get("client") or "")[:80] or None, akey, tkey, relay,
@@ -1280,7 +1280,9 @@ class Listens:
         new_per_month = [0] * len(months)
         for one in firsts.values():
             d = local(one[0])
-            new_per_month[place[(d[0], d[1])]] += 1
+            i = place.get((d[0], d[1]))
+            if i is not None:  # as below: a first listen dated after now
+                new_per_month[i] += 1
 
         top = self._top(rows, "artists", most_artists)
         counted = Counter(akey for r in rows for akey, _ in r[CREDITS])

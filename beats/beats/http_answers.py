@@ -122,8 +122,10 @@ class Answers:
         """What a request sent, as a dict: empty when it sent nothing, something that isn't JSON, or JSON that isn't an
         object (a list, a word, a number), so every reader's ``.get`` holds and answers as it does for a missing value."""
         length = int(self.headers.get("Content-Length") or 0)
-        if not length:
+        if length <= 0:
             return {}
+        if length > 1 << 20:  # the rest is left unread: it would be taken for the next request
+            self.close_connection = True
         try:
             body = json.loads(self.rfile.read(min(length, 1 << 20)) or b"{}")
         except ValueError:

@@ -917,6 +917,13 @@ class Graphs(Fresh):
         self.listens.add("max", [self.row("2026-11-04T11:00:00", "Moby", "Porcelain", id="porcelain")])
         self.assertEqual(self.listens.profile("max", "UTC")["months"][-1]["listens"], 5)
 
+    def test_an_artist_first_heard_next_month_by_a_wrong_clock_doesnt_break_it(self):
+        months = len(self.listens.profile("max", "UTC")["months"])
+        self.listens.now = lambda: self.row("2026-11-30T23:30:00", "", "")["at"]
+        self.listens.add("max", [self.row("2026-12-01T00:30:00", "Ahead", "Of Time")])
+        p = self.listens.profile("max", "UTC")
+        self.assertEqual(len(p["months"]), months)
+
     def test_a_listener_with_nothing_has_an_empty_profile(self):
         p = self.listens.profile("nobody", "UTC")
         self.assertEqual((p["months"], p["fingerprint"], p["totals"]["listens"]), ([], None, 0))

@@ -642,7 +642,7 @@ class AnswersTest(Service):
         # Songs another mix has are left out, by the ids the app knows them by.
         self.assertNotIn("t122", [s["id"] for s in self.call("/api/v1/mixes/pick", "POST", {**ask, "exclude": ["t122", "nope"]})["songs"]])
         # Steered as the search is; the moment's words are the ones the mixes take.
-        steered = self.call("/api/v1/mixes/pick", "POST", {**ask, "size": 1, "movement": "running", "room": "bright", "weather": "clear",
+        steered = self.call("/api/v1/mixes/pick", "POST", {**ask, "seed": 5, "size": 1, "movement": "running", "room": "bright", "weather": "clear",
                                                             "steering": [{"term": "waltz", "direction": "more"}, {"term": "bagpipes"}]})
         self.assertEqual([s["id"] for s in steered["songs"]], ["t96w"])
         self.assertEqual(steered["steering"], [{"term": "waltz", "weight": 3.0, "direction": "more"}])

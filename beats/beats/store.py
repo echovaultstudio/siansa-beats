@@ -915,10 +915,22 @@ class Store:
         rows = self._rows(self.NEXT)
         return rows[0]["song_id"] if rows else None
 
-    def claim_next(self):
-        """The next song in the queue, marked as being downloaded in the same step, so no two workers take it."""
+    @staticmethod
+    def _had_from(away):
+        """SQL and its values: the job's song is on a server that isn't one of ``away`` (their ids)."""
+        if not away:
+            return "", ()
+        there = f"EXISTS (SELECT 1 FROM links l WHERE l.song_id=jobs.song_id AND l.server NOT IN ({', '.join('?' for _ in away)}))"
+        if MAIN not in away:  # a song without a link is the first server's
+            there += " OR NOT EXISTS (SELECT 1 FROM links l WHERE l.song_id=jobs.song_id)"
+        return f" AND ({there})", tuple(away)
+
+    def claim_next(self, away=()):
+        """The next song in the queue, marked as being downloaded in the same step, so no two workers take it. Songs
+        that only servers in ``away`` have stay where they are in it."""
+        had, servers = self._had_from(away)
         with self._write():
-            row = self.db.execute(self.NEXT).fetchone()
+            row = self.db.execute(self.NEXT.replace(" ORDER BY", had + " ORDER BY"), servers).fetchone()
             if not row:
                 return None
             self.db.execute("UPDATE jobs SET state='downloading', step='downloading', started_at=? WHERE song_id=?",
@@ -1034,10 +1046,11 @@ class Store:
                 self.db.execute("UPDATE jobs SET state=?, step=NULL, finished_at=?, error=? WHERE song_id=?",
                                 (state, now, error, song_id))
 
-    def has_queued(self):
+    def has_queued(self, away=()):
         """Whether any song waits for its beats (0.78.2): asked before each song given its map, where :meth:`counts`
-        took a few tenths of a second on a big library."""
-        return bool(self._rows("SELECT EXISTS (SELECT 1 FROM jobs WHERE state='queued') AS q")[0]["q"])
+        took a few tenths of a second on a big library. Not the songs that only servers in ``away`` have."""
+        had, servers = self._had_from(away)
+        return bool(self._rows(f"SELECT EXISTS (SELECT 1 FROM jobs WHERE state='queued'{had}) AS q", servers)[0]["q"])
 
     def counts(self, server=None):
         """``{state: songs, "songs": all}`` of the queue (``server``'s songs only, when given)."""
