@@ -120,6 +120,14 @@ class Answers:
     def _error(self, status, message):
         self._json({"error": message}, status)
 
+    def _too_big(self):
+        """Whether a request sends more JSON than is read, after answering so: not as if nothing had been asked."""
+        if int(self.headers.get("Content-Length") or 0) <= MOST_JSON:
+            return False
+        self.close_connection = True
+        self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "The request is too big: 1 MB at most")
+        return True
+
     def _body(self):
         """What a request sent, as a dict: empty when it sent nothing, something that isn't JSON, or JSON that isn't an
         object (a list, a word, a number), so every reader's ``.get`` holds and answers as it does for a missing value."""
