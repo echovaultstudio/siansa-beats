@@ -51,7 +51,8 @@ install, and nothing you change there is kept.
   lays two voices over each other.
 - **Your listening history.** Siansa sends it your listens ("Scrobble to Siansa Beats"); its page has your
   month, your profile, and a Time Machine of any month or year: top songs, artists and albums, hours, when you listen,
-  records. It takes in exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm.
+  records. It takes in exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm
+  and ListenBrainz.
 - **Your Sound.** The kinds of music you play most as your sides, a sound map with a dot for every song you played, and
   where your listening is heading, with a mix to take you there.
 - **Mixes from your listening.** For now, Made for you and More of you, made from what you play, the part of the day

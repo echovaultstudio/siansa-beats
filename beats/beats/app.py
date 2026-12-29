@@ -155,7 +155,7 @@ class App:
         from .sound import Sound
 
         self.sound = Sound(self.store)
-        # What was listened to (0.29): from the app as it happens, from exports, and on to Last.fm.
+        # What was listened to (0.29): from the app as it happens, from exports, and on to Last.fm and ListenBrainz.
         from .listens import Listens
 
         self.listens = Listens(self.store, self.vault)
@@ -244,20 +244,22 @@ class App:
         except Exception as e:  # never the timer's end
             _log.debug("Minding the memory failed: %s", e)
 
-    RELAY_EVERY = 30  # seconds between tries to send waiting listens on to Last.fm
+    RELAY_EVERY = 30  # seconds between tries to send waiting listens on
 
     def relay_now_and_then(self):
-        """Sends listens on to Last.fm in the background, for the listeners who connected it."""
+        """Sends listens on to Last.fm and ListenBrainz in the background, for the listeners who connected them."""
         def loop():
             while True:
                 time.sleep(self.RELAY_EVERY)
-                try:
-                    self.listens.relay()
-                    self.listens.tidy()
-                except Exception:  # nothing here may take the service down
-                    _log.exception("Sending listens on to Last.fm went wrong")
+                for what, work in (("Sending listens on to Last.fm", self.listens.relay),
+                                   ("Sending listens on to ListenBrainz", self.listens.onward.relay),
+                                   ("Tidying the listens in memory", self.listens.tidy)):
+                    try:
+                        work()
+                    except Exception:  # nothing here may take the service down, or the next one's turn
+                        _log.exception("%s went wrong", what)
 
-        threading.Thread(target=loop, name="lastfm-relay", daemon=True).start()
+        threading.Thread(target=loop, name="listens-relay", daemon=True).start()
 
     def server_of_listener(self, user):
         """The server listener ``user``'s own songs are on, or None when it can't be told: the one whose login has

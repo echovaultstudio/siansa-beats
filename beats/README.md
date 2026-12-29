@@ -343,6 +343,12 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**Your listens go on to ListenBrainz (1.9.0).** Siansa Beats can send a listener's new listens on to ListenBrainz, as it
+does to Last.fm: the Siansa app's, and those of the apps that send to its ListenBrainz address (Navidrome, Jellyfin, Pano
+Scrobbler). What's playing now goes too. On the page: **Listening › Settings › On to ListenBrainz**, with your user token;
+a Koito of your own works as well. A song your account has already isn't sent again. More under
+[Use it](#use-it).
+
 **A music server that's away no longer costs you songs (1.8.3).** When your music server restarted, or your network went
 down, while songs were being analysed, every song asked for meanwhile was marked as failed and stayed so. Siansa Beats now
 checks whether the server answers at all: while it doesn't, its songs wait in the queue, the activity says so, and they
@@ -934,8 +940,8 @@ app's side).
   song in your library by artist and title.
 - **A play sent twice is kept once:** the same listener, artist and title within the song's length. So the Siansa app
   and Pano Scrobbler on one phone don't count a song double; Pano Scrobbler can stay on for everything else.
-- **On to Last.fm:** listens that come this way are sent on to the listener's Last.fm like the app's, when it's
-  connected.
+- **On to Last.fm and ListenBrainz:** listens that come this way are sent on to the listener's Last.fm and ListenBrainz
+  like the app's, when they're connected.
 - **What's playing now** (`playing_now`) shows in Listening while the song plays. It isn't a listen, so it isn't kept:
   the song counts once the tool sends it as played. It leaves 10 seconds after the song's length; no tool says when a
   song was stopped.
@@ -1017,9 +1023,18 @@ under the pointer. The genres are the analysis's (else the file's genre tag); th
   file never are, nor ones older than two weeks (Last.fm turns those away). The key, secret and session are kept
   encrypted, the password not at all. Turn the app's own Last.fm scrobbling off then, so nothing is sent twice.
   The app's hearts go on too, as loved tracks (0.29.2).
+- **On to ListenBrainz (1.9):** per listener, with the user token from the account's settings page
+  (listenbrainz.org/settings). For another server that takes listens the same way (Koito, for one), give its address too.
+  New listens from the app and from the apps that send to the ListenBrainz address here are sent on, and what's playing
+  now; when the server can't be reached they wait and go later, however old. Not sent: listens from a file, those from
+  before it was connected or while it was switched off, and those of apps that play through Siansa Beats' OpenSubsonic
+  side (your music server hears of those itself). Before sending, Siansa Beats looks at the account's own listens and
+  leaves out a play that's there already, so a song the app or another scrobbler sent isn't counted twice. That needs a
+  server that shows its listens, so still turn the app's own ListenBrainz off. Hearts aren't sent. The token is kept
+  encrypted.
 - **A history brought in without a name** (the "whose listens" box left empty) is offered to the app's listener once
   the app sends something: **Make them max's** joins them (a listen both have is kept once), and sending on to
-  Last.fm, if it was connected on the unnamed one, moves along, with the app's listens since then.
+  Last.fm or ListenBrainz, if it was connected on the unnamed one, moves along, with the app's listens since then.
 - **On a phone** the page shows one part at a time (Overview, Top, When, History, Settings; the bar stays in view), long
   lists show their first lines with **Show all**, the Setup cards open by their heading, and **↑ Top** goes back up.
 
@@ -1565,7 +1580,7 @@ off yet), `alone`, `vocal_seconds` and `analysis_seconds`, and `working` has `fo
 `GET /api/health`, `/api/status`, `/api/libraries`, `/api/songs` (with `find`, `show`, `limit`, and for Browse `letter`, `artist`,
 `album`), `/api/browse?kind=artists|albums&letter=&find=&look=1&artist=&limit=&offset=`, `/api/songs/<id>` (with every beat),
 `/api/beats/<id>`, `/api/audio/<id>`, `/api/grids?ids=`, `/api/export.csv`, `/api/export.json`;
-`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/listens/now` (what's playing, with the seconds each song still shows as `left`, and `changes`, which moves with every listen: 1.4.5), `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `/api/listens/tokens` (the ListenBrainz tokens, 1.1; `POST {"user"}` makes one, shown once; `DELETE /api/listens/tokens/<id>` removes one), `POST /api/listens/lastfm`, `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `POST /api/improve {"on": bool}` (Help improve Siansa Beats, 1.6.0), `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
+`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/listens/now` (what's playing, with the seconds each song still shows as `left`, and `changes`, which moves with every listen: 1.4.5), `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `/api/listens/tokens` (the ListenBrainz tokens, 1.1; `POST {"user"}` makes one, shown once; `DELETE /api/listens/tokens/<id>` removes one), `POST /api/listens/lastfm`, `POST /api/listens/to-listenbrainz` (`{"user", "token", "address"}`, `{"user", "paused"}` or `{"user", "disconnect": true}`), `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `POST /api/improve {"on": bool}` (Help improve Siansa Beats, 1.6.0), `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
 `beats/server.py`.
 
 ## Building the image

@@ -123,6 +123,11 @@ class ListenBrainz:
             if any(t.get("user") == old for t in kept):
                 self.store.set_setting(SETTING, [{**t, "user": new} if t.get("user") == old else t for t in kept])
 
+    def owns(self, token):
+        """Whether ``token`` was made here: sending on with it would only come back."""
+        wanted = _hash(str(token or "").strip())
+        return any(hmac.compare_digest(str(t.get("hash") or ""), wanted) for t in self._tokens())
+
     def find(self, header, address):
         """The token of an ``Authorization: Token …`` header (``Bearer`` too, as some tools send it), or a
         :class:`Failed`: 401 without one or for a wrong one, 429 after too many wrong ones from one address."""

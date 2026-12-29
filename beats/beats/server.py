@@ -548,6 +548,8 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
                 except LastFmError as e:
                     return self._error(HTTPStatus.BAD_GATEWAY, str(e))
+            if path == "/api/listens/to-listenbrainz":  # on to ListenBrainz, or a server like it, with the listener's token (1.9)
+                return self._to_listenbrainz(body)
             if path == "/api/listens/memory":  # {"minutes"}: how long listens stay in memory after they were asked for
                 if not app.listens.set_memory(body.get("minutes")):
                     return self._error(HTTPStatus.BAD_REQUEST, "minutes needed: 0 (not kept), 30, 240 or -1 (always)")
