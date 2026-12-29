@@ -93,7 +93,7 @@ class AwayTest(unittest.TestCase):
         self.assertEqual(w.store.claim_next(w.away()), "a")
         self.assertIsNotNone(w.prepare("a"))
         self.assertIn("Main answers again: carrying on", [e["message"] for e in w.store.events(limit=10)])
-        self.assertEqual(os.listdir(w.data_dir).count("song-"), 0)
+        self.assertEqual([f for f in os.listdir(w.data_dir) if f.startswith("song-")], [])
 
     def test_a_song_the_server_cant_give_still_fails(self):
         w = self.worker({"a": ["main"]}, main=Client(bad=("a",)))
@@ -116,6 +116,20 @@ class AwayTest(unittest.TestCase):
             self.assertEqual(sorted(ask(away=["other"])), ["a", "b"])
         w._away["main"] = 0
         self.assertEqual({song for song, _ in w._lacking()}, {"a", "c"})
+
+    def test_a_song_not_had_leaves_a_later_ones_time_alone(self):
+        w = self.worker({"a": ["main"]}, main=Client())
+
+        def away(song_id, path):
+            if later:
+                w.last_work = later  # another song was finished meanwhile
+            raise ServerAway("main")
+        w.download = away
+        for work in (w.prepare, lambda song: w._catch_up(song, {"sound"})):
+            for later in (None, 7):
+                w.last_work = 5
+                work("a")
+                self.assertEqual(w.last_work, later or 5)
 
     def test_the_rest_of_a_songs_analysis_isnt_marked_as_failed(self):
         w = self.worker({"a": ["main"]}, main=Client(on=False))
@@ -255,18 +269,21 @@ class ServiceAwayTest(Service):
         import http.client
         import socket
 
-        self.start()
+        self.start(password="s3cret")
         host = self.base.removeprefix("http://")
-        for path, length in (("/rest/ping", str(1 << 40)), ("/rest/ping", "-1"), ("/api/v1/mixes/pick", str(2 << 20))):
+        for path, length in (("/rest/ping", str(1 << 40)), ("/rest/ping", "-1"), ("/api/v1/mixes/pick", str(2 << 20)),
+                             ("/api/tv/claimed", str(2 << 20)), ("/api/signin", str(2 << 20))):
             connection = http.client.HTTPConnection(host, timeout=5)
             connection.putrequest("POST", path)
             connection.putheader("Content-Length", length)
+            if path.startswith("/api/v1/"):
+                connection.putheader("Authorization", "Bearer s3cret")
             connection.endheaders()
-            self.assertEqual(connection.getresponse().status, 413)
+            self.assertEqual(connection.getresponse().status, 413, path)
             connection.close()
         name, port = host.split(":")
         with socket.create_connection((name, int(port)), timeout=5) as raw:  # what follows isn't read as another request
-            raw.sendall(b"POST /api/pause HTTP/1.1\r\nHost: x\r\nContent-Length: -5\r\n\r\nGET /api/status HTTP/1.1\r\nHost: x\r\n\r\n")
+            raw.sendall(b"POST /api/pause HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer s3cret\r\nContent-Length: -5\r\n\r\nGET /api/status HTTP/1.1\r\nHost: x\r\n\r\n")
             said = b""
             try:
                 while more := raw.recv(65536):

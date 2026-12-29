@@ -871,11 +871,17 @@ class Worker:
                     if left and os.path.exists(left[0]):
                         os.remove(left[0])
 
+    def _not_worked(self, began, worked):
+        """Takes back the :attr:`last_work` a song set at ``began``, to what it was (``worked``): nothing came of it, so
+        the models may still go. Another song worked on since then keeps its own time."""
+        if self.last_work == began:
+            self.last_work = worked
+
     def _catch_up(self, song_id, lacks, fetched=None):
         """Makes what ``song_id`` lacks (``{"loudness", "map", "sound"}``) from one download of it; ``fetched``,
         ``(path, samples)`` of a download already made (:meth:`_fetch_ahead`), saves getting it here. A song that can't
         be had is kept as failed for each thing it lacked, so it isn't asked for again and again."""
-        worked, self.last_work = self.last_work, time.time()
+        worked, self.last_work = self.last_work, (began := time.time())
         song = self.store.song(song_id)
         path, prints = fetched or (None, None)
         if song is None:  # removed since it was listed (0.82, Clean database): nothing is written for a song that's gone
@@ -892,7 +898,7 @@ class Worker:
                 try:
                     self.download(song_id, path)
                 except ServerAway:  # it still lacks what it lacked: made once the server is back
-                    self.last_work = worked
+                    self._not_worked(began, worked)
                     return
                 except Exception as e:  # a file gone
                     why = str(e) or e.__class__.__name__
@@ -1093,7 +1099,7 @@ class Worker:
 
     def prepare(self, song_id):
         """Downloads, decodes and measures the song: what :meth:`finish` needs, or ``None`` when it failed."""
-        worked, self.last_work = self.last_work, time.time()
+        worked, self.last_work = self.last_work, (began := time.time())
         song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": "", "duration": 0}
         holder = self.preparing = {"id": song_id, "title": song["title"], "artist": song["artist"], "step": None,
                                    "since": time.time()}
@@ -1136,7 +1142,7 @@ class Worker:
                     "download_seconds": download_seconds, "decode_seconds": decode_seconds}
         except ServerAway:  # back in the queue, where it was
             self.preparing = None
-            self.last_work = worked  # nothing was: the models may still go
+            self._not_worked(began, worked)
             self.store.set_state(song_id, "queued")
             return None
         except Exception as e:  # one song failing never stops the queue

@@ -125,7 +125,7 @@ from .app import (  # noqa: F401 - every name that could be imported from here b
     _round,
 )
 from .http_access import NO_PASSWORD_YET, SESSION_COOKIE, Access  # noqa: F401
-from .http_answers import MOST_JSON, SITE, Answers  # noqa: F401
+from .http_answers import SITE, Answers  # noqa: F401
 from .http_devices import Devices, _id  # noqa: F401
 from .http_listening import (  # noqa: F401
     LISTENBRAINZ_PREFIX,
@@ -441,6 +441,8 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
         if path == "/api/signin":  # open: it's how a browser gets in
             if not self.app.access().get("password"):
                 return self._json({"signed_in": True})
+            if self._too_big():  # before it counts as a wrong password
+                return
             try:
                 token = self.app.sign_in(self._body().get("password"), self.client_address[0])
             except PermissionError as e:
@@ -449,7 +451,7 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 return self._error(HTTPStatus.UNAUTHORIZED, "That's not the password")
             return self._send(HTTPStatus.OK, {"signed_in": True}, headers=self._cookie(token))
         if path == "/api/tv/claimed":  # open: the TV saying it has its key (0.96)
-            return self._tv_claimed()
+            return None if self._too_big() else self._tv_claimed()
         if path.startswith(LISTENBRAINZ_PREFIX):  # its own token, not the page's password (1.1)
             return self._listenbrainz("POST")
         if path == "/api/signout":
@@ -461,10 +463,12 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
             return self._import_listens()
         if path == "/api/v1/backups":  # an app's backup, locked on the device (0.102): a file too, kept as it comes
             return self._take_backup()
-        if int(self.headers.get("Content-Length") or 0) > MOST_JSON:  # not answered as if nothing had been asked
-            self.close_connection = True
-            return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "The request is too big: 1 MB at most")
+        if self._too_big():
+            return
         app, body = self.app, self._body()
+        for name in ("user", "tz"):  # looked up by name everywhere: a list or an object can't be
+            if not isinstance(body.get(name), (str, type(None))):
+                return self._error(HTTPStatus.BAD_REQUEST, f"{name} is a word")
         try:
             if path.startswith("/api/servers"):
                 return self._servers_post(path, body)
