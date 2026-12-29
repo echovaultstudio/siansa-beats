@@ -39,12 +39,14 @@ ready, say so and offer the critical way below instead; the owner decides.
 3. Every check green, and a finished review of the latest commit with no finding open, as under "Pull requests". No
    gate enforces the review here, so look at it yourself. Fix findings on this branch, not in `dev`.
 4. The images are built from `main` and `dev` only, so for the owner's short test say how to build this branch
-   (`docker build beats`) and what to check.
-5. Merge only when the owner has tested it and says so after that; the yes to step 1 is not that go-ahead. The merge
-   publishes the images (`latest`, `cuda`).
-6. Nothing here brings `main` back into `dev` by itself: right after the merge, open a pull request "main into dev"
-   against `dev`, merged with a merge commit. Where the two clash, keep both README notes and `dev`'s version when it is
-   the higher one.
+   (`docker build beats`) and what to check. Say so again when a later commit changes what they tried.
+5. Merge only when the owner has tested it and says so after that; the yes to step 1 is not that go-ahead. A merge
+   that changes `beats/` publishes the images (`latest`, `cuda`).
+6. Nothing here brings `main` back into `dev` by itself: right after the merge, branch from `dev`, merge `main` into
+   that branch, sort out the clashes there, and open it as a pull request "main into dev" against `dev`, merged with a
+   merge commit. Keep the README notes of both, the fix's own only once. `dev`'s version must end up higher than the one
+   just released, or its images would replace that release's: raise it, and the number in its unreleased notes, when it
+   isn't.
 
 ## Pull requests
 
@@ -53,8 +55,8 @@ ready, say so and offer the critical way below instead; the owner decides.
   requests. Say what the code does and why, in your own words; point to an issue or pull request
   number when the reason needs a source. The app's `CLAUDE.md` gets the same rule (echovaultstudio/siansa#1740).
 - Work goes to `dev`: branch from `dev` and open the pull request against `dev`, so the owner can test it first. `dev`
-  reaches `main` when the owner says so. Only a critical bug may go straight to `main`, after the owner's yes ("How bad
-  a bug is" below). The one standing exception is the screens update, started by the owner from
+  reaches `main` when the owner says so. Only a critical bug, or a serious one the owner chooses to send that way, may
+  go straight to `main`, after the owner's yes ("How bad a bug is" below). The one standing exception is the screens update, started by the owner from
   siansa-dev: its pull request brings the README's pictures (`docs/screenshots/`, taken from the demo by siansa-dev's
   `deploy/beats-readme-shots.py`) and the READMEs' words up to date on `main`, and changes nothing under `beats/beats/`.
 - Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
