@@ -713,9 +713,13 @@ def mix_pick(handler, body, server):
         return int(value)
     try:
         size, seed, at = whole("size"), whole("seed"), whole("at")
+        if at is not None and not 0 <= at < 1 << 33:  # past the year 2200 a clock can't say it
+            raise ValueError("at")
     except (TypeError, ValueError, OverflowError):
         return handler._error(HTTPStatus.BAD_REQUEST, "size, seed and at (seconds since 1970) are whole numbers") or True
     weather, movement, room = body.get("weather") or None, body.get("movement") or None, body.get("room") or None
+    if not all(isinstance(said_of, str) for said_of in (weather, movement, room) if said_of):
+        return handler._error(HTTPStatus.BAD_REQUEST, "weather, movement and room are words") or True
     if weather and weather not in mixes_module.WEATHER:
         return handler._error(HTTPStatus.BAD_REQUEST, "weather: " + ", ".join(mixes_module.WEATHER)) or True
     if (movement and movement not in mixes_module.MOVING) or (room and room not in mixes_module.ROOM):

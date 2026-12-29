@@ -214,6 +214,16 @@ class Thinking(unittest.TestCase):
         with self.assertRaisesRegex(A.AiError, "only thought"):
             self.ai.complete("sys", "hi")
 
+    def test_a_call_begun_before_the_model_was_known_to_think_is_asked_again_too(self):
+        def reply(body):
+            if body["max_tokens"] < A.ROOM_AFTER_THINKING:  # another call finds out while this one waits
+                self.ai._thinkers.add(("OTHER", "http://lm.local:1234/v1", "thinker"))
+                return {"choices": [{"message": {"content": None, "reasoning_content": "Hm"}}]}
+            return {"choices": [{"message": {"content": "ready"}}]}
+        self.fake.reply = reply
+        self.ai.save(on=True, provider="OTHER", address="http://lm.local:1234/v1", model="thinker")
+        self.assertEqual(self.ai.complete("sys", "hi"), "ready")
+
     def test_a_model_that_thought_for_its_whole_answer_gets_room_at_once_from_then_on(self):
         """1.8.1: each naming of the mixes waited for a first answer that was only thinking, then for a second."""
         self.fake.reply = lambda body: {"choices": [{"message": {"content": "ready" if body["max_tokens"] >= A.ROOM_AFTER_THINKING else None,

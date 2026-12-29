@@ -462,6 +462,7 @@ class Vocals:
         self.working = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time(),
                         "step": "getting the file"}
         path = None
+        worked, self.last_work = self.last_work, time.time()
         started = time.monotonic()
         try:
             fd, path = tempfile.mkstemp(prefix="vocals-", dir=self.data_dir)
@@ -485,8 +486,10 @@ class Vocals:
             self.store.save_vocals(song_id, "separated", values, VERSION, seconds=self.last_seconds)
             _log.debug("%s – %s: vocals %s in %.1fs", song.get("artist"), song.get("title"),
                        values and values["vocal_sections_ms"], self.last_seconds)
+            self.last_work = time.time()
             return "separated"
         except ServerAway:  # nothing wrong with the song: tried again once the server is back
+            self.last_work = worked  # nothing was: the model may still go
             return "away"
         except Exception as e:  # noqa: BLE001 - kept, so it isn't tried again and again
             _log.warning("%s – %s: couldn't find its vocals: %s", song.get("artist"), song.get("title"), e)
@@ -494,7 +497,6 @@ class Vocals:
             return "failed"
         finally:
             self.working = None
-            self.last_work = time.time()
             if path and os.path.exists(path):
                 os.remove(path)
 

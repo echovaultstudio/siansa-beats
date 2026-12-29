@@ -104,8 +104,10 @@ class Words:
             return False
         import onnxruntime
 
-        self._encoder = onnxruntime.InferenceSession(self._path(ENCODER), memory.session_options(onnxruntime), providers=["CPUExecutionProvider"])
-        self._decoder = onnxruntime.InferenceSession(self._path(DECODER), memory.session_options(onnxruntime), providers=["CPUExecutionProvider"])
+        # Both or neither: with only the first, every later search would go unsteered.
+        encoder = onnxruntime.InferenceSession(self._path(ENCODER), memory.session_options(onnxruntime), providers=["CPUExecutionProvider"])
+        decoder = onnxruntime.InferenceSession(self._path(DECODER), memory.session_options(onnxruntime), providers=["CPUExecutionProvider"])
+        self._encoder, self._decoder = encoder, decoder
         return True
 
     def unload_if_idle(self, now=None):
