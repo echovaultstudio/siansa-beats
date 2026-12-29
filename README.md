@@ -1,9 +1,12 @@
 # <img src="beats/brand/siansa-beats-icon.svg" alt="" width="40" height="40" align="top"> Siansa Beats
 
-The companion service for [Siansa](https://github.com/echovaultstudio/Siansa), the music player for your own
-Navidrome, Emby or Jellyfin server. It's one Docker container beside your music server: it listens to every song in
-your library once and tells the app what it heard. Siansa makes its DJ mixes, even volume, genres, radios and your
-listening history from that.
+**The companion for [Siansa](https://github.com/echovaultstudio/Siansa), the music app for Navidrome, Emby and
+Jellyfin.** Siansa plays your music on your phone and TV. Siansa Beats is made for it, and runs on your own server: one
+Docker container that listens to every song in your library once and tells Siansa what it heard. The app's DJ mixes,
+even volume, genres, radios and similar music come from that. It also keeps your listening history, and makes mixes
+from it.
+
+New here? Start with the app: **[get Siansa](https://siansa.app/#get)**, then add Siansa Beats beside your music server.
 
 Your music server keeps doing what it does (your library, playback). Nothing leaves your home, and nothing is ever
 changed on the server or in your files.
