@@ -1,9 +1,12 @@
 # <img src="beats/brand/siansa-beats-icon.svg" alt="" width="40" height="40" align="top"> Siansa Beats
 
-The companion service for [Siansa](https://github.com/echovaultstudio/Siansa), the music player for your own
-Navidrome, Emby or Jellyfin server. It's one Docker container beside your music server: it listens to every song in
-your library once and tells the app what it heard. Siansa makes its DJ mixes, even volume, genres, radios and your
-listening history from that.
+**The companion for [Siansa](https://github.com/echovaultstudio/Siansa), the music app for Navidrome, Emby and
+Jellyfin.** Siansa plays your music on your phone and TV. Siansa Beats is made for it, and runs on your own server: one
+Docker container that listens to every song in your library once and tells Siansa what it heard. The app's DJ mixes,
+even volume, genres, radios and similar music come from that. It also keeps your listening history, and makes mixes
+from it.
+
+New here? Start with the app: **[get Siansa](https://siansa.app/#get)**, then add Siansa Beats beside your music server.
 
 Your music server keeps doing what it does (your library, playback). Nothing leaves your home, and nothing is ever
 changed on the server or in your files.
@@ -13,8 +16,12 @@ install, and nothing you change there is kept.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/mixes.jpg" alt="Mixes: For now and Made for you, each mix with a cover Siansa Beats drew for it"><br><sub><b>Mixes</b> from your listening, each with a cover of its own</sub></td>
-<td width="50%"><img src="docs/screenshots/time-machine.jpg" alt="Listening: the time machine on one month, with its plays, hours, artists and a chart of each day"><br><sub><b>Listening</b>: a time machine of any month or year</sub></td>
+<td width="50%"><img src="docs/screenshots/your-sound.jpg" alt="Portal, Your Sound: the kinds of music you play most, a map of every song you played, and where your listening is heading"><br><sub><b>Your Sound</b>: your sides, a map of what you play, where you're heading</sub></td>
+<td width="50%"><img src="docs/screenshots/mixes.jpg" alt="Mixes for the evening and Made for you, each mix with a cover Siansa Beats drew for it"><br><sub><b>Mixes</b> from your listening, each with a cover of its own</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/time-machine.jpg" alt="The Time Machine on one month: its plays, hours, artists and albums, and a chart of each day"><br><sub><b>Time Machine</b>: any month or year you played</sub></td>
+<td><img src="docs/screenshots/listening.jpg" alt="Listening: this month so far, with its plays, top artists and songs"><br><sub><b>Listening</b>: this month, and your profile</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/discover.jpg" alt="Discover: artists like the ones you play, with new releases and missing albums beside them"><br><sub><b>Discover</b>: music you don't have yet</sub></td>
@@ -23,6 +30,9 @@ install, and nothing you change there is kept.
 </table>
 
 <sub>The pictures are of the demo: every artist, album and song in them is made up.</sub>
+
+> ⭐ **Like Siansa Beats? A star helps others find it.** It takes one click, at the top of this page. Ideas and problems
+> are just as welcome, in the [issues](https://github.com/echovaultstudio/siansa-beats/issues). Thank you!
 
 ## What it does
 
@@ -39,10 +49,12 @@ install, and nothing you change there is kept.
 - **Voices and moods.** Whether a song is sung or instrumental, by a woman or a man, how it feels (happy, sad,
   relaxed, party). Switch on Find vocals and it also finds where in each song the singing is, so a DJ blend never
   lays two voices over each other.
-- **Your listening history.** Siansa sends it your listens ("Scrobble to Siansa Beats"); its Listening page is a
-  time machine of any month or year: top songs, artists and albums, hours, when you listen, records. It takes in
-  exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm and
-  ListenBrainz.
+- **Your listening history.** Siansa sends it your listens ("Scrobble to Siansa Beats"); its page has your
+  month, your profile, and a Time Machine of any month or year: top songs, artists and albums, hours, when you listen,
+  records. It takes in exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm
+  and ListenBrainz.
+- **Your Sound.** The kinds of music you play most as your sides, a sound map with a dot for every song you played, and
+  where your listening is heading, with a mix to take you there.
 - **Mixes from your listening.** For now, Made for you and More of you, made from what you play, the part of the day
   and whether it's dark outside. **On this day** brings back what you played a year ago and last month. Each gets a
   cover Siansa Beats draws from its own album covers and artist pictures. They show on Siansa's Home, on the phone and on
@@ -93,7 +105,8 @@ choose the libraries to analyse, and connect the Siansa app (Settings › Servic
 | Genres | Discogs-EffNet or MAEST (your choice, under Settings) |
 | How songs sound, moods, search by words | MusiCNN and CLAP |
 
-Everything is kept in one SQLite file in the container's volume (`/data/beats.db`): copy it and you have a backup.
+Everything is kept in one SQLite file in the container's volume (`/data/beats.db`). A copy of it is made every day
+([how to put one back](beats/README.md#copies-of-the-database)).
 Nothing is ever written to your music server or your files.
 
 ## Good to know
