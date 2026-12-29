@@ -1,6 +1,6 @@
 # <img src="brand/siansa-beats-icon.svg" alt="" width="40" height="40" align="top"> Siansa Beats
 
-The companion service for the Siansa app (what it does for the app: [the repository's front page](../README.md)). It
+The companion for [Siansa](https://github.com/echovaultstudio/Siansa), the music app (what it does for the app: [the repository's front page](../README.md)). It
 reads the songs of the libraries you choose on Navidrome, Emby or Jellyfin and finds every beat and downbeat in each
 with [Beat This!](https://github.com/CPJKU/beat_this) (CPJKU, 2024), with each song's loudness, fades, key, genres
 and how it sounds. Its page shows it all: each song's tempo and bars next to the file's BPM tag, so misread songs
