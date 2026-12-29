@@ -936,7 +936,7 @@ class ServiceTest(Service):
         self.wait_done()
         self.assertEqual(self.call("/api/v1/capabilities")["features"]["mixes"],
                          {"available": False, "listeners": 0, "ai_names": False, "ahead": True, "keep_days": 7, "about": True, "settings": True,
-                          "covers": True})
+                          "covers": True, "pick": False, "today": False})  # 1.8: a mix picked for words, once the search by words is there
         page = self.call("/api/mixes?tz=Europe/Helsinki&part=early&days=weekdays")
         self.assertEqual((page["part"], page["days"], page["said"], page["hours"], page["basis"], page["songs"]),
                          ("early", "weekdays", "early morning", "05:00–09:00", "library", 0))

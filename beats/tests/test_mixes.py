@@ -4,9 +4,11 @@ sound alike, and the mixes for a slot of the week, with what they fall back on w
 import time
 import datetime
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -819,6 +821,42 @@ class TheMixes(Library):
         self.mixes._keep("max", {"shelves": [{"mixes": [mix]}]})
         self.mixes._keep("max", {"shelves": [{"mixes": [dict(mix, songs=[{"id": "rock3"}])]}]})
         self.assertEqual(self.mixes.kept("max", "2026-11-17-daily-1")[0]["songs"], ["rock3"])
+
+    def test_a_mix_given_out_is_always_kept(self):
+        """Every mix of an answer has its cover: one let go of while it's still given out, or whose write failed, is kept
+        again at the next ask. It was remembered as kept without being there, and its cover was "not found" from then on."""
+        self.play("rock", "2026-11-10 20:30")
+        self.mixes.set_keep_days(1)
+        self.clock[0] = at("2026-11-17 00:05")
+        ahead = self.mixes.make("max", TZ, part="evening", days="weekdays")["shelves"][0]["mixes"][0]  # as made ahead, for the page
+        self.clock[0] = at("2026-11-17 21:00")
+        self.mixes.set_settings("max", {"renew_hours": 12})
+        mix = self.make()["shelves"][0]["mixes"][0]
+        self.assertEqual(mix["key"], ahead["key"])
+        self.clock[0] = at("2026-11-18 00:31")  # the same set still, more than a day after it was first made
+        again = self.make()["shelves"][0]["mixes"][0]
+        self.assertEqual(again["key"], mix["key"])
+        self.assertTrue(self.mixes.kept("max", again["key"]))
+        # Its songs changed too, on the row that's due to go.
+        self.clock[0] = at("2026-11-19 00:40")
+        self.mixes._keep("max", {"shelves": [{"mixes": [dict(again, songs=again["songs"][:5])]}]})
+        self.assertEqual(len(self.mixes.kept("max", again["key"])[0]["songs"]), 5)
+
+    def test_a_mix_whose_write_failed_is_kept_at_the_next_ask(self):
+        self.play("rock", "2026-11-10 12:30")
+        with mock.patch.object(self.store, "_write", side_effect=sqlite3.OperationalError("database is locked")):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.make()
+        mixes = [m for shelf in self.make()["shelves"] for m in shelf["mixes"]]
+        self.assertTrue(mixes)
+        self.assertEqual([m["key"] for m in mixes if not self.mixes.kept("max", m["key"])], [])
+
+    def test_an_unchanged_mix_is_not_written_again(self):
+        self.play("rock", "2026-11-10 12:30")
+        self.make()
+        writes = self.store.writes
+        self.make()
+        self.assertEqual(self.store.writes, writes)
 
     def test_made_ahead_for_every_server_when_nobody_asked(self):
         """0.86.2: with several music servers, only the last one's mixes were made ahead."""

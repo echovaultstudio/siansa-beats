@@ -30,6 +30,7 @@ import time
 import numpy as np
 
 from . import log
+from .subsonic import ServerAway
 
 _log = log.get("vocals")
 
@@ -175,6 +176,7 @@ def decode(path, start, seconds, rate=RATE):
     return np.frombuffer(done.stdout, dtype=np.float32).reshape(-1, 2).T.copy()
 
 
+AWAY_MOST = 300  # seconds in which no song could be had from its server: Only vocals ends then
 STUCK_REST = 600  # seconds before looking again when every song left can't be done yet
 
 class Separator:
@@ -294,6 +296,8 @@ class Vocals:
         # Songs a whole round over the list couldn't do, none done between (0.61.1: songs that were done were still
         # reported as being looked for): the page counts them apart, and it rests longer before looking again.
         self._moved = 0
+        self._out = 0  # songs of this round over the list whose server didn't answer
+        self._away_since = None  # since when (time.monotonic()) nothing but those was found
         self.stuck = 0
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -340,6 +344,7 @@ class Vocals:
     def run_alone(self, on=True):
         """Only vocals (``on``), or back to finding them while nothing else is analysed."""
         self.alone = on
+        self._away_since = None
         self._counts = None
         self.wake()
 
@@ -374,6 +379,10 @@ class Vocals:
         waiting = self.store.without_vocals(VERSION, limit=20, again_none=not only, need_voice=only, offset=self._past)
         if not waiting:
             if self._past:  # the end of the list, with songs stepped past: from the top again in a while
+                if self._out:  # some server didn't answer: its songs are looked at again from the top
+                    self._past, self._moved, self._out = 0, 0, 0
+                    self.state = "waits for the music server"
+                    return 60
                 if not self._moved:  # a whole round and none done: these can't be, for now; the rest is done
                     if self.stuck != self._past:
                         _log.info("Vocals: every song that can be is done; %d can't be yet (their beats or voice aren't known)", self._past)
@@ -388,17 +397,32 @@ class Vocals:
             self._finish_alone()
             self.state = "all done"
             return 60
-        moved = 0
+        moved, away = 0, 0
         for song_id in waiting:
             if self._stop.is_set() or self.busy():
                 break
-            if self.one(song_id) != "waiting":
+            found = self.one(song_id)
+            if found == "away":
+                away += 1
+            elif found != "waiting":
                 moved += 1
         if not moved:
             self._past += len(waiting)  # none of these can be done yet: the next ones
         else:
             self._moved += moved
+            self._away_since = None
             self.stuck = 0
+        if away:
+            self._out += away
+            if not moved:
+                now = time.monotonic()
+                self._away_since = self._away_since or now
+                if self.alone and now - self._away_since >= AWAY_MOST:  # the rest needn't wait for it
+                    self.alone = False
+                    self.store.event("Only vocals: the music server doesn't answer; the rest carries on, and the vocals after it", "warn")
+                    self.done_alone()
+            self.state = "waits for the music server"
+            return 5.0
         self.state = "working"
         return 0.5 if not moved else 5.0
 
@@ -410,7 +434,8 @@ class Vocals:
 
     def one(self, song_id):
         """Finds and keeps one song's vocals (or why not): ``"separated"``, ``"none"`` (instrumental, by the voice
-        model), ``"waiting"`` (its voice or beats aren't known yet) or ``"failed"``."""
+        model), ``"waiting"`` (its voice or beats aren't known yet), ``"away"`` (its music server doesn't answer) or
+        ``"failed"``."""
         import os
         import tempfile
 
@@ -437,6 +462,7 @@ class Vocals:
         self.working = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time(),
                         "step": "getting the file"}
         path = None
+        worked, self.last_work = self.last_work, time.time()
         started = time.monotonic()
         try:
             fd, path = tempfile.mkstemp(prefix="vocals-", dir=self.data_dir)
@@ -460,14 +486,17 @@ class Vocals:
             self.store.save_vocals(song_id, "separated", values, VERSION, seconds=self.last_seconds)
             _log.debug("%s – %s: vocals %s in %.1fs", song.get("artist"), song.get("title"),
                        values and values["vocal_sections_ms"], self.last_seconds)
+            self.last_work = time.time()
             return "separated"
+        except ServerAway:  # nothing wrong with the song: tried again once the server is back
+            self.last_work = worked  # nothing was: the model may still go
+            return "away"
         except Exception as e:  # noqa: BLE001 - kept, so it isn't tried again and again
             _log.warning("%s – %s: couldn't find its vocals: %s", song.get("artist"), song.get("title"), e)
             self.store.save_vocals(song_id, "failed", None, VERSION, error=str(e) or e.__class__.__name__)
             return "failed"
         finally:
             self.working = None
-            self.last_work = time.time()
             if path and os.path.exists(path):
                 os.remove(path)
 

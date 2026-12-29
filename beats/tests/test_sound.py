@@ -2,10 +2,12 @@
 app can ask Siansa Beats the same things. The vectors here are made up: songs of a "style" point the same way."""
 
 import base64
+import json
 import os
 import sys
 import threading
 import time
+import types
 import unittest
 import urllib.error
 from unittest import mock
@@ -14,6 +16,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+from beats import ai as A  # noqa: E402
 from beats import sound  # noqa: E402
 from beats.store import Store  # noqa: E402
 from test_service import CATALOG, Base, Service  # noqa: E402
@@ -529,6 +532,49 @@ class AnswersTest(Service):
         self.assertEqual(got["t140"]["song"]["title"], "Control")
         self.assertIn("gated", got["t140"])
 
+    def test_what_the_apps_ask_for_first_is_ready_before_they_ask(self):
+        """1.8.1: the first capabilities after a start counted the library, and the first search read every vector."""
+        self.words = FakeWords()
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.heard()
+        self.app._kept.clear()
+        self.app.sound._kept.clear()
+        self.app.ready_first()
+        self.assertIn("clap", self.app.sound._kept)
+        with mock.patch.object(self.app.store, "sound_counts", side_effect=AssertionError("counted while the app waits")):
+            self.assertEqual(self.call("/api/v1/capabilities")["service"], "siansa-beats")
+        # Without the text model nothing is searched by words: its vectors aren't read.
+        self.app.sound._kept.clear()
+        self.words.available = False
+        self.app.ready_first()
+        self.assertNotIn("clap", self.app.sound._kept)
+        # Whatever goes wrong, the start goes on: one server's trouble leaves the others and the vectors to be made ready.
+        self.words.available = True
+        with mock.patch.object(self.app.servers, "all", return_value=[{"id": "bad"}, {"id": "good"}]), mock.patch(
+                "beats.api_v1.capabilities", side_effect=[ValueError("broken"), {}]) as asked, self.assertLogs("siansa_beats", "ERROR"):
+            self.app.ready_first()
+        self.assertEqual(["bad", "good"], [call.args[1] for call in asked.call_args_list])
+        self.assertIn("clap", self.app.sound._kept)
+        with mock.patch.object(self.app.sound, "word_count", side_effect=OSError("broken")), self.assertLogs("siansa_beats", "ERROR"):
+            self.app.ready_first()
+
+    def test_a_plan_loads_the_text_model_for_the_search_that_follows(self):
+        """1.8.1: it's loaded while the AI answers, not after it."""
+        self.words = FakeWords()
+        self.start()
+        loaded = threading.Event()
+        self.words.loaded, self.words.ready = False, loaded.set
+        with mock.patch.object(A.Ai, "ready", True), mock.patch.object(
+                self.app.ai, "plan", side_effect=lambda brief: {"title": "t", "query": "q", "loaded": loaded.wait(5)}):
+            self.assertTrue(self.call("/api/v1/plan", "POST", {"brief": "Time slot: Morning"})["loaded"])
+        self.words.loaded = True
+        self.assertIsNone(self.app.ready_search())  # there already
+        self.words.loaded, self.words.ready = False, mock.Mock(side_effect=OSError("no memory"))
+        with self.assertLogs("siansa_beats", "ERROR"):
+            self.app.ready_search().join()
+
     def test_music_is_found_by_describing_it(self):
         """The search by words (0.26): the songs nearest the words, steered by concepts."""
         self.words = FakeWords()
@@ -570,6 +616,71 @@ class AnswersTest(Service):
         self.assertEqual(e.exception.code, 400)
         self.assertEqual(self.call(f"{am}/api/clap/concepts")["categories"][0]["terms"][0]["term"], "deep")
         self.assertEqual(self.call("/api/status")["sound"]["text_model"]["available"], True)
+
+    def test_a_mix_is_picked_for_a_sound_in_words(self):
+        """1.8: the songs nearest the words, picked as a mix is for the listener and the moment
+        (``POST /api/v1/mixes/pick``; the pick itself is tests/test_mix_pick.py's)."""
+        self.words = FakeWords()
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        ask = {"user": "max", "tz": "Europe/Helsinki", "query": "something deep", "size": 2}
+        self.assertFalse(self.call("/api/v1/capabilities")["features"]["mixes"]["pick"])  # nothing heard yet
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/v1/mixes/pick", "POST", ask)
+        self.assertEqual(e.exception.code, 503)
+        self.assertIn("search by words", json.loads(e.exception.read())["error"])
+
+        self.heard()
+        self.assertTrue(self.call("/api/v1/capabilities")["features"]["mixes"]["pick"])
+        self.assertIn("/api/v1/mixes/pick", self.call("/api/v1/openapi.json")["paths"])
+        got = self.call("/api/v1/mixes/pick", "POST", {**ask, "seed": 5})
+        self.assertEqual((got["schema_version"], got["query"], got["user"], got["size"], got["seed"]), (1, "something deep", "max", 2, 5))
+        self.assertEqual(got["songs"][0], {"id": "t122", "title": "Deep", "artist": "House Test", "album": "Test", "own": False})
+        self.assertEqual((len(got["songs"]), got["own"]), (2, 0))
+        self.assertEqual(got["why"], "The nearest to the words, 0 of 2 that you know.")
+        self.assertEqual(self.call("/api/v1/mixes/pick", "POST", {**ask, "seed": 5})["songs"], got["songs"])
+        # Songs another mix has are left out, by the ids the app knows them by.
+        self.assertNotIn("t122", [s["id"] for s in self.call("/api/v1/mixes/pick", "POST", {**ask, "exclude": ["t122", "nope"]})["songs"]])
+        # Steered as the search is; the moment's words are the ones the mixes take.
+        steered = self.call("/api/v1/mixes/pick", "POST", {**ask, "seed": 5, "size": 1, "movement": "running", "room": "bright", "weather": "clear",
+                                                            "steering": [{"term": "waltz", "direction": "more"}, {"term": "bagpipes"}]})
+        self.assertEqual([s["id"] for s in steered["songs"]], ["t96w"])
+        self.assertEqual(steered["steering"], [{"term": "waltz", "weight": 3.0, "direction": "more"}])
+        self.assertEqual(steered["steering_warnings"], ['"bagpipes" is not a validated concept for this library'])
+        for wrong in ({"query": "  "}, {"at": 10**30}, {"at": -1}, {"weather": ["rain"]}, {"room": {"a": 1}}, {"movement": "flying"}, {"room": "pink"}, {"weather": "frogs"}, {"size": "many"},
+                      {"seed": 1.5}, {"exclude": "t122"}, {"steering": [{"term": "bagpipes"}]}, {"tz": ["Europe/Helsinki"]}, {"query": None, "tz": {"a": 1}}, {"tz": []}, {"user": ["me"]}, {"user": 0}):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.call("/api/v1/mixes/pick", "POST", {**ask, **wrong})
+            self.assertEqual(e.exception.code, 400, wrong)
+
+    def test_todays_mix_is_made_without_any_words(self):
+        """1.8: the same call without a query is Today's mix (its songs are tests/test_mix_today.py's): it needs no search
+        by words, and 503 says when too few songs' sound is known."""
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        ask = {"user": "max", "tz": "Europe/Helsinki", "size": 2}
+        self.assertFalse(self.call("/api/v1/capabilities")["features"]["mixes"]["today"])
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/v1/mixes/pick", "POST", ask)
+        self.assertEqual(e.exception.code, 503)
+        self.assertIn("Too few songs", json.loads(e.exception.read())["error"])
+        self.heard()
+        self.assertTrue(self.call("/api/v1/capabilities")["features"]["mixes"]["today"])
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/v1/mixes/pick", "POST", {**ask, "steering": [{"term": "waltz"}]})
+        self.assertEqual(e.exception.code, 400)
+        made = {"user": "max", "at": 5, "part": "night", "size": 2, "seed": 1, "own": 2, "title": "Friday night", "about": "Calm folk",
+                "why": "From your library.", "songs": [{"id": "gone", "title": "", "artist": "", "album": "", "own": True},
+                                                        {"id": "t122", "title": "Deep", "artist": "House Test", "album": "Test", "own": True}]}
+        with mock.patch.object(self.app.mixes, "today", return_value=made) as today:
+            got = self.call("/api/v1/mixes/pick", "POST", {**ask, "weather": "rain", "movement": "running", "room": "dim", "seed": 1})
+        self.assertEqual((got["title"], got["about"], got["part"], [s["id"] for s in got["songs"]], got["own"]),
+                         ("Friday night", "Calm folk", "night", ["t122"], 1))
+        self.assertNotIn("query", got)
+        self.assertEqual(today.call_args.args[0], "max")
+        self.assertEqual(today.call_args.args[4:8], (2, "rain", "running", "dim"))
 
     def test_new_songs_are_heard_here(self):
         """0.27: Siansa Beats hears each song's sound itself while it analyses it; what can't be heard is kept and
@@ -747,6 +858,24 @@ class WordsTest(unittest.TestCase):
             self.words.embed("chill")
         self.assertEqual(self.words.catalogue()["available"], False)
         self.assertEqual(self.words.terms([{"term": "piano"}]), ([], ["concept steering is unavailable"]))
+
+    def test_the_steering_models_are_there_both_or_not_at_all(self):
+        """With only the first loaded, every later search went unsteered without a word."""
+        loads = []
+
+        def session(path, *_, **__):
+            loads.append(path)
+            if len(loads) == 2:
+                raise MemoryError("the second one")
+            return object()
+        fake = types.SimpleNamespace(InferenceSession=session, SessionOptions=types.SimpleNamespace)
+        with mock.patch.dict(sys.modules, onnxruntime=fake), mock.patch.object(type(self.words), "steers", True), \
+                mock.patch("beats.memory.session_options", lambda _: None):
+            with self.assertRaises(MemoryError):
+                self.words._load_steering()
+            self.assertIsNone(self.words._encoder)
+            self.assertTrue(self.words._load_steering())
+        self.assertIsNotNone(self.words._decoder)
 
     def test_terms_are_cleaned_as_audiomuse_cleans_them(self):
         self.words.models_dir = os.path.dirname(__file__)  # the two steering models' names, as empty files

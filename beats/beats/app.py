@@ -138,7 +138,7 @@ class App:
         self.vocals = Vocals(self.store, Separator(config.models_dir, config.device, config.threads), self.worker.download,
                              self.vocal_grid, lambda ids: {k: v["voice"] for k, v in self.traits.of(ids).items()},
                              # Only vocals (0.60.2): the rest is paused, and only a song still being worked on waits.
-                             lambda: self.worker.busy() or (not self.vocals.alone and (self.store.has_queued()
+                             lambda: self.worker.busy() or (not self.vocals.alone and (self.worker.queue_waits()
                                                                                        or self.worker.paused)),
                              config.data_dir, voice_known=lambda: self.traits.available)
         self.vocals.done_alone = lambda: self.worker.pause(False)
@@ -449,6 +449,21 @@ class App:
         return {"listeners": self.mixes.listeners(), "parts": [{"key": key, "said": name, "hours": mixes_module.hours(key)}
                                                                for key, name, _, _ in mixes_module.PARTS], **answer}
 
+    def mix_pick(self, user, vector, tz=None, at=None, server=None, size=None, weather=None, movement=None, room=None,
+                 exclude=(), seed=None):
+        """A mix for a sound in words (``vector``), picked for ``user`` and the moment
+        (:meth:`beats.mixes.Mixes.pick`; the listener Listening shows first without one) from ``server``'s songs, on the
+        clock of ``tz`` (the one Listening last used without one)."""
+        return self.mixes.pick(user or self.default_listener(), vector, tz or self._listening_zone, at,
+                               self.only(server or self.servers.default_id), size, weather, movement, room, exclude, seed)
+
+    def mix_today(self, user, tz=None, at=None, server=None, size=None, weather=None, movement=None, room=None, exclude=(),
+                  seed=None):
+        """Today's mix for ``user`` and the moment, no sound asked for (:meth:`beats.mixes.Mixes.today`), as
+        :meth:`mix_pick` takes the rest."""
+        return self.mixes.today(user or self.default_listener(), tz or self._listening_zone, at,
+                                self.only(server or self.servers.default_id), size, weather, movement, room, exclude, seed)
+
     def portal_for(self, user=None, tz=None, at=None, server=None, stretch=None, size=None):
         """``user``'s Portal (:meth:`beats.portal.Portal.make`; the listener Listening shows first without one) from
         ``server``'s songs, on the clock of ``tz`` (the one Listening last used without one). With ``"listeners"``:
@@ -601,6 +616,41 @@ class App:
     def only(self, server):
         """What the store is asked for ``server``'s songs: nothing to leave out while it's the only server."""
         return server if self.servers.several() else None
+
+    def ready_first(self):
+        """What an app asks for first after a start, worked out before it asks (1.8.1): each server's capabilities (their
+        first ask counts the library, about two seconds on a big one) and the songs' vectors for the search by words
+        (as long again)."""
+        from . import api_v1
+
+        started = time.monotonic()
+        try:
+            for server in self.servers.all():
+                try:
+                    api_v1.capabilities(self, server["id"])
+                except Exception:  # the other servers and the vectors are still made ready
+                    _log.exception("Getting the capabilities of server %s ready went wrong", server["id"])
+            if self.words.available:
+                self.sound.word_count()
+            _log.info("What the apps ask for first is ready (%.1fs)", time.monotonic() - started)
+        except Exception:  # worked out when it's asked for, then
+            _log.exception("Getting ready what the apps ask for first went wrong")
+
+    def ready_search(self):
+        """Loads the text model behind the answer when it isn't there (1.8.1): a plan's search comes as soon as the AI
+        has answered, and waited for the model then. The thread, or None when there's nothing to load."""
+        if self.words.loaded or not self.words.available:
+            return None
+
+        def load():
+            try:
+                self.words.ready()
+            except Exception:  # the search says what's wrong
+                _log.exception("The text model couldn't be loaded ahead of a search")
+
+        thread = threading.Thread(target=load, name="words-ahead", daemon=True)
+        thread.start()
+        return thread
 
     def kept(self, name, server, work, seconds, changes):
         """The kept answer ``name`` for ``server``'s songs (:class:`Kept`), made the first time it's asked for."""

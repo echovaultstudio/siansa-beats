@@ -18,6 +18,8 @@ _log = log.get("server")
 # of the page until signed in, 0.43) and "add_tv" (a Siansa TV's QR code opens it, 0.96).
 SITE = web.Site()
 
+MOST_JSON = 1 << 20  # bytes of JSON a request may send; files have paths and bounds of their own
+
 
 # What is asked about a listener: their mixes, their sound, their days and their listening.
 LISTENERS = ("/api/mixes", "/api/portal", "/api/on-this-day", "/api/listens")
@@ -118,14 +120,25 @@ class Answers:
     def _error(self, status, message):
         self._json({"error": message}, status)
 
+    def _too_big(self):
+        """Whether a request sends more JSON than is read, after answering so: not as if nothing had been asked."""
+        if int(self.headers.get("Content-Length") or 0) <= MOST_JSON:
+            return False
+        self.close_connection = True
+        self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "The request is too big: 1 MB at most")
+        return True
+
     def _body(self):
         """What a request sent, as a dict: empty when it sent nothing, something that isn't JSON, or JSON that isn't an
         object (a list, a word, a number), so every reader's ``.get`` holds and answers as it does for a missing value."""
         length = int(self.headers.get("Content-Length") or 0)
-        if not length:
+        if length == 0:
+            return {}
+        if not 0 < length <= MOST_JSON:  # left unread: it would be taken for the next request
+            self.close_connection = True
             return {}
         try:
-            body = json.loads(self.rfile.read(min(length, 1 << 20)) or b"{}")
+            body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
             return {}
         return body if isinstance(body, dict) else {}

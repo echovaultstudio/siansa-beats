@@ -48,6 +48,7 @@ ASKS_AT_ONCE = 8  # songs asked of the server at a time
 TIMEOUT = 60.0
 # Headers passed on each way: seeking, what's kept by the app, and what a browser app needs to read the answer.
 ASKED_WITH = ("Range", "If-None-Match", "If-Modified-Since", "If-Range", "Accept", "Content-Type", "User-Agent")
+MOST_BODY = 8 << 20  # bytes a posted call may be: a playlist of 100,000 songs' ids is under it
 ANSWERED_WITH = ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified",
                  "Cache-Control", "Expires", "Content-Disposition", "X-Content-Duration", "X-Total-Count")
 OPEN = {"Access-Control-Allow-Origin": "*"}
@@ -176,6 +177,9 @@ class Rest:
         body, pairs = None, urllib.parse.parse_qsl(query, keep_blank_values=True)
         if handler.command == "POST":
             length = int(handler.headers.get("Content-Length") or 0)
+            if not 0 <= length <= MOST_BODY:  # before the login is looked at: never read into memory whole
+                handler.close_connection = True
+                return handler._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "That request is too big"})
             body = handler.rfile.read(length) if length else b""
             if "urlencoded" in handler.headers.get("Content-Type", ""):  # OpenSubsonic's formPost
                 posted = urllib.parse.parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True)
