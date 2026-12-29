@@ -56,9 +56,10 @@ ready, say so and offer the critical way below instead; the owner decides.
   number when the reason needs a source. The app's `CLAUDE.md` gets the same rule (echovaultstudio/siansa#1740).
 - Work goes to `dev`: branch from `dev` and open the pull request against `dev`, so the owner can test it first. `dev`
   reaches `main` when the owner says so. Only a critical bug, or a serious one the owner chooses to send that way, may
-  go straight to `main`, after the owner's yes ("How bad a bug is" below). The one standing exception is the screens update, started by the owner from
-  siansa-dev: its pull request brings the README's pictures (`docs/screenshots/`, taken from the demo by siansa-dev's
-  `deploy/beats-readme-shots.py`) and the READMEs' words up to date on `main`, and changes nothing under `beats/beats/`.
+  go straight to `main`, after the owner's yes ("How bad a bug is" below). The one standing exception is the screens
+  update, started by the owner from siansa-dev: its pull request brings the README's pictures (`docs/screenshots/`,
+  taken from the demo by siansa-dev's `deploy/beats-readme-shots.py`) and the READMEs' words up to date on `main`, and
+  changes nothing under `beats/beats/`.
 - Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
   README for anything a user would notice. A note says the finished result, not the steps on the way: a change to
   something no release has yet edits that thing's note, and undoing it takes the note out.
