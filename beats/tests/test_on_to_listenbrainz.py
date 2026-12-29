@@ -1,0 +1,375 @@
+"""Listens sent on to ListenBrainz (beats/on_to_listenbrainz.py): against a server of its own here that answers as
+ListenBrainz does, so the calls are the real ones."""
+
+import http.server
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.parse
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+from beats import listens as L  # noqa: E402
+from beats import on_to_listenbrainz as O  # noqa: E402
+from beats.store import Store  # noqa: E402
+from beats.vault import Vault  # noqa: E402
+from test_service import Service  # noqa: E402
+
+NOW = 1798560000
+TOKEN = "0a1b2c3d-secret-token"
+
+
+class FakeListenBrainz:
+    """Keeps what it's sent. ``fail``: the status it answers a submit with; ``unlisted``: it can't say what it has;
+    ``moved``: where it says every call has gone."""
+
+    def __init__(self):
+        self.kept, self.playing, self.calls, self.agents = [], [], [], set()
+        self.fail, self.unlisted, self.moved = None, None, None
+        fake = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def answer(self, code, said):
+                data = json.dumps(said).encode()
+                self.send_response(code)
+                if code == 302:
+                    self.send_header("Location", fake.moved)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def handle_one(self, body=None):
+                parts = urllib.parse.urlsplit(self.path)
+                fake.calls.append(parts.path)
+                fake.agents.add(self.headers["User-Agent"])
+                if fake.moved:
+                    return self.answer(302, {})
+                good = self.headers["Authorization"] == "Token " + TOKEN
+                if parts.path == "/1/validate-token":
+                    return self.answer(200, {"code": 200, "valid": good, **({"user_name": "max lb"} if good else {})})
+                if not good:
+                    return self.answer(401, {"code": 401, "error": "Invalid authorization token."})
+                if parts.path == "/1/user/max%20lb/listens":
+                    if fake.unlisted:
+                        return self.answer(fake.unlisted, {"error": "no"})
+                    before = int(urllib.parse.parse_qs(parts.query)["max_ts"][0])
+                    return self.answer(200, {"payload": {"listens": [r for r in fake.kept if r["listened_at"] < before]}})
+                if fake.fail:
+                    return self.answer(fake.fail, {"code": fake.fail, "error": "Not now"})
+                if any(r["track_metadata"]["track_name"] == "Refused" for r in body["payload"]):
+                    return self.answer(400, {"code": 400, "error": "A listen isn't right"})
+                if body["listen_type"] == "playing_now":
+                    fake.playing += body["payload"]
+                else:
+                    fake.kept += body["payload"]
+                return self.answer(200, {"status": "ok"})
+
+            def do_GET(self):
+                self.handle_one()
+
+            def do_POST(self):
+                self.handle_one(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/1"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def titles(self):
+        return [r["track_metadata"]["track_name"] for r in self.kept]
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def listen(at, title="Honey", artist="Moby", **more):
+    return {"listened_at": at, "track_metadata": {"artist_name": artist, "track_name": title, **more}}
+
+
+def until(true, seconds=5):
+    end = time.time() + seconds
+    while time.time() < end and not true():
+        time.sleep(0.01)
+    return true()
+
+
+class Addresses(unittest.TestCase):
+    def test_what_is_typed_becomes_the_apis_address(self):
+        for typed, want in (("", O.HOME), (None, O.HOME), ("listenbrainz.org", O.HOME), ("https://api.listenbrainz.org/1/", O.HOME),
+                            ("koito.example", "https://koito.example/apis/listenbrainz/1"),
+                            ("http://nas:4110/", "http://nas:4110/apis/listenbrainz/1"),
+                            ("http://nas:4110/apis/listenbrainz", "http://nas:4110/apis/listenbrainz/1"),
+                            ("http://nas:4110/apis/listenbrainz/1", "http://nas:4110/apis/listenbrainz/1"),
+                            ("https://notlistenbrainz.org", "https://notlistenbrainz.org/apis/listenbrainz/1")):
+            self.assertEqual(O.api_root(typed), want, typed)
+        for wrong in ("ftp://nas", "file:///etc/passwd", "http://", "http://a:b@nas", "http://nas:port", "http://nas/?a=1", "http://[nas"):
+            with self.assertRaises(ValueError, msg=wrong):
+                O.api_root(wrong)
+        self.assertEqual((O.place(O.HOME), O.place("http://nas:4110/apis/listenbrainz/1")), ("ListenBrainz", "nas:4110"))
+
+
+class On(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.store = Store(os.path.join(self.tmp, "beats.db"))
+        self.fake = FakeListenBrainz()
+        self.addCleanup(self.fake.close)
+        self.now, self.waited = NOW, []
+        self.listens = self.again()
+
+    def again(self):
+        """The listens as after a start."""
+        return L.Listens(self.store, Vault(self.tmp), now=lambda: self.now, listenbrainz=O.Client(wait=self.waited.append))
+
+    @property
+    def onward(self):
+        return self.listens.onward
+
+    def connect(self, user="max"):
+        return self.onward.connect(user, TOKEN, self.fake.url)
+
+    def add(self, after, title="Honey", artist="Moby", source="siansa", user="max", **more):
+        return self.listens.add(user, [{"at": NOW + after, "artist": artist, "title": title, **more}], source=source)
+
+    def relay(self):
+        self.now += O.SETTLE
+        return self.onward.relay()
+
+    def test_new_listens_go_on_and_files_never(self):
+        with self.assertRaises(O.ListenBrainzError) as e:
+            self.onward.connect("max", "wrong", self.fake.url)
+        self.assertEqual(e.exception.code, 401)
+        for token in ("", None, "two\nlines", "tökén"):
+            with self.assertRaises(ValueError):
+                self.onward.connect("max", token, self.fake.url)
+        self.assertFalse(self.onward.status("max")["connected"])
+        self.add(-100, "Before")
+        status = self.connect()
+        self.assertEqual((status["connected"], status["name"], status["place"]), (True, "max lb", self.fake.url[7:-2]))
+        self.assertNotIn(TOKEN, json.dumps(self.store.setting(O.SETTING)) + json.dumps(status))
+        self.add(-50, "Played before, sent late")
+        self.add(1, "Honey", album="Play", album_artist="Moby", duration=208)
+        self.add(300, "Archangel", "Burial", source="scrobbler", client="Pano Scrobbler")
+        self.add(400, "From a file", source="koito")
+        self.add(500, "Navidrome's own to send", source="opensubsonic")
+        self.add(600, "Another's", user="kids")
+        self.assertEqual(self.onward.status("max")["waiting"], 2)
+        self.assertEqual(self.onward.relay(), {})  # another scrobbler may be sending it this moment
+        self.assertEqual(self.relay(), {"max": 2})
+        first, second = self.fake.kept
+        self.assertEqual(first, {"listened_at": NOW + 1, "track_metadata": {
+            "artist_name": "Moby", "track_name": "Honey", "release_name": "Play", "additional_info": {
+                "submission_client": "Siansa Beats", "submission_client_version": O.__version__, "media_player": "Siansa",
+                "duration_ms": 208000, "release_artist_name": "Moby"}}})
+        self.assertEqual(second["track_metadata"]["additional_info"]["media_player"], "Pano Scrobbler")
+        self.assertNotIn("release_name", second["track_metadata"])
+        self.assertEqual(self.fake.agents, {f"SiansaBeats/{O.__version__} (https://siansa.app)"})
+        self.assertEqual(self.relay(), {"max": 0})  # nothing twice
+        status = self.onward.status("max")
+        self.assertEqual((status["sent"], status["waiting"], status["error"]), (2, 0, None))
+        self.assertTrue(self.waited)  # no more than a call a second
+
+    def test_a_play_thats_there_already_isnt_sent(self):
+        self.connect()
+        self.fake.kept = [listen(NOW + 10), listen(NOW + 500, "Archangel", "Burial"), listen(NOW + 1000, "Eple", "Röyksopp")]
+        self.add(12, "Honey", duration=200)  # the app sent this one itself, a moment apart
+        self.add(212, "Honey", duration=200)  # played again right after: another listen
+        self.add(500, "ARCHANGEL", "burial")
+        self.add(700, "Eple", "Röyksopp", duration=200)  # played before the one that's there
+        self.assertEqual(self.relay(), {"max": 2})
+        self.assertEqual([r["listened_at"] for r in self.fake.kept[3:]], [NOW + 212, NOW + 700])
+        self.assertEqual(self.onward.status("max")["waiting"], 0)
+
+    def test_a_server_that_cant_say_what_it_has_is_just_sent_them(self):
+        self.connect()
+        self.fake.unlisted = 404
+        self.add(10)
+        self.assertEqual(self.relay(), {"max": 1})
+        self.fake.unlisted = 503  # away for a moment: looked at again later
+        self.add(300)
+        self.assertEqual(self.relay(), {"max": 0})
+        self.fake.unlisted = None
+        self.assertEqual(self.relay(), {"max": 1})
+
+    def test_listens_wait_while_it_cant_take_them(self):
+        self.connect()
+        self.add(10)
+        for code, said in ((500, "tried again later"), (429, "tried again later"), (404, "tried again later"), (401, "connect again")):
+            self.fake.fail = code
+            self.assertEqual(self.relay(), {"max": 0})
+            status = self.onward.status("max")
+            self.assertIn(said, status["error"])
+            self.assertEqual(status["waiting"], 1)
+        self.fake.fail = None
+        self.now += 30 * 86400  # it takes old listens, unlike Last.fm
+        self.assertEqual(self.relay(), {"max": 1})
+        self.assertIsNone(self.onward.status("max")["error"])
+
+    def test_one_listen_it_wont_have_doesnt_hold_up_the_rest(self):
+        self.connect()
+        for n in range(7):
+            self.add(n * 300, "Refused" if n == 4 else f"Song {n}")
+        self.assertEqual(self.relay(), {"max": 6})
+        self.assertEqual(self.fake.titles(), [f"Song {n}" for n in (0, 1, 2, 3, 5, 6)])
+        status = self.onward.status("max")
+        self.assertEqual((status["sent"], status["turned_away"], status["waiting"]), (6, 1, 0))
+
+    def test_the_token_never_follows_a_redirect(self):
+        other = FakeListenBrainz()
+        self.addCleanup(other.close)
+        self.fake.moved = other.url + "/validate-token"
+        with self.assertRaises(O.ListenBrainzError) as e:
+            self.connect()
+        self.assertEqual(e.exception.code, 302)
+        self.assertEqual(other.calls, [])
+
+    def test_a_server_thats_away_or_isnt_one(self):
+        gone = FakeListenBrainz()
+        gone.close()
+        with self.assertRaisesRegex(O.ListenBrainzError, "couldn't be reached"):
+            self.onward.connect("max", TOKEN, gone.url)
+
+        class Page:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def read(self):
+                return b"<html>"
+        with self.assertRaisesRegex(O.ListenBrainzError, "isn't JSON"):
+            O.Client(lambda request, timeout: Page()).user({"token": "t", "address": O.HOME})
+
+    def test_the_switch_and_disconnecting(self):
+        self.assertFalse(self.onward.pause("max", True))
+        self.assertFalse(self.onward.disconnect("max"))
+        self.connect()
+        self.add(1, "Waiting")
+        self.assertTrue(self.onward.pause("MAX", True))
+        self.now += 100
+        self.add(50, "While off")
+        self.listens.set_playing("max", {"artist": "Moby", "title": "Honey"})
+        self.assertEqual(self.relay(), {})
+        self.assertTrue(self.onward.status("max")["paused"])
+        self.now = NOW + 200
+        self.assertTrue(self.onward.pause("max", False))
+        self.add(60, "While off, come late")
+        self.add(300, "On again")
+        self.now = NOW + 400
+        self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual((self.fake.titles(), self.fake.playing), (["On again"], []))
+        self.add(600, "Not sent")
+        self.assertTrue(self.onward.disconnect("max"))
+        self.assertEqual(self.relay(), {})
+        self.assertEqual(self.onward.status("max")["waiting"], 0)
+        self.connect()  # another account: what waited for the first isn't its
+        self.assertEqual(self.relay(), {"max": 0})
+
+    def test_whats_playing_is_said_on_once(self):
+        self.connect()
+        playing = {"artist": "Moby", "title": "Honey", "duration": 200, "client": "Finamp"}
+        self.listens.set_playing("max", playing)
+        self.assertTrue(until(lambda: self.fake.playing))
+        self.listens.set_playing("max", playing)  # come back from another Siansa Beats: it ends here
+        self.assertEqual(self.onward._said["max"][1], NOW)
+        self.now += 200
+        self.listens.set_playing("max", playing)  # played again
+        self.assertTrue(until(lambda: len(self.fake.playing) == 2))
+        self.assertNotIn("listened_at", self.fake.playing[0])
+        self.assertEqual(self.fake.playing[0]["track_metadata"]["additional_info"]["media_player"], "Finamp")
+        self.fake.fail = 500
+        self.listens.set_playing("max", {"artist": "Moby", "title": "Go"})
+        self.assertTrue(until(lambda: self.onward.status("max")["error"]))
+        self.assertIn("wasn't told what's playing", self.onward.status("max")["error"])
+        self.fake.fail = None
+        self.listens.set_playing("max", playing)
+        self.assertTrue(until(lambda: not self.onward.status("max")["error"]))
+
+    def test_joining_two_listeners_moves_it_along(self):
+        self.connect("")
+        self.add(10, user="max")
+        self.add(-10, "Before", user="max")
+        self.listens.rename("", "max")
+        self.assertTrue(self.onward.status("max")["connected"])
+        self.assertFalse(self.onward.status("")["connected"])
+        self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual(self.fake.titles(), ["Honey"])
+
+    def test_a_listener_is_known_by_it_before_a_listen_is_kept(self):
+        self.connect("Max")
+        self.assertEqual(self.listens.who("max"), "Max")
+        self.assertEqual([u["user"] for u in self.listens.users()], ["Max"])
+        self.assertTrue(self.listens.users()[0]["to_listenbrainz"]["connected"])
+
+    def test_after_a_start_and_with_an_older_database(self):
+        with self.store._write():  # as a version before 1.9 left it
+            self.store.db.execute("DROP INDEX listens_waiting_lb")
+            self.store.db.execute("ALTER TABLE listens DROP COLUMN lb_relayed")
+        self.listens = self.again()
+        self.connect()
+        self.add(10)
+        self.listens = self.again()
+        self.assertEqual(self.onward.relay(), {"max": 1})
+
+    def test_a_lost_key_is_said(self):
+        self.connect()
+        os.remove(os.path.join(self.tmp, "secret.key"))
+        self.listens = self.again()
+        self.add(10)
+        self.assertEqual(self.relay(), {})
+        self.assertIn("connect again", self.onward.status("max")["error"])
+        with self.assertRaises(ValueError):
+            self.listens.onward.vault = None
+            self.connect()
+
+
+class OnThePage(Service):
+    def test_it_is_connected_on_the_page_without_showing_the_token(self):
+        fake = FakeListenBrainz()
+        self.addCleanup(fake.close)
+        self.start()
+        where = "/api/listens/to-listenbrainz"
+
+        def refused(body, code, **more):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.call(where, "POST", body, **more)
+            self.assertEqual(e.exception.code, code)
+            return json.loads(e.exception.read())["error"]
+        refused({"user": "max", "token": "wrong", "address": fake.url}, 502)
+        refused({"user": "max", "token": ""}, 400)
+        refused({"user": "max", "token": TOKEN, "address": "ftp://nas"}, 400)
+        made = self.call("/api/listens/tokens", "POST", {"user": "max"})["token"]
+        self.assertIn("made here", refused({"user": "max", "token": made, "address": fake.url}, 400))
+        status = self.call(where, "POST", {"user": "max", "token": TOKEN, "address": fake.url})
+        self.assertEqual((status["connected"], status["name"]), (True, "max lb"))
+        self.call("/api/v1/listens", "POST", {"user": "max", "listens": [{"at": int(time.time()) + 1, "artist": "Moby", "title": "Honey"}]})
+        self.app.listens.onward._came.clear()
+        self.assertEqual(self.app.listens.onward.relay(), {"max": 1})
+        page = json.dumps(self.call("/api/listens?user=max"))
+        self.assertIn('"to_listenbrainz": {"connected": true', page)
+        _, report = self.call("/api/debug", raw=True)
+        self.assertNotIn(TOKEN, page + report.decode())
+        self.assertTrue(self.call(where, "POST", {"user": "max", "paused": True})["paused"])
+        self.assertFalse(self.call(where, "POST", {"user": "max", "paused": False})["paused"])
+        self.assertFalse(self.call(where, "POST", {"user": "max", "disconnect": True})["connected"])
+
+    def test_an_apps_key_cant_say_where_listens_go(self):
+        self.start(password="page", api_key="app-key")
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("/api/listens/to-listenbrainz", "POST", {"user": "max", "disconnect": True}, headers={"Authorization": "Bearer app-key"}, password="")
+        self.assertEqual(e.exception.code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -41,7 +41,8 @@ install, and nothing you change there is kept.
   lays two voices over each other.
 - **Your listening history.** Siansa sends it your listens ("Scrobble to Siansa Beats"); its Listening page is a
   time machine of any month or year: top songs, artists and albums, hours, when you listen, records. It takes in
-  exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm.
+  exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm and
+  ListenBrainz.
 - **Mixes from your listening.** For now, Made for you and More of you, made from what you play, the part of the day
   and whether it's dark outside. **On this day** brings back what you played a year ago and last month. Each gets a
   cover Siansa Beats draws from its own album covers and artist pictures. They show on Siansa's Home, on the phone and on

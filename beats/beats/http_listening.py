@@ -159,6 +159,30 @@ class Listening:
             _log.exception("A ListenBrainz call went wrong")
             return self._json({"code": 500, "error": "Something went wrong: see Siansa Beats' log"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
+    def _to_listenbrainz(self, body):
+        """Sending a listener's listens on to ListenBrainz (1.9): ``{"user", "token", "address"}`` connects,
+        ``{"user", "paused"}`` switches it off or on, ``{"user", "disconnect": true}`` ends it."""
+        from .on_to_listenbrainz import ListenBrainzError
+
+        app, user = self.app, str(body.get("user") or "")
+        if not self._signed_in_here():  # it says where a listener's listens are sent: not for an app's or a device's key
+            return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to send listens on")
+        onward = app.listens.onward
+        try:
+            if body.get("disconnect"):
+                onward.disconnect(user)
+            elif "paused" in body:
+                onward.pause(user, bool(body["paused"]))
+            elif app.listenbrainz.owns(body.get("token")):
+                raise ValueError("That token was made here, for other apps to send to Siansa Beats. Use the one from your ListenBrainz account's settings.")
+            else:
+                onward.connect(user, body.get("token"), body.get("address"))
+        except ValueError as e:
+            return self._error(HTTPStatus.BAD_REQUEST, str(e))
+        except ListenBrainzError as e:
+            return self._error(HTTPStatus.BAD_GATEWAY, str(e))
+        return self._json(onward.status(app.listens.who(user)))
+
     def _audio(self, song_id):
         """The song for the page's player, from a server that has it (Navidrome's MP3, which every browser plays; Emby's
         and Jellyfin's own file), passed through with seeking (Range) kept."""

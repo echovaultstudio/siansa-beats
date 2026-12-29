@@ -14,7 +14,7 @@ other history service is needed beside it).
   browser says which time zone), not the container's.
 - **On to Last.fm** (:class:`LastFm`, :meth:`Listens.relay`): a listener's new listens are sent on to their Last.fm
   account, with their own API account, in the background and again later when Last.fm can't be reached. Listens from
-  a file never are.
+  a file never are. :mod:`beats.on_to_listenbrainz` sends them on to ListenBrainz the same way.
 
 Plain Python and the database of :mod:`beats.store`.
 """
@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS listens (
     album TEXT, duration INTEGER, song_id TEXT, source TEXT, client TEXT, akey TEXT NOT NULL, tkey TEXT NOT NULL,
     relayed INTEGER,  -- to Last.fm: NULL not to be sent, 0 waiting, 1 sent, 2 turned away, 3 too old to send
     album_artist TEXT,  -- 0.37: the album's artist, which Last.fm needs to find a collaboration's or compilation's cover
+    lb_relayed INTEGER,  -- 1.9: to ListenBrainz: NULL not to be sent, 0 waiting, 1 sent or there already, 2 turned away
     UNIQUE (user, at, akey, tkey)
 );
 CREATE INDEX IF NOT EXISTS listens_by_artist ON listens (user, akey, at);
@@ -482,7 +483,9 @@ def fingerprint(book, now, styles_of=None):
 # ---- the history ----
 
 class Listens:
-    def __init__(self, store, vault=None, lastfm=None, now=time.time):
+    def __init__(self, store, vault=None, lastfm=None, now=time.time, listenbrainz=None):
+        from .on_to_listenbrainz import OnToListenBrainz  # here: it builds on this module
+
         self.store, self.vault, self.lastfm, self.now = store, vault, lastfm or LastFm(), now
         with store._write():
             store.db.executescript(SCHEMA)
@@ -512,6 +515,7 @@ class Listens:
         # go at once, -1: kept always). Siansa Beats is kept light on memory.
         self.memory_minutes = self._minutes(store.setting("listening_memory_minutes"), MEMORY_MINUTES)
         self._used = self.now()
+        self.onward = OnToListenBrainz(self, listenbrainz)  # on to ListenBrainz (1.9); ``listenbrainz``: its calls
         self._join_names()
 
     # ---- who ----
@@ -527,7 +531,7 @@ class Listens:
         phone's "max", as it is for the music server), so one person's listens stay together and go on to their
         Last.fm (issue 1178 of the app). The one who sends on to Last.fm first, then the one with the most listens."""
         user = str(user or "").strip()
-        known = list(self._relays()) + self._listeners()
+        known = list(self._relays()) + list(self.onward.relays()) + self._listeners()
         if not user or user in known:
             return user
         folded = user.casefold()
@@ -535,13 +539,13 @@ class Listens:
 
     def _join_names(self):
         """Listens kept under one name in different capitals, from before :meth:`who`, become one listener's. Left
-        alone when two of the names each send on to their own Last.fm."""
-        relays, groups = self._relays(), {}
-        for name in list(relays) + self._listeners():
+        alone when two of the names each send on to their own Last.fm, or their own ListenBrainz."""
+        relays, onward, groups = self._relays(), self.onward.relays(), {}
+        for name in list(relays) + list(onward) + self._listeners():
             if name not in groups.setdefault(name.casefold(), []):
                 groups[name.casefold()].append(name)
         for names in groups.values():
-            if len(names) < 2 or sum(1 for n in names if n in relays) > 1:
+            if len(names) < 2 or any(sum(1 for n in names if n in on) > 1 for on in (relays, onward)):
                 continue
             for other in names[1:]:  # the first: the one who sends on, or else the one with the most listens
                 self.rename(other, names[0])
@@ -692,6 +696,7 @@ class Listens:
         by_id = self.store.resolve([str(r["id"]) for r in rows if r.get("id")], server) if source in ("siansa", "opensubsonic") else {}
         songs = None
         relay = 0 if source in RELAYED and self.relays(user) else None
+        lb_since = self.onward.since(user, source)
         values, skipped = [], 0
         for r in rows:
             at, artist, title = r.get("at"), str(r.get("artist") or "").strip(), str(r.get("title") or "").strip()
@@ -712,14 +717,17 @@ class Listens:
                 duration = None
             values.append((user, int(at), artist, title, str(r.get("album") or "").strip() or None, duration, song_id,
                            source, str(r.get("client") or "")[:80] or None, akey, tkey, relay,
-                           str(r.get("album_artist") or "").strip() or None))
+                           str(r.get("album_artist") or "").strip() or None,
+                           0 if lb_since is not None and at >= lb_since else None))
         before = self.count(user)
         with self.store._write():
             self.store.db.executemany(
                 "INSERT OR IGNORE INTO listens (user, at, artist, title, album, duration, song_id, source, client, "
-                "akey, tkey, relayed, album_artist) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values)
+                "akey, tkey, relayed, album_artist, lb_relayed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values)
         kept = self.count(user) - before
         if kept:
+            if lb_since is not None:
+                self.onward.came(user)
             self.changes += 1
             if kept > A_FEW_LISTENS:  # a history brought in: the old numbers would be far off
                 self._forget_kept()
@@ -784,7 +792,8 @@ class Listens:
         return self.store._rows("SELECT COUNT(*) AS n FROM listens WHERE user=?", (user,))[0]["n"]
 
     def users(self):
-        """The listeners, most listens first: ``[{"user", "listens", "first", "last", "sources", "lastfm"}]``."""
+        """The listeners, most listens first: ``[{"user", "listens", "first", "last", "sources", "lastfm",
+        "to_listenbrainz"}]``."""
         stamp = (self.changes, self._forgot)
         kept = self._people
         if kept is None or kept[0] != stamp:  # kept until a listen comes: two counts of every listen, at each opening
@@ -796,16 +805,16 @@ class Listens:
             kept = self._people = (stamp, rows, sources)
         rows, sources = kept[1], kept[2]
         relays = self._relays()
-        # Also who's playing now or sends on to Last.fm without a listen kept yet: the app's listener shows at once.
+        # Also who's playing now or sends on without a listen kept yet: the app's listener shows at once.
         names = [r["user"] for r in rows]
-        names += [u for u in list(self.playing) + list(relays) if u not in names]
+        names += [u for u in dict.fromkeys([*self.playing, *relays, *self.onward.relays()]) if u not in names]
         by = {r["user"]: dict(r) for r in rows}
         return [{"user": u, "listens": 0, "first": None, "last": None, **by.get(u, {}), "sources": sources.get(u, {}),
-                 "lastfm": self.lastfm_status(u)} for u in names]
+                 "lastfm": self.lastfm_status(u), "to_listenbrainz": self.onward.status(u)} for u in names]
 
     def set_playing(self, user, row, song_id=None):
-        """What the app says is playing for ``user`` now (shown on the page, and said to Last.fm); ``song_id``: the
-        song here, for its cover."""
+        """What the app says is playing for ``user`` now (shown on the page, and said to Last.fm and
+        ListenBrainz); ``song_id``: the song here, for its cover."""
         user = self.who(user)
         artist, title = str(row.get("artist") or "").strip(), str(row.get("title") or "").strip()
         if not artist or not title:
@@ -822,6 +831,7 @@ class Listens:
         if keys:
             said = dict(playing, artist=self.first_artist(artist, song_id))
             threading.Thread(target=self._say_playing, args=(user, keys, said), name="lastfm-now", daemon=True).start()
+        self.onward.playing(user, dict(playing, client=row.get("client")))
         return True
 
     def _say_playing(self, user, keys, playing):
@@ -840,8 +850,8 @@ class Listens:
 
     def rename(self, old, new):
         """Makes ``old``'s listens ``new``'s (a history brought in without a name, then the app's listens under the
-        music server's user name). A listen both have is kept once; sending on to Last.fm moves
-        too unless ``new`` has its own. How many listens moved."""
+        music server's user name). A listen both have is kept once; sending on to Last.fm and
+        ListenBrainz moves too unless ``new`` has its own. How many listens moved."""
         old, new = str(old or "").strip(), str(new or "").strip()
         if old == new:
             return 0
@@ -864,6 +874,7 @@ class Listens:
                 self.store.db.execute("UPDATE listens SET relayed=0 WHERE user=? AND source IN ('siansa', 'scrobbler') "
                                       "AND relayed IS NULL AND at>=?", (new, since))
             self._marked += 1
+        self.onward.renamed(old, new)
         self.changes += 1
         self._forget_kept()
         self.store.event(f"The listens of {old or 'no name'} are {new or 'no name'}'s now ({moved} moved)")

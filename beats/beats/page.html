@@ -600,7 +600,7 @@
         </div>
       </div>
 
-      <!-- What Listening is set up with, in one place (0.47): who the listeners are, files brought in, Last.fm. -->
+      <!-- What Listening is set up with, in one place (0.47): who the listeners are, files brought in, Last.fm and ListenBrainz. -->
       <div class="tm-panel loads" data-tab="settings" id="ls-loads" hidden>
         <div class="card loading" role="status"></div>
         <div class="card">
@@ -660,6 +660,21 @@
           <div class="controls" id="tm-lf-off-box" hidden>
             <label class="toggle"><input type="checkbox" id="tm-lf-send"> Send to Last.fm</label>
             <button type="button" id="tm-lf-off">Disconnect</button>
+          </div>
+        </div>
+        <!-- On to ListenBrainz (1.9), as Last.fm above. -->
+        <div class="card" data-fold>
+          <h3>On to ListenBrainz</h3>
+          <p class="sub" id="tm-listenbrainz-state" role="status"></p>
+          <form class="form" id="tm-listenbrainz">
+            <label>User token<input type="password" id="tm-lb-token" autocomplete="off" required></label>
+            <label>Server (optional)<input type="text" id="tm-lb-address" autocomplete="off" inputmode="url" placeholder="Empty for ListenBrainz itself"></label>
+            <div class="controls"><button type="submit" class="primary">Connect</button></div>
+            <p class="sub wide">The token is on your ListenBrainz account's settings page (listenbrainz.org/settings). For a Koito of your own, give its address too. The token is kept encrypted. New listens of this listener are then sent on. One that's on ListenBrainz already isn't sent again, but it's best to turn the app's own ListenBrainz off.</p>
+          </form>
+          <div class="controls" id="tm-lb-off-box" hidden>
+            <label class="toggle"><input type="checkbox" id="tm-lb-send"> Send to ListenBrainz</label>
+            <button type="button" id="tm-lb-off">Disconnect</button>
           </div>
         </div>
       </div>

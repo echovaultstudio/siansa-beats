@@ -113,6 +113,27 @@ return [there, opened, count("api/status") - there - opened];
 """)
         self.assertEqual(got, [4, 1, 10])
 
+    # ---- Listening's settings ----
+
+    def test_where_listens_are_sent_on_to(self):
+        """1.9: Last.fm and ListenBrainz, each with its form or how it goes, and its switch."""
+        got = self.steps("""
+const said = (id) => [at(`tm-${id}`).hidden, at(`tm-${id}-state`).textContent];
+answer["api/listens"].users[0].to_listenbrainz = {connected: true, name: "max lb", place: "koito.example", sent: 3, waiting: 1, turned_away: 0, error: "koito.example: HTTP 500 (tried again later)"};
+await open("#listening");
+await pass(1000);
+const first = [said("lastfm"), said("listenbrainz")];
+answer["api/listens/to-listenbrainz"] = {};
+at("tm-lb-token").value = " token ";
+at("tm-listenbrainz").on.submit[0]({preventDefault() {}});
+await pass(1000);
+return [first, at("tm-lb-token").value, count("api/listens/to-listenbrainz"), count("api/listens")];
+""")
+        self.assertEqual(got, [[
+            [False, "Send max's new listens on to a Last.fm account, as they come in. Listens from a file aren't sent."],
+            [True, "max's new listens are sent on to max lb on koito.example: 3 sent, 1 waiting. koito.example: HTTP 500 (tried again later)"]],
+            "", 1, 2])
+
     # ---- Listening, while it's looked at ----
 
     def test_a_song_comes_and_goes_without_the_page_being_loaded_again(self):
