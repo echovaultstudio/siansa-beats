@@ -241,19 +241,6 @@ class Worker:
         """Whether a song waits for its beats that can be had now."""
         return self.store.has_queued(self.away())
 
-    def _within_reach(self, song_ids, most=20):
-        """The first ``most`` of ``song_ids`` that a server not away has: all of them while every server answers."""
-        away = self.away()
-        if not away:
-            return song_ids[:most]
-        found = []
-        for song_id in song_ids:
-            if any(server not in away for server, _ in self.store.where(song_id) or [(MAIN, song_id)]):
-                found.append(song_id)
-                if len(found) == most:
-                    break
-        return found
-
     def _answers(self, server):
         """Whether ``server`` answers and takes the login; when not, it's left alone for a while, which is said once."""
         try:
@@ -674,7 +661,7 @@ class Worker:
                 continue
             if self.current or self.preparing or self.queue_waits():
                 continue  # new songs first: they get their styles on the way
-            waiting = self._within_reach(self.store.songs_without_style(limit=2000 if self.away() else 20))
+            waiting = self.store.songs_without_style(limit=20, away=self.away())
             if not waiting:
                 if done_since_report:
                     self.compare_with_tags()
@@ -749,7 +736,6 @@ class Worker:
     def _style_pass(self, group):
         """Hears the fetched songs of ``group`` in one pass (one by one when the pass fails), keeping each one's
         styles or why it has none; their files are removed after."""
-        self.last_work = time.time()
         heard = []
         try:
             for got in group:
@@ -763,6 +749,7 @@ class Worker:
                     heard.append(got)
             if not heard:
                 return
+            self.last_work = time.time()
             first = heard[0]["song"]
             self.styling = {"id": first["id"], "title": first.get("title"), "artist": first.get("artist"), "since": time.time(),
                             "with": len(heard) - 1}
@@ -839,7 +826,7 @@ class Worker:
         maps = fingerprint.VERSION if self.fingerprinter is not None and getattr(self.fingerprinter, "available", False) else None
         sound = self.hearer is not None and bool(getattr(self.hearer, "available", False))
         return self.store.missing(loudness.VERSION, maps_version=maps, ticked=self.ticked() if maps is not None else None,
-                                  sound=sound, limit=limit)
+                                  sound=sound, limit=limit, away=self.away())
 
     def _catch_up_idle(self):
         """How long to wait before looking again, when nothing was lacking: the shortest of what's looked for."""
@@ -863,9 +850,7 @@ class Worker:
             if (self.paused or self.held or self.current or self.preparing or self.styling or self.regridding
                     or self.queue_waits()):
                 continue
-            waiting = self._lacking(2000 if self.away() else 20)
-            reach = set(self._within_reach([song_id for song_id, _ in waiting]))
-            waiting = [w for w in waiting if w[0] in reach]
+            waiting = self._lacking()
             if not waiting:
                 self._stop.wait(self._catch_up_idle())
                 continue
@@ -1052,6 +1037,7 @@ class Worker:
     def _prepare_loop(self):
         """Downloads, decodes and measures the next song while the model works on this one."""
         self._claimed = self._put_back(self._claimed)
+        self.preparing = None  # or the page would show it, and Only vocals wait for it, while paused
         while not self._stop.is_set():
             # Close to the container's memory limit (0.80.1): the next song waits until the model is done with this one,
             # as decoding and hearing it meanwhile is what goes over the limit and gets the service stopped.

@@ -423,14 +423,15 @@ class Store:
             return " AND 0", ()
         return f" AND {song} IN ({', '.join('?' for _ in ids)})", tuple(ids)
 
-    def without_sound(self, limit=20, among=None):
+    def without_sound(self, limit=20, among=None, away=()):
         """Songs analysed for their beats whose sound isn't known (and that didn't fail to be heard), newest first.
-        With ``among`` (0.81), only of those songs."""
+        With ``among`` (0.81), only of those songs; not the ones that only servers in ``away`` have."""
         only, values = self._among(among, "j.song_id")
+        had, servers = self._had_from(away, "j.song_id")
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j LEFT JOIN sound o ON o.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
-            f"(o.song_id IS NULL OR o.again = 1) AND NOT {skipped('sound', 'j.song_id')}{only} "
-            "ORDER BY o.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ?", (*values, limit))]
+            f"(o.song_id IS NULL OR o.again = 1) AND NOT {skipped('sound', 'j.song_id')}{only}{had} "
+            "ORDER BY o.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ?", (*values, *servers, limit))]
 
     def sound_sources(self, server=None):
         """``{"audiomuse": n, "beats": n, "failed": n}``: where each of ``server``'s songs' sound came from."""
@@ -684,13 +685,14 @@ class Store:
 
     # ---- genres (beats.genres): the styles each song's sound has, and its tags beside them ----
 
-    def songs_without_style(self, limit=50):
+    def songs_without_style(self, limit=50, away=()):
         """Songs of the chosen libraries whose sound hasn't been given styles yet (nor failed to): the next ones for
-        the style model, analysed songs first."""
+        the style model, analysed songs first. Not the songs that only servers in ``away`` have."""
+        had, servers = self._had_from(away, "s.id")
         return [r["id"] for r in self._rows(
             "SELECT s.id FROM songs s LEFT JOIN jobs j ON j.song_id=s.id WHERE NOT EXISTS (SELECT 1 FROM genres g "
             "WHERE g.song_id=s.id AND g.source IN ('sound', 'sound-failed')) AND COALESCE(j.state, '') != 'failed' "
-            f"AND NOT {skipped('styles', 's.id')} ORDER BY CASE j.state WHEN 'done' THEN 0 ELSE 1 END, s.id LIMIT ?", (limit,))]
+            f"AND NOT {skipped('styles', 's.id')}{had} ORDER BY CASE j.state WHEN 'done' THEN 0 ELSE 1 END, s.id LIMIT ?", (*servers, limit))]
 
     def style_counts(self, server=None):
         """``{"done", "failed", "total"}``: songs with styles from their sound, songs whose sound couldn't be, of all
@@ -916,13 +918,13 @@ class Store:
         return rows[0]["song_id"] if rows else None
 
     @staticmethod
-    def _had_from(away):
-        """SQL and its values: the job's song is on a server that isn't one of ``away`` (their ids)."""
+    def _had_from(away, column="jobs.song_id"):
+        """SQL and its values: the song in ``column`` is on a server that isn't one of ``away`` (their ids)."""
         if not away:
             return "", ()
-        there = f"EXISTS (SELECT 1 FROM links l WHERE l.song_id=jobs.song_id AND l.server NOT IN ({', '.join('?' for _ in away)}))"
+        there = f"EXISTS (SELECT 1 FROM links l WHERE l.song_id={column} AND l.server NOT IN ({', '.join('?' for _ in away)}))"
         if MAIN not in away:  # a song without a link is the first server's
-            there += " OR NOT EXISTS (SELECT 1 FROM links l WHERE l.song_id=jobs.song_id)"
+            there += f" OR NOT EXISTS (SELECT 1 FROM links l WHERE l.song_id={column})"
         return f" AND ({there})", tuple(away)
 
     def claim_next(self, away=()):
@@ -1264,33 +1266,34 @@ class Store:
             self.measure_changes += 1
         return n
 
-    def without_measure(self, version, limit=20, maps_version=None, among=None):
+    def without_measure(self, version, limit=20, maps_version=None, among=None, away=()):
         """Songs analysed for their beats but not yet measured by this ``version`` (failed ones aren't asked for again,
         unless measured by an older version). With ``maps_version`` (0.78.3), a song measured before and still due its
         map by that version is left out: the maps' loop measures it again from the same download, so the two loops never
-        work on one song."""
+        work on one song. Not the songs that only servers in ``away`` have."""
         leave, args = "", [version]
         if maps_version is not None:
             leave = (" AND NOT (m.song_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM song_maps p WHERE p.song_id = j.song_id "
                      "AND (p.version >= ? OR p.error IS NOT NULL)))")
             args.append(maps_version)
         only, values = self._among(among, "j.song_id")
+        had, servers = self._had_from(away, "j.song_id")
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j LEFT JOIN measures m ON m.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
-            f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')}{leave}{only} "
-            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (*args, *values, limit))]
+            f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')}{leave}{only}{had} "
+            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (*args, *values, *servers, limit))]
 
-    def missing(self, loudness_version, maps_version=None, ticked=None, sound=False, limit=20):
+    def missing(self, loudness_version, maps_version=None, ticked=None, sound=False, limit=20, away=()):
         """What the next songs still lack, read from what's kept of each (0.81): ``[(song_id, {"loudness", "map",
         "sound"})]``, newest first, a song once with everything it lacks, so it's downloaded once for all of it.
 
         Each thing is asked for by the same question as before (:meth:`without_measure`, :meth:`without_maps`,
         :meth:`without_sound`), so what counts as missing hasn't changed: a song's library left out of a task, a
         failure kept, an older version. ``maps_version`` None: no maps wanted (the model isn't there); ``sound``
-        False: the same for the sound."""
-        lists = [self.without_measure(loudness_version, limit),
-                 self.without_maps(maps_version, limit, ticked) if maps_version is not None else [],
-                 self.without_sound(limit) if sound else []]
+        False: the same for the sound. Not the songs that only servers in ``away`` have."""
+        lists = [self.without_measure(loudness_version, limit, away=away),
+                 self.without_maps(maps_version, limit, ticked, away=away) if maps_version is not None else [],
+                 self.without_sound(limit, away=away) if sound else []]
         ids = []
         for row in range(limit):  # one of each in turn, so none of the three waits for another to be done
             for found in lists:
@@ -1381,17 +1384,18 @@ class Store:
         return (f" AND EXISTS (SELECT 1 FROM links lk WHERE lk.song_id={song} AND ({pairs}))",
                 tuple(v for pair in ticked for v in (pair[0], str(pair[1]))))
 
-    def without_maps(self, version, limit=20, ticked=None, among=None):
+    def without_maps(self, version, limit=20, ticked=None, among=None, away=()):
         """Songs analysed for their beats without a map by this ``version`` (0.78); failed ones aren't asked for
         again. With ``ticked`` (``[(server, folder)]``, 0.78.5), only songs in a library that's ticked: a library
-        switched off gets no new maps."""
+        switched off gets no new maps. Not the songs that only servers in ``away`` have."""
         only, values = self._ticked(ticked, "j.song_id")
         these, ids = self._among(among, "j.song_id")
+        had, servers = self._had_from(away, "j.song_id")
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j JOIN songs s ON s.id = j.song_id LEFT JOIN song_maps p ON p.song_id = j.song_id "
             f"WHERE j.state IN {HAS_BEATS} "
-            f"AND (p.song_id IS NULL OR (p.version < ? AND p.error IS NULL)) AND NOT {skipped('maps', 'j.song_id')}{only}{these} "
-            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, *values, *ids, limit))]
+            f"AND (p.song_id IS NULL OR (p.version < ? AND p.error IS NULL)) AND NOT {skipped('maps', 'j.song_id')}{only}{these}{had} "
+            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (version, *values, *ids, *servers, limit))]
 
     def save_map(self, song_id, song_map, version, error=None):
         """A song's map (:func:`beats.fingerprint.song_map`), or why it has none."""

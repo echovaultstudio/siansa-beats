@@ -107,19 +107,29 @@ class AwayTest(unittest.TestCase):
         self.assertIsNone(w.prepare(w.store.claim_next()))
         self.assertEqual([w.store.claim_next(w.away()) for _ in range(3)], ["b", "c", None])
         self.assertIsNotNone(w.prepare("b"), "the other server has it")
-        self.assertEqual(w._within_reach(["a", "b", "c", "unlinked"]), ["b", "c"])
+        for song in "abc":
+            w.store.set_state(song, "done")
+        self.assertEqual(sorted(w.store.songs_without_style(limit=2, away=w.away())), ["b", "c"], "however many wait before them")
+        self.assertEqual({song for song, _ in w._lacking(2)}, {"c"}, "b was measured on the way")
+        for ask in (w.store.without_sound, lambda **more: w.store.without_maps(1, **more)):
+            self.assertEqual(sorted(ask(away=["main"])), ["b", "c"])
+            self.assertEqual(sorted(ask(away=["other"])), ["a", "b"])
         w._away["main"] = 0
-        self.assertEqual(w._within_reach(["a", "b"], most=1), ["a"])
+        self.assertEqual({song for song, _ in w._lacking()}, {"a", "c"})
 
     def test_the_rest_of_a_songs_analysis_isnt_marked_as_failed(self):
         w = self.worker({"a": ["main"]}, main=Client(on=False))
         w.store.set_state("a", "done")
         w._catch_up("a", {"loudness", "map", "sound"})
         self.assertIsNone(w.store.measure("a"))
-        self.assertIn(("a", {"loudness"}), w._lacking())
+        self.assertEqual(w._lacking(), [], "not asked for until the server is back")
         got = w._fetch_for_style("a")
         self.assertIsInstance(got["error"], ServerAway)
+        w.last_work = 5
         w._style_pass([got])
+        self.assertEqual(w.last_work, 5, "the models may still be let go")
+        w._away["main"] = 0
+        self.assertIn(("a", {"loudness"}), w._lacking())
         self.assertEqual(w.store.songs_without_style(limit=5), ["a"])
         self.assertEqual([f for f in os.listdir(w.data_dir) if not f.startswith("beats.db")], [])
 
@@ -129,7 +139,9 @@ class AwayTest(unittest.TestCase):
         finder = Vocals(w.store, type("S", (), {"available": True, "model": None})(), w.download,
                         lambda song: ([0.0, 2.0], 0.0, 30.0, 30.0), lambda ids: {}, lambda: False, w.data_dir,
                         voice_known=lambda: False)
+        finder.last_work = 5
         self.assertEqual(finder.one("a"), "away")
+        self.assertEqual(finder.last_work, 5, "the model may still be let go")
         self.assertEqual(sum(w.store.vocal_counts(1).values()), w.store.vocal_counts(1)["waiting"])
 
     def test_only_vocals_ends_when_the_rest_is_out_of_reach(self):
@@ -173,10 +185,12 @@ class AwayTest(unittest.TestCase):
     def test_the_song_a_loop_broke_off_on_goes_back_in_the_queue(self):
         w = self.worker({"a": ["main"]}, main=Client())
         w.TROUBLE_SECONDS = 0.01
-        prepare, tried = w.prepare, []
+        prepare, tried, showing = w.prepare, [], []
 
         def breaks_once(song_id):
             tried.append(song_id)
+            showing.append(w.preparing)
+            w.preparing = {"id": song_id}
             if len(tried) == 1:
                 raise OSError("database is locked")
             w._stop.set()
@@ -185,7 +199,7 @@ class AwayTest(unittest.TestCase):
         thread = threading.Thread(target=w._keep_going, args=(w._prepare_loop,), daemon=True)
         thread.start()
         thread.join(5)
-        self.assertEqual(tried, ["a", "a"])
+        self.assertEqual((tried, showing), (["a", "a"], [None, None]))
 
     def test_songs_fetched_for_their_style_are_let_go_when_it_breaks_off(self):
         w = self.worker({s: ["main"] for s in "abcdef"}, main=Client())
@@ -239,16 +253,27 @@ class ServiceAwayTest(Service):
 
     def test_a_posted_call_too_big_is_refused_unread(self):
         import http.client
+        import socket
 
         self.start()
         host = self.base.removeprefix("http://")
-        for length in (str(1 << 40), "-1"):
+        for path, length in (("/rest/ping", str(1 << 40)), ("/rest/ping", "-1"), ("/api/v1/mixes/pick", str(2 << 20))):
             connection = http.client.HTTPConnection(host, timeout=5)
-            connection.putrequest("POST", "/rest/ping")
+            connection.putrequest("POST", path)
             connection.putheader("Content-Length", length)
             connection.endheaders()
             self.assertEqual(connection.getresponse().status, 413)
             connection.close()
+        name, port = host.split(":")
+        with socket.create_connection((name, int(port)), timeout=5) as raw:  # what follows isn't read as another request
+            raw.sendall(b"POST /api/pause HTTP/1.1\r\nHost: x\r\nContent-Length: -5\r\n\r\nGET /api/status HTTP/1.1\r\nHost: x\r\n\r\n")
+            said = b""
+            try:
+                while more := raw.recv(65536):
+                    said += more
+            except ConnectionResetError:  # closed with bytes left unread
+                pass
+        self.assertEqual(said.count(b"HTTP/1.1 "), 1)
 
 
 if __name__ == "__main__":

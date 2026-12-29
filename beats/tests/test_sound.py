@@ -7,6 +7,7 @@ import os
 import sys
 import threading
 import time
+import types
 import unittest
 import urllib.error
 from unittest import mock
@@ -647,7 +648,7 @@ class AnswersTest(Service):
         self.assertEqual([s["id"] for s in steered["songs"]], ["t96w"])
         self.assertEqual(steered["steering"], [{"term": "waltz", "weight": 3.0, "direction": "more"}])
         self.assertEqual(steered["steering_warnings"], ['"bagpipes" is not a validated concept for this library'])
-        for wrong in ({"query": "  "}, {"movement": "flying"}, {"room": "pink"}, {"weather": "frogs"}, {"size": "many"},
+        for wrong in ({"query": "  "}, {"at": 10**30}, {"at": -1}, {"weather": ["rain"]}, {"room": {"a": 1}}, {"movement": "flying"}, {"room": "pink"}, {"weather": "frogs"}, {"size": "many"},
                       {"seed": 1.5}, {"exclude": "t122"}, {"steering": [{"term": "bagpipes"}]}):
             with self.assertRaises(urllib.error.HTTPError) as e:
                 self.call("/api/v1/mixes/pick", "POST", {**ask, **wrong})
@@ -857,6 +858,24 @@ class WordsTest(unittest.TestCase):
             self.words.embed("chill")
         self.assertEqual(self.words.catalogue()["available"], False)
         self.assertEqual(self.words.terms([{"term": "piano"}]), ([], ["concept steering is unavailable"]))
+
+    def test_the_steering_models_are_there_both_or_not_at_all(self):
+        """With only the first loaded, every later search went unsteered without a word."""
+        loads = []
+
+        def session(path, *_, **__):
+            loads.append(path)
+            if len(loads) == 2:
+                raise MemoryError("the second one")
+            return object()
+        fake = types.SimpleNamespace(InferenceSession=session, SessionOptions=types.SimpleNamespace)
+        with mock.patch.dict(sys.modules, onnxruntime=fake), mock.patch.object(type(self.words), "steers", True), \
+                mock.patch("beats.memory.session_options", lambda _: None):
+            with self.assertRaises(MemoryError):
+                self.words._load_steering()
+            self.assertIsNone(self.words._encoder)
+            self.assertTrue(self.words._load_steering())
+        self.assertIsNotNone(self.words._decoder)
 
     def test_terms_are_cleaned_as_audiomuse_cleans_them(self):
         self.words.models_dir = os.path.dirname(__file__)  # the two steering models' names, as empty files

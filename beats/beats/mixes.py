@@ -1433,7 +1433,7 @@ class Mixes:
                                                                        per_artist=chosen["per_artist"], with_them=have)]
             songs = [{"id": self.sound.ids[row], "title": self.sound.rows[row]["title"] or "",
                       "artist": self.sound.rows[row]["artist"] or "", "album": self.sound.rows[row]["album"] or "",
-                      "own": mine} for row, mine in picked]
+                      "own": row in played["count"]} for row, _ in picked]
         known = sum(1 for s in songs if s["own"])
         late = any(row in lately for row, _ in picked)  # a short pick took some played lately after all: not said then
         leans = [words for words in (MOVING_PICK.get(movement), ROOM_PICK.get(room), WEATHER_PICK.get(weather)) if words]
@@ -1509,7 +1509,7 @@ class Mixes:
             like = self._like([row for row, _ in picked]) if picked else None
             songs = [{"id": self.sound.ids[row], "title": self.sound.rows[row]["title"] or "",
                       "artist": self.sound.rows[row]["artist"] or "", "album": self.sound.rows[row]["album"] or "",
-                      "own": mine} for row, mine in picked]
+                      "own": row in played["count"]} for row, _ in picked]
         known = sum(1 for s in songs if s["own"])
         genres = list(dict.fromkeys(k[3]["genres"][0].lower() for k in kinds if k[3]["genres"]))
         feel = _word(like["energy"], ("Calm", "Steady", "High-energy")) if like else None

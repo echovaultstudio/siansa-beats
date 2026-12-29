@@ -269,10 +269,11 @@ class Sound:
         twice (by title and artist, nor one of ``taken``'s), no recording again, at most ``per_artist`` by one artist;
         with ``mood_of`` (a row), only songs in its mood; with ``away`` (vectors), none near one of them; with ``asked``
         (vectors), none that is the same recording as one of them. ``with_them`` (rows of ``taken``) are songs these
-        join in one answer: their artists count towards ``per_artist`` too."""
+        join in one answer: their artists count towards ``per_artist`` too, and none is the same recording as one of them."""
         signatures = {self._signature(i) for i in taken}
         artists, picked = {}, []
-        for row in with_them:
+        joined = [int(row) for row in with_them]
+        for row in joined:
             artist = self._signature(row)[1]
             artists[artist] = artists.get(artist, 0) + 1
         for row, distance in found:
@@ -283,7 +284,7 @@ class Sound:
             signature = self._signature(row)
             if signature in signatures:
                 continue
-            if picked and 1.0 - float((self.matrix[[r for r, _ in picked]] @ self.matrix[row]).max()) < SAME_RECORDING:
+            if (joined or picked) and 1.0 - float((self.matrix[joined + [r for r, _ in picked]] @ self.matrix[row]).max()) < SAME_RECORDING:
                 continue
             # The same recording as the song asked about, under another title ("Aozora (Remastered)" for "Aozora").
             if asked is not None and len(asked) and 1.0 - float((asked @ self.matrix[row]).max()) < SAME_RECORDING:

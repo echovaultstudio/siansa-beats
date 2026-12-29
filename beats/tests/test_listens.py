@@ -923,6 +923,8 @@ class Graphs(Fresh):
         self.listens.add("max", [self.row("2026-12-01T00:30:00", "Ahead", "Of Time")])
         p = self.listens.profile("max", "UTC")
         self.assertEqual(len(p["months"]), months)
+        self.listens.now = lambda: self.row("2026-12-01T01:00:00", "", "")["at"]  # that month begins: not the kept answer
+        self.assertEqual([(m["label"], m["new_artists"]) for m in self.listens.profile("max", "UTC")["months"]][-1], ("Dec 2026", 1))
 
     def test_a_listener_with_nothing_has_an_empty_profile(self):
         p = self.listens.profile("nobody", "UTC")

@@ -1247,7 +1247,7 @@ class Listens:
         user = self.who(user)
         self.library()
         self._used = self.now()
-        kept_as = ("profile", user, tz_name, artists)
+        kept_as = ("profile", user, tz_name, artists, self._local(tz_name)(self.now())[:2])  # its charts end with this month
         with self._lock:
             kept = self._kept.get(kept_as)
         if kept and kept[0] == self.changes:

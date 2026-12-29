@@ -76,6 +76,18 @@ class APickForWords(Library):
         self.mixes.set_settings("max", {"familiar": 100})
         self.assertEqual(self.pick()["own"], 10)
 
+    def test_a_song_that_joins_others_isnt_the_same_recording_as_one_of_them(self):
+        sound = self.mixes.sound
+        sound._load()
+        first, second, other = (sound.index[s] for s in ("piano1", "piano2", "rock1"))
+        kept = sound.matrix[second].copy()
+        sound.matrix[second] = sound.matrix[first]  # one recording under another title and artist
+        try:
+            picked = sound._pick([(second, 0.0), (other, 0.1)], 2, taken={first}, with_them=[first])
+        finally:
+            sound.matrix[second] = kept
+        self.assertEqual([row for row, _ in picked], [other])
+
     def test_too_few_new_ones_gives_more_of_the_known(self):
         """A library where the listener has played everything near the words: the mix isn't short for it."""
         self.play("piano", "2026-06-01 20:00", songs=range(60))
