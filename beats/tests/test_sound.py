@@ -649,7 +649,7 @@ class AnswersTest(Service):
         self.assertEqual(steered["steering"], [{"term": "waltz", "weight": 3.0, "direction": "more"}])
         self.assertEqual(steered["steering_warnings"], ['"bagpipes" is not a validated concept for this library'])
         for wrong in ({"query": "  "}, {"at": 10**30}, {"at": -1}, {"weather": ["rain"]}, {"room": {"a": 1}}, {"movement": "flying"}, {"room": "pink"}, {"weather": "frogs"}, {"size": "many"},
-                      {"seed": 1.5}, {"exclude": "t122"}, {"steering": [{"term": "bagpipes"}]}, {"tz": ["Europe/Helsinki"]}, {"query": None, "tz": {"a": 1}}, {"user": ["me"]}):
+                      {"seed": 1.5}, {"exclude": "t122"}, {"steering": [{"term": "bagpipes"}]}, {"tz": ["Europe/Helsinki"]}, {"query": None, "tz": {"a": 1}}, {"tz": []}, {"user": ["me"]}, {"user": 0}):
             with self.assertRaises(urllib.error.HTTPError) as e:
                 self.call("/api/v1/mixes/pick", "POST", {**ask, **wrong})
             self.assertEqual(e.exception.code, 400, wrong)

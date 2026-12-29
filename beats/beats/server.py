@@ -467,7 +467,7 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
             return
         app, body = self.app, self._body()
         for name in ("user", "tz"):  # looked up by name everywhere: a list or an object can't be
-            if not isinstance(body.get(name) or "", str):
+            if not isinstance(body.get(name), (str, type(None))):
                 return self._error(HTTPStatus.BAD_REQUEST, f"{name} is a word")
         try:
             if path.startswith("/api/servers"):
