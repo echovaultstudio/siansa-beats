@@ -59,6 +59,9 @@ PASSING = ("out of memory", "unable to allocate", "cannot allocate memory", "fai
            "cufft_", "connection reset", "connection refused", "connection aborted", "remote end closed", "cut off after",
            "temporary failure in name resolution", "network is unreachable", "no route to host", "timed out",
            "http 429", "http 500", "http 502", "http 503", "http 504")
+# The ones that are the machine's, not a song's: every song would meet them now.
+MACHINES = ("no space left", "disk quota", "database is locked", "disk i/o error", "too many open files")
+PUT_OFF_IN_A_ROW = 5  # this many songs put off one after another, and it isn't the songs: their server, say
 STYLE_KEEP = 15  # the top styles kept for each song (beats.style.KEEP)
 STYLE_RATE = 16_000  # the style model's sample rate: songs analysed before are decoded again at it
 STYLE_REPORT_EVERY = 500  # the agreement with the tags is worked out again after this many more songs
@@ -171,6 +174,8 @@ class Worker:
         self.last_work = time.time()  # when a song was last worked on: the models go after a while without one
         self._wake = threading.Event()
         self._put_off = {}  # song id: (tries, until when (time.monotonic())): see _later()
+        self._put_off_in_a_row = 0
+        self._rests_until = 0.0  # time.monotonic(): catching up waits until then, see _later()
         self._tried_again = None  # when (time.monotonic()) songs to try again were last looked for
         self._stop = threading.Event()
         self._ready = queue.Queue(maxsize=1)
@@ -854,24 +859,36 @@ class Worker:
     def _later(self, song_id, why):
         """Whether a song measured before, whose keys couldn't be read again now because of ``why``, is put off for an
         hour: for a reason that passes, :data:`TRIES_AGAIN` times. Without it a full disk would mark a whole library as
-        read again within minutes, with the keys of before."""
+        read again within minutes, with the keys of before. A reason that's the machine's (:data:`MACHINES`) costs the
+        song none of its tries: catching up rests instead, :data:`TRY_AGAIN_EVERY` seconds, as it does after
+        :data:`PUT_OFF_IN_A_ROW` songs put off with none read between them."""
         kept = self.store.measure(song_id)
         tries = self._put_off.get(song_id, (0, 0.0))[0] + 1
         if not passes(why) or tries > TRIES_AGAIN or not kept or kept.get("error") is not None or kept.get("ref_lufs") is None:
             self._put_off.pop(song_id, None)
             return False
-        self._put_off[song_id] = (tries, time.monotonic() + TRY_AGAIN_REST)
+        now = time.monotonic()
+        if any(sign in why.lower() for sign in MACHINES):
+            self._rests_until = now + TRY_AGAIN_EVERY
+            return True
+        self._put_off[song_id] = (tries, now + TRY_AGAIN_REST)
+        self._put_off_in_a_row += 1
+        if self._put_off_in_a_row >= PUT_OFF_IN_A_ROW:
+            self._put_off_in_a_row, self._rests_until = 0, now + TRY_AGAIN_EVERY
         return True
 
     CATCH_UP_REST = 0.25  # seconds between songs, so the rest isn't crowded
 
     def _lacking(self, limit=20):
         """The next songs with what each still lacks, of what this install can make: their loudness and ends always,
-        their map with the fingerprint model, their sound with the models that hear it."""
+        their map with the fingerprint model, their sound with the models that hear it. Songs put off (:meth:`_later`)
+        aren't asked for their loudness until their hour is over, so the songs after them have their turn."""
+        now = time.monotonic()
+        put_off = [song_id for song_id, (_, until) in self._put_off.items() if until > now]
         maps = fingerprint.VERSION if self.fingerprinter is not None and getattr(self.fingerprinter, "available", False) else None
         sound = self.hearer is not None and bool(getattr(self.hearer, "available", False))
         return self.store.missing(loudness.VERSION, maps_version=maps, ticked=self.ticked() if maps is not None else None,
-                                  sound=sound, limit=limit, away=self.away())
+                                  sound=sound, limit=limit, away=self.away(), put_off=put_off)
 
     def _catch_up_idle(self):
         """How long to wait before looking again, when nothing was lacking: the shortest of what's looked for."""
@@ -896,8 +913,9 @@ class Worker:
                     or self.queue_waits()):
                 continue
             self._try_again()
-            now = time.monotonic()
-            waiting = [(s, lacks) for s, lacks in self._lacking() if self._put_off.get(s, (0, 0.0))[1] <= now]
+            if time.monotonic() < self._rests_until:
+                continue
+            waiting = self._lacking()
             if not waiting:
                 self._stop.wait(self._catch_up_idle())
                 continue
@@ -906,7 +924,7 @@ class Worker:
             try:
                 for i, (song_id, lacks) in enumerate(waiting):
                     if (self._stop.is_set() or self.paused or self.held or self.styling or self.regridding
-                            or self.queue_waits()):
+                            or self.queue_waits() or time.monotonic() < self._rests_until):
                         break
                     fetched = ahead.result() if ahead is not None else None
                     ahead = self._fetch_ahead(waiting[i + 1][0], for_map="map" in waiting[i + 1][1]) if i + 1 < len(waiting) else None
@@ -981,8 +999,9 @@ class Worker:
         try:
             kept = self.store.measure(song_id)
             samples = self.decode(path)
+            self._put_off_in_a_row = 0
             if kept and kept.get("error") is None and kept.get("ref_lufs") is not None and \
-                    kept.get("version") == loudness.KEYS_VERSION - 1 and loudness.VERSION == loudness.KEYS_VERSION:
+                    0 < (kept.get("version") or 0) < loudness.KEYS_VERSION and loudness.VERSION == loudness.KEYS_VERSION:
                 # 1.10: only its keys are found another way; its loudness and fades are as they'd be measured now.
                 self.store.save_keys(song_id, {**(key_finder.find(samples, self.decode_rate) or {}),
                                                **edges.measure(samples, self.decode_rate)}, loudness.VERSION)

@@ -1353,16 +1353,20 @@ class Store:
             self.measure_changes += 1
         return n
 
-    def without_measure(self, version, limit=20, maps_version=None, among=None, away=()):
+    def without_measure(self, version, limit=20, maps_version=None, among=None, away=(), put_off=()):
         """Songs analysed for their beats but not yet measured by this ``version`` (failed ones aren't asked for again,
         unless measured by an older version). With ``maps_version`` (0.78.3), a song measured before and still due its
         map by that version is left out: the maps' loop measures it again from the same download, so the two loops never
-        work on one song. Not the songs that only servers in ``away`` have."""
+        work on one song. Not the songs that only servers in ``away`` have, nor those in ``put_off`` (1.10: to be tried
+        again later)."""
         leave, args = "", [version]
         if maps_version is not None:
             leave = (" AND NOT (m.song_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM song_maps p WHERE p.song_id = j.song_id "
                      "AND (p.version >= ? OR p.error IS NOT NULL)))")
             args.append(maps_version)
+        if put_off:
+            leave += " AND j.song_id NOT IN (SELECT value FROM json_each(?))"  # one value, however many songs
+            args.append(json.dumps(list(put_off)))
         only, values = self._among(among, "j.song_id")
         had, servers = self._had_from(away, "j.song_id")
         return [r["song_id"] for r in self._rows(
@@ -1370,15 +1374,16 @@ class Store:
             f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')}{leave}{only}{had} "
             "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (*args, *values, *servers, limit))]
 
-    def missing(self, loudness_version, maps_version=None, ticked=None, sound=False, limit=20, away=()):
+    def missing(self, loudness_version, maps_version=None, ticked=None, sound=False, limit=20, away=(), put_off=()):
         """What the next songs still lack, read from what's kept of each (0.81): ``[(song_id, {"loudness", "map",
         "sound"})]``, newest first, a song once with everything it lacks, so it's downloaded once for all of it.
 
         Each thing is asked for by the same question as before (:meth:`without_measure`, :meth:`without_maps`,
         :meth:`without_sound`), so what counts as missing hasn't changed: a song's library left out of a task, a
         failure kept, an older version. ``maps_version`` None: no maps wanted (the model isn't there); ``sound``
-        False: the same for the sound. Not the songs that only servers in ``away`` have."""
-        lists = [self.without_measure(loudness_version, limit, away=away),
+        False: the same for the sound. Not the songs that only servers in ``away`` have; those in
+        ``put_off`` aren't asked for their loudness."""
+        lists = [self.without_measure(loudness_version, limit, away=away, put_off=put_off),
                  self.without_maps(maps_version, limit, ticked, away=away) if maps_version is not None else [],
                  self.without_sound(limit, away=away) if sound else []]
         ids = []
@@ -1390,7 +1395,7 @@ class Store:
         if not ids:
             return []
         lacks = {song_id: set() for song_id in ids}
-        for song_id in self.without_measure(loudness_version, len(ids), among=ids):
+        for song_id in self.without_measure(loudness_version, len(ids), among=ids, put_off=put_off):
             lacks[song_id].add("loudness")
         if maps_version is not None:
             for song_id in self.without_maps(maps_version, len(ids), ticked, among=ids):
