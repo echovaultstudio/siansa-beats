@@ -1,7 +1,7 @@
 // ---- the libraries ----
 async function refreshLibraries() {
   try { libraries = await api("api/libraries"); } catch (e) { libraries = []; $("libs").innerHTML = `<span class="sub">${esc(serverName())} doesn't answer: ${esc(e.message)}</span>`; return; }
-  drawLibraries();
+  drawLibraries(); drawAgainSongs();
 }
 const savedIds = () => libraries.filter((l) => l.on).map((l) => l.id);
 // What each ticked library gets (0.40): a library of two-hour mixes wants its loudness, not its beats. Each chip is

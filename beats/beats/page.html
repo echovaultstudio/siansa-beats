@@ -123,6 +123,8 @@
         <div class="detail-head">
           <span class="title" id="d-title"></span><span class="sub" id="d-sub"></span>
           <span class="controls push">
+            <span class="sub" id="d-again-note" role="status"></span>
+            <select id="d-part" aria-label="What to analyse again"><option value="">Everything but vocals</option><option value="beats">Beats</option><option value="loudness">Loudness and key</option><option value="genres">Genres</option><option value="sound">Sound</option><option value="vocals">Vocals</option></select>
             <button id="d-again">Analyse again</button>
             <button id="d-remove">Remove</button>
             <button id="d-close" aria-label="Close">✕</button>
@@ -894,15 +896,17 @@
       </div>
       <div class="card" data-part="maintenance">
         <h3>Start over</h3>
-        <p class="sub">Do one kind of analysis again for every song, or all of it, for a new model or after a big change. Nothing is forgotten first: what's known about a song stays in use until it has been done again. For a big library this takes hours to days. New songs never need this: <b>Start analysis</b> finds them.</p>
+        <p class="sub">Do one kind of analysis again, or all of it but the vocals, for every song, one library, or only the songs it failed for. An update never needs this: it does what changed again by itself. Nothing is forgotten first: what's known about a song stays in use until it has been done again. For every song of a big library this takes hours to days. New songs never need this: <b>Start analysis</b> finds them.</p>
+        <div class="controls row-gap"><label class="toggle">Which songs <select id="again-songs"><option value="">Every song</option><option value="failed">Only songs that failed</option></select></label></div>
         <div class="controls row-gap" id="again-buttons">
           <button class="danger" data-again="beats">Beats again</button>
           <button class="danger" data-again="loudness">Loudness and key again</button>
           <button class="danger" data-again="genres">Genres again</button>
           <button class="danger" data-again="sound">Sound again</button>
           <button class="danger" data-again="vocals">Vocals again</button>
-          <button class="danger" id="all-again">Analyse every song again</button>
+          <button class="danger" data-again="all">Everything again</button>
         </div>
+        <p class="sub" id="again-note" role="status"></p>
       </div>
     </section>
 

@@ -605,8 +605,16 @@ class ServiceTest(Service):
 
         # One thing again by itself (0.45): beats queue every song; loudness and key are measured
         # again while what's known stays in use; a paused service starts again, as it was just asked to work.
+        heard = self.app.store.measure("t140")["measured_at"]
         self.assertEqual(self.call("/api/analyse-again", "POST", {"what": "beats"}), {"what": "beats", "songs": 4})
         self.wait_done()
+        self.assertEqual(self.app.store.measure("t140")["measured_at"], heard, "the beats alone (1.11)")
+        # One part of one song (1.11).
+        self.assertEqual(self.call("/api/songs/t140/analyse", "POST", {"what": "beats"}), {"queued": True})
+        self.wait_done()
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/songs/t140/analyse", "POST", {"what": "everything"})
+        self.assertEqual(caught.exception.code, 400)
         self.app.store.save_measure("t140", {"ref_lufs": -9.0, "key": "A", "scale": "minor"}, 99)
         self.call("/api/pause", "POST")
         self.assertEqual(self.call("/api/analyse-again", "POST", {"what": "loudness"})["what"], "loudness")

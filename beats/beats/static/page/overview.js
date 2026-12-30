@@ -64,13 +64,24 @@ function kindsOf(s) {
       waits: !fp.working && (fp.waiting || 0) > 0 && (waiting > 0 || !!s.current)},
   ];
 }
+// What's asked before each, for the songs chosen ("every song", "every song of Music", "the songs it failed for").
 const AGAIN_ASK = {
-  beats: "Work out the beats of every song again? For a big library that can take days. The beats known now stay in use until each song is done.",
-  loudness: "Measure the loudness and key of every song again? What's known now stays in use until each song is measured.",
-  genres: "Hear every song's genres again? The genres known now stay in use until each song is heard.",
-  sound: "Hear the sound of every song again? For a big library that takes many hours. The sound known now stays in use until each song is heard.",
-  vocals: "Find the vocals of every song again? On a CPU that takes days for a big library. The vocals known now stay in use until each song is done.",
+  beats: (songs) => `Work out the beats of ${songs} again? For a big library that can take days. The beats known now stay in use until each song is done.`,
+  loudness: (songs) => `Measure the loudness and key of ${songs} again? What's known now stays in use until each song is measured.`,
+  genres: (songs) => `Hear the genres of ${songs} again? The genres known now stay in use until each song is heard.`,
+  sound: (songs) => `Hear the sound of ${songs} again? For a big library that takes many hours. The sound known now stays in use until each song is heard.`,
+  vocals: (songs) => `Find the vocals of ${songs} again? On a CPU that takes days for a big library. The vocals known now stay in use until each song is done.`,
+  all: (songs, failed) => failed ? "Do again everything that failed, and nothing else?" :
+    `Analyse ${songs} again, all of it but the vocals? For a big library that can take days. What's known now stays in use until each song is done.`,
 };
+// The libraries to choose from under Start over, beside every song and those that failed; the choice stays.
+function drawAgainSongs() {
+  const list = $("again-songs"), chosen = list.value;
+  for (const o of [...list.options]) if (o.value.startsWith("library:")) o.remove();
+  for (const l of libraries) if (l.songs) list.add(new Option(`Only ${l.name}`, "library:" + l.id));
+  list.value = chosen;
+  if (list.selectedIndex < 0) list.value = "";
+}
 // A new install's way in (setting up must be plain): shown until a music server is added and a
 // library is switched on, each step with where to do it and a tick once it's done.
 function drawStart(s) {
@@ -104,13 +115,22 @@ function drawTiles(s) {
       <div class="foot"><span>${state}${k.stuck ? ` · ${num(k.stuck)} can't be done yet` : ""}${k.failed ? ` · ${num(k.failed)} failed` : ""}</span></div></div>`;
   }).join("");
 }
-// One kind of analysis again for every song: under Libraries › Start over (0.46: not a tap away on the
-// Overview), each asked about first.
+// One kind of analysis again for the songs chosen, under Start over (0.46: not a tap away on the Overview), each
+// asked about first.
 $("again-buttons").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-again]");
-  if (!b || !confirm(AGAIN_ASK[b.dataset.again])) return;
+  if (!b) return;
+  const chosen = $("again-songs").value, failed = chosen === "failed", library = chosen.startsWith("library:") ? chosen.slice(8) : null;
+  const name = library != null && (libraries.find((l) => String(l.id) === library) || {}).name;
+  if (library != null && !name) { banner("That library isn't here any more: choose again."); return; }
+  if (!confirm(AGAIN_ASK[b.dataset.again](failed ? "the songs it failed for" : name ? `every song of ${name}` : "every song", failed))) return;
   b.disabled = true;
-  try { await api("api/analyse-again", {method: "POST", body: JSON.stringify({what: b.dataset.again})}); } catch (err) { banner(err.message); }
+  $("again-note").textContent = "";
+  try {
+    const got = await api("api/analyse-again", {method: "POST", body: JSON.stringify({what: b.dataset.again, only_failed: failed, ...(library != null ? {library} : {})})});
+    $("again-note").textContent = got.songs ? `${b.textContent}: ${num(got.songs)} ${got.songs === 1 ? "song" : "songs"} to do.` : `${b.textContent}: no songs to do.`;
+    banner(null);
+  } catch (err) { banner(err.message); }
   b.disabled = false;
   void refreshStatus();
 });

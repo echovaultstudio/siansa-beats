@@ -1205,7 +1205,9 @@ class Worker:
             _log.debug("%s: decoded %d samples (%.1fs of sound) in %.2fs", label, len(samples), len(samples) / 22_050.0,
                        decode_seconds)
             too_long(len(samples) / float(self.decode_rate or 22_050))  # a file whose server didn't say its length
-            wants = self.store.wanted(song_id)  # what its library asks for (0.40): the rest is left out on the way
+            # What its library asks for (0.40): the rest is left out on the way. Its beats again (1.11): they alone, as what
+            # else is known of it stays, and what it lacks is made afterwards (:meth:`_catch_up`).
+            wants = set() if self.store.only_beats(song_id) else self.store.wanted(song_id)
             if "styles" in wants:
                 self._style(song, samples, self.decode_rate)
             if "loudness" in wants:

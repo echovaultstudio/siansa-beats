@@ -7,6 +7,7 @@ async function openSong(id, newSong, fromHistory) {
   try { detail = await api("api/songs/" + encodeURIComponent(id)); } catch (e) { banner(e.message); return; }
   $("detail").hidden = false;
   $("d-title").textContent = detail.title;
+  if (newSong) $("d-again-note").textContent = "";
   $("d-sub").textContent = `${detail.artist} · ${detail.album} · ${fmt(detail.duration / 60)} min${detail.suffix ? " · " + detail.suffix : ""}`;
   $("click-source").disabled = !detail.grid;
   if (!detail.grid) $("click-source").value = "model"; else if (newSong) $("click-source").value = "grid";
@@ -71,7 +72,20 @@ window.addEventListener("popstate", (e) => {
   if (id) void openSong(id, true, true); else { if (detail) closeSong(); route(); }
 });
 
-$("d-again").addEventListener("click", async () => { if (detail) { await api(`api/songs/${encodeURIComponent(detail.id)}/analyse`, {method: "POST"}); void refreshStatus(); } });
+$("d-again").addEventListener("click", async () => {
+  if (!detail) return;
+  const what = $("d-part").value, id = detail.id;
+  $("d-again").disabled = true;
+  $("d-again-note").textContent = "";
+  try {
+    const got = await api(`api/songs/${encodeURIComponent(id)}/analyse`, {method: "POST", body: JSON.stringify(what ? {what} : {})});
+    banner(null);
+    // Another song may have been opened meanwhile: this isn't said of that one.
+    if (detail && detail.id === id) $("d-again-note").textContent = got.queued ? "Will be done again" : "Nothing to do again";
+  } catch (e) { banner(e.message); }
+  $("d-again").disabled = false;
+  void refreshStatus();
+});
 $("d-remove").addEventListener("click", async () => {
   if (!detail) return;
   await api("api/songs/" + encodeURIComponent(detail.id), {method: "DELETE"});
