@@ -1543,6 +1543,8 @@ class ServiceTest(Service):
     def test_the_genres_are_sorted_again_only_when_something_changed(self):
         """1.11.1: they were for their age alone, each time the app was opened after a while, and every other answer
         waited behind it."""
+        from beats.kept import Kept
+
         self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
         self.call("/api/libraries", "POST", {"ids": ["1"]})
         self.wait_done()
@@ -1568,9 +1570,10 @@ class ServiceTest(Service):
         self.assertEqual(len(sorts), 1)
         for kept in self.app._kept.values():
             kept.at -= 7200  # nobody asked for two hours, and nothing changed
-        self.assertEqual(songs("Trance"), before)
-        self.app.genre_songs("Trance")
-        time.sleep(0.3)
+        with mock.patch.object(Kept, "refresh") as again:
+            self.assertEqual(songs("Trance"), before)
+            self.app.genre_songs("Trance")
+        again.assert_not_called()
         self.assertEqual(len(sorts), 1)
 
         # Everything it's made from is noticed: a library read with a new song in it, a song heard, the rules, a song gone.
