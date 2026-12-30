@@ -256,6 +256,21 @@ class Finder(unittest.TestCase):
             self.finder.turn()
         self.assertEqual([call.kwargs["offset"] for call in listed.call_args_list], [0, 20])
 
+    def test_a_song_asked_for_while_another_is_done_is_next(self):
+        done = []
+
+        def one(song_id):
+            done.append(song_id)
+            if song_id == "a":
+                self.finder.look_from_the_top()
+            return "separated"
+
+        with mock.patch.object(self.store, "without_vocals", side_effect=[["a", "b"], ["c", "b"]]), \
+                mock.patch.object(self.finder, "one", one):
+            self.finder.turn()
+            self.finder.turn()
+        self.assertEqual(done, ["a", "c", "b"])
+
     def test_songs_that_cant_be_done_yet_are_stepped_past(self):
         """0.60.3: nothing was separated. Songs at the head of the list that can't be done yet (their
         beats not known here) no longer hold up the ones after them; the list starts from the top again at its end."""

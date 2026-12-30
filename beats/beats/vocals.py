@@ -411,7 +411,7 @@ class Vocals:
             return 60
         moved, away = 0, 0
         for song_id in waiting:
-            if self._stop.is_set() or self.busy():
+            if self._stop.is_set() or self.busy() or self._from_top:
                 break
             found = self.one(song_id)
             if found == "away":

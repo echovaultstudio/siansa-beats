@@ -106,6 +106,24 @@ class Again(unittest.TestCase):
         self.assertEqual(self.ask(what="all")["songs"], 4)  # beside a library that has its beats
         self.assertEqual(self.lacking()["beats"], ["bad", "c"])
 
+    def test_a_song_whose_beats_failed_gets_the_rest_once_they_arent_wanted(self):
+        for how in ("before", "after"):
+            with self.subTest(how):
+                self.setUp()
+                if how == "before":
+                    self.store.set_state("a", "failed", "no beats")
+                self.store.set_skips(MAIN, "1", ["beats"])
+                if how == "after":  # as a service from before 1.11 left it
+                    self.store.set_state("a", "failed", "no beats")
+                self.assertEqual(self.ask(what="all", library="1")["songs"], 2)
+                self.assertEqual(self.lacking(), {what: ["a", "b"] for what in ("loudness", "genres", "sound")})
+
+    def test_sound_taken_over_from_elsewhere_isnt_counted(self):
+        self.store.set_skips(MAIN, "1", ["beats", "loudness", "styles", "vocals"])
+        self.store.db.execute("UPDATE sound SET source = 'audiomuse' WHERE song_id = 'a'")
+        self.assertEqual(self.ask(what="all", library="1")["songs"], 1)
+        self.assertEqual(self.lacking(), {"sound": ["b"]})
+
     def test_songs_that_failed_are_counted_once_and_only_those_done_again(self):
         self.store.save_measure("a", {}, loudness.VERSION, "cut off")
         self.store.db.execute("UPDATE sound SET musicnn = NULL, error = 'cut off' WHERE song_id = 'a'")

@@ -371,6 +371,8 @@ class Store:
     def again(self, what, among=None):
         """Does ``what`` (one of :data:`AGAIN`) again for every song, or for those of ``among`` (1.11) whose libraries
         want it: how many songs. What's known of a song stays in use until it's done."""
+        with self._write():
+            self._apply_skips()  # a song whose beats failed before its library left them out: the rest waited for them
         if among is not None:
             among = self.wanting(what, among)
         if what == "beats":
@@ -379,8 +381,11 @@ class Store:
                 "vocals": self.vocals_again}[what](among)
 
     def wanting(self, what, among):
-        """The songs of ``among`` whose libraries don't leave ``what`` (one of :data:`AGAIN`) out."""
+        """The songs of ``among`` whose libraries don't leave ``what`` (one of :data:`AGAIN`) out, and whose sound wasn't
+        taken over from elsewhere when it's that (:meth:`sound_again`)."""
         these, values = self._of_these(among, "s.id")
+        if what == "sound":
+            these += " AND NOT EXISTS (SELECT 1 FROM sound o WHERE o.song_id = s.id AND o.source IS NOT 'beats')"
         return [r["id"] for r in self._rows(f"SELECT s.id FROM songs s WHERE NOT {skipped(AGAIN[what], 's.id')}{these}", values)]
 
     def all_again(self, among=None):
@@ -1141,10 +1146,10 @@ class Store:
             return self._apply_skips()
 
     def _apply_skips(self):
-        """Inside a change: queued songs whose every library leaves the beats out are marked ``skipped``; skipped
+        """Inside a change: songs queued, or failed (1.11: they got nothing else done), whose every library leaves the beats out are marked ``skipped``; skipped
         songs some library wants again are queued. ``{"skipped", "queued"}``, or None when nothing moved."""
         now = time.time()
-        out = self.db.execute(f"UPDATE jobs SET state='skipped', step=NULL, finished_at=? WHERE state='queued' AND "
+        out = self.db.execute(f"UPDATE jobs SET state='skipped', step=NULL, error=NULL, finished_at=? WHERE state IN ('queued', 'failed') AND "
                               f"{skipped('beats', 'jobs.song_id')}", (now,)).rowcount
         back = self.db.execute(f"UPDATE jobs SET state='queued', queued_at=?, finished_at=NULL WHERE state='skipped' AND "
                                f"NOT {skipped('beats', 'jobs.song_id')}", (now,)).rowcount
