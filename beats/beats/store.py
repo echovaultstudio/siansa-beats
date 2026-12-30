@@ -454,7 +454,8 @@ class Store:
         ``need_voice``, only songs the voice model has scored (the table ``traits``, :mod:`beats.traits`); with ``sung``
         too, also those kept as instrumental that score at least that much (1.10: less is needed now than when they were kept)."""
         voice = " AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND t.voice IS NOT NULL)" if need_voice else ""
-        unsure = (" OR (v.how = 'none' AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND t.voice >= ?))"
+        # To three places, as :meth:`beats.traits.Traits.of` gives the score the song is judged by then.
+        unsure = (" OR (v.how = 'none' AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND ROUND(t.voice, 3) >= ?))"
                   if need_voice and sung is not None else "")
         return [r["song_id"] for r in self._rows(
             "SELECT j.song_id FROM jobs j LEFT JOIN vocals v ON v.song_id = j.song_id WHERE j.state = 'done' AND "

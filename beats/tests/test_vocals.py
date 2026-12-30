@@ -180,6 +180,18 @@ class Finder(unittest.TestCase):
         self.assertEqual(self.store.vocals(["little"])["little"]["how"], "separated")
         self.assertEqual(self.store.vocals(["instr"])["instr"]["how"], "none")
 
+    def test_a_song_kept_before_is_asked_for_by_the_score_it_is_judged_by(self):
+        """The score is judged to three places: 0.0499 counts as 0.05, for a song kept as instrumental before too."""
+        for i, share in (("under", 0.0494), ("rounded", 0.0499), ("at", 0.05)):
+            self.store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', 1)", (i,))
+            self.store.db.execute("INSERT INTO traits VALUES (?, ?)", (i, share))
+            self.store.save_vocals(i, "none", None, V.VERSION)
+        self.finder.voice = lambda ids: {r["song_id"]: round(r["voice"], 3) for r in self.store._rows("SELECT * FROM traits")}
+        asked = self.store.without_vocals(V.VERSION, need_voice=True, sung=V.SUNG)
+        for i, how in (("under", "none"), ("rounded", "separated"), ("at", "separated")):
+            self.assertEqual(i in asked, how == "separated", i)
+            self.assertEqual(self.finder.one(i), how, i)
+
     def test_without_the_voice_model_every_song_is_separated(self):
         self.finder.voice_known = lambda: False
         self.assertEqual(self.finder.one("instr"), "separated")
