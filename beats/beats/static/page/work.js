@@ -55,11 +55,6 @@ function drawWork(s) {
 
 // ---- controls ----
 $("pause").addEventListener("click", async () => { await api(status?.paused ? "api/resume" : "api/pause", {method: "POST"}); void refreshStatus(); });
-$("all-again").addEventListener("click", async () => {
-  if (confirm("Analyse every song again, all of it? For a big library that can take days. What's known now stays in use until each song is done.")) {
-    await api("api/analyse-all", {method: "POST"}); void refreshStatus();
-  }
-});
 // The status is asked every 2 s while songs are being analysed, every 6 s when nothing is, and not at all while the
 // page is in a tab nobody's looking at (0.23.0: it asked every 2 s whatever happened, with the log and the genres).
 // Every 15 s while the page shown has none of its numbers (1.4.5): they're counted over the whole library, and that

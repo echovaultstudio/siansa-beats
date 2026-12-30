@@ -73,11 +73,15 @@ id or name: the default server's without it.
                                       and ?show= as the table, every song without them; the CSV takes them too)
     POST /api/songs/<id>/marks        {"seconds": 67.4}: a section was heard to start there
     DELETE /api/songs/<id>/marks/<n>  takes a mark away
-    POST /api/songs/<id>/analyse      analyse it again
+    POST /api/songs/<id>/analyse      analyse it again; with {"what": "beats" | "loudness" | "genres" | "sound" | "vocals"}
+                                      that alone (1.11)
     POST /api/libraries {"ids"}       analyse these libraries (and no others); read them now, and every 6 hours
     POST /api/libraries/read          read the chosen libraries now, for new songs
     DELETE /api/libraries/<id>/songs  forget the songs of a library that's left out, with what was found in them
     POST /api/analyse-all             analyse every song again
+    POST /api/analyse-again           {"what": "all" | "beats" | "loudness" | "genres" | "sound" | "vocals"}: that again,
+                                      for every song, a library's ("library", its id) or those it failed for
+                                      ("only_failed": true): {"what", "songs"}
     GET  /api/bad-blends              the song changes marked as bad in Siansa Dev, newest first
     GET  /api/bad-blends/export       all of them with both songs' beats, sound levels and results, as a file
     GET  /api/failed/export           the songs that couldn't be analysed, with why, as a file
@@ -145,6 +149,33 @@ STATIC_FILE = re.compile(r"(?:^|/)static/([A-Za-z0-9_.-]{1,80})$")
 
 # What can be analysed again by itself (0.45), as the page names it.
 AGAIN = {"beats": "Beats", "loudness": "Loudness and key", "sound": "Sound", "genres": "Genres", "vocals": "Vocals"}
+
+
+def _again(app, body, server):
+    """Does what ``body`` asks for again (``POST /api/analyse-again``): ``{"what", "songs"}``, how many songs. Raises
+    ValueError for something that can't be asked for."""
+    what, failed, library = str(body.get("what") or ""), body.get("only_failed", False), body.get("library")
+    if what not in AGAIN and what != "all":
+        raise ValueError("what needed: all, " + ", ".join(AGAIN))
+    if not isinstance(failed, bool):
+        raise ValueError('"only_failed" is true or false')
+    if library is not None and str(library) not in app.store.folder_counts(server):
+        raise ValueError(f"no songs of a library {library} here")
+    there = None if library is None else set(app.store.library_ids(library, server))
+    if what == "all" and not failed:
+        songs = app.store.all_again(there)
+    elif failed:  # of one kind of analysis, or of each: a song that failed in two of them is one song
+        ids = set()
+        for each in AGAIN if what == "all" else (what,):
+            among = app.store.wanting(each, [i for i in app.store.failed_ids(each) if there is None or i in there])
+            app.store.again(each, among)
+            ids.update(among)
+        songs = len(ids)
+    else:
+        songs = app.store.again(what, there)
+    of = " that failed" if failed else " of one library" if library is not None else ""
+    app.store.event(f"{AGAIN.get(what, 'Everything')} again for {'the songs' + of if of else 'every song'}: {songs} songs", analysis=True)
+    return {"what": what, "songs": songs}
 
 
 class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
@@ -633,22 +664,16 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 app.store.event(f"Analysing every song again: {queued} queued", analysis=True)
                 app.worker.wake()
                 return self._json({"queued": queued})
-            if path == "/api/analyse-again":  # one kind of analysis again, for every song (0.45): {"what"}
-                what = str(body.get("what") or "")
-                if what not in AGAIN:
-                    return self._error(HTTPStatus.BAD_REQUEST, "what needed: " + ", ".join(AGAIN))
-                if what == "beats":
-                    songs = sum(app.store.queue(song_id, force=True) for song_id in app.store.song_ids())
-                elif what == "vocals":
-                    songs = app.store.vocals_again()
-                    app.vocals.wake()
-                else:
-                    songs = {"loudness": app.store.measure_again, "sound": app.store.sound_again, "genres": app.store.styles_again}[what]()
-                app.store.event(f"{AGAIN[what]} again for every song: {songs} songs", analysis=True)
+            if path == "/api/analyse-again":  # one kind of analysis again (0.45), for the songs chosen (1.11)
+                try:
+                    done = _again(app, body, server)
+                except ValueError as e:
+                    return self._error(HTTPStatus.BAD_REQUEST, str(e))
+                app.vocals.wake()
                 if app.worker.paused:
                     app.worker.pause(False)  # asked for now: a paused service would leave it waiting unseen
                 app.worker.wake()
-                return self._json({"what": what, "songs": songs})
+                return self._json(done)
             if path == "/api/log/level":
                 if str(body.get("level") or "").lower() not in ("debug", "info"):
                     return self._error(HTTPStatus.BAD_REQUEST, 'level needed: "debug" or "info"')
@@ -693,7 +718,11 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 song_id = _id(m[1])
                 if not app.store.song(song_id):
                     return self._error(HTTPStatus.NOT_FOUND, "no such song")
-                queued = app.store.queue(song_id, force=True)
+                what = body.get("what")  # one part of it alone (1.11): {"what"}
+                if what is not None and (not isinstance(what, str) or what not in AGAIN):
+                    return self._error(HTTPStatus.BAD_REQUEST, "what needed: " + ", ".join(AGAIN))
+                queued = app.store.one_again(song_id, what)
+                app.vocals.look_from_the_top()  # it's first in that list too now, whatever was asked for
                 app.worker.wake()
                 return self._json({"queued": queued})
             return self._error(HTTPStatus.NOT_FOUND, "not found")

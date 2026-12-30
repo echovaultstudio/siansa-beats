@@ -692,6 +692,7 @@ class Worker:
                 continue
             if self.current or self.preparing or self.queue_waits():
                 continue  # new songs first: they get their styles on the way
+            asks = self.store.asks
             waiting = self.store.songs_without_style(limit=20, away=self.away())
             if not waiting:
                 if done_since_report:
@@ -699,14 +700,15 @@ class Worker:
                     done_since_report = 0
                 self._stop.wait(60.0)
                 continue
-            done_since_report += self._style_round(waiting)
+            done_since_report += self._style_round(waiting, asks)
             if done_since_report >= STYLE_REPORT_EVERY:
                 self.compare_with_tags()
                 done_since_report = 0
 
-    def _style_round(self, waiting):
+    def _style_round(self, waiting, asks=None):
         """Hears ``waiting`` (ids) in passes of :attr:`StyleModel.songs_at_once`, with the songs of the next pass
-        downloading and decoding in the background while this one is heard. How many were dealt with."""
+        downloading and decoding in the background while this one is heard. How many were dealt with. Stops when a song was asked for by itself since ``asks``
+        (:attr:`Store.asks`, 1.11): it's first in the next list."""
         from concurrent.futures import ThreadPoolExecutor
 
         # Asked again for each pass: the model loads with the first song, and a GPU hears two from then on.
@@ -727,7 +729,8 @@ class Worker:
             try:
                 ahead()
                 while fetched:
-                    if self._stop.is_set() or self.paused or self.held or self.queue_waits():
+                    if (self._stop.is_set() or self.paused or self.held or self.queue_waits()
+                            or (asks is not None and self.store.asks != asks)):
                         break
                     group = [fetched.pop(0).result() for _ in range(min(at_once(), len(fetched)))]
                     try:
@@ -923,6 +926,7 @@ class Worker:
             self._try_again()
             if time.monotonic() < self._rests_until:
                 continue
+            asks = self.store.asks
             waiting = self._lacking()
             if not waiting:
                 self._stop.wait(self._catch_up_idle())
@@ -932,7 +936,8 @@ class Worker:
             try:
                 for i, (song_id, lacks) in enumerate(waiting):
                     if (self._stop.is_set() or self.paused or self.held or self.styling or self.regridding
-                            or self.queue_waits() or time.monotonic() < self._rests_until):
+                            or self.queue_waits() or time.monotonic() < self._rests_until
+                            or self.store.asks != asks):  # a song asked for by itself (1.11): it's first in the next list
                         break
                     fetched = ahead.result() if ahead is not None else None
                     ahead = self._fetch_ahead(waiting[i + 1][0], for_map="map" in waiting[i + 1][1]) if i + 1 < len(waiting) else None
@@ -1205,7 +1210,9 @@ class Worker:
             _log.debug("%s: decoded %d samples (%.1fs of sound) in %.2fs", label, len(samples), len(samples) / 22_050.0,
                        decode_seconds)
             too_long(len(samples) / float(self.decode_rate or 22_050))  # a file whose server didn't say its length
-            wants = self.store.wanted(song_id)  # what its library asks for (0.40): the rest is left out on the way
+            # What its library asks for (0.40): the rest is left out on the way. Its beats again (1.11): they alone, as what
+            # else is known of it stays, and what it lacks is made afterwards (:meth:`_catch_up`).
+            wants = set() if self.store.only_beats(song_id) else self.store.wanted(song_id)
             if "styles" in wants:
                 self._style(song, samples, self.decode_rate)
             if "loudness" in wants:

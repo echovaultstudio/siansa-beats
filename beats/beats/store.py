@@ -146,6 +146,9 @@ STOPS_MOST = 2
 STOPPED_ERROR = ("Siansa Beats stopped twice while working on this song, so it's left out. Most often the song takes "
                  "more memory than the container has: give it more, or leave the song out.")
 BUSY = ("downloading", "decoding", "ready", "analysing")  # ready: downloaded and decoded, waiting for the model
+# What can be done again by itself (1.11), as the page and the API name it, and the task a library can leave out.
+AGAIN = {"beats": "beats", "loudness": "loudness", "genres": "styles", "sound": "sound", "vocals": "vocals"}
+ASKED_MOST = 200  # the latest songs asked for one by one, which go before the rest
 TASKS = ("beats", "loudness", "sound", "styles", "vocals", "maps")  # what a library can be left out of (library_skips)
 HAS_BEATS = "('done', 'skipped')"  # a song's beats are settled: found, or left out by its library's choice
 
@@ -173,6 +176,8 @@ class Store:
     def __init__(self, path):
         self.path = path
         self.lock = threading.RLock()
+        self._asked = collections.deque(maxlen=ASKED_MOST)  # the songs asked for one by one (1.11): done before the rest
+        self.asks = 0  # counts them, so a list under way is left for one that starts with the song asked for
         self.genre_changes = 0  # counts every change to the genres table, so kept answers know when they're old
         self.sound_changes = 0  # the same for the sound table: the vectors in memory follow it (sound_since)
         self._sound_log = collections.deque(maxlen=SOUND_LOG)  # (sound_changes after it, the songs kept or None)
@@ -236,6 +241,8 @@ class Store:
             # every start, so it's failed with why instead of tried for ever.
             if "stops" not in {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}:
                 self.db.execute("ALTER TABLE jobs ADD COLUMN stops INTEGER")
+            if "only" not in {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}:
+                self.db.execute('ALTER TABLE jobs ADD COLUMN "only" TEXT')  # 1.11: "beats" when nothing else is redone with them
             self.db.execute(f"UPDATE jobs SET stops=COALESCE(stops, 0) + 1 WHERE state IN {BUSY}")
             self.stopped_on = [r["song_id"] for r in self.db.execute(
                 f"SELECT song_id FROM jobs WHERE state IN {BUSY} AND stops >= ?", (STOPS_MOST,))]
@@ -357,13 +364,92 @@ class Store:
             self.db.execute("INSERT OR REPLACE INTO sound (song_id, source, at, error) VALUES (?, 'beats', ?, ?)",
                             (song_id, time.time(), str(error)[:300]))
 
-    def sound_again(self):
-        """Marks the sound of every song heard here to be heard again (what was taken over from elsewhere is left: it
+    @staticmethod
+    def _of_these(among, column="song_id"):
+        """SQL and its values: the song in ``column`` is one of ``among`` (ids, however many); nothing for None."""
+        return ("", ()) if among is None else (f" AND {column} IN (SELECT value FROM json_each(?))", (json.dumps(list(among)),))
+
+    def again(self, what, among=None):
+        """Does ``what`` (one of :data:`AGAIN`) again for every song, or for those of ``among`` (1.11) whose libraries
+        want it: how many songs. What's known of a song stays in use until it's done."""
+        with self._write():
+            self._apply_skips()  # a song whose beats failed before its library left them out: the rest waited for them
+        if among is not None:
+            among = self.wanting(what, among)
+        if what == "beats":
+            return sum(self.queue(song_id, force=True, only="beats") for song_id in (self.song_ids() if among is None else among))
+        return {"loudness": self.measure_again, "genres": self.styles_again, "sound": self.sound_again,
+                "vocals": self.vocals_again}[what](among)
+
+    def wanting(self, what, among):
+        """The songs of ``among`` whose libraries don't leave ``what`` (one of :data:`AGAIN`) out, and whose sound wasn't
+        taken over from elsewhere when it's that (:meth:`sound_again`). Nothing but its beats is done for a song whose
+        beats failed while a library wants them, so it isn't among those for anything else."""
+        these, values = self._of_these(among, "s.id")
+        if what == "vocals":  # found by its beats: not without them, whether they failed or aren't wanted
+            these += " AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.song_id = s.id AND j.state IN ('failed', 'skipped'))"
+        elif what != "beats":
+            these += (" AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.song_id = s.id AND j.state = 'failed' "
+                      f"AND NOT {skipped('beats', 'j.song_id')})")
+        if what == "sound":
+            these += " AND NOT EXISTS (SELECT 1 FROM sound o WHERE o.song_id = s.id AND o.source IS NOT 'beats')"
+        return [r["id"] for r in self._rows(f"SELECT s.id FROM songs s WHERE NOT {skipped(AGAIN[what], 's.id')}{these}", values)]
+
+    def all_again(self, among=None):
+        """Does everything but the vocals again for every song, or for those of ``among``: how many songs. One whose
+        libraries leave the beats out never goes through the queue, so what they do want of it is asked for by itself."""
+        among = self.song_ids() if among is None else list(among)
+        beats = set(self.wanting("beats", among))
+        songs = sum(self.queue(song_id, force=True) for song_id in among if song_id in beats)
+        rest, others = [song_id for song_id in among if song_id not in beats], set()
+        for what in ("loudness", "genres", "sound") if rest else ():
+            wanting = self.wanting(what, rest)
+            self.again(what, wanting)
+            others.update(wanting)
+        return songs + len(others)
+
+    def failed_ids(self, what):
+        """The songs whose ``what`` (one of :data:`AGAIN`) failed."""
+        return [song_id for song_id, _ in self.failures(AGAIN[what])]
+
+    def library_ids(self, folder, server=MAIN):
+        """The songs of ``server``'s library ``folder``."""
+        return [r["song_id"] for r in self._rows("SELECT DISTINCT song_id FROM links WHERE server=? AND folder=?", (server, str(folder)))]
+
+    def one_again(self, song_id, what=None):
+        """Does ``what`` (one of :data:`AGAIN`; None: everything but the vocals) again for one song, before the others:
+        whether there was anything to do. A song whose beats failed is done from its beats on: the rest needs them."""
+        self.ask_first(song_id)
+        if what is None:
+            return self.all_again([song_id]) > 0
+        if self.again(what, [song_id]):
+            return True
+        if not self._rows("SELECT 1 FROM jobs WHERE song_id=? AND state='failed'", (song_id,)) or AGAIN[what] not in self.wanted(song_id):
+            return False
+        if what == "sound" and self._rows("SELECT 1 FROM sound WHERE song_id=? AND source IS NOT 'beats'", (song_id,)):
+            return False  # taken over from elsewhere: it stays (sound_again)
+        if what == "vocals":  # the queue's work leaves these out: they're found again once the beats are there
+            self.vocals_again([song_id])
+        return self.queue(song_id, force=True)
+
+    def ask_first(self, song_id):
+        """What ``song_id`` lacks is done before what the other songs lack (1.11): it was asked for by itself."""
+        self._asked.append(song_id)
+        self.asks += 1
+
+    def _asked_first(self, column):
+        """SQL and its values, for the start of an ORDER BY: the songs asked for by themselves come first."""
+        asked = list(self._asked)
+        return (f"{column} IN (SELECT value FROM json_each(?)) DESC, ", (json.dumps(asked),)) if asked else ("", ())
+
+    def sound_again(self, among=None):
+        """Marks the sound of every song heard here (or of ``among``'s) to be heard again (what was taken over from elsewhere is left: it
         can't be heard again the same way). How many songs. Nothing is forgotten (0.46; it was deleted first before):
         each song's sound stays in use until it's heard again, and a song that couldn't be heard is tried once more."""
+        these, values = self._of_these(among)
         with self._write():
-            n = self.db.execute("UPDATE sound SET again = 1 WHERE source = 'beats' AND musicnn IS NOT NULL").rowcount
-            n += self.db.execute("DELETE FROM sound WHERE source = 'beats' AND musicnn IS NULL").rowcount
+            n = self.db.execute(f"UPDATE sound SET again = 1 WHERE source = 'beats' AND musicnn IS NOT NULL{these}", values).rowcount
+            n += self.db.execute(f"DELETE FROM sound WHERE source = 'beats' AND musicnn IS NULL{these}", values).rowcount
         return n
 
     def sound_waiting(self):
@@ -382,7 +468,7 @@ class Store:
          "DELETE FROM sound WHERE song_id = ? AND error IS NOT NULL AND musicnn IS NULL"),
         ("styles", "SELECT song_id, label AS why FROM genres WHERE source = 'sound-failed'",
          "DELETE FROM genres WHERE song_id = ? AND source = 'sound-failed'"),
-        ("vocals", "SELECT song_id, error AS why FROM vocals WHERE how = 'failed'",
+        ("vocals", "SELECT song_id, error AS why FROM vocals WHERE how = 'failed' AND version IS NOT 0",  # 0: asked for again
          "DELETE FROM vocals WHERE song_id = ? AND how = 'failed'"),
         ("maps", "SELECT song_id, error AS why FROM song_maps WHERE error IS NOT NULL",
          "DELETE FROM song_maps WHERE song_id = ? AND error IS NOT NULL"),
@@ -420,7 +506,7 @@ class Store:
             due = [s for s in failed if s not in before or (before[s]["tries"] < tries and now - before[s]["at"] >= rest)]
             again = 0
             for song_id in due:
-                if forget is None and not self.queue(song_id, force=True):
+                if forget is None and not self.queue(song_id, force=True, only="beats" if self.only_beats(song_id) else None):
                     continue
                 with self._write():
                     if forget is not None:
@@ -442,11 +528,12 @@ class Store:
                             (song_id, how, json.dumps(summary) if summary is not None else None, version, seconds,
                              (error or None) and str(error)[:300], time.time()))
 
-    def vocals_again(self):
-        """Every song's vocals are found again (0.60.2): what's kept stays in use until then, and songs that couldn't be
+    def vocals_again(self, among=None):
+        """Every song's vocals (or those of ``among``'s) are found again (0.60.2): what's kept stays in use until then, and songs that couldn't be
         read are tried once more. How many songs."""
+        these, values = self._of_these(among)
         with self._write():
-            return self.db.execute("UPDATE vocals SET version = 0, error = NULL").rowcount
+            return self.db.execute(f"UPDATE vocals SET version = 0, error = NULL WHERE 1{these}", values).rowcount
 
     def without_vocals(self, version, limit=20, again_none=False, need_voice=False, offset=0, sung=None):
         """Songs with their beats found whose vocals aren't known at ``version`` (not failed), newest first; with
@@ -457,10 +544,11 @@ class Store:
         # To three places, as :meth:`beats.traits.Traits.of` gives the score the song is judged by then.
         unsure = (" OR (v.how = 'none' AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND ROUND(t.voice, 3) >= ?))"
                   if need_voice and sung is not None else "")
+        first, asked = self._asked_first("j.song_id")
         return [r["song_id"] for r in self._rows(
             "SELECT j.song_id FROM jobs j LEFT JOIN vocals v ON v.song_id = j.song_id WHERE j.state = 'done' AND "
             f"(v.song_id IS NULL OR v.version IS NOT ? OR (? AND v.how = 'none'){unsure}){voice} AND NOT {skipped('vocals', 'j.song_id')} "
-            "ORDER BY v.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ? OFFSET ?", (version, 1 if again_none else 0, *([sung] if unsure else []), limit, offset))]
+            f"ORDER BY {first}v.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ? OFFSET ?", (version, 1 if again_none else 0, *([sung] if unsure else []), *asked, limit, offset))]
 
     def vocals(self, song_ids):
         """``{song id: row}`` of ``vocals`` for the songs among ``song_ids`` that have one."""
@@ -484,7 +572,7 @@ class Store:
             vocal = [r[0] for r in self.db.execute(
                 "SELECT seconds FROM vocals WHERE how = 'separated' AND seconds IS NOT NULL ORDER BY at DESC LIMIT ?", (latest,))]
             analysis = [r[0] for r in self.db.execute(
-                "SELECT finished_at - started_at FROM jobs WHERE state = 'done' AND started_at IS NOT NULL "
+                "SELECT finished_at - started_at FROM jobs WHERE state = 'done' AND \"only\" IS NULL AND started_at IS NOT NULL "
                 "AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT ?", (latest,))]
         return {"vocal_seconds": median(vocal), "analysis_seconds": median(analysis)}
 
@@ -512,10 +600,11 @@ class Store:
         With ``among`` (0.81), only of those songs; not the ones that only servers in ``away`` have."""
         only, values = self._among(among, "j.song_id")
         had, servers = self._had_from(away, "j.song_id")
+        first, asked = self._asked_first("j.song_id")
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j LEFT JOIN sound o ON o.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
             f"(o.song_id IS NULL OR o.again = 1) AND NOT {skipped('sound', 'j.song_id')}{only}{had} "
-            "ORDER BY o.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ?", (*values, *servers, limit))]
+            f"ORDER BY {first}o.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ?", (*values, *servers, *asked, limit))]
 
     def sound_sources(self, server=None):
         """``{"audiomuse": n, "beats": n, "failed": n}``: where each of ``server``'s songs' sound came from."""
@@ -773,10 +862,11 @@ class Store:
         """Songs of the chosen libraries whose sound hasn't been given styles yet (nor failed to): the next ones for
         the style model, analysed songs first. Not the songs that only servers in ``away`` have."""
         had, servers = self._had_from(away, "s.id")
+        first, asked = self._asked_first("s.id")
         return [r["id"] for r in self._rows(
             "SELECT s.id FROM songs s LEFT JOIN jobs j ON j.song_id=s.id WHERE NOT EXISTS (SELECT 1 FROM genres g "
             "WHERE g.song_id=s.id AND g.source IN ('sound', 'sound-failed')) AND COALESCE(j.state, '') != 'failed' "
-            f"AND NOT {skipped('styles', 's.id')}{had} ORDER BY CASE j.state WHEN 'done' THEN 0 ELSE 1 END, s.id LIMIT ?", (*servers, limit))]
+            f"AND NOT {skipped('styles', 's.id')}{had} ORDER BY {first}CASE j.state WHEN 'done' THEN 0 ELSE 1 END, s.id LIMIT ?", (*servers, *asked, limit))]
 
     def style_counts(self, server=None):
         """``{"done", "failed", "total"}``: songs with styles from their sound, songs whose sound couldn't be, of all
@@ -817,21 +907,24 @@ class Store:
              "b.song_id = g.song_id AND b.source = g.source AND b.weight > g.weight) < ?) OR NOT EXISTS (SELECT 1 FROM "
              "genres b WHERE b.song_id = g.song_id AND b.source = g.source AND b.weight > g.weight))")
 
-    def styles_again(self):
-        """Every song's styles are heard again: they stay in use until then (:meth:`doubt_styles`), and songs that
+    def styles_again(self, among=None):
+        """Every song's styles (or those of ``among``'s) are heard again: they stay in use until then (:meth:`doubt_styles`), and songs that
         couldn't be heard are tried once more. How many songs."""
-        n = self.doubt_styles()
+        these, values = self._of_these(among)
         with self._write():
-            n += self.db.execute("SELECT COUNT(DISTINCT song_id) AS n FROM genres WHERE source='sound-failed'").fetchone()["n"]
-            self.db.execute("DELETE FROM genres WHERE source='sound-failed'")
+            n = self.db.execute("SELECT COUNT(DISTINCT song_id) AS n FROM genres WHERE source IN ('sound', 'sound-doubted', "
+                                f"'sound-failed'){these}", values).fetchone()["n"]
+            self.doubt_styles(among)
+            self.db.execute(f"DELETE FROM genres WHERE source='sound-failed'{these}", values)
         return n
 
-    def doubt_styles(self):
-        """Marks every song's styles as doubted (the GPU that gave them disagreed with the CPU, 0.37.1): they stay in
+    def doubt_styles(self, among=None):
+        """Marks every song's styles (or those of ``among``'s) as doubted (the GPU that gave them disagreed with the CPU, 0.37.1): they stay in
         use, and each song is heard again on the CPU, which replaces them. How many songs."""
+        these, values = self._of_these(among)
         with self._write():
-            n = self.db.execute("SELECT COUNT(DISTINCT song_id) AS n FROM genres WHERE source='sound'").fetchone()["n"]
-            self.db.execute("UPDATE genres SET source='sound-doubted' WHERE source='sound'")
+            n = self.db.execute(f"SELECT COUNT(DISTINCT song_id) AS n FROM genres WHERE source='sound'{these}", values).fetchone()["n"]
+            self.db.execute(f"UPDATE genres SET source='sound-doubted' WHERE source='sound'{these}", values)
         if n:
             self.genre_changes += 1
         return n
@@ -981,24 +1074,36 @@ class Store:
 
     # ---- the queue ----
 
-    def queue(self, song_id, force=False):
-        """Puts the song in the queue; with ``force`` also when it's done or failed. True when it was queued."""
+    def queue(self, song_id, force=False, only=None):
+        """Puts the song in the queue; with ``force`` also when it's done or failed. True when it was queued. ``only``
+        "beats" (1.11): nothing but its beats is worked out; one waiting like that is asked for whole without it."""
         with self._write():
-            row = self.db.execute("SELECT state FROM jobs WHERE song_id=?", (song_id,)).fetchone()
+            row = self.db.execute('SELECT state, "only" FROM jobs WHERE song_id=?', (song_id,)).fetchone()
+            if force and only is None and row and row["state"] == "queued" and row["only"]:
+                self.db.execute('UPDATE jobs SET "only" = NULL WHERE song_id=?', (song_id,))
+                return True
             if row and (row["state"] == "queued" or row["state"] in BUSY):
                 return False
             if row and not force:
                 return False
             if self.db.execute(f"SELECT 1 FROM songs WHERE id=? AND {skipped('beats', 'id')}", (song_id,)).fetchone():
                 return False  # its library leaves the beats out
-            self.db.execute("INSERT OR REPLACE INTO jobs (song_id, state, step, queued_at, started_at, finished_at, error)"
-                            " VALUES (?, 'queued', NULL, ?, NULL, NULL, NULL)", (song_id, time.time()))
+            self.db.execute("INSERT OR REPLACE INTO jobs (song_id, state, step, queued_at, started_at, finished_at, error, \"only\")"
+                            " VALUES (?, 'queued', NULL, ?, NULL, NULL, NULL, ?)", (song_id, time.time(), only))
             return True
 
-    NEXT = "SELECT song_id FROM jobs WHERE state='queued' ORDER BY queued_at, song_id LIMIT 1"
+    def only_beats(self, song_id):
+        """Whether the song's job is for its beats alone (1.11)."""
+        rows = self._rows('SELECT "only" FROM jobs WHERE song_id=?', (song_id,))
+        return bool(rows) and rows[0]["only"] == "beats"
+
+    def _next(self, had="", values=()):
+        """SQL and its values: the next song in the queue, those asked for by themselves first."""
+        first, asked = self._asked_first("song_id")
+        return f"SELECT song_id FROM jobs WHERE state='queued'{had} ORDER BY {first}queued_at, song_id LIMIT 1", (*values, *asked)
 
     def next_queued(self):
-        rows = self._rows(self.NEXT)
+        rows = self._rows(*self._next())
         return rows[0]["song_id"] if rows else None
 
     @staticmethod
@@ -1016,7 +1121,7 @@ class Store:
         that only servers in ``away`` have stay where they are in it."""
         had, servers = self._had_from(away)
         with self._write():
-            row = self.db.execute(self.NEXT.replace(" ORDER BY", had + " ORDER BY"), servers).fetchone()
+            row = self.db.execute(*self._next(had, servers)).fetchone()
             if not row:
                 return None
             self.db.execute("UPDATE jobs SET state='downloading', step='downloading', started_at=? WHERE song_id=?",
@@ -1065,10 +1170,10 @@ class Store:
             return self._apply_skips()
 
     def _apply_skips(self):
-        """Inside a change: queued songs whose every library leaves the beats out are marked ``skipped``; skipped
+        """Inside a change: songs queued, or failed (1.11: they got nothing else done), whose every library leaves the beats out are marked ``skipped``; skipped
         songs some library wants again are queued. ``{"skipped", "queued"}``, or None when nothing moved."""
         now = time.time()
-        out = self.db.execute(f"UPDATE jobs SET state='skipped', step=NULL, finished_at=? WHERE state='queued' AND "
+        out = self.db.execute(f"UPDATE jobs SET state='skipped', step=NULL, error=NULL, finished_at=? WHERE state IN ('queued', 'failed') AND "
                               f"{skipped('beats', 'jobs.song_id')}", (now,)).rowcount
         back = self.db.execute(f"UPDATE jobs SET state='queued', queued_at=?, finished_at=NULL WHERE state='skipped' AND "
                                f"NOT {skipped('beats', 'jobs.song_id')}", (now,)).rowcount
@@ -1355,12 +1460,12 @@ class Store:
                 out[r.pop("song_id")] = r
         return out
 
-    def measure_again(self):
-        """Every song's loudness, fades and key are measured again: what's known stays in use until then, and songs
+    def measure_again(self, among=None):
+        """Every song's loudness, fades and key (or those of ``among``'s) are measured again: what's known stays in use until then, and songs
         that couldn't be measured are tried once more. How many songs."""
+        these, values = self._of_these(among)
         with self._write():
-            n = self.db.execute("SELECT COUNT(*) AS n FROM measures").fetchone()["n"]
-            self.db.execute("UPDATE measures SET version = 0, error = NULL")
+            n = self.db.execute(f"UPDATE measures SET version = 0, error = NULL WHERE 1{these}", values).rowcount
         if n:
             self.measure_changes += 1
         return n
@@ -1381,10 +1486,11 @@ class Store:
             args.append(json.dumps(list(put_off)))
         only, values = self._among(among, "j.song_id")
         had, servers = self._had_from(away, "j.song_id")
+        first, asked = self._asked_first("j.song_id")
         return [r["song_id"] for r in self._rows(
             f"SELECT j.song_id FROM jobs j LEFT JOIN measures m ON m.song_id = j.song_id WHERE j.state IN {HAS_BEATS} AND "
             f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')}{leave}{only}{had} "
-            "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (*args, *values, *servers, limit))]
+            f"ORDER BY {first}j.finished_at DESC, j.song_id LIMIT ?", (*args, *values, *servers, *asked, limit))]
 
     def missing(self, loudness_version, maps_version=None, ticked=None, sound=False, limit=20, away=(), put_off=()):
         """What the next songs still lack, read from what's kept of each (0.81): ``[(song_id, {"loudness", "map",
@@ -1403,7 +1509,8 @@ class Store:
             for found in lists:
                 if row < len(found) and found[row] not in ids:
                     ids.append(found[row])
-        ids = ids[:limit]
+        asked = set(self._asked)
+        ids = sorted(ids, key=lambda song_id: song_id not in asked)[:limit]  # those asked for by themselves first (1.11)
         if not ids:
             return []
         lacks = {song_id: set() for song_id in ids}
