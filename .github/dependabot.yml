@@ -1,5 +1,10 @@
 # Weekly pull requests for outdated dependencies, and alerts for known vulnerabilities in them. They go to dev, to be
 # tried in the dev image first, as the Siansa app's do.
+#
+# A new version is suggested a week after it came out (cooldown), so a bad or taken-over release is likely found first.
+# The workflows name each action by its commit, which nobody can move as they can a tag, with its version behind it:
+# Dependabot brings both up to date. It sends no vulnerability alerts for actions named by commit, so a fix in one
+# comes as an ordinary update, after that week.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -7,6 +12,8 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -17,6 +24,8 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # The image's Python is chosen by hand: the model stages need the Python their pinned TensorFlow and torch wheels
     # exist for, so a new minor version (3.11 to 3.15) can't build. Patch releases and the base image's fixes still come.
     ignore:
