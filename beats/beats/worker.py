@@ -83,6 +83,11 @@ def most_seconds(environ=None):
     return minutes * 60.0 if minutes > 0 else None
 
 
+def _the_machines(why):
+    """Whether ``why`` is a passing reason of the machine's (:data:`MACHINES`), not of one song's."""
+    return passes(why) and any(sign in why.lower() for sign in MACHINES)
+
+
 def passes(why):
     """Whether a song that failed with ``why`` may do better another time: this machine or the server was short of
     something, and nothing says the song itself can't be read. ffmpeg taking its full ten minutes over a file is the file."""
@@ -551,9 +556,8 @@ class Worker:
                 if row and row.get("beats"):
                     values = grid.analyse(row["beats"], row["downbeats"], song.get("duration") or row["beats"][-1],
                                           row.get("levels"))
-                    self.store.update_result(song_id, model, values)
-                    if row.get("beats_per_bar") == 2 and values["beats_per_bar"] != 2:
-                        self.store.vocals_again(song_id)  # they're marked on its bars, and counted in them
+                    self.store.update_result(song_id, model, values, vocals_again=row.get("beats_per_bar") == 2
+                                             and values["beats_per_bar"] != 2)
             except Exception as e:  # one odd song never stops the rest
                 _log.debug("Working out %s again failed", song_id, exc_info=True)
                 self.store.event(f"Couldn't work out {song_id} again: {e}", "warn")
@@ -868,7 +872,7 @@ class Worker:
         tries = self._put_off.get(song_id, (0, 0.0))[0] + 1
         now = time.monotonic()
         measured = kept and kept.get("error") is None and kept.get("ref_lufs") is not None
-        if measured and passes(why) and any(sign in why.lower() for sign in MACHINES):
+        if measured and _the_machines(why):
             self._rests_until = now + TRY_AGAIN_EVERY
             return True
         if not measured or not passes(why) or tries > TRIES_AGAIN:
@@ -972,6 +976,9 @@ class Worker:
                     why = str(e) or e.__class__.__name__
                     _log.warning("%s – %s: couldn't get the song for its %s: %s", song.get("artist"), song.get("title"),
                                  ", ".join(sorted(lacks)), e)
+                    if _the_machines(why):  # every song would fail now: none is marked, and all wait a while
+                        self._rests_until = time.monotonic() + TRY_AGAIN_EVERY
+                        return
                     if "loudness" in lacks and not self._later(song_id, why):
                         self.store.measure_failed(song_id, loudness.VERSION, why)
                     if "map" in lacks:
@@ -1002,14 +1009,14 @@ class Worker:
         try:
             kept = self.store.measure(song_id)
             samples = self.decode(path)
-            self._put_off_in_a_row = 0
             if kept and kept.get("error") is None and kept.get("ref_lufs") is not None and \
                     0 < (kept.get("version") or 0) < loudness.KEYS_VERSION and loudness.VERSION == loudness.KEYS_VERSION:
                 # 1.10: only its keys are found another way; its loudness and fades are as they'd be measured now.
                 self.store.save_keys(song_id, {**(key_finder.find(samples, self.decode_rate) or {}),
                                                **edges.measure(samples, self.decode_rate)}, loudness.VERSION)
-                return
-            self._measure(song, path, samples, self.decode_rate)
+            else:
+                self._measure(song, path, samples, self.decode_rate)
+            self._put_off_in_a_row = 0
         except Exception as e:  # a file ffmpeg can't read: kept, so it isn't tried again and again
             _log.warning("%s – %s: couldn't get its sound for its loudness: %s", song.get("artist"), song.get("title"), e)
             why = str(e) or e.__class__.__name__

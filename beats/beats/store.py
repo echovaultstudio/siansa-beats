@@ -438,12 +438,10 @@ class Store:
                             (song_id, how, json.dumps(summary) if summary is not None else None, version, seconds,
                              (error or None) and str(error)[:300], time.time()))
 
-    def vocals_again(self, song_id=None):
+    def vocals_again(self):
         """Every song's vocals are found again (0.60.2): what's kept stays in use until then, and songs that couldn't be
-        read are tried once more. With ``song_id`` only that song's, when it was separated (1.10). How many songs."""
+        read are tried once more. How many songs."""
         with self._write():
-            if song_id is not None:
-                return self.db.execute("UPDATE vocals SET version = 0 WHERE song_id = ? AND how = 'separated'", (song_id,)).rowcount
             return self.db.execute("UPDATE vocals SET version = 0, error = NULL").rowcount
 
     def without_vocals(self, version, limit=20, again_none=False, need_voice=False, offset=0):
@@ -1211,12 +1209,16 @@ class Store:
         """Songs analysed before their sound was measured (0.5.0), to be analysed again for their phrases."""
         return [r["song_id"] for r in self._rows("SELECT song_id FROM results WHERE levels IS NULL")]
 
-    def update_result(self, song_id, model, values):
-        """Rewrites the readings worked out from the beats, keeping the beats and the times."""
+    def update_result(self, song_id, model, values, vocals_again=False):
+        """Rewrites the readings worked out from the beats, keeping the beats and the times. With ``vocals_again``
+        (1.10), in the same change, its vocals are found again when it was separated: they're marked on its bars and
+        counted in them."""
         keys = [k for k in RESULT_FIELDS if k in values and not k.endswith("_seconds")]
         with self._write():
             self.db.execute(f"UPDATE results SET {', '.join(f'{k}=?' for k in keys)} WHERE song_id=? AND model=?",
                             (*[_column(k, values[k]) for k in keys], song_id, model))
+            if vocals_again:
+                self.db.execute("UPDATE vocals SET version = 0 WHERE song_id = ? AND how = 'separated'", (song_id,))
 
     def tempos(self, song_ids, model):
         """``{song_id: bpm}`` of the songs among ``song_ids`` Beat This! has heard: the only tempo a song has here."""

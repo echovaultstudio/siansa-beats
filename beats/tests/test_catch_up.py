@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 import numpy as np
 
@@ -306,6 +307,26 @@ class OneDownloadASong(unittest.TestCase):
         self.assertEqual(w._rests_until, 0.0)
         w._catch_up(names[worker.PUT_OFF_IN_A_ROW - 1], {"loudness"})
         self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
+
+    def test_so_does_one_that_reads_but_cant_have_its_keys_found(self):
+        store, names = self.songs_measured_before(5)
+        w = self.worker(store)
+        w.decode = lambda path: np.ones(22_050 * 8, dtype=np.float32)
+        with unittest.mock.patch.object(worker.key_finder, "find", side_effect=MemoryError("Unable to allocate 1 GiB")):
+            for name in names:
+                w._catch_up(name, {"loudness"})
+        self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
+
+    def test_a_full_disk_marks_no_songs_map_or_sound_as_failed(self):
+        store = self.a_store()
+
+        def full(song_id, path):
+            raise OSError(28, "No space left on device")
+
+        w = self.worker(store, full)
+        w._catch_up("t1", {"map", "sound"})
+        self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
+        self.assertEqual(w._lacking(), [("t1", {"loudness", "map", "sound"})])
 
     def test_the_loudness_of_the_first_version_stays_when_its_keys_are_read_again(self):
         store, _ = self.songs_measured_before(1, version=1)

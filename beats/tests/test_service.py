@@ -756,6 +756,11 @@ class ServiceTest(Service):
             store.db.execute("UPDATE results SET analysis_version = ?", (grid.ANALYSIS_VERSION - 1,))
             store.db.execute("UPDATE results SET beats = ?, downbeats = ?, beats_per_bar = 2 WHERE song_id = 't140'",
                              (json.dumps(beats), json.dumps(beats[::2])))
+            store.db.execute("CREATE TRIGGER refused BEFORE UPDATE ON vocals BEGIN SELECT RAISE(ABORT, 'refused'); END")
+        self.app.worker.regrid()  # the vocals can't be marked: the song isn't either, so the next start does both
+        self.assertEqual(store.stale_results(grid.ANALYSIS_VERSION), [("t140", model)])
+        with store.lock, store.db:
+            store.db.execute("DROP TRIGGER refused")
         self.assertEqual(self.app.worker.regrid(), 1)
         self.assertEqual(store.result("t140", model)["beats_per_bar"], 4)
         versions = {r["song_id"]: r["version"] for r in store._rows("SELECT song_id, version FROM vocals")}
