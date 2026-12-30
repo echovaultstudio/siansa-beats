@@ -610,7 +610,9 @@ class ServiceTest(Service):
         self.wait_done()
         self.assertEqual(self.app.store.measure("t140")["measured_at"], heard, "the beats alone (1.11)")
         # One part of one song (1.11).
+        self.app.vocals._from_top = False
         self.assertEqual(self.call("/api/songs/t140/analyse", "POST", {"what": "beats"}), {"queued": True})
+        self.assertTrue(self.app.vocals._from_top, "the song moved up in the vocals' list too")
         self.wait_done()
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.call("/api/songs/t140/analyse", "POST", {"what": "everything"})

@@ -723,8 +723,7 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                     return self._error(HTTPStatus.BAD_REQUEST, "what needed: " + ", ".join(AGAIN))
                 app.store.ask_first(song_id)
                 queued = (app.store.all_again([song_id]) if what is None else app.store.again(what, [song_id])) > 0
-                if what == "vocals":
-                    app.vocals.look_from_the_top()  # it's first in the list now
+                app.vocals.look_from_the_top()  # it's first in that list too now, whatever was asked for
                 app.worker.wake()
                 return self._json({"queued": queued})
             return self._error(HTTPStatus.NOT_FOUND, "not found")
