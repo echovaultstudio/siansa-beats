@@ -76,11 +76,10 @@ const AGAIN_ASK = {
 };
 // The libraries to choose from under Start over, beside every song and those that failed; the choice stays.
 function drawAgainSongs() {
-  const list = $("again-songs"), chosen = list.value;
-  for (const o of [...list.options]) if (o.value.startsWith("library:")) o.remove();
-  for (const l of libraries) if (l.songs) list.add(new Option(`Only ${l.name}`, "library:" + l.id));
-  list.value = chosen;
-  if (list.selectedIndex < 0) list.value = "";
+  const list = $("again-songs"), chosen = list.value, there = libraries.filter((l) => l.songs);
+  list.innerHTML = `<option value="">Every song</option><option value="failed">Only songs that failed</option>` +
+    there.map((l) => `<option value="library:${esc(l.id)}">Only ${esc(l.name)}</option>`).join("");
+  list.value = chosen === "failed" || there.some((l) => "library:" + l.id === chosen) ? chosen : "";
 }
 // A new install's way in (setting up must be plain): shown until a music server is added and a
 // library is switched on, each step with where to do it and a tick once it's done.
