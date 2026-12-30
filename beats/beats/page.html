@@ -847,7 +847,7 @@
         <p class="note warn" id="vocals-warning">Slow. Pulling the voice out takes much longer than the rest of the analysis, most of all without a GPU: for a big library it can take days. It only starts a song when nothing else is being analysed, but a song added meanwhile is analysed alongside it, more slowly. Leave it off if you don't use DJ blends.<span id="vocals-times"></span></p>
         <div id="vocals-more" hidden>
           <label class="toggle"><input type="checkbox" id="vocals-only"> Only songs with vocals</label>
-          <p class="sub">Ticked: only songs the voice model says are sung are separated; the rest count as instrumental. Faster, but a song with only a little singing can be missed. Unticked: every song is separated.</p>
+          <p class="sub">Ticked: songs the voice model is all but sure are instrumental are left out. A little faster, but a song with only a little singing can still be missed. Unticked: every song is separated.</p>
           <p class="sub"><b style="display:inline">Only vocals</b> pauses the rest of the analysis and finds the vocals now.</p>
           <div class="controls row-gap"><button data-vocals-alone hidden title="Pauses the rest of the analysis and finds the vocals of the songs still waiting; the rest carries on after">Only vocals</button></div>
         </div>

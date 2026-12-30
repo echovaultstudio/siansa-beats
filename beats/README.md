@@ -355,6 +355,10 @@ so its "8 bars" were 4 and a DJ mix could change songs in the middle of a phrase
 songs are put right from their saved beats when Siansa Beats starts, without being analysed again; where the vocals of
 those songs are is found again in the background.
 
+**Songs with a little singing get their vocals too (1.10.0).** With *Only songs with vocals* ticked, a song the voice model
+wasn't fairly sure of was kept as instrumental, so a DJ mix could lay another singer over it. Now only a song that's all
+but surely instrumental is left out. The ones left out before are separated in the background.
+
 **Hearing a song takes less work (1.10.0).** One of the two models that hear how a song sounds heard every part twice.
 It hears it once now, which takes about a fifth off this step on the processor and gives as good as the same result, so
 nothing is analysed again.
@@ -749,7 +753,7 @@ taken on this machine for its vocals against the rest of its analysis (the media
 step of **Get started** on the Overview, marked optional. Switched off, nothing more is separated (a song being
 separated finishes first, and Only vocals ends); the vocals found stay in use, and DJ blends work without them.
 **Settings › Analysis › Vocals for DJ blends › Only songs with vocals** (ticked by default) separates only the songs
-the voice model scores 0.3 or more as sung, and keeps the rest as instrumental without reading them; unticked, every
+the voice model scores 0.05 or more as sung (0.3 until 1.10.0), and keeps the rest as instrumental without reading them; unticked, every
 song is separated (also those kept as instrumental before). Each library has a **Vocals** pill under Libraries to
 leave its songs out (a library of podcasts or DJ sets, say; 0.60.1). The Overview has a **Vocals** card like the
 others, with the model and how many songs are done, and says in **Now** which song's vocals are being found (0.60.2).

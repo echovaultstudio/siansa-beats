@@ -448,15 +448,18 @@ class Store:
         with self._write():
             return self.db.execute("UPDATE vocals SET version = 0, error = NULL").rowcount
 
-    def without_vocals(self, version, limit=20, again_none=False, need_voice=False, offset=0):
+    def without_vocals(self, version, limit=20, again_none=False, need_voice=False, offset=0, sung=None):
         """Songs with their beats found whose vocals aren't known at ``version`` (not failed), newest first; with
         ``again_none``, also those kept as instrumental by the voice model without being separated; with
-        ``need_voice``, only songs the voice model has scored (the table ``traits``, :mod:`beats.traits`)."""
+        ``need_voice``, only songs the voice model has scored (the table ``traits``, :mod:`beats.traits`); with ``sung``
+        too, also those kept as instrumental that score at least that much (1.10: less is needed now than when they were kept)."""
         voice = " AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND t.voice IS NOT NULL)" if need_voice else ""
+        unsure = (" OR (v.how = 'none' AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND t.voice >= ?))"
+                  if need_voice and sung is not None else "")
         return [r["song_id"] for r in self._rows(
             "SELECT j.song_id FROM jobs j LEFT JOIN vocals v ON v.song_id = j.song_id WHERE j.state = 'done' AND "
-            f"(v.song_id IS NULL OR v.version IS NOT ? OR (? AND v.how = 'none')){voice} AND NOT {skipped('vocals', 'j.song_id')} "
-            "ORDER BY v.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ? OFFSET ?", (version, 1 if again_none else 0, limit, offset))]
+            f"(v.song_id IS NULL OR v.version IS NOT ? OR (? AND v.how = 'none'){unsure}){voice} AND NOT {skipped('vocals', 'j.song_id')} "
+            "ORDER BY v.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ? OFFSET ?", (version, 1 if again_none else 0, *([sung] if unsure else []), limit, offset))]
 
     def vocals(self, song_ids):
         """``{song id: row}`` of ``vocals`` for the songs among ``song_ids`` that have one."""

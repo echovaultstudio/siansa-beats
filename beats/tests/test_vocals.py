@@ -117,7 +117,7 @@ class Finder(unittest.TestCase):
         self.store = Store(os.path.join(self.tmp, "beats.db"))
         self.addCleanup(self.store.close)
         self.store.db.execute("CREATE TABLE IF NOT EXISTS traits (song_id TEXT PRIMARY KEY, voice REAL)")
-        for i, voice in (("sung", 0.9), ("instr", 0.05), ("unscored", None)):
+        for i, voice in (("sung", 0.9), ("instr", 0.01), ("unscored", None)):
             self.store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', 1)", (i,))
             if voice is not None:
                 self.store.db.execute("INSERT INTO traits VALUES (?, ?)", (i, voice))
@@ -164,6 +164,21 @@ class Finder(unittest.TestCase):
         self.assertEqual(self.finder.one("instr"), "separated")
         self.assertEqual(self.finder.one("unscored"), "separated")
         self.assertEqual(self.store.vocal_counts(V.VERSION)["waiting"], 1)  # "sung" not done yet
+
+    def test_a_song_with_a_little_singing_is_separated_also_one_kept_as_instrumental_before(self):
+        """1.10: left out under 0.3 before, now only when the model is all but sure there's no voice."""
+        for i, share in (("little", 0.2), ("edge", V.SUNG)):
+            self.store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', 1)", (i,))
+            self.store.db.execute("INSERT INTO traits VALUES (?, ?)", (i, share))
+            self.store.save_vocals(i, "none", None, V.VERSION)  # as 1.9 kept it
+        self.finder.one("instr")
+        self.finder.one("sung")
+        self.downloaded.clear()
+        while self.finder.turn() not in (60, V.STUCK_REST):
+            pass
+        self.assertEqual(sorted(self.downloaded), ["edge", "little"], "each once, and not the instrumental one")
+        self.assertEqual(self.store.vocals(["little"])["little"]["how"], "separated")
+        self.assertEqual(self.store.vocals(["instr"])["instr"]["how"], "none")
 
     def test_without_the_voice_model_every_song_is_separated(self):
         self.finder.voice_known = lambda: False
