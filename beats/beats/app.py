@@ -1402,7 +1402,7 @@ class App:
         status = self.status()
         status.pop("events", None)
         report = {"made_at": time.strftime("%Y-%m-%d %H:%M:%S"), "versions": versions, "setup": setup,
-                  "status": status,
+                  "status": status, "failures": self.store.failure_reasons(),
                   "database_mb": round(os.path.getsize(db) / 1e6, 1) if os.path.exists(db) else None,
                   "threads": stacks, "activity": self.store.events(200), "log": log.lines(limit=2000)}
         return json.loads(log.redact(json.dumps(report, default=str)))

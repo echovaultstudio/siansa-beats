@@ -5,11 +5,14 @@ import os
 import sys
 import shutil
 import tempfile
+import time
 import unittest
+
+import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from beats import fingerprint as fp  # noqa: E402
-from beats import loudness  # noqa: E402
+from beats import loudness, worker  # noqa: E402
 from beats.store import Store  # noqa: E402
 from beats.worker import Worker  # noqa: E402
 
@@ -112,6 +115,7 @@ class OneDownloadASong(unittest.TestCase):
         w.fingerprinter = type("P", (), {"available": True})()
         w.hearer = type("H", (), {"available": True, "loaded": True})()
         w.decode_ends = None
+        w._put_off = {}
         w.decode_rate = 22_050
         w.decode = lambda path: [0.0]
         w._hear = lambda song, path: self.made.append(("sound", song["id"], os.path.exists(path)))
@@ -185,6 +189,48 @@ class OneDownloadASong(unittest.TestCase):
         kept = store.measure("t1")
         self.assertEqual((kept["ref_lufs"], kept["key"], kept["error"]), (-9.5, "A", None))
         self.assertEqual(store.missing(loudness.VERSION), [])
+
+    def test_a_song_measured_before_gets_its_keys_alone_read_again(self):
+        """1.10: keys are found another way. The loudness and fades stay to the letter, and nothing measures them again."""
+        store = self.a_store()
+        store.save_measure("t1", {"ref_lufs": -9.5, "start_ramp": "AAAA", "end_ramp": "BBBB", "duration_ms": 60_000,
+                                  "key": "A", "scale": "minor", "key_strength": 0.4, "outro_key": "A", "outro_scale": "minor"},
+                           loudness.KEYS_VERSION - 1)
+        self.assertEqual(store.missing(loudness.VERSION), [("t1", {"loudness"})])
+        w = self.worker(store)
+        t = np.arange(60 * 22_050) / 22_050
+        w.decode = lambda path: sum(0.2 * np.sin(2 * np.pi * f * t) for f in (185.0, 369.99, 466.16, 554.37)).astype(np.float32)
+        w._catch_up("t1", {"loudness"})
+        kept = store.measure("t1")
+        self.assertEqual(self.made, [], "its loudness isn't measured again")
+        self.assertEqual((kept["ref_lufs"], kept["start_ramp"], kept["end_ramp"], kept["duration_ms"]), (-9.5, "AAAA", "BBBB", 60_000))
+        self.assertEqual((kept["key"], kept["scale"], kept["outro_key"], kept["outro_scale"]), ("F#", "major", "F#", "major"))
+        self.assertEqual(store.missing(loudness.VERSION), [])
+
+    def test_a_song_whose_key_was_only_its_drums_has_none_after(self):
+        store = self.a_store()
+        store.save_measure("t1", {"ref_lufs": -9.5, "key": "A", "scale": "minor", "intro_key": "A", "intro_scale": "minor"}, 2)
+        w = self.worker(store)
+        w.decode = lambda path: np.random.default_rng(1).standard_normal(60 * 22_050).astype(np.float32) * 0.1
+        w._catch_up("t1", {"loudness"})
+        kept = store.measure("t1")
+        self.assertEqual((kept["ref_lufs"], kept["key"], kept["scale"], kept["intro_key"], kept["error"]), (-9.5, None, None, None, None))
+
+    def test_a_full_disk_doesnt_mark_old_keys_as_read_again(self):
+        store = self.a_store()
+        store.save_measure("t1", {"ref_lufs": -9.5, "key": "A", "scale": "minor"}, loudness.KEYS_VERSION - 1)
+
+        def full(song_id, path):
+            raise OSError(28, "No space left on device")
+
+        w = self.worker(store, full)
+        for _ in range(worker.TRIES_AGAIN):
+            w._catch_up("t1", {"loudness"})
+            self.assertEqual(store.missing(loudness.VERSION), [("t1", {"loudness"})], "still due")
+            self.assertGreater(w._put_off["t1"][1], time.monotonic() + 3000, "but not at once")
+        w._catch_up("t1", {"loudness"})  # and not for ever
+        self.assertEqual(store.missing(loudness.VERSION), [])
+        self.assertEqual((store.measure("t1")["ref_lufs"], w._put_off), (-9.5, {}))
 
     def test_one_part_failing_doesnt_stop_the_others(self):
         store = self.a_store()

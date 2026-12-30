@@ -343,6 +343,19 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**Songs' keys are right far more often (1.10.0).** Drums used to pull a song's key towards A minor: a drum track alone
+nearly always got it, and so did many dance songs. The key now comes from the notes alone, also when the song is tuned a
+little off, and a song or an end with no key to speak of (only drums, say) has none instead of a wrong one. Your songs'
+keys are read again by themselves while nothing else is being done, the newest first, which takes a big library most of
+a day; their loudness and fades stay as they are, and *Loudness & key* shows how far it is. DJ mixes in the app go by
+the new keys as they come.
+
+**Songs that failed for a passing reason are tried again (1.10.0).** When the graphics card's memory or the disk was
+full, or the music server broke off, a song's vocals, loudness, sound, genres or beats were marked as failed for good.
+They're now tried again by themselves, up to three times, an hour apart, and those that failed that way before too. A
+file that can't be read stays failed. The debug report says why songs failed, and how many for each reason. Start
+analysis also clears every kind of temporary file a stopped run left behind; three kinds stayed before.
+
 **Your listens go on to ListenBrainz (1.9.0).** Siansa Beats can send a listener's new listens on to ListenBrainz, as it
 does to Last.fm: the Siansa app's, and those of the apps that send to its ListenBrainz address (Navidrome, Jellyfin, Pano
 Scrobbler). What's playing now goes too. On the page: **Listening › Settings › On to ListenBrainz**, with your user token;
@@ -1342,9 +1355,8 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
   16 kHz, each band's level in dB about their mean, less the library's typical end, so what sets an end apart is
   what's compared). Silence after a song ends, or before it starts, is left out. They're measured with the loudness
   and key, from the same decode: songs measured before are measured once more, one at a time when nothing else is
-  being done (the loudness, fades and key stay in use until then). Since 0.77 only their first and last 30 seconds
-  are decoded for it, not the whole song, with a short rest between songs, and not while older results are worked
-  out again. Since 0.78.2 they have their own bar, *Song ends*: a song measured before has its loudness and key
+  being done (the loudness, fades and key stay in use until then). There's a short rest between
+  songs, and it waits while older results are worked out again. Since 0.78.2 they have their own bar, *Song ends*: a song measured before has its loudness and key
   counted under *Loudness & key* while its ends are still due.
 - **Each song's map, by neural fingerprint** (0.78, for DJ mixes; its own bar, *Fingerprints*, on the Overview): the
   whole song at 8 kHz, a 128-number fingerprint for each second, from Araz, Serra and Bogdanov's neural music

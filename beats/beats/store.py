@@ -117,6 +117,8 @@ CREATE TABLE IF NOT EXISTS grid_reports (song_id TEXT, end_name TEXT, partner TE
 CREATE INDEX IF NOT EXISTS grid_reports_song ON grid_reports (song_id, end_name, at);
 CREATE TABLE IF NOT EXISTS grid_fixes (song_id TEXT, end_name TEXT, state TEXT, shift_ms REAL, at REAL,
     PRIMARY KEY (song_id, end_name));
+-- How often a song that failed for a reason that passes was tried again (1.10), and when last.
+CREATE TABLE IF NOT EXISTS retries (song_id TEXT, task TEXT, tries INTEGER, at REAL, PRIMARY KEY (song_id, task));
 CREATE TABLE IF NOT EXISTS library_skips (server TEXT, folder TEXT, task TEXT, PRIMARY KEY (server, folder, task));
 CREATE INDEX IF NOT EXISTS links_by_song ON links (song_id, server);
 CREATE INDEX IF NOT EXISTS links_by_server ON links (server, song_id);
@@ -352,6 +354,65 @@ class Store:
     def sound_waiting(self):
         """How many songs' sound is marked to be heard again."""
         return self._rows("SELECT COUNT(*) AS n FROM sound WHERE again = 1")[0]["n"]
+
+    # ---- songs that failed for a reason that passes (1.10) ----
+
+    # Where each analysis keeps why a song failed: the task, the SQL that lists ``(song_id, why)``, and what makes the
+    # song asked for again. The beats' go back in the queue instead (:meth:`queue`).
+    FAILURES = (
+        ("beats", "SELECT song_id, error AS why FROM jobs WHERE state = 'failed'", None),
+        ("loudness", "SELECT song_id, error AS why FROM measures WHERE error IS NOT NULL",
+         "DELETE FROM measures WHERE song_id = ? AND error IS NOT NULL"),
+        ("sound", "SELECT song_id, error AS why FROM sound WHERE error IS NOT NULL AND musicnn IS NULL",
+         "DELETE FROM sound WHERE song_id = ? AND error IS NOT NULL AND musicnn IS NULL"),
+        ("styles", "SELECT song_id, label AS why FROM genres WHERE source = 'sound-failed'",
+         "DELETE FROM genres WHERE song_id = ? AND source = 'sound-failed'"),
+        ("vocals", "SELECT song_id, error AS why FROM vocals WHERE how = 'failed'",
+         "DELETE FROM vocals WHERE song_id = ? AND how = 'failed'"),
+        ("maps", "SELECT song_id, error AS why FROM song_maps WHERE error IS NOT NULL",
+         "DELETE FROM song_maps WHERE song_id = ? AND error IS NOT NULL"),
+    )
+
+    def failures(self, task):
+        """``[(song_id, why)]`` of the songs whose ``task`` failed."""
+        sql = next(sql for name, sql, _ in self.FAILURES if name == task)
+        return [(r["song_id"], r["why"] or "") for r in self._rows(sql)]
+
+    def failure_reasons(self, most=5):
+        """``{task: {why: songs}}``, the ``most`` common reasons of each, for the debug report."""
+        out = {}
+        for task, sql, _ in self.FAILURES:
+            rows = self._rows(f"SELECT why, COUNT(*) AS n FROM ({sql}) GROUP BY why ORDER BY n DESC, why LIMIT ?", (most,))
+            if rows:
+                out[task] = {r["why"] or "?": r["n"] for r in rows}
+        return out
+
+    def try_again(self, passes, tries, rest, now=None):
+        """Asks again for the songs that failed for a reason that passes (``passes(why)``), each at most ``tries`` times
+        for one task and not sooner than ``rest`` seconds after the last: ``{task: songs}``. What a song failed with
+        is forgotten then, so its job finds it lacking and tries it as if for the first time."""
+        now = time.time() if now is None else now
+        out = {}
+        for task, _, forget in self.FAILURES:
+            failed = [song_id for song_id, why in self.failures(task) if passes(why)]
+            if not failed:
+                continue
+            before = {r["song_id"]: r for r in self._rows("SELECT song_id, tries, at FROM retries WHERE task = ?", (task,))}
+            due = [s for s in failed if s not in before or (before[s]["tries"] < tries and now - before[s]["at"] >= rest)]
+            again = 0
+            for song_id in due:
+                if forget is None and not self.queue(song_id, force=True):
+                    continue
+                with self._write():
+                    if forget is not None:
+                        self.db.execute(forget, (song_id,))
+                    self.db.execute("INSERT INTO retries (song_id, task, tries, at) VALUES (?, ?, 1, ?) "
+                                    "ON CONFLICT (song_id, task) DO UPDATE SET tries = tries + 1, at = excluded.at",
+                                    (song_id, task, now))
+                again += 1
+            if again:
+                out[task] = again
+        return out
 
     # ---- vocals (0.60, beats.vocals) ----
 
@@ -791,7 +852,7 @@ class Store:
                         # 0.78.4: a song's map goes with it (they stayed behind before).
                         ("song_maps", "song_id"),
                         # 0.80: what the app's grid check said of it, and how its grid was fixed.
-                        ("grid_reports", "song_id"), ("grid_fixes", "song_id"))
+                        ("grid_reports", "song_id"), ("grid_fixes", "song_id"), ("retries", "song_id"))
 
     def remove(self, song_id):
         with self._write():
@@ -1162,6 +1223,17 @@ class Store:
         return out
 
     # ---- loudness, fades and key ----
+
+    def save_keys(self, song_id, values, version):
+        """Only the keys (the song's and its ends', 1.10) and the ends' sound, for a song whose loudness is kept, marked
+        as measured by ``version``. A song with no key now has none kept."""
+        ends = [json.dumps(values.get(f)) if f.endswith("_sound") and values.get(f) is not None else values.get(f)
+                for f in END_FIELDS]
+        with self._write():
+            self.db.execute(f"UPDATE measures SET key=?, scale=?, key_strength=?, {', '.join(f'{f}=?' for f in END_FIELDS)}, "
+                            "version=?, measured_at=? WHERE song_id=?",
+                            (values.get("key"), values.get("scale"), values.get("key_strength"), *ends, version, time.time(), song_id))
+        self.measure_changes += 1
 
     def measure_failed(self, song_id, version, error):
         """Keeps why ``song_id`` couldn't be measured by ``version``, so it isn't tried again and again. A loudness

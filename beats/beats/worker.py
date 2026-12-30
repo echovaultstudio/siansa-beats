@@ -49,6 +49,16 @@ LIBRARY_RESCAN_SECONDS = 6 * 3600  # how often the chosen libraries are read aga
 # How often every song's file path is asked for again (a file moved on the server). Between those, only the songs
 # without one are asked for (0.46): Navidrome's own list of a big library took minutes at every read.
 PATHS_AGAIN_SECONDS = 7 * 24 * 3600
+# A song that failed for a reason that passes (:func:`passes`) is tried again (1.10): this often at most, this long
+# after the last time, looked for every so many seconds.
+TRIES_AGAIN = 3
+TRY_AGAIN_REST = 3600
+TRY_AGAIN_EVERY = 900
+PASSING = ("out of memory", "unable to allocate", "cannot allocate memory", "failed to allocate", "memoryerror",
+           "no space left", "disk quota", "database is locked", "disk i/o error", "too many open files", "cuda error", "cudnn_status",
+           "cufft_", "connection reset", "connection refused", "connection aborted", "remote end closed", "cut off after",
+           "temporary failure in name resolution", "network is unreachable", "no route to host", "timed out",
+           "http 429", "http 500", "http 502", "http 503", "http 504")
 STYLE_KEEP = 15  # the top styles kept for each song (beats.style.KEEP)
 STYLE_RATE = 16_000  # the style model's sample rate: songs analysed before are decoded again at it
 STYLE_REPORT_EVERY = 500  # the agreement with the tags is worked out again after this many more songs
@@ -68,6 +78,13 @@ def most_seconds(environ=None):
     except ValueError:
         minutes = MOST_MINUTES
     return minutes * 60.0 if minutes > 0 else None
+
+
+def passes(why):
+    """Whether a song that failed with ``why`` may do better another time: this machine or the server was short of
+    something, and nothing says the song itself can't be read. ffmpeg taking its full ten minutes over a file is the file."""
+    why = (why or "").lower()
+    return any(sign in why for sign in PASSING) and "timed out after" not in why
 
 
 def too_long(seconds, most=None):
@@ -153,6 +170,8 @@ class Worker:
         self.reading = None
         self.last_work = time.time()  # when a song was last worked on: the models go after a while without one
         self._wake = threading.Event()
+        self._put_off = {}  # song id: (tries, until when (time.monotonic())): see _later()
+        self._tried_again = None  # when (time.monotonic()) songs to try again were last looked for
         self._stop = threading.Event()
         self._ready = queue.Queue(maxsize=1)
         self._threads = []
@@ -818,6 +837,32 @@ class Worker:
 
     # ---- catching up (0.81): what songs analysed before still lack, one download a song ----
 
+    def _try_again(self):
+        """Every :data:`TRY_AGAIN_EVERY` seconds, asks again for the songs whose analysis failed for a reason that
+        passes (:func:`passes`), said in the activity. Before 1.10 a song that met a full GPU once stayed failed."""
+        now = time.monotonic()
+        if self._tried_again is not None and now - self._tried_again < TRY_AGAIN_EVERY:
+            return
+        self._tried_again = now
+        again = self.store.try_again(passes, TRIES_AGAIN, TRY_AGAIN_REST)
+        if again:
+            self.store.event("Trying songs again that failed for a reason that may have passed: "
+                             + ", ".join(f"{n} for their {self.TASK_NAMES[task]}" for task, n in again.items()))
+            if "beats" in again:
+                self.wake()
+
+    def _later(self, song_id, why):
+        """Whether a song measured before, whose keys couldn't be read again now because of ``why``, is put off for an
+        hour: for a reason that passes, :data:`TRIES_AGAIN` times. Without it a full disk would mark a whole library as
+        read again within minutes, with the keys of before."""
+        kept = self.store.measure(song_id)
+        tries = self._put_off.get(song_id, (0, 0.0))[0] + 1
+        if not passes(why) or tries > TRIES_AGAIN or not kept or kept.get("error") is not None or kept.get("ref_lufs") is None:
+            self._put_off.pop(song_id, None)
+            return False
+        self._put_off[song_id] = (tries, time.monotonic() + TRY_AGAIN_REST)
+        return True
+
     CATCH_UP_REST = 0.25  # seconds between songs, so the rest isn't crowded
 
     def _lacking(self, limit=20):
@@ -850,7 +895,9 @@ class Worker:
             if (self.paused or self.held or self.current or self.preparing or self.styling or self.regridding
                     or self.queue_waits()):
                 continue
-            waiting = self._lacking()
+            self._try_again()
+            now = time.monotonic()
+            waiting = [(s, lacks) for s, lacks in self._lacking() if self._put_off.get(s, (0, 0.0))[1] <= now]
             if not waiting:
                 self._stop.wait(self._catch_up_idle())
                 continue
@@ -904,7 +951,7 @@ class Worker:
                     why = str(e) or e.__class__.__name__
                     _log.warning("%s – %s: couldn't get the song for its %s: %s", song.get("artist"), song.get("title"),
                                  ", ".join(sorted(lacks)), e)
-                    if "loudness" in lacks:
+                    if "loudness" in lacks and not self._later(song_id, why):
                         self.store.measure_failed(song_id, loudness.VERSION, why)
                     if "map" in lacks:
                         self.store.save_map(song_id, None, fingerprint.VERSION, why)
@@ -928,21 +975,24 @@ class Worker:
 
     def _measure_from(self, song, path):
         """The loudness, fades, key and ends of the song at ``path`` (downloaded), kept, or why not. A song measured
-        before whose ends alone are new has just its first and last 30 s decoded (0.77)."""
+        before whose keys alone are new (1.10) isn't measured for its loudness again."""
         song_id = song["id"]
         self.measuring = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
         try:
             kept = self.store.measure(song_id)
-            if kept and kept.get("error") is None and kept.get("version") == 1 and loudness.VERSION == 2 and \
-                    self.decode_ends is not None and (song.get("duration") or 0) >= 2 * edges.EDGE_SECONDS:
-                intro, outro = self.decode_ends(path, edges.EDGE_SECONDS, self.decode_rate)
-                self.store.save_ends(song_id, edges.measure_ends(intro, outro, self.decode_rate), loudness.VERSION)
-                return
             samples = self.decode(path)
+            if kept and kept.get("error") is None and kept.get("ref_lufs") is not None and \
+                    kept.get("version") == loudness.KEYS_VERSION - 1 and loudness.VERSION == loudness.KEYS_VERSION:
+                # 1.10: only its keys are found another way; its loudness and fades are as they'd be measured now.
+                self.store.save_keys(song_id, {**(key_finder.find(samples, self.decode_rate) or {}),
+                                               **edges.measure(samples, self.decode_rate)}, loudness.VERSION)
+                return
             self._measure(song, path, samples, self.decode_rate)
         except Exception as e:  # a file ffmpeg can't read: kept, so it isn't tried again and again
             _log.warning("%s – %s: couldn't get its sound for its loudness: %s", song.get("artist"), song.get("title"), e)
-            self.store.measure_failed(song_id, loudness.VERSION, str(e) or e.__class__.__name__)
+            why = str(e) or e.__class__.__name__
+            if not self._later(song_id, why):
+                self.store.measure_failed(song_id, loudness.VERSION, why)
         finally:
             self.measuring = None
 
