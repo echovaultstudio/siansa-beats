@@ -743,6 +743,24 @@ class ServiceTest(Service):
         self.assertEqual(1, len(brewed), brewed)
         self.assertNotRegex(brewed[0], r"\d+ (B|kB|MB) ·")  # no size: none was sent with it
 
+    def test_a_song_counted_in_twos_is_counted_in_fours_after_the_update(self):
+        # 1.10: only the songs with bars of 2 beats are worked out again, and only their vocals found again.
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        store, model = self.app.store, self.app.config.model
+        beats = [round(0.5 + 0.5 * i, 2) for i in range(240)]
+        for song_id in ("t140", "t128"):
+            store.save_vocals(song_id, "separated", {"intro_vocal_free_bars": 8}, 1)
+        with store.lock, store.db:
+            store.db.execute("UPDATE results SET analysis_version = ?", (grid.ANALYSIS_VERSION - 1,))
+            store.db.execute("UPDATE results SET beats = ?, downbeats = ?, beats_per_bar = 2 WHERE song_id = 't140'",
+                             (json.dumps(beats), json.dumps(beats[::2])))
+        self.assertEqual(self.app.worker.regrid(), 1)
+        self.assertEqual(store.result("t140", model)["beats_per_bar"], 4)
+        versions = {r["song_id"]: r["version"] for r in store._rows("SELECT song_id, version FROM vocals")}
+        self.assertEqual(versions, {"t140": 0, "t128": 1})
+
     def test_a_result_without_saved_beats_is_analysed_again_once(self):
         # 0.94.1: a result whose saved beats were empty was "worked out again" at every start, and never was.
         self.start()

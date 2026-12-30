@@ -16,9 +16,10 @@ from . import ends, features, phrase
 
 # What a version changed (0.77): results worked out by the version before that this holds for come out the same, so
 # they're only marked as the new version, not worked out again. 12 only gave songs without a grid their ends' own grids;
-# 13 can drop any song's bars, so every song is worked out again from its saved beats (nothing is analysed again).
-UNCHANGED_FOR = {12: "grid_bpm IS NOT NULL"}
-ANALYSIS_VERSION = 13  # what's worked out from the beats: older results are worked out again from their saved beats (12, 0.75: each end's own grid for a song without one; 13, 0.79: bars that aren't known aren't sent)
+# 13 can drop any song's bars, so every song is worked out again from its saved beats (nothing is analysed again); 14
+# only counts bars of 2 beats in fours.
+UNCHANGED_FOR = {12: "grid_bpm IS NOT NULL", 14: "beats_per_bar IS NOT 2"}
+ANALYSIS_VERSION = 14  # what's worked out from the beats: older results are worked out again from their saved beats (12, 0.75: each end's own grid for a song without one; 13, 0.79: bars that aren't known aren't sent; 14, 1.10: no bars of 2 beats)
 END_SECONDS = 30.0  # each end, as the plugin's beats.SECONDS
 MIN_BEATS = 8  # fewer, and there's no tempo worth reporting
 GRID_MS = 30.0  # a beat this close to the straight grid sits on it
@@ -652,8 +653,13 @@ def analyse(beats, downbeats, duration, levels=None):
     # One even grid, or, when the DJ rode the pitch (a track off a mixed CD), one that follows it: also when the even
     # grid holds but the following one fits clearly better (India in Me: 79 % of the beats on the even grid, all of
     # them on the following one).
-    even = steady_grid(beats, downbeats, bpm, per_bar or 4)
-    follows = following_grid(beats, downbeats, bpm, per_bar or 4)
+    #
+    # A bar of 2 beats is counted as half of one of 4 (1.10). The model often hears a downbeat in the middle of a bar of
+    # dance music too, and about one song in 20 got bars half as long as they are, so every phrase of "8 bars" was 4. The
+    # vote and the sound's changes say which half comes first; music really in two is counted in fours as well.
+    counted = 4 if per_bar == 2 else per_bar or 4
+    even = steady_grid(beats, downbeats, bpm, counted)
+    follows = following_grid(beats, downbeats, bpm, counted)
     found = follows if follows and (not even or follows["on_grid"] >= even["on_grid"] + FOLLOW_BETTER) else even
     steady = with_sound(found, levels) or {}
     if steady:  # the even grid's bars, not the model's downbeats, which wander in breakdowns

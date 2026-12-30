@@ -248,6 +248,23 @@ class OneDownloadASong(unittest.TestCase):
             self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
         self.assertEqual(w._put_off, {})
 
+    def test_a_full_disk_after_the_last_try_doesnt_mark_the_old_key_as_read(self):
+        store, _ = self.songs_measured_before(1)
+        why = ["stream: HTTP 500"]
+
+        def failing(song_id, path):
+            raise RuntimeError(why[0])
+
+        w = self.worker(store, failing)
+        for _ in range(worker.TRIES_AGAIN):
+            w._catch_up("s00", {"loudness"})
+        why[0] = "[Errno 28] No space left on device"
+        w._catch_up("s00", {"loudness"})
+        self.assertEqual(store.measure("s00")["version"], loudness.KEYS_VERSION - 1)
+        why[0] = "stream: HTTP 500"
+        w._catch_up("s00", {"loudness"})  # its own last try, once there's room
+        self.assertEqual(store.measure("s00")["version"], loudness.VERSION)
+
     def songs_measured_before(self, count, version=loudness.KEYS_VERSION - 1):
         store = self.a_store()
         names = [f"s{i:02d}" for i in range(count)]

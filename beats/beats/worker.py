@@ -549,9 +549,11 @@ class Worker:
                 row = self.store.result(song_id, model, with_beats=True)
                 song = self.store.song(song_id) or {}
                 if row and row.get("beats"):
-                    self.store.update_result(song_id, model, grid.analyse(row["beats"], row["downbeats"],
-                                                                          song.get("duration") or row["beats"][-1],
-                                                                          row.get("levels")))
+                    values = grid.analyse(row["beats"], row["downbeats"], song.get("duration") or row["beats"][-1],
+                                          row.get("levels"))
+                    self.store.update_result(song_id, model, values)
+                    if row.get("beats_per_bar") == 2 and values["beats_per_bar"] != 2:
+                        self.store.vocals_again(song_id)  # they're marked on its bars, and counted in them
             except Exception as e:  # one odd song never stops the rest
                 _log.debug("Working out %s again failed", song_id, exc_info=True)
                 self.store.event(f"Couldn't work out {song_id} again: {e}", "warn")
@@ -864,13 +866,14 @@ class Worker:
         :data:`PUT_OFF_IN_A_ROW` songs put off with none read between them."""
         kept = self.store.measure(song_id)
         tries = self._put_off.get(song_id, (0, 0.0))[0] + 1
-        if not passes(why) or tries > TRIES_AGAIN or not kept or kept.get("error") is not None or kept.get("ref_lufs") is None:
-            self._put_off.pop(song_id, None)
-            return False
         now = time.monotonic()
-        if any(sign in why.lower() for sign in MACHINES):
+        measured = kept and kept.get("error") is None and kept.get("ref_lufs") is not None
+        if measured and passes(why) and any(sign in why.lower() for sign in MACHINES):
             self._rests_until = now + TRY_AGAIN_EVERY
             return True
+        if not measured or not passes(why) or tries > TRIES_AGAIN:
+            self._put_off.pop(song_id, None)
+            return False
         self._put_off[song_id] = (tries, now + TRY_AGAIN_REST)
         self._put_off_in_a_row += 1
         if self._put_off_in_a_row >= PUT_OFF_IN_A_ROW:

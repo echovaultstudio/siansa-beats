@@ -350,6 +350,11 @@ keys are read again by themselves while nothing else is being done, the newest f
 a day; their loudness and fades stay as they are, and *Loudness & key* shows how far it is. DJ mixes in the app go by
 the new keys as they come.
 
+**Bars of dance songs are no longer cut in half (1.10.0).** About one dance song in 20 was counted in bars of 2 beats,
+so its "8 bars" were 4 and a DJ mix could change songs in the middle of a phrase. They're counted in fours now. Your
+songs are put right from their saved beats when Siansa Beats starts, without being analysed again; where the vocals of
+those songs are is found again in the background.
+
 **Songs that failed for a passing reason are tried again (1.10.0).** When the graphics card's memory or the disk was
 full, or the music server broke off, a song's vocals, loudness, sound, genres or beats were marked as failed for good.
 They're now tried again by themselves, up to three times, an hour apart, and those that failed that way before too. A
