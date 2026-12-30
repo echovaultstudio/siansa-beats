@@ -355,6 +355,10 @@ so its "8 bars" were 4 and a DJ mix could change songs in the middle of a phrase
 songs are put right from their saved beats when Siansa Beats starts, without being analysed again; where the vocals of
 those songs are is found again in the background.
 
+**Hearing a song takes less work (1.10.0).** One of the two models that hear how a song sounds heard every part twice.
+It hears it once now, which takes about a fifth off this step on the processor and gives as good as the same result, so
+nothing is analysed again.
+
 **Songs that failed for a passing reason are tried again (1.10.0).** When the graphics card's memory or the disk was
 full, or the music server broke off, a song's vocals, loudness, sound, genres or beats were marked as failed for good.
 They're now tried again by themselves, up to three times, an hour apart, and those that failed that way before too. A
