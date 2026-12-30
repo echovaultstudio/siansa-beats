@@ -10,6 +10,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 import os
 
 import numpy as np
@@ -1196,8 +1197,15 @@ class App:
         for a tag the sound can't hear (Christian), "sound" for a style or family it knows; ``libraries``: the songs in
         each of the server's libraries, by its id."""
         server = server or self.servers.default_id
-        return self.kept("genres", server, lambda only: self._genre_list(server, only), 60,
-                         lambda: self.store.genre_changes).get()
+        self.genre_songs_of(server)  # sorted again behind this when something changed
+
+        def made_from():  # looked up each time: with a second server added, another kept answer holds the songs
+            songs = self._genre_songs_kept(server)
+            return id(songs), songs.value is None, songs.seen
+
+        # Counted again only when the sorted songs it's made from are others: by the store's own counts, a list made
+        # while they were still being sorted would pass for the new one, and stay.
+        return self.kept("genres", server, lambda only: self._genre_list(server, only), math.inf, made_from).get()
 
     RULES_SETTING = "genre_rules"
 
@@ -1220,9 +1228,15 @@ class App:
     def genre_songs_of(self, server=None):
         """Every song of ``server``'s with the genres it's browsed under (:func:`beats.genres.song_genres`), kept ready:
         ``{song id: (its ids there, its libraries, [(id, name, score)])}``; ``None`` without a style model."""
-        server = server or self.servers.default_id
-        return self.kept("genre-songs", server, lambda only: self._genre_songs_of(server), 60,
-                         lambda: self.store.genre_changes).get()
+        return self._genre_songs_kept(server or self.servers.default_id).get()
+
+    def _genre_songs_kept(self, server):
+        """:meth:`genre_songs_of`'s kept answer. Never sorted again for its age alone (1.11.1): on a big library that
+        takes seconds of the processor, which every other answer waits behind, and it came each time the app was opened
+        after a while. What it's made from is counted: the genres and their rules (``genre_changes``) and which songs a
+        server has, in which library, with which tags (``song_changes``)."""
+        return self.kept("genre-songs", server, lambda only: self._genre_songs_of(server), math.inf,
+                         lambda: (self.store.genre_changes, self.store.song_changes))
 
     def _genre_songs_of(self, server):
         taxonomy = self.worker.taxonomy()

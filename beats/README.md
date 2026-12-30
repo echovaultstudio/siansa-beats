@@ -343,6 +343,10 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**No more slow moment when the app is opened after a while (1.11.1).** Siansa Beats sorted every song into its genres
+again whenever the last time was more than a minute ago, even with nothing changed, and on a big library everything else
+the app asked for waited meanwhile. They're sorted again only when a library, a song's genres or the genre rules changed.
+
 **Choose what is analysed again (1.11.0).** Settings › Maintenance › **Start over** does one kind of analysis again, or
 everything, for every song, for one library, or only for the songs it failed for. On a song's page, choose beside
 **Analyse again** what to do: its beats, loudness and key, genres, sound or vocals. One song asked for like this goes before

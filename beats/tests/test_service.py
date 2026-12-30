@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -1538,6 +1539,104 @@ class ServiceTest(Service):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.call("/api/v1/songs/genres")
         self.assertEqual(caught.exception.code, 400)
+
+    def test_the_genres_are_sorted_again_only_when_something_changed(self):
+        """1.11.1: they were for their age alone, each time the app was opened after a while, and every other answer
+        waited behind it."""
+        from beats.kept import Kept
+
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        sorts, sort = [], self.app._genre_songs_of
+
+        def counted(server):
+            sorts.append(server)
+            return sort(server)
+
+        def songs(name):
+            return next((g["songs"] for g in self.app.genre_list() if g["name"] == name), 0)
+
+        def soon(name, count):
+            end = time.monotonic() + 10
+            while songs(name) != count and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertEqual(songs(name), count)
+
+        self.app._kept.clear()
+        self.app._genre_songs_of = counted
+        before = songs("Trance")
+        self.assertGreater(before, 0)
+        self.assertEqual(len(sorts), 1)
+        for kept in self.app._kept.values():
+            kept.at -= 7200  # nobody asked for two hours, and nothing changed
+        with mock.patch.object(Kept, "refresh") as again:
+            self.assertEqual(songs("Trance"), before)
+            self.app.genre_songs("Trance")
+        again.assert_not_called()
+        self.assertEqual(len(sorts), 1)
+
+        # Everything it's made from is noticed: a library read with a new song in it, a song heard, the rules, a song gone.
+        store = self.app.store
+        for song_id, tags in (("new", ["Christian"]), ("plain", [])):
+            store.link_songs("main", "1", [{"id": song_id, "title": song_id, "artist": "A", "album": "B", "duration": 60,
+                                            "suffix": "mp3", "tag_bpm": None, "genres": tags, "path": f"A/B/{song_id}.mp3"}])
+        soon("Christian", 1)
+        store.set_genres("plain", "sound", ["Electronic---Trance"], [0.9])
+        soon("Trance", before + 1)
+        self.app.set_genre_rules({"tags": False})
+        soon("Christian", 0)
+        self.app.set_genre_rules({"tags": True})
+        soon("Christian", 1)
+        store.remove("new")
+        soon("Christian", 0)
+
+    def test_the_genre_list_follows_a_sort_that_takes_long(self):
+        """A list asked for while the songs were still being sorted is of the old ones: it mustn't stay (1.11.1)."""
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.app.genre_list()
+        gate, sorting, sort = threading.Event(), threading.Event(), self.app._genre_songs_of
+
+        def slow(server):
+            sorting.set()
+            gate.wait(10)
+            return sort(server)
+
+        self.app._genre_songs_of = slow
+        for kept in self.app._kept.values():
+            kept.took = 0.0  # however long it took here: a change is looked at straight away
+        self.app.store.set_genres("t96w", "tag", ["Christian"])
+        self.assertNotIn("Christian", [g["name"] for g in self.app.genre_list()])  # the last one, at once
+        self.assertTrue(sorting.wait(5))
+        self.assertNotIn("Christian", [g["name"] for g in self.app.genre_list()])
+        gate.set()
+        end = time.monotonic() + 10
+        while "Christian" not in [g["name"] for g in self.app.genre_list()] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertIn("Christian", [g["name"] for g in self.app.genre_list()])
+
+    def test_the_genre_list_follows_the_songs_when_a_server_is_added_meanwhile(self):
+        """With a second server the songs are kept under another name: the list has to follow those (1.11.1)."""
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.app._kept.clear()
+        only, sort = self.app.only, self.app._genre_songs_of
+
+        def added_meanwhile(server):
+            self.app.only = lambda server: server  # as it answers with two servers
+            return sort(server)
+
+        self.app._genre_songs_of = added_meanwhile
+        self.assertIsNone(only("main"))
+        self.app.genre_list()
+        self.app.store.set_genres("t96w", "tag", ["Christian"])
+        end = time.monotonic() + 10
+        while "Christian" not in [g["name"] for g in self.app.genre_list()] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertIn("Christian", [g["name"] for g in self.app.genre_list()])
 
     def test_genres_voted_before_are_removed(self):
         style = FakeStyle(os.path.join(self.tmp, "models"))
