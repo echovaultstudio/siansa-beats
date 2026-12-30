@@ -359,7 +359,7 @@ class Store:
 
     # Where each analysis keeps why a song failed: the task, the SQL that lists ``(song_id, why)``, and what makes the
     # song asked for again. The beats' go back in the queue instead (:meth:`queue`).
-    FAILURES = (
+    FAILED_IN = (
         ("beats", "SELECT song_id, error AS why FROM jobs WHERE state = 'failed'", None),
         ("loudness", "SELECT song_id, error AS why FROM measures WHERE error IS NOT NULL",
          "DELETE FROM measures WHERE song_id = ? AND error IS NOT NULL"),
@@ -375,13 +375,13 @@ class Store:
 
     def failures(self, task):
         """``[(song_id, why)]`` of the songs whose ``task`` failed."""
-        sql = next(sql for name, sql, _ in self.FAILURES if name == task)
+        sql = next(sql for name, sql, _ in self.FAILED_IN if name == task)
         return [(r["song_id"], r["why"] or "") for r in self._rows(sql)]
 
     def failure_reasons(self, most=5):
         """``{task: {why: songs}}``, the ``most`` common reasons of each, for the debug report."""
         out = {}
-        for task, sql, _ in self.FAILURES:
+        for task, sql, _ in self.FAILED_IN:
             rows = self._rows(f"SELECT why, COUNT(*) AS n FROM ({sql}) GROUP BY why ORDER BY n DESC, why LIMIT ?", (most,))
             if rows:
                 out[task] = {r["why"] or "?": r["n"] for r in rows}
@@ -393,7 +393,7 @@ class Store:
         is forgotten then, so its job finds it lacking and tries it as if for the first time."""
         now = time.time() if now is None else now
         out = {}
-        for task, _, forget in self.FAILURES:
+        for task, _, forget in self.FAILED_IN:
             failed = [song_id for song_id, why in self.failures(task) if passes(why)]
             if not failed:
                 continue
