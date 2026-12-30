@@ -346,7 +346,7 @@ its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is g
 **Choose what is analysed again (1.11.0).** Settings › Maintenance › **Start over** does one kind of analysis again, or
 everything, for every song, for one library, or only for the songs it failed for. On a song's page, choose beside
 **Analyse again** what to do: its beats, loudness and key, genres, sound or vocals. One song asked for like this goes before
-the rest. **Beats again** now works out the beats alone; it did the loudness, genres and sound over too, which took most of
+the others waiting for the same thing; songs waiting for their beats are still done before any other part. **Beats again** now works out the beats alone; it did the loudness, genres and sound over too, which took most of
 the time. After an update nothing needs to be pressed: what changed is done again by itself.
 
 **Songs' keys are right far more often (1.10.0).** Drums used to pull a song's key towards A minor: a drum track alone
@@ -1608,8 +1608,8 @@ and measured here. New songs are measured on the way.
 analysis again for every song, or for those of `"library"` (its id) or, with `"only_failed": true`, those it failed for (1.11; `"all"`
 does everything but the vocals, or whatever failed) (0.45; on the page under **Start over** since 0.46, in Settings › Maintenance since 0.83; vocals since 0.60.2):
 beats are queued; loudness, key, genres, the sound and the vocals are worked out again while what's known stays in
-use (0.46: the sound was forgotten first before). A paused service starts again. `POST /api/songs/<id>/analyse` with the same
-`"what"` does that for one song, before the rest.
+use (0.46: the sound was forgotten first before). A paused service starts again. `POST /api/songs/<id>/analyse` does it for one
+song, before the others waiting for the same: `"what"` is `beats`, `loudness`, `genres`, `sound` or `vocals`; leave it out for everything but the vocals.
 
 `POST /api/vocals` with `{"on": bool}` (0.61) switches finding vocals on or off (409 without the model); with
 `{"only_sung": bool}` it sets Only songs with vocals; with `{"alone": true}` (0.60.2) the rest of

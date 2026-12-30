@@ -4,10 +4,11 @@ async function openSong(id, newSong, fromHistory) {
   if (typeof showView === "function" && currentView !== "songs") showView("songs", true);
   selected = id;
   drawRows();
+  const before = detail && detail.id;
   try { detail = await api("api/songs/" + encodeURIComponent(id)); } catch (e) { banner(e.message); return; }
   $("detail").hidden = false;
   $("d-title").textContent = detail.title;
-  if (newSong) $("d-again-note").textContent = "";
+  if (before !== detail.id) $("d-again-note").textContent = "";
   $("d-sub").textContent = `${detail.artist} · ${detail.album} · ${fmt(detail.duration / 60)} min${detail.suffix ? " · " + detail.suffix : ""}`;
   $("click-source").disabled = !detail.grid;
   if (!detail.grid) $("click-source").value = "model"; else if (newSong) $("click-source").value = "grid";

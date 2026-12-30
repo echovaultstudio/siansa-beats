@@ -99,6 +99,35 @@ class Again(unittest.TestCase):
         self.store = Store(self.path)  # kept across a restart
         self.assertTrue(self.store.only_beats("bad"))
 
+    def test_everything_of_a_library_without_beats_is_the_rest_of_it(self):
+        self.store.set_skips(MAIN, "1", ["beats", "sound"])
+        self.assertEqual(self.ask(what="all", library="1")["songs"], 2)
+        self.assertEqual(self.lacking(), {"loudness": ["a", "b"], "genres": ["a", "b"]})
+        self.assertEqual(self.ask(what="all")["songs"], 4)  # beside a library that has its beats
+        self.assertEqual(self.lacking()["beats"], ["bad", "c"])
+
+    def test_songs_that_failed_are_counted_once_and_only_those_done_again(self):
+        self.store.save_measure("a", {}, loudness.VERSION, "cut off")
+        self.store.db.execute("UPDATE sound SET musicnn = NULL, error = 'cut off' WHERE song_id = 'a'")
+        self.store.set_skips(MAIN, "2", ["beats", "loudness", "styles", "sound", "vocals"])  # what failed there isn't wanted
+        self.assertEqual(self.ask(what="all", only_failed=True)["songs"], 1)
+        self.assertEqual(self.lacking(), {"loudness": ["a"], "sound": ["a"]})
+
+    def test_beats_alone_stay_alone_when_tried_again_by_themselves(self):
+        self.ask(what="beats", library="1")
+        for song in ("a", "b"):
+            self.store.set_state(song, "failed", "out of memory")
+        self.store.queue("b", force=True)  # asked for whole
+        self.store.set_state("b", "failed", "out of memory")
+        self.assertEqual(self.store.try_again(lambda why: why == "out of memory", 3, 0), {"beats": 2})
+        self.assertEqual([self.store.only_beats(song) for song in ("a", "b")], [True, False])
+
+    def test_a_song_asked_for_leaves_the_queue_first(self):
+        self.ask(what="beats")
+        self.store.ask_first("c")
+        self.assertEqual(self.store.next_queued(), "c")
+        self.assertEqual([self.store.claim_next(), self.store.claim_next()], ["c", "a"])
+
     def test_one_song_asked_for_goes_first(self):
         kinds = {"loudness": lambda: self.store.without_measure(loudness.VERSION, limit=1), "genres": lambda: self.store.songs_without_style(limit=1),
                  "sound": lambda: self.store.without_sound(limit=1), "vocals": lambda: self.store.without_vocals(V.VERSION, limit=1)}

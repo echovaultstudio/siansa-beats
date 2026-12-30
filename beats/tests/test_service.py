@@ -615,6 +615,9 @@ class ServiceTest(Service):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.call("/api/songs/t140/analyse", "POST", {"what": "everything"})
         self.assertEqual(caught.exception.code, 400)
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/songs/t140/analyse", "POST", {"what": ["beats"]})
+        self.assertEqual(caught.exception.code, 400)
         self.app.store.save_measure("t140", {"ref_lufs": -9.0, "key": "A", "scale": "minor"}, 99)
         self.call("/api/pause", "POST")
         self.assertEqual(self.call("/api/analyse-again", "POST", {"what": "loudness"})["what"], "loudness")

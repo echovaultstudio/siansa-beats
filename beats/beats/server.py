@@ -163,17 +163,16 @@ def _again(app, body, server):
         raise ValueError(f"no songs of a library {library} here")
     there = None if library is None else set(app.store.library_ids(library, server))
     if what == "all" and not failed:
-        songs = sum(app.store.queue(song_id, force=True) for song_id in (app.store.song_ids() if there is None else there))
-    else:  # one kind of analysis, or whatever failed of each
-        songs, ids = 0, set()
+        songs = app.store.all_again(there)
+    elif failed:  # of one kind of analysis, or of each: a song that failed in two of them is one song
+        ids = set()
         for each in AGAIN if what == "all" else (what,):
-            among = app.store.failed_ids(each) if failed else there
-            if failed and there is not None:
-                among = [song_id for song_id in among if song_id in there]
-            songs += app.store.again(each, among)
-            ids.update(among or ())
-        if what == "all":
-            songs = min(songs, len(ids))  # a song that failed in two of them is one song
+            among = app.store.wanting(each, [i for i in app.store.failed_ids(each) if there is None or i in there])
+            app.store.again(each, among)
+            ids.update(among)
+        songs = len(ids)
+    else:
+        songs = app.store.again(what, there)
     of = " that failed" if failed else " of one library" if library is not None else ""
     app.store.event(f"{AGAIN.get(what, 'Everything')} again for {'the songs' + of if of else 'every song'}: {songs} songs", analysis=True)
     return {"what": what, "songs": songs}
@@ -720,14 +719,12 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 if not app.store.song(song_id):
                     return self._error(HTTPStatus.NOT_FOUND, "no such song")
                 what = body.get("what")  # one part of it alone (1.11): {"what"}
-                if what is not None and what not in AGAIN:
+                if what is not None and (not isinstance(what, str) or what not in AGAIN):
                     return self._error(HTTPStatus.BAD_REQUEST, "what needed: " + ", ".join(AGAIN))
-                if what is None:
-                    queued = app.store.queue(song_id, force=True)
-                else:
-                    app.store.ask_first(song_id)
-                    queued = app.store.again(what, [song_id]) > 0
-                    app.vocals.wake()
+                app.store.ask_first(song_id)
+                queued = (app.store.all_again([song_id]) if what is None else app.store.again(what, [song_id])) > 0
+                if what == "vocals":
+                    app.vocals.look_from_the_top()  # it's first in the list now
                 app.worker.wake()
                 return self._json({"queued": queued})
             return self._error(HTTPStatus.NOT_FOUND, "not found")

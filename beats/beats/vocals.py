@@ -296,6 +296,7 @@ class Vocals:
         # voice score) would otherwise be asked for every round ahead of all the others.
         self.state = "starting"
         self._past = 0
+        self._from_top = False  # a song was asked for by itself (1.11): it's before those stepped past
         # Songs a whole round over the list couldn't do, none done between (0.61.1: songs that were done were still
         # reported as being looked for): the page counts them apart, and it rests longer before looking again.
         self._moved = 0
@@ -340,6 +341,11 @@ class Vocals:
         self._stop.set()
         self._wake.set()
 
+    def look_from_the_top(self):
+        """Starts over at the top of the list, where a song asked for by itself is, and wakes the finder (1.11)."""
+        self._from_top = True
+        self.wake()
+
     def wake(self):
         """Looks for songs at once, not after its next rest (a minute when there was nothing to do)."""
         self._wake.set()
@@ -379,6 +385,8 @@ class Vocals:
             self.state = "waits for the rest of the analysis"
             return 5.0
         only = self.only_sung() and self.voice_known()
+        if self._from_top:
+            self._from_top, self._past, self._moved = False, 0, 0
         waiting = self.store.without_vocals(VERSION, limit=20, again_none=not only, need_voice=only, offset=self._past,
                                              sung=SUNG)
         if not waiting:
