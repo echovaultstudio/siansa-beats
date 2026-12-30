@@ -94,6 +94,21 @@ class Bars(unittest.TestCase):
         self.assertEqual((s["intro_vocal_free_bars"], s["outro_vocal_free_bars"]), (20, 30))
         self.assertIsNone(V.summary([(0.0, flags(seconds=10))], [0.0], None, None))
 
+    def test_bars_of_different_lengths_are_counted_as_they_are(self):
+        """1.12: 50 bars at 120 BPM, then faster ones: 40 bars before the first vocals, not 57."""
+        fast = 240.0 / 171.0
+        downs = [i * 2.0 for i in range(51)] + [100.0 + i * fast for i in range(1, 51)]
+        flags = np.zeros(int(downs[-1] / F) + 1, dtype=bool)
+        flags[int(80 / F):int(100 / F)] = True
+        found = V.summary([(0.0, flags)], downs, None, None)
+        self.assertEqual((found["intro_vocal_free_bars"], found["outro_vocal_free_bars"]), (40, 50))
+
+    def test_singing_up_to_the_end_of_a_song_that_ends_within_a_frame(self):
+        flags = np.zeros(1800, dtype=bool)  # 180.07 s: the last 0.07 s isn't a whole frame
+        flags[1700:] = True
+        found = V.summary([(0.0, flags)], [i * 2.0 for i in range(90)] + [180.07], None, None)
+        self.assertEqual(found["outro_vocal_ms"], 180070)
+
     def test_the_ends_separated(self):
         self.assertEqual(V.windows(180.0), [(0.0, 180.0)])
         self.assertEqual(V.windows(300.0), [(0.0, V.END_SECONDS), (300.0 - V.END_SECONDS, V.END_SECONDS)])

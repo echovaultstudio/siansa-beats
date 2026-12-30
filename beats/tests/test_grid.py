@@ -355,6 +355,10 @@ class BarsThroughout(unittest.TestCase):
         self.assertTrue(set(downs) <= set(lines))
         self.assertTrue(all(1.0 <= b - a <= 3.0 for a, b in zip(lines, lines[1:])), lines)
 
+    def test_the_songs_end_closes_the_last_bar_however_short(self):
+        self.assertEqual(grid.bars_throughout([0.0, 2.0, 4.0, 6.0], 6.5), [0.0, 2.0, 4.0, 6.0, 6.5])
+        self.assertEqual(grid.bars_throughout([0.3, 2.3, 4.3, 6.3], 6.3), [0.0, 2.3, 4.3, 6.3])
+
     def test_too_few_downbeats_give_none(self):
         self.assertEqual(grid.bars_throughout([1.0, 3.0], 60.0), [])
 

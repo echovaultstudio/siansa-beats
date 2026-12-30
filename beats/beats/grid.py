@@ -656,7 +656,8 @@ def bars_throughout(downbeats, duration):
     out = [0.0]
     for at in [*downs, duration]:
         gap = at - out[-1]
-        if gap < usual / 2:  # too short for a bar of its own (the first downbeat just after the start, say)
+        # Too short for a bar of its own (the first downbeat just after the start, say); the song's end always closes one.
+        if gap <= 0 or (gap < usual / 2 and at != duration):
             continue
         parts = max(1, round(gap / usual))
         out += [out[-1] + gap * k / parts for k in range(1, parts)] + [at]

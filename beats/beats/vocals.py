@@ -124,8 +124,10 @@ def summary(parts, downbeats, intro_lock, outro_lock, frame=FRAME_SECONDS):
     outro = outro_lock if outro_lock is not None else downs[-1]
     bars = []  # (start, stop, sung) of the bars heard
     for a, b in zip(downs, downs[1:]):
-        for start, flags in parts:
+        for i, (start, flags) in enumerate(parts):
             lo, hi = int(round((a - start) / frame)), int(round((b - start) / frame))
+            if i == len(parts) - 1 and hi == len(flags) + 1:  # the song's end: its last, part frame wasn't kept
+                hi -= 1
             if lo >= 0 and hi <= len(flags) and hi > lo:
                 bars.append((a, b, float(np.mean(flags[lo:hi])) >= BAR_SUNG))
                 break
@@ -140,10 +142,24 @@ def summary(parts, downbeats, intro_lock, outro_lock, frame=FRAME_SECONDS):
     first_end, last_start = heard[0][1], heard[-1][0]
     in_intro = [s for s in sections if s[0] < first_end]
     in_outro = [s for s in sections if s[1] > last_start]
-    bar_length = float(np.median(np.diff(downs)))
+    # Counted along the bars themselves, which needn't be equally long (1.12: a tempo that drifts or changes). A last bar
+    # cut short by the song's end counts for its part.
+    lengths = np.diff(downs)
+    sizes = np.ones(len(lengths))
+    if len(lengths) > 1:
+        sizes[-1] = min(1.0, lengths[-1] / lengths[-2])
+    places = np.concatenate([[0.0], np.cumsum(sizes)])
+
+    def place(t):
+        """Which bar ``t`` is in, as a number of bars from the first line (before it and past the last, on at their lengths)."""
+        if t < downs[0]:
+            return (t - downs[0]) / lengths[0]
+        if t > downs[-1]:
+            return places[-1] + (t - downs[-1]) / max(lengths[-2:])
+        return float(np.interp(t, downs, places))
 
     def count(a, b):
-        return max(0, int(round((b - a) / bar_length)))
+        return max(0, int(round(place(b) - place(a))))
 
     first = next((s for s in in_intro if s[1] > intro + 1e-3), None)
     last = next((s for s in reversed(in_outro) if s[0] < outro - 1e-3), None)
