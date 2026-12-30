@@ -1594,17 +1594,42 @@ class ServiceTest(Service):
         self.call("/api/libraries", "POST", {"ids": ["1"]})
         self.wait_done()
         self.app.genre_list()
-        gate, sort = threading.Event(), self.app._genre_songs_of
+        gate, sorting, sort = threading.Event(), threading.Event(), self.app._genre_songs_of
 
         def slow(server):
+            sorting.set()
             gate.wait(10)
             return sort(server)
 
         self.app._genre_songs_of = slow
+        for kept in self.app._kept.values():
+            kept.took = 0.0  # however long it took here: a change is looked at straight away
         self.app.store.set_genres("t96w", "tag", ["Christian"])
         self.assertNotIn("Christian", [g["name"] for g in self.app.genre_list()])  # the last one, at once
+        self.assertTrue(sorting.wait(5))
         self.assertNotIn("Christian", [g["name"] for g in self.app.genre_list()])
         gate.set()
+        end = time.monotonic() + 10
+        while "Christian" not in [g["name"] for g in self.app.genre_list()] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertIn("Christian", [g["name"] for g in self.app.genre_list()])
+
+    def test_the_genre_list_follows_the_songs_when_a_server_is_added_meanwhile(self):
+        """With a second server the songs are kept under another name: the list has to follow those (1.11.1)."""
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.app._kept.clear()
+        only, sort = self.app.only, self.app._genre_songs_of
+
+        def added_meanwhile(server):
+            self.app.only = lambda server: server  # as it answers with two servers
+            return sort(server)
+
+        self.app._genre_songs_of = added_meanwhile
+        self.assertIsNone(only("main"))
+        self.app.genre_list()
+        self.app.store.set_genres("t96w", "tag", ["Christian"])
         end = time.monotonic() + 10
         while "Christian" not in [g["name"] for g in self.app.genre_list()] and time.monotonic() < end:
             time.sleep(0.02)

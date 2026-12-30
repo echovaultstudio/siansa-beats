@@ -1197,12 +1197,15 @@ class App:
         for a tag the sound can't hear (Christian), "sound" for a style or family it knows; ``libraries``: the songs in
         each of the server's libraries, by its id."""
         server = server or self.servers.default_id
-        songs = self._genre_songs_kept(server)
-        songs.get()  # sorted again behind this when something changed
+        self.genre_songs_of(server)  # sorted again behind this when something changed
+
+        def made_from():  # looked up each time: with a second server added, another kept answer holds the songs
+            songs = self._genre_songs_kept(server)
+            return id(songs), songs.value is None, songs.seen
+
         # Counted again only when the sorted songs it's made from are others: by the store's own counts, a list made
         # while they were still being sorted would pass for the new one, and stay.
-        return self.kept("genres", server, lambda only: self._genre_list(server, only), math.inf,
-                         lambda: (songs.value is None, songs.seen)).get()
+        return self.kept("genres", server, lambda only: self._genre_list(server, only), math.inf, made_from).get()
 
     RULES_SETTING = "genre_rules"
 
