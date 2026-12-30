@@ -4,6 +4,7 @@ and the song is downloaded once for all of it. Before, each of the three had a l
 import os
 import sys
 import shutil
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -327,6 +328,29 @@ class OneDownloadASong(unittest.TestCase):
         w._catch_up("t1", {"map", "sound"})
         self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
         self.assertEqual(w._lacking(), [("t1", {"loudness", "map", "sound"})])
+
+    def test_a_database_with_no_room_for_the_new_key_leaves_the_old_one_due(self):
+        store, _ = self.songs_measured_before(1)
+        w = self.worker(store)
+        w.decode = lambda path: np.zeros(22_050 * 8, dtype=np.float32)
+        with unittest.mock.patch.object(store, "save_keys", side_effect=sqlite3.OperationalError("database or disk is full")):
+            w._catch_up("s00", {"loudness"})
+        self.assertEqual(store.measure("s00")["version"], loudness.KEYS_VERSION - 1)
+        self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
+
+    def test_a_song_over_a_limit_set_since_isnt_decoded_for_its_keys(self):
+        for table, field, length in (("songs", "duration", 7200), ("measures", "duration_ms", 7_200_000)):
+            with self.subTest(known_from=table), unittest.mock.patch.dict(os.environ, {"BEATS_MAX_MINUTES": "60"}):
+                store, _ = self.songs_measured_before(1)
+                with store._write():
+                    store.db.execute(f"UPDATE {table} SET {field} = ?", (length,))
+                w = self.worker(store)
+                w.decode = unittest.mock.Mock()
+                w._catch_up("s00", {"loudness"})
+                w.decode.assert_not_called()
+                kept = store.measure("s00")
+                self.assertEqual((kept["ref_lufs"], kept["key"], kept["error"]), (-9.5, "A", None))
+                self.assertEqual(store.without_measure(loudness.VERSION), [], "not asked for again")
 
     def test_the_loudness_of_the_first_version_stays_when_its_keys_are_read_again(self):
         store, _ = self.songs_measured_before(1, version=1)

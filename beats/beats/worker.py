@@ -55,12 +55,13 @@ TRIES_AGAIN = 3
 TRY_AGAIN_REST = 3600
 TRY_AGAIN_EVERY = 900
 PASSING = ("out of memory", "unable to allocate", "cannot allocate memory", "failed to allocate", "memoryerror",
-           "no space left", "disk quota", "database is locked", "disk i/o error", "too many open files", "cuda error", "cudnn_status",
+           "no space left", "disk quota", "database or disk is full", "database is locked", "disk i/o error",
+           "too many open files", "cuda error", "cudnn_status",
            "cufft_", "connection reset", "connection refused", "connection aborted", "remote end closed", "cut off after",
            "temporary failure in name resolution", "network is unreachable", "no route to host", "timed out",
            "http 429", "http 500", "http 502", "http 503", "http 504")
 # The ones that are the machine's, not a song's: every song would meet them now.
-MACHINES = ("no space left", "disk quota", "database is locked", "disk i/o error", "too many open files")
+MACHINES = ("no space left", "disk quota", "database or disk is full", "database is locked", "disk i/o error", "too many open files")
 PUT_OFF_IN_A_ROW = 5  # this many songs put off one after another, and it isn't the songs: their server, say
 STYLE_KEEP = 15  # the top styles kept for each song (beats.style.KEEP)
 STYLE_RATE = 16_000  # the style model's sample rate: songs analysed before are decoded again at it
@@ -1008,6 +1009,8 @@ class Worker:
         self.measuring = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
         try:
             kept = self.store.measure(song_id)
+            # The limit may have been set since its beats were found: it isn't decoded, and keeps what's known of it.
+            too_long(song.get("duration") or ((kept or {}).get("duration_ms") or 0) / 1000.0)
             samples = self.decode(path)
             if kept and kept.get("error") is None and kept.get("ref_lufs") is not None and \
                     0 < (kept.get("version") or 0) < loudness.KEYS_VERSION and loudness.VERSION == loudness.KEYS_VERSION:
