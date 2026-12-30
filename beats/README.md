@@ -343,6 +343,13 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**Vocals for songs whose tempo drifts (1.12.0).** Where someone sings was only found for songs at one exact tempo from
+start to end. The app also blends songs whose tempo drifts slowly (a track off a mixed CD, a band that speeds up a
+little) and songs with a steady start or end alone, so two singers could be heard at once there. Those songs get their
+vocals now too. The ones that couldn't be done for this reason before are looked at again by themselves after the
+update, about as long for each as for a new song's vocals; what else is known of them stays as it is. The log also no
+longer counts songs that simply hadn't had their turn as songs that can't be done yet.
+
 **No more slow moment when the app is opened after a while (1.11.1).** Siansa Beats sorted every song into its genres
 again whenever the last time was more than a minute ago, even with nothing changed, and on a big library everything else
 the app asked for waited meanwhile. They're sorted again only when a library, a song's genres or the genre rules changed.
@@ -769,8 +776,9 @@ leave its songs out (a library of podcasts or DJ sets, say; 0.60.1). The Overvie
 others, with the model and how many songs are done, and says in **Now** which song's vocals are being found (0.60.2).
 **Only vocals** (in the same box) pauses the rest of the analysis and finds the vocals now; the
 rest carries on by itself once every song's vocals are found, or with **Carry on**. **Start over › Vocals again**
-finds every song's vocals again, the vocals known staying in use until each song is done. A song whose beats have no steady
-bars to mark the vocals on is kept as failed ("No steady bars to mark the vocals on"), so it doesn't hold up the rest
+finds every song's vocals again, the vocals known staying in use until each song is done. A song without
+a steady beat at its start or its end, which the app never blends beat on beat, is kept as failed ("No steady beat, at
+the start or the end, to mark the vocals on"), so it doesn't hold up the rest
 (0.60.3: such songs, newest first, were asked for again every round ahead of all the others). Songs that can't be
 done yet (their beats or voice not known) are stepped past, and looked at again once the list has been gone through.
 The Overview's **Now** has one bar for whatever is being worked on: the kind of analysis and how far it is, the song

@@ -632,6 +632,37 @@ def end_grids(beats, downbeats, duration, end_seconds=END_SECONDS):
     return out
 
 
+def song_grid(beats, downbeats, bpm, per_bar, levels=None):
+    """The grid the app blends the song on, its bars checked against the sound (:func:`with_sound`), or None: one even
+    grid, or, when the DJ rode the pitch (a track off a mixed CD), one that follows it: also when the even grid holds but
+    the following one fits clearly better (India in Me: 79 % of the beats on the even grid, all of them on the following
+    one)."""
+    even = steady_grid(beats, downbeats, bpm, per_bar)
+    follows = following_grid(beats, downbeats, bpm, per_bar)
+    found = follows if follows and (not even or follows["on_grid"] >= even["on_grid"] + FOLLOW_BETTER) else even
+    return with_sound(found, levels)
+
+
+def bars_throughout(downbeats, duration):
+    """The bar lines of a whole song from the model's own ``downbeats``, for one with no grid of its own: a stretch where
+    it heard none (a singer alone, a break) is split into bars of the usual length, as are the song's start and end, so no
+    singing falls outside every bar. Empty with too few downbeats to say how long a bar is."""
+    downs = sorted(d for d in downbeats if 0.0 <= d <= duration)
+    if len(downs) < 3:
+        return []
+    usual = statistics.median(b - a for a, b in zip(downs, downs[1:]))
+    if usual <= 0:
+        return []
+    out = [0.0]
+    for at in [*downs, duration]:
+        gap = at - out[-1]
+        if gap < usual / 2:  # too short for a bar of its own (the first downbeat just after the start, say)
+            continue
+        parts = max(1, round(gap / usual))
+        out += [out[-1] + gap * k / parts for k in range(1, parts)] + [at]
+    return out
+
+
 def analyse(beats, downbeats, duration, levels=None):
     """Everything Siansa's comparison shows for one song, from Beat This!'s beats and downbeats (seconds), the
     song's length (seconds) and its sound's ``levels`` (:func:`beats.features.measure`, for bars and phrases).
@@ -650,18 +681,11 @@ def analyse(beats, downbeats, duration, levels=None):
     intro_bpm, intro_share, _ = end_tempo(beats, 0.0, intro_end)
     outro_bpm, outro_share, _ = end_tempo(beats, outro_start, duration + 1.0)
     per_bar, bar_share = bars(beats, downbeats)
-    # One even grid, or, when the DJ rode the pitch (a track off a mixed CD), one that follows it: also when the even
-    # grid holds but the following one fits clearly better (India in Me: 79 % of the beats on the even grid, all of
-    # them on the following one).
-    #
     # A bar of 2 beats is counted as half of one of 4 (1.10). The model often hears a downbeat in the middle of a bar of
     # dance music too, and about one song in 20 got bars half as long as they are, so every phrase of "8 bars" was 4. The
     # vote and the sound's changes say which half comes first; music really in two is counted in fours as well.
     counted = 4 if per_bar == 2 else per_bar or 4
-    even = steady_grid(beats, downbeats, bpm, counted)
-    follows = following_grid(beats, downbeats, bpm, counted)
-    found = follows if follows and (not even or follows["on_grid"] >= even["on_grid"] + FOLLOW_BETTER) else even
-    steady = with_sound(found, levels) or {}
+    steady = song_grid(beats, downbeats, bpm, counted, levels) or {}
     if steady:  # the even grid's bars, not the model's downbeats, which wander in breakdowns
         per_bar = steady["per_bar"]
     return {

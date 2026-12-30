@@ -345,5 +345,19 @@ class CurveTest(unittest.TestCase):
         self.assertEqual(grid.tempo_curve([1.0, 2.0]), [])
 
 
+class BarsThroughout(unittest.TestCase):
+    """The bars vocals are marked on for a song with no grid of its own (1.12)."""
+
+    def test_stretches_without_a_downbeat_are_split_into_bars(self):
+        downs = [10.0, 12.0, 14.0, 16.0, 26.1, 28.1]
+        lines = grid.bars_throughout(downs, 33.0)
+        self.assertEqual((lines[0], lines[-1]), (0.0, 33.0))
+        self.assertTrue(set(downs) <= set(lines))
+        self.assertTrue(all(1.0 <= b - a <= 3.0 for a, b in zip(lines, lines[1:])), lines)
+
+    def test_too_few_downbeats_give_none(self):
+        self.assertEqual(grid.bars_throughout([1.0, 3.0], 60.0), [])
+
+
 if __name__ == "__main__":
     unittest.main()
