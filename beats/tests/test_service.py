@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from beats import __version__, grid  # noqa: E402
 from beats import ai as A  # noqa: E402
-from beats.server import App, Config, make_server  # noqa: E402
+from beats.server import App, Config, _Server, make_server  # noqa: E402
 
 # The status waits only 0.2 s for its numbers (0.93.3), so a busy machine answers with the last ones; these tests read
 # the numbers straight after a change, so they wait as long as it takes (#234: a slow runner saw 2 styles of 3).
@@ -216,6 +216,17 @@ class StoreTest(unittest.TestCase):
         store = Store(os.path.join(folder, "beats.db"))
         self.addCleanup(store.close)
         return store
+
+    def test_a_long_write_is_named_and_one_that_counts_nothing_leaves_the_counts(self):
+        """1.9.1: the log didn't say what kept the database busy while everything else waited."""
+        store = self.fresh()
+        before = store.writes
+        with mock.patch("beats.store.SLOW_WRITE", 0.0), self.assertLogs("siansa_beats", "INFO") as said:
+            store.set_setting("devices", [1], counted=False)
+        self.assertRegex(said.output[-1], r"Writing to the database took 0\.\ds \(set_setting, in MainThread\)")
+        self.assertEqual((store.setting("devices"), store.writes), ([1], before))
+        store.set_setting("devices", [2])
+        self.assertEqual(store.writes, before + 1)
 
     def test_which_songs_sound_was_kept_since(self):
         """1.4.5: only those are read into memory again."""
@@ -533,6 +544,15 @@ class Service(Base):
 
 
 class ServiceTest(Service):
+    def test_many_connections_at_once_all_get_in(self):
+        """1.9.1: with five waiting, the next one's phone tried again a second later."""
+        import socket
+
+        waiting = socket.create_server(("127.0.0.1", 0), backlog=_Server.request_queue_size)
+        self.addCleanup(waiting.close)
+        for _ in range(30):  # none is taken, as when they all come at the same moment
+            self.addCleanup(socket.create_connection(waiting.getsockname(), timeout=0.5).close)
+
     def test_a_library_analysed_and_compared(self):
         self.start()
         self.assertEqual(self.call("/api/libraries", "POST", {"ids": ["1"]}), {"songs": 4, "queued": 4})

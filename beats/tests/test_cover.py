@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import unittest
 import urllib.error
@@ -357,6 +358,13 @@ class AMixesCover(test_mixes.Library):
                 self.assertEqual(self.mixes.cover(answer["user"], keys[0], 640, named=False)[:2], b"\xff\xd8")
                 # The pictures alone, as the app asks for them (1.4.3).
                 self.assertTrue(self.mixes.cover(answer["user"], keys[0], 300, named=False, colours="none"))
+            # Nor does it wait behind one being drawn (1.9.1).
+            self.mixes._drawn.clear()
+            with self.mixes._draw_lock:
+                reading = threading.Thread(target=self.mixes.cover, args=(answer["user"], keys[0], 300), daemon=True)
+                reading.start()
+                reading.join(5)
+                self.assertFalse(reading.is_alive())
             # In colours asked for it's drawn, and not kept on the disk: there's no end to those.
             kept = set(os.listdir(self.mixes.cover_dir))
             for n in range(5):

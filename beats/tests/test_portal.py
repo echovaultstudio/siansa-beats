@@ -209,6 +209,8 @@ class ThePortal(Library):
         for (user, keys, sizes), stretch in zip(drawn, P.RANGES):
             answer = self.portal.make("max", TZ, stretch=stretch)
             self.assertEqual((user, keys, sizes), ("max", {m["key"] for m in self.portal._mixes_of(answer)}, P.COVERS_LOOKED))
+        # As the app asks for them too: it waited for each to be drawn (1.9.1).
+        self.assertLessEqual({s for s in M.COVERS_AHEAD if s[2] == "none"}, set(P.COVERS_LOOKED))
         self.assertEqual(len(made), 3)  # no look had to make one
         # From then on for whoever looked, the way they did: once a day.
         self.portal.make("johanna", "UTC", stretch="year", size=30)
