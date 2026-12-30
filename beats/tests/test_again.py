@@ -124,6 +124,17 @@ class Again(unittest.TestCase):
         self.assertEqual(self.ask(what="all", library="1")["songs"], 1)
         self.assertEqual(self.lacking(), {"sound": ["b"]})
 
+    def test_one_part_of_a_song_whose_beats_failed(self):
+        self.store.set_state("a", "failed", "no beats")
+        for what in ("loudness", "genres", "sound", "vocals"):
+            self.assertEqual(self.ask(what=what, library="1")["songs"], 1, "not done without its beats, so not counted")
+        self.assertTrue(self.store.one_again("a", "loudness"))
+        self.assertEqual(self.lacking()["beats"], ["a"])
+        self.assertFalse(self.store.only_beats("a"), "the loudness comes with them")
+        self.store.set_state("a", "failed", "no beats")
+        self.store.set_skips(MAIN, "1", ["loudness"])
+        self.assertFalse(self.store.one_again("a", "loudness"), "its library doesn't want it")
+
     def test_songs_that_failed_are_counted_once_and_only_those_done_again(self):
         self.store.save_measure("a", {}, loudness.VERSION, "cut off")
         self.store.db.execute("UPDATE sound SET musicnn = NULL, error = 'cut off' WHERE song_id = 'a'")

@@ -177,6 +177,7 @@ class Store:
         self.path = path
         self.lock = threading.RLock()
         self._asked = collections.deque(maxlen=ASKED_MOST)  # the songs asked for one by one (1.11): done before the rest
+        self.asks = 0  # counts them, so a list under way is left for one that starts with the song asked for
         self.genre_changes = 0  # counts every change to the genres table, so kept answers know when they're old
         self.sound_changes = 0  # the same for the sound table: the vectors in memory follow it (sound_since)
         self._sound_log = collections.deque(maxlen=SOUND_LOG)  # (sound_changes after it, the songs kept or None)
@@ -382,8 +383,12 @@ class Store:
 
     def wanting(self, what, among):
         """The songs of ``among`` whose libraries don't leave ``what`` (one of :data:`AGAIN`) out, and whose sound wasn't
-        taken over from elsewhere when it's that (:meth:`sound_again`)."""
+        taken over from elsewhere when it's that (:meth:`sound_again`). Nothing but its beats is done for a song whose
+        beats failed while a library wants them, so it isn't among those for anything else."""
         these, values = self._of_these(among, "s.id")
+        if what != "beats":
+            these += (" AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.song_id = s.id AND j.state = 'failed' "
+                      f"AND NOT {skipped('beats', 'j.song_id')})")
         if what == "sound":
             these += " AND NOT EXISTS (SELECT 1 FROM sound o WHERE o.song_id = s.id AND o.source IS NOT 'beats')"
         return [r["id"] for r in self._rows(f"SELECT s.id FROM songs s WHERE NOT {skipped(AGAIN[what], 's.id')}{these}", values)]
@@ -409,9 +414,21 @@ class Store:
         """The songs of ``server``'s library ``folder``."""
         return [r["song_id"] for r in self._rows("SELECT DISTINCT song_id FROM links WHERE server=? AND folder=?", (server, str(folder)))]
 
+    def one_again(self, song_id, what=None):
+        """Does ``what`` (one of :data:`AGAIN`; None: everything but the vocals) again for one song, before the others:
+        whether there was anything to do. A song whose beats failed is done from its beats on: the rest needs them."""
+        self.ask_first(song_id)
+        if what is None:
+            return self.all_again([song_id]) > 0
+        if self.again(what, [song_id]):
+            return True
+        failed = self._rows("SELECT 1 FROM jobs WHERE song_id=? AND state='failed'", (song_id,))
+        return bool(failed) and AGAIN[what] in self.wanted(song_id) and self.queue(song_id, force=True)
+
     def ask_first(self, song_id):
         """What ``song_id`` lacks is done before what the other songs lack (1.11): it was asked for by itself."""
         self._asked.append(song_id)
+        self.asks += 1
 
     def _asked_first(self, column):
         """SQL and its values, for the start of an ORDER BY: the songs asked for by themselves come first."""

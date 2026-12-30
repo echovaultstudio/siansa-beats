@@ -129,6 +129,42 @@ class OneDownloadASong(unittest.TestCase):
                                                            store.save_map(song_id, a_map(), fp.VERSION))
         return w
 
+    def rounds(self, w, n):
+        """``w``'s loops run for ``n`` rounds: what stops them says so after that many."""
+        w._stop = unittest.mock.Mock(wait=unittest.mock.Mock(side_effect=[False] * n + [True]), is_set=lambda: False)
+        w.paused = w.held = w.styling = w.regridding = False
+        w.current, w.preparing = None, []
+        w.queue_waits = lambda: False
+
+    def test_a_song_asked_for_isnt_kept_waiting_by_the_list_under_way(self):
+        """1.11: the catch-up and the style loop leave the songs they had listed for a list that starts with it."""
+        w = self.worker(self.a_store())
+        done = []
+
+        def lacking():
+            return [("c", {"sound"}), ("b", {"sound"})] if w.store.asks else [("a", {"sound"}), ("b", {"sound"})]
+
+        def catch_up(song_id, lacks, fetched=None):
+            done.append(song_id)
+            if song_id == "a":
+                w.store.ask_first("c")
+
+        w._lacking, w._catch_up, w._try_again, w._fetch_ahead = lacking, catch_up, lambda: None, lambda *a, **k: None
+        w.CATCH_UP_REST = 0
+        self.rounds(w, 5)  # a round, the rest after a; a round, the rest after c and after b
+        w._catch_up_loop()
+        self.assertEqual(done, ["a", "c", "b"])
+
+        heard = []
+
+        def style_pass(group):
+            heard.extend(g["song"] for g in group)
+            w.store.ask_first("z")
+
+        w.style, w._fetch_for_style, w._style_pass = None, lambda song_id: {"song": song_id}, style_pass
+        self.assertEqual(w._style_round(["a", "b", "c"], w.store.asks), 1)
+        self.assertEqual(heard, ["a"])
+
     def a_store(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
