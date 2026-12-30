@@ -94,6 +94,21 @@ class Bars(unittest.TestCase):
         self.assertEqual((s["intro_vocal_free_bars"], s["outro_vocal_free_bars"]), (20, 30))
         self.assertIsNone(V.summary([(0.0, flags(seconds=10))], [0.0], None, None))
 
+    def test_bars_of_different_lengths_are_counted_as_they_are(self):
+        """1.12: 50 bars at 120 BPM, then faster ones: 40 bars before the first vocals, not 57."""
+        fast = 240.0 / 171.0
+        downs = [i * 2.0 for i in range(51)] + [100.0 + i * fast for i in range(1, 51)]
+        flags = np.zeros(int(downs[-1] / F) + 1, dtype=bool)
+        flags[int(80 / F):int(100 / F)] = True
+        found = V.summary([(0.0, flags)], downs, None, None)
+        self.assertEqual((found["intro_vocal_free_bars"], found["outro_vocal_free_bars"]), (40, 50))
+
+    def test_singing_up_to_the_end_of_a_song_that_ends_within_a_frame(self):
+        flags = np.zeros(1800, dtype=bool)  # 180.07 s: the last 0.07 s isn't a whole frame
+        flags[1700:] = True
+        found = V.summary([(0.0, flags)], [i * 2.0 for i in range(90)] + [180.07], None, None)
+        self.assertEqual(found["outro_vocal_ms"], 180070)
+
     def test_the_ends_separated(self):
         self.assertEqual(V.windows(180.0), [(0.0, 180.0)])
         self.assertEqual(V.windows(300.0), [(0.0, V.END_SECONDS), (300.0 - V.END_SECONDS, V.END_SECONDS)])
@@ -368,9 +383,30 @@ class Finder(unittest.TestCase):
         self.assertEqual(self.finder.one("sung"), "failed")
         self.assertEqual(self.downloaded, [])
         self.assertNotIn("sung", self.store.without_vocals(V.VERSION, need_voice=True))
-        self.assertEqual(self.store.vocals(["sung"])["sung"]["error"], "No steady bars to mark the vocals on")
+        self.assertEqual(self.store.vocals(["sung"])["sung"]["error"], V.NO_BARS)
         self.finder.turn()  # the next round gets on with the rest
         self.assertEqual(self.store.vocal_counts(V.VERSION)["none"], 1)
+
+    def test_songs_that_failed_for_want_of_steady_bars_are_looked_at_again_once(self):
+        """1.12: songs whose tempo drifts can be done now. Those that still can't, and other failures, are left alone."""
+        for song_id, error in (("sung", V.NO_BARS_BEFORE), ("instr", "ffmpeg couldn't read the song")):
+            self.store.save_vocals(song_id, "failed", None, V.VERSION, error=error)
+        self.finder.stop()  # started, its loop ends at once
+        self.finder.start()
+        self.assertEqual(self.store.without_vocals(V.VERSION, need_voice=True), ["sung"])
+        self.finder.grid = lambda song_id: False
+        self.finder.one("sung")
+        self.assertEqual(self.store.vocals_retry(V.NO_BARS_BEFORE), 0)
+        self.assertEqual(self.store.vocal_counts(V.VERSION)["failed"], 2)
+
+    def test_songs_it_was_stopped_before_are_not_stepped_past(self):
+        """1.12: with the analysis starting again in the middle of a round, the songs not looked at counted as ones that
+        can't be done yet, and waited for the next time through the list."""
+        self.finder.grid = lambda song_id: None
+        asked = iter([False, False])  # as the round starts, then before its first song; busy from then on
+        self.finder.busy = lambda: next(asked, True)
+        self.finder.turn()
+        self.assertEqual(self.finder.status()["stepped_past"], 1)
 
 
 if __name__ == "__main__":

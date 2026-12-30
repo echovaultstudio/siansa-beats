@@ -35,6 +35,8 @@ from .subsonic import ServerAway
 _log = log.get("vocals")
 
 VERSION = 1
+NO_BARS = "No steady beat, at the start or the end, to mark the vocals on"
+NO_BARS_BEFORE = "No steady bars to mark the vocals on"  # until 1.12, also for songs whose tempo drifts: looked at again once
 RATE = 44_100
 END_SECONDS = 96.0  # each end separated: a 32-bar blend at 90 BPM is 85 s
 FRAME_SECONDS = 0.1
@@ -122,8 +124,10 @@ def summary(parts, downbeats, intro_lock, outro_lock, frame=FRAME_SECONDS):
     outro = outro_lock if outro_lock is not None else downs[-1]
     bars = []  # (start, stop, sung) of the bars heard
     for a, b in zip(downs, downs[1:]):
-        for start, flags in parts:
+        for i, (start, flags) in enumerate(parts):
             lo, hi = int(round((a - start) / frame)), int(round((b - start) / frame))
+            if i == len(parts) - 1 and hi == len(flags) + 1:  # the song's end: its last, part frame wasn't kept
+                hi -= 1
             if lo >= 0 and hi <= len(flags) and hi > lo:
                 bars.append((a, b, float(np.mean(flags[lo:hi])) >= BAR_SUNG))
                 break
@@ -138,10 +142,24 @@ def summary(parts, downbeats, intro_lock, outro_lock, frame=FRAME_SECONDS):
     first_end, last_start = heard[0][1], heard[-1][0]
     in_intro = [s for s in sections if s[0] < first_end]
     in_outro = [s for s in sections if s[1] > last_start]
-    bar_length = float(np.median(np.diff(downs)))
+    # Counted along the bars themselves, which needn't be equally long (1.12: a tempo that drifts or changes). A last bar
+    # cut short by the song's end counts for its part.
+    lengths = np.diff(downs)
+    sizes = np.ones(len(lengths))
+    if len(lengths) > 1:
+        sizes[-1] = min(1.0, lengths[-1] / lengths[-2])
+    places = np.concatenate([[0.0], np.cumsum(sizes)])
+
+    def place(t):
+        """Which bar ``t`` is in, as a number of bars from the first line (before it and past the last, on at their lengths)."""
+        if t < downs[0]:
+            return (t - downs[0]) / lengths[0]
+        if t > downs[-1]:
+            return places[-1] + (t - downs[-1]) / max(lengths[-2:])
+        return float(np.interp(t, downs, places))
 
     def count(a, b):
-        return max(0, int(round((b - a) / bar_length)))
+        return max(0, int(round(place(b) - place(a))))
 
     first = next((s for s in in_intro if s[1] > intro + 1e-3), None)
     last = next((s for s in reversed(in_outro) if s[0] < outro - 1e-3), None)
@@ -335,6 +353,9 @@ class Vocals:
         self.store.set_setting(ONLY_SUNG_SETTING, "1" if on else "0")
 
     def start(self):
+        again = self.store.vocals_retry(NO_BARS_BEFORE)
+        if again:
+            self.store.event(f"Vocals: {again} songs without steady bars are looked at again (songs whose tempo drifts can be done now)")
         threading.Thread(target=self._loop, name="vocals", daemon=True).start()
 
     def stop(self):
@@ -409,17 +430,18 @@ class Vocals:
             self._finish_alone()
             self.state = "all done"
             return 60
-        moved, away = 0, 0
+        moved, away, looked = 0, 0, 0
         for song_id in waiting:
             if self._stop.is_set() or self.busy() or self._from_top:
                 break
             found = self.one(song_id)
+            looked += 1
             if found == "away":
                 away += 1
             elif found != "waiting":
                 moved += 1
         if not moved:
-            self._past += len(waiting)  # none of these can be done yet: the next ones
+            self._past += looked  # none of these can be done yet: the next ones (not those it was stopped before)
         else:
             self._moved += moved
             self._away_since = None
@@ -456,11 +478,11 @@ class Vocals:
         if found is None:
             return "waiting"
         if found is False:
-            # Its beats are found but have no steady bars to mark (0.60.3): kept as failed, or it would be asked for again
+            # Its beats are found but the app can't blend on them (0.60.3): kept as failed, or it would be asked for again
             # every round, ahead of every other song, and the vocals of the rest never found (9 of
             # 46,770, nothing being separated).
-            _log.info("%s – %s: no steady bars to mark its vocals on", song.get("artist"), song.get("title"))
-            self.store.save_vocals(song_id, "failed", None, VERSION, error="No steady bars to mark the vocals on")
+            _log.info("%s – %s: no steady beat to mark its vocals on", song.get("artist"), song.get("title"))
+            self.store.save_vocals(song_id, "failed", None, VERSION, error=NO_BARS)
             return "failed"
         downbeats, intro, outro, duration = found
         if self.only_sung() and self.voice_known():

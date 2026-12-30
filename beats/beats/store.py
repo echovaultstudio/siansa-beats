@@ -535,6 +535,12 @@ class Store:
         with self._write():
             return self.db.execute(f"UPDATE vocals SET version = 0, error = NULL WHERE 1{these}", values).rowcount
 
+    def vocals_retry(self, error):
+        """The songs whose vocals failed with just this ``error`` are tried again (1.12): how many."""
+        with self._write():
+            return self.db.execute("UPDATE vocals SET version = 0, error = NULL WHERE how = 'failed' AND error = ?",
+                                   (error,)).rowcount
+
     def without_vocals(self, version, limit=20, again_none=False, need_voice=False, offset=0, sung=None):
         """Songs with their beats found whose vocals aren't known at ``version`` (not failed), newest first; with
         ``again_none``, also those kept as instrumental by the voice model without being separated; with

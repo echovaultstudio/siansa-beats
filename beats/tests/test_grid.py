@@ -345,5 +345,28 @@ class CurveTest(unittest.TestCase):
         self.assertEqual(grid.tempo_curve([1.0, 2.0]), [])
 
 
+class BarsThroughout(unittest.TestCase):
+    """The bars vocals are marked on for a song with no grid of its own (1.12)."""
+
+    def test_stretches_without_a_downbeat_are_split_into_bars(self):
+        downs = [10.0, 12.0, 14.0, 16.0, 26.1, 28.1]
+        lines = grid.bars_throughout(downs, 33.0)
+        self.assertEqual((lines[0], lines[-1]), (0.0, 33.0))
+        self.assertTrue(set(downs) <= set(lines))
+        self.assertTrue(all(1.0 <= b - a <= 3.0 for a, b in zip(lines, lines[1:])), lines)
+
+    def test_the_songs_end_closes_the_last_bar_however_short(self):
+        self.assertEqual(grid.bars_throughout([0.0, 2.0, 4.0, 6.0], 6.5), [0.0, 2.0, 4.0, 6.0, 6.5])
+        self.assertEqual(grid.bars_throughout([0.3, 2.3, 4.3, 6.3], 6.3), [0.0, 2.3, 4.3, 6.3])
+
+    def test_bars_heard_as_two_beats_are_counted_in_fours(self):
+        heard = [float(i) for i in range(17)] + [18.0, 20.0, 21.0, 22.0]  # 120 BPM: a line every 2 beats, or every 4
+        self.assertEqual(grid.bars_throughout(heard, 24.0, 2), [float(i) for i in range(0, 25, 2)])
+        self.assertEqual(len(grid.bars_throughout(heard[:17], 16.0)), 17)
+
+    def test_too_few_downbeats_give_none(self):
+        self.assertEqual(grid.bars_throughout([1.0, 3.0], 60.0), [])
+
+
 if __name__ == "__main__":
     unittest.main()
