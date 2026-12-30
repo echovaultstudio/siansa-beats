@@ -217,7 +217,7 @@ class App:
         downs = (steady or {}).get("downbeats") or []
         duration = float(song.get("duration") or 0) or max([*downs, *full["beats"]], default=0.0) + 2.0
         if not steady and kept.get("end_grids"):
-            downs = grid.bars_throughout(full["downbeats"], duration)
+            downs = grid.bars_throughout(full["downbeats"], duration, full.get("beats_per_bar"))
         if len(downs) < 2:
             return False
         lock = lambda ms: ms / 1000.0 if ms is not None else None  # noqa: E731

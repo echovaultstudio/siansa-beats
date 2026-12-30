@@ -359,6 +359,11 @@ class BarsThroughout(unittest.TestCase):
         self.assertEqual(grid.bars_throughout([0.0, 2.0, 4.0, 6.0], 6.5), [0.0, 2.0, 4.0, 6.0, 6.5])
         self.assertEqual(grid.bars_throughout([0.3, 2.3, 4.3, 6.3], 6.3), [0.0, 2.3, 4.3, 6.3])
 
+    def test_bars_heard_as_two_beats_are_counted_in_fours(self):
+        heard = [float(i) for i in range(17)] + [18.0, 20.0, 21.0, 22.0]  # 120 BPM: a line every 2 beats, or every 4
+        self.assertEqual(grid.bars_throughout(heard, 24.0, 2), [float(i) for i in range(0, 25, 2)])
+        self.assertEqual(len(grid.bars_throughout(heard[:17], 16.0)), 17)
+
     def test_too_few_downbeats_give_none(self):
         self.assertEqual(grid.bars_throughout([1.0, 3.0], 60.0), [])
 
