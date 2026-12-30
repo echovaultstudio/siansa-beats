@@ -343,6 +343,13 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**Opening the Siansa app is quicker (1.9.1).** The covers of the Portal's mixes are drawn ahead as the app shows them too,
+not only as this page does: the app waited while they were drawn one after the other. A cover that's there already no
+longer waits behind one being drawn, and more than a few pictures asked for at once no longer wait a second to get in.
+And when each phone's key was last used is written down behind its request, so a busy
+database doesn't hold up everything the phone asks for as it opens. A write to the database that takes half a second or
+more is named in the log.
+
 **Your listens go on to ListenBrainz (1.9.0).** Siansa Beats can send a listener's new listens on to ListenBrainz, as it
 does to Last.fm: the Siansa app's, and those of the apps that send to its ListenBrainz address (Navidrome, Jellyfin, Pano
 Scrobbler). What's playing now goes too. On the page: **Listening › Settings › On to ListenBrainz**, with your user token;

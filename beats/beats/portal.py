@@ -53,7 +53,9 @@ TEMPO_MOVED = 3.0  # beats a minute the tempo moved, to be said
 SHARE_MOVED = 0.05  # how far energy or mood moved (of 0 … 1), to be said
 KEPT = 32  # answers kept: more than LOOKED listeners' of every stretch
 LOOKED = 8  # listeners whose Portal is made ahead, the last who looked at theirs
-COVERS_LOOKED = ((300, True, ""),)  # of a Portal made ahead: the one size its page shows, the mix's name on it
+# The covers drawn for a Portal made ahead: as its page shows them, the mix's name on it, and (1.9.1) as the Siansa app
+# asks for them, the pictures alone at its two sizes (:data:`beats.mixes.COVERS_AHEAD`): it waited for each to be drawn.
+COVERS_LOOKED = ((300, True, ""), (300, False, "none"), (640, False, "none"))
 PART_WORDS = {"early": "early mornings", "morning": "mornings", "afternoon": "afternoons", "evening": "evenings", "night": "nights"}
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 

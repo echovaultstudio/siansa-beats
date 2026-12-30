@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from beats.server import App, Config, make_server  # noqa: E402
 from beats.vault import Vault  # noqa: E402
-from fakes import PASSWORD, SECOND_PASSWORD, TOKEN, USER, FakeMediaServer  # noqa: E402
+from fakes import PASSWORD, SECOND_PASSWORD, TOKEN, USER, FakeMediaServer, uses_written  # noqa: E402
 from test_service import FakeStyle, FakeTracker, Service, fake_decode, fake_sound  # noqa: E402
 
 EMBY_PASSWORD = "emby-pass-7712"
@@ -189,6 +189,7 @@ class SecretsTest(Service):
         bearer = lambda k: {"Authorization": f"Bearer {k}"}  # noqa: E731
         for made in (first, second):
             self.assertEqual(self.call("/api/v1/capabilities", password="", headers=bearer(made["key"]))["api"], 1)
+        uses_written()
         listed = {d["id"]: d for d in self.call("/api/devices")["devices"]}
         self.assertEqual((listed[first["id"]]["name"], listed[first["id"]]["kind"]), ("My phone", "app"))
         self.assertIsNotNone(listed[first["id"]]["used"])  # used just now, and by what
