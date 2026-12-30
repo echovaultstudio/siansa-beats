@@ -422,8 +422,13 @@ class Store:
             return self.all_again([song_id]) > 0
         if self.again(what, [song_id]):
             return True
-        failed = self._rows("SELECT 1 FROM jobs WHERE song_id=? AND state='failed'", (song_id,))
-        return bool(failed) and AGAIN[what] in self.wanted(song_id) and self.queue(song_id, force=True)
+        if not self._rows("SELECT 1 FROM jobs WHERE song_id=? AND state='failed'", (song_id,)) or AGAIN[what] not in self.wanted(song_id):
+            return False
+        if what == "sound" and self._rows("SELECT 1 FROM sound WHERE song_id=? AND source IS NOT 'beats'", (song_id,)):
+            return False  # taken over from elsewhere: it stays (sound_again)
+        if what == "vocals":  # the queue's work leaves these out: they're found again once the beats are there
+            self.vocals_again([song_id])
+        return self.queue(song_id, force=True)
 
     def ask_first(self, song_id):
         """What ``song_id`` lacks is done before what the other songs lack (1.11): it was asked for by itself."""
@@ -1502,7 +1507,8 @@ class Store:
             for found in lists:
                 if row < len(found) and found[row] not in ids:
                     ids.append(found[row])
-        ids = ids[:limit]
+        asked = set(self._asked)
+        ids = sorted(ids, key=lambda song_id: song_id not in asked)[:limit]  # those asked for by themselves first (1.11)
         if not ids:
             return []
         lacks = {song_id: set() for song_id in ids}

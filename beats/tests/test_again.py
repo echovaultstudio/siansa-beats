@@ -135,6 +135,22 @@ class Again(unittest.TestCase):
         self.store.set_skips(MAIN, "1", ["loudness"])
         self.assertFalse(self.store.one_again("a", "loudness"), "its library doesn't want it")
 
+    def test_one_part_of_a_song_whose_beats_failed_is_that_part(self):
+        self.store.set_state("a", "failed", "no beats")
+        self.assertTrue(self.store.one_again("a", "vocals"))
+        self.assertEqual(self.store.vocals(["a"])["a"]["version"], 0, "found again once its beats are there")
+        self.store.set_state("b", "failed", "no beats")
+        self.store.db.execute("UPDATE sound SET source = 'audiomuse' WHERE song_id = 'b'")
+        self.assertFalse(self.store.one_again("b", "sound"), "taken over from elsewhere: it stays")
+        self.assertEqual(self.lacking()["beats"], ["a"])
+
+    def test_the_catch_ups_list_starts_with_a_song_asked_for(self):
+        self.ask(what="loudness", library="1")
+        self.ask(what="sound", library="1")
+        self.assertTrue(self.store.one_again("c", "sound"))
+        self.assertEqual(self.store.missing(loudness.VERSION, sound=True)[0], ("c", {"sound"}))
+        self.assertEqual(self.store.missing(loudness.VERSION, sound=True, limit=1), [("c", {"sound"})])
+
     def test_songs_that_failed_are_counted_once_and_only_those_done_again(self):
         self.store.save_measure("a", {}, loudness.VERSION, "cut off")
         self.store.db.execute("UPDATE sound SET musicnn = NULL, error = 'cut off' WHERE song_id = 'a'")
