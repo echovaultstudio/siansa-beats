@@ -28,7 +28,7 @@ App.STATUS_SETTLE = 10
 from beats.store import Store  # noqa: E402
 from beats.worker import Worker  # noqa: E402
 from beats.subsonic import Subsonic, SubsonicError  # noqa: E402
-from fakes import PASSWORD, TOKEN, USER, FakeServer  # noqa: E402
+from fakes import PASSWORD, TOKEN, USER, FakeServer, uses_written  # noqa: E402
 
 CATALOG = [
     {"id": "t140", "title": "Control", "artist": "Ecsape", "genre": "Trance", "bpm": 140, "duration": 60,
@@ -1229,6 +1229,7 @@ class ServiceTest(Service):
         self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), {"waiting": True})
         # The device's key works as an app's key does, its use written down, and only until it's removed.
         self.assertEqual(self.call("/api/v1/capabilities", password="", headers={**bearer, "User-Agent": "Siansa TV/1.9"})["api"], 1)
+        uses_written()
         listed = self.call("/api/devices", password="", headers=cookie)["devices"][0]
         self.assertEqual((listed["name"], listed["kind"]), ("Living room", "tv"))
         self.assertIsNotNone(listed["used"])

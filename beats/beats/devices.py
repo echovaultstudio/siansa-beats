@@ -228,6 +228,8 @@ class Devices:
                 found = next((d for d in devices if d["id"] == device_id), None)
                 if found is None:  # removed meanwhile: nothing to write, and nothing written back
                     return
+                if self._seen.get(device_id, now) > now:  # held up until a later use came: that one is written
+                    return
                 found["used"], found["by"] = int(now), str(by or "")[:120]
                 # Not a change to anything counted: the counts kept for the page and the apps stay right.
                 self.store.set_setting("devices", devices, counted=False)

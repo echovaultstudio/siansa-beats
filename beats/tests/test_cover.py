@@ -360,11 +360,12 @@ class AMixesCover(test_mixes.Library):
                 self.assertTrue(self.mixes.cover(answer["user"], keys[0], 300, named=False, colours="none"))
             # Nor does it wait behind one being drawn (1.9.1).
             self.mixes._drawn.clear()
+            read = []
             with self.mixes._draw_lock:
-                reading = threading.Thread(target=self.mixes.cover, args=(answer["user"], keys[0], 300), daemon=True)
+                reading = threading.Thread(target=lambda: read.append(self.mixes.cover(answer["user"], keys[0], 300)), daemon=True)
                 reading.start()
                 reading.join(5)
-                self.assertFalse(reading.is_alive())
+                self.assertEqual(read, [first])
             # In colours asked for it's drawn, and not kept on the disk: there's no end to those.
             kept = set(os.listdir(self.mixes.cover_dir))
             for n in range(5):

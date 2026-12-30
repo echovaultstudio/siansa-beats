@@ -184,6 +184,17 @@ class DevicesTest(unittest.TestCase):
         self.assertIsNotNone(tvs.listed()[0]["used"])
         self.assertEqual(counts, [False])  # nothing counted has changed: the kept counts stay
 
+    def test_a_use_held_up_never_replaces_a_later_one(self):
+        clock = [1000]
+        tvs = Devices(FakeStore(), now=lambda: clock[0])
+        device_id, _ = tvs.add("My phone", "app")
+        with mock.patch.object(tvs, "_write_seen"):  # held up
+            tvs.seen(device_id, "Siansa/1.9").join(5)
+        clock[0] += devices.SEEN_EVERY
+        tvs.seen(device_id, "Siansa/2.0").join(5)
+        tvs._write_seen(device_id, 1000, "Siansa/1.9")
+        self.assertEqual((tvs.listed()[0]["used"], tvs.listed()[0]["by"]), (1000 + devices.SEEN_EVERY, "Siansa/2.0"))
+
     def test_a_use_that_cant_be_written_is_only_logged(self):
         store = FakeStore()
         tvs = Devices(store)
