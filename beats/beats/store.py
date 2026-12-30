@@ -408,10 +408,14 @@ class Store:
         is forgotten then, so its job finds it lacking and tries it as if for the first time."""
         now = time.time() if now is None else now
         out = {}
-        for task, _, forget in self.FAILED_IN:
+        for task, sql, forget in self.FAILED_IN:
             failed = [song_id for song_id, why in self.failures(task) if passes(why)]
             if not failed:
                 continue
+            # A song whose libraries leave this analysis out wouldn't be tried: it keeps its reason and its tries.
+            left_out = {r["song_id"] for r in self._rows(
+                f"SELECT f.song_id FROM ({sql}) f WHERE {skipped(task, 'f.song_id')}")}
+            failed = [song_id for song_id in failed if song_id not in left_out]
             before = {r["song_id"]: r for r in self._rows("SELECT song_id, tries, at FROM retries WHERE task = ?", (task,))}
             due = [s for s in failed if s not in before or (before[s]["tries"] < tries and now - before[s]["at"] >= rest)]
             again = 0

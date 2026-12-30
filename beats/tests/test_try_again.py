@@ -66,6 +66,17 @@ class TryAgainTest(unittest.TestCase):
         self.assertIn("passes", self.store.songs_without_style())
         self.assertEqual(dict(self.store.missing(loudness.VERSION, fingerprint.VERSION, sound=True))["passes"], {"loudness", "map", "sound"})
 
+    def test_a_song_left_out_of_an_analysis_keeps_its_reason_and_its_tries(self):
+        self.broke("passes", OOM)
+        with self.store._write():
+            self.store.db.execute("INSERT OR REPLACE INTO links (server, item_id, song_id, folder) VALUES ('main', 'passes', 'passes', '1')")
+            self.store.db.executemany("INSERT INTO library_skips (server, folder, task) VALUES ('main', '1', ?)", [("vocals",), ("maps",)])
+        self.assertEqual(self.again(1000.0), dict.fromkeys(("beats", "loudness", "sound", "styles"), 1))
+        self.assertEqual({t for t, songs in self.failed().items() if songs}, {"vocals", "maps"})
+        with self.store._write():
+            self.store.db.execute("DELETE FROM library_skips")
+        self.assertEqual(self.again(1001.0), {"vocals": 1, "maps": 1})
+
     def test_three_times_an_hour_apart_and_then_no_more(self):
         self.broke("passes", OOM)
         tried = 0
