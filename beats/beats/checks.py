@@ -22,7 +22,9 @@ _log = logging.getLogger("beats.checks")
 SPACE_FAIL_MB = 500  # a song's file and the database's growth need this much free
 SPACE_WARN_MB = 2000
 STALE_HOURS = 1  # a song's temporary file older than this is from a run that was cut off
-STALE_PREFIXES = ("song-", "style-", "sound-", "loudness-")
+# What a song's temporary file is named by the job that reads it (test_checks finds them all in the code); the last two
+# are older versions'.
+STALE_PREFIXES = ("song-", "style-", "catch-up-", "ahead-", "vocals-", "sound-", "loudness-")
 PRIVATE_HOSTS = ("localhost", "host.docker.internal")
 
 

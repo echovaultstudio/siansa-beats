@@ -120,6 +120,8 @@ CREATE TABLE IF NOT EXISTS grid_reports (song_id TEXT, end_name TEXT, partner TE
 CREATE INDEX IF NOT EXISTS grid_reports_song ON grid_reports (song_id, end_name, at);
 CREATE TABLE IF NOT EXISTS grid_fixes (song_id TEXT, end_name TEXT, state TEXT, shift_ms REAL, at REAL,
     PRIMARY KEY (song_id, end_name));
+-- How often a song that failed for a reason that passes was tried again (1.10), and when last.
+CREATE TABLE IF NOT EXISTS retries (song_id TEXT, task TEXT, tries INTEGER, at REAL, PRIMARY KEY (song_id, task));
 CREATE TABLE IF NOT EXISTS library_skips (server TEXT, folder TEXT, task TEXT, PRIMARY KEY (server, folder, task));
 CREATE INDEX IF NOT EXISTS links_by_song ON links (song_id, server);
 CREATE INDEX IF NOT EXISTS links_by_server ON links (server, song_id);
@@ -368,6 +370,69 @@ class Store:
         """How many songs' sound is marked to be heard again."""
         return self._rows("SELECT COUNT(*) AS n FROM sound WHERE again = 1")[0]["n"]
 
+    # ---- songs that failed for a reason that passes (1.10) ----
+
+    # Where each analysis keeps why a song failed: the task, the SQL that lists ``(song_id, why)``, and what makes the
+    # song asked for again. The beats' go back in the queue instead (:meth:`queue`).
+    FAILED_IN = (
+        ("beats", "SELECT song_id, error AS why FROM jobs WHERE state = 'failed'", None),
+        ("loudness", "SELECT song_id, error AS why FROM measures WHERE error IS NOT NULL",
+         "DELETE FROM measures WHERE song_id = ? AND error IS NOT NULL"),
+        ("sound", "SELECT song_id, error AS why FROM sound WHERE error IS NOT NULL AND musicnn IS NULL",
+         "DELETE FROM sound WHERE song_id = ? AND error IS NOT NULL AND musicnn IS NULL"),
+        ("styles", "SELECT song_id, label AS why FROM genres WHERE source = 'sound-failed'",
+         "DELETE FROM genres WHERE song_id = ? AND source = 'sound-failed'"),
+        ("vocals", "SELECT song_id, error AS why FROM vocals WHERE how = 'failed'",
+         "DELETE FROM vocals WHERE song_id = ? AND how = 'failed'"),
+        ("maps", "SELECT song_id, error AS why FROM song_maps WHERE error IS NOT NULL",
+         "DELETE FROM song_maps WHERE song_id = ? AND error IS NOT NULL"),
+    )
+
+    def failures(self, task):
+        """``[(song_id, why)]`` of the songs whose ``task`` failed."""
+        sql = next(sql for name, sql, _ in self.FAILED_IN if name == task)
+        return [(r["song_id"], r["why"] or "") for r in self._rows(sql)]
+
+    def failure_reasons(self, most=5):
+        """``{task: {why: songs}}``, the ``most`` common reasons of each, for the debug report."""
+        out = {}
+        for task, sql, _ in self.FAILED_IN:
+            rows = self._rows(f"SELECT why, COUNT(*) AS n FROM ({sql}) GROUP BY why ORDER BY n DESC, why LIMIT ?", (most,))
+            if rows:
+                out[task] = {r["why"] or "?": r["n"] for r in rows}
+        return out
+
+    def try_again(self, passes, tries, rest, now=None):
+        """Asks again for the songs that failed for a reason that passes (``passes(why)``), each at most ``tries`` times
+        for one task and not sooner than ``rest`` seconds after the last: ``{task: songs}``. What a song failed with
+        is forgotten then, so its job finds it lacking and tries it as if for the first time."""
+        now = time.time() if now is None else now
+        out = {}
+        for task, sql, forget in self.FAILED_IN:
+            failed = [song_id for song_id, why in self.failures(task) if passes(why)]
+            if not failed:
+                continue
+            # A song whose libraries leave this analysis out wouldn't be tried: it keeps its reason and its tries.
+            left_out = {r["song_id"] for r in self._rows(
+                f"SELECT f.song_id FROM ({sql}) f WHERE {skipped(task, 'f.song_id')}")}
+            failed = [song_id for song_id in failed if song_id not in left_out]
+            before = {r["song_id"]: r for r in self._rows("SELECT song_id, tries, at FROM retries WHERE task = ?", (task,))}
+            due = [s for s in failed if s not in before or (before[s]["tries"] < tries and now - before[s]["at"] >= rest)]
+            again = 0
+            for song_id in due:
+                if forget is None and not self.queue(song_id, force=True):
+                    continue
+                with self._write():
+                    if forget is not None:
+                        self.db.execute(forget, (song_id,))
+                    self.db.execute("INSERT INTO retries (song_id, task, tries, at) VALUES (?, ?, 1, ?) "
+                                    "ON CONFLICT (song_id, task) DO UPDATE SET tries = tries + 1, at = excluded.at",
+                                    (song_id, task, now))
+                again += 1
+            if again:
+                out[task] = again
+        return out
+
     # ---- vocals (0.60, beats.vocals) ----
 
     def save_vocals(self, song_id, how, summary, version, seconds=None, error=None):
@@ -383,15 +448,19 @@ class Store:
         with self._write():
             return self.db.execute("UPDATE vocals SET version = 0, error = NULL").rowcount
 
-    def without_vocals(self, version, limit=20, again_none=False, need_voice=False, offset=0):
+    def without_vocals(self, version, limit=20, again_none=False, need_voice=False, offset=0, sung=None):
         """Songs with their beats found whose vocals aren't known at ``version`` (not failed), newest first; with
         ``again_none``, also those kept as instrumental by the voice model without being separated; with
-        ``need_voice``, only songs the voice model has scored (the table ``traits``, :mod:`beats.traits`)."""
+        ``need_voice``, only songs the voice model has scored (the table ``traits``, :mod:`beats.traits`); with ``sung``
+        too, also those kept as instrumental that score at least that much (1.10: less is needed now than when they were kept)."""
         voice = " AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND t.voice IS NOT NULL)" if need_voice else ""
+        # To three places, as :meth:`beats.traits.Traits.of` gives the score the song is judged by then.
+        unsure = (" OR (v.how = 'none' AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND ROUND(t.voice, 3) >= ?))"
+                  if need_voice and sung is not None else "")
         return [r["song_id"] for r in self._rows(
             "SELECT j.song_id FROM jobs j LEFT JOIN vocals v ON v.song_id = j.song_id WHERE j.state = 'done' AND "
-            f"(v.song_id IS NULL OR v.version IS NOT ? OR (? AND v.how = 'none')){voice} AND NOT {skipped('vocals', 'j.song_id')} "
-            "ORDER BY v.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ? OFFSET ?", (version, 1 if again_none else 0, limit, offset))]
+            f"(v.song_id IS NULL OR v.version IS NOT ? OR (? AND v.how = 'none'){unsure}){voice} AND NOT {skipped('vocals', 'j.song_id')} "
+            "ORDER BY v.song_id IS NOT NULL, j.finished_at DESC, j.song_id LIMIT ? OFFSET ?", (version, 1 if again_none else 0, *([sung] if unsure else []), limit, offset))]
 
     def vocals(self, song_ids):
         """``{song id: row}`` of ``vocals`` for the songs among ``song_ids`` that have one."""
@@ -806,7 +875,7 @@ class Store:
                         # 0.78.4: a song's map goes with it (they stayed behind before).
                         ("song_maps", "song_id"),
                         # 0.80: what the app's grid check said of it, and how its grid was fixed.
-                        ("grid_reports", "song_id"), ("grid_fixes", "song_id"))
+                        ("grid_reports", "song_id"), ("grid_fixes", "song_id"), ("retries", "song_id"))
 
     def remove(self, song_id):
         with self._write():
@@ -1148,12 +1217,16 @@ class Store:
         """Songs analysed before their sound was measured (0.5.0), to be analysed again for their phrases."""
         return [r["song_id"] for r in self._rows("SELECT song_id FROM results WHERE levels IS NULL")]
 
-    def update_result(self, song_id, model, values):
-        """Rewrites the readings worked out from the beats, keeping the beats and the times."""
+    def update_result(self, song_id, model, values, vocals_again=False):
+        """Rewrites the readings worked out from the beats, keeping the beats and the times. With ``vocals_again``
+        (1.10), in the same change, its vocals are found again when it was separated: they're marked on its bars and
+        counted in them."""
         keys = [k for k in RESULT_FIELDS if k in values and not k.endswith("_seconds")]
         with self._write():
             self.db.execute(f"UPDATE results SET {', '.join(f'{k}=?' for k in keys)} WHERE song_id=? AND model=?",
                             (*[_column(k, values[k]) for k in keys], song_id, model))
+            if vocals_again:
+                self.db.execute("UPDATE vocals SET version = 0 WHERE song_id = ? AND how = 'separated'", (song_id,))
 
     def tempos(self, song_ids, model):
         """``{song_id: bpm}`` of the songs among ``song_ids`` Beat This! has heard: the only tempo a song has here."""
@@ -1177,6 +1250,17 @@ class Store:
         return out
 
     # ---- loudness, fades and key ----
+
+    def save_keys(self, song_id, values, version):
+        """Only the keys (the song's and its ends', 1.10) and the ends' sound, for a song whose loudness is kept, marked
+        as measured by ``version``. A song with no key now has none kept."""
+        ends = [json.dumps(values.get(f)) if f.endswith("_sound") and values.get(f) is not None else values.get(f)
+                for f in END_FIELDS]
+        with self._write():
+            self.db.execute(f"UPDATE measures SET key=?, scale=?, key_strength=?, {', '.join(f'{f}=?' for f in END_FIELDS)}, "
+                            "version=?, measured_at=? WHERE song_id=?",
+                            (values.get("key"), values.get("scale"), values.get("key_strength"), *ends, version, time.time(), song_id))
+        self.measure_changes += 1
 
     def measure_failed(self, song_id, version, error):
         """Keeps why ``song_id`` couldn't be measured by ``version``, so it isn't tried again and again. A loudness
@@ -1281,16 +1365,20 @@ class Store:
             self.measure_changes += 1
         return n
 
-    def without_measure(self, version, limit=20, maps_version=None, among=None, away=()):
+    def without_measure(self, version, limit=20, maps_version=None, among=None, away=(), put_off=()):
         """Songs analysed for their beats but not yet measured by this ``version`` (failed ones aren't asked for again,
         unless measured by an older version). With ``maps_version`` (0.78.3), a song measured before and still due its
         map by that version is left out: the maps' loop measures it again from the same download, so the two loops never
-        work on one song. Not the songs that only servers in ``away`` have."""
+        work on one song. Not the songs that only servers in ``away`` have, nor those in ``put_off`` (1.10: to be tried
+        again later)."""
         leave, args = "", [version]
         if maps_version is not None:
             leave = (" AND NOT (m.song_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM song_maps p WHERE p.song_id = j.song_id "
                      "AND (p.version >= ? OR p.error IS NOT NULL)))")
             args.append(maps_version)
+        if put_off:
+            leave += " AND j.song_id NOT IN (SELECT value FROM json_each(?))"  # one value, however many songs
+            args.append(json.dumps(list(put_off)))
         only, values = self._among(among, "j.song_id")
         had, servers = self._had_from(away, "j.song_id")
         return [r["song_id"] for r in self._rows(
@@ -1298,15 +1386,16 @@ class Store:
             f"(m.song_id IS NULL OR (m.version < ? AND m.error IS NULL)) AND NOT {skipped('loudness', 'j.song_id')}{leave}{only}{had} "
             "ORDER BY j.finished_at DESC, j.song_id LIMIT ?", (*args, *values, *servers, limit))]
 
-    def missing(self, loudness_version, maps_version=None, ticked=None, sound=False, limit=20, away=()):
+    def missing(self, loudness_version, maps_version=None, ticked=None, sound=False, limit=20, away=(), put_off=()):
         """What the next songs still lack, read from what's kept of each (0.81): ``[(song_id, {"loudness", "map",
         "sound"})]``, newest first, a song once with everything it lacks, so it's downloaded once for all of it.
 
         Each thing is asked for by the same question as before (:meth:`without_measure`, :meth:`without_maps`,
         :meth:`without_sound`), so what counts as missing hasn't changed: a song's library left out of a task, a
         failure kept, an older version. ``maps_version`` None: no maps wanted (the model isn't there); ``sound``
-        False: the same for the sound. Not the songs that only servers in ``away`` have."""
-        lists = [self.without_measure(loudness_version, limit, away=away),
+        False: the same for the sound. Not the songs that only servers in ``away`` have; those in
+        ``put_off`` aren't asked for their loudness."""
+        lists = [self.without_measure(loudness_version, limit, away=away, put_off=put_off),
                  self.without_maps(maps_version, limit, ticked, away=away) if maps_version is not None else [],
                  self.without_sound(limit, away=away) if sound else []]
         ids = []
@@ -1318,7 +1407,7 @@ class Store:
         if not ids:
             return []
         lacks = {song_id: set() for song_id in ids}
-        for song_id in self.without_measure(loudness_version, len(ids), among=ids):
+        for song_id in self.without_measure(loudness_version, len(ids), among=ids, put_off=put_off):
             lacks[song_id].add("loudness")
         if maps_version is not None:
             for song_id in self.without_maps(maps_version, len(ids), ticked, among=ids):

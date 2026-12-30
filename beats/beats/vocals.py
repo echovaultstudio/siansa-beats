@@ -58,7 +58,10 @@ ONLY_SUNG_SETTING = "vocals_only_sung"
 # off until switched on under Setup, also where some were found before; what's found stays in use either way.
 ON_SETTING = "vocals_on"
 TIMED_SONGS = 100  # the latest songs whose times say how long one takes on this machine
-SUNG = 0.3  # the voice model's share at or over which a song is separated with "only songs with vocals"
+# The voice model's share at or over which a song is separated with "only songs with vocals". Low (0.3 until 1.10), so only
+# a song that's surely instrumental is left out: a sung one left out gets no marks at all and counts as instrumental in a
+# blend, while an instrumental one separated costs its few seconds.
+SUNG = 0.05
 
 
 def activity(vocal_rms, mix_rms, frame=FRAME_SECONDS):
@@ -376,7 +379,8 @@ class Vocals:
             self.state = "waits for the rest of the analysis"
             return 5.0
         only = self.only_sung() and self.voice_known()
-        waiting = self.store.without_vocals(VERSION, limit=20, again_none=not only, need_voice=only, offset=self._past)
+        waiting = self.store.without_vocals(VERSION, limit=20, again_none=not only, need_voice=only, offset=self._past,
+                                             sung=SUNG)
         if not waiting:
             if self._past:  # the end of the list, with songs stepped past: from the top again in a while
                 if self._out:  # some server didn't answer: its songs are looked at again from the top

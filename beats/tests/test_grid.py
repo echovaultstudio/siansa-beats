@@ -57,6 +57,20 @@ class BarsTest(unittest.TestCase):
         self.assertEqual(per_bar, 3)
         self.assertGreater(share, 0.9)
 
+    def test_downbeats_heard_in_the_middle_of_the_bar_too_dont_halve_it(self):
+        beats = beats_at(124, 120, start=0.5)
+        bars, halves = beats[1::4], beats[3::4]
+        downbeats = sorted(bars + [b for i, b in enumerate(halves) if i % 4])  # three bars in four are cut in two
+        self.assertEqual(grid.bars(beats, downbeats)[0], 2)
+        result, clean = grid.analyse(beats, downbeats, 120.0), grid.analyse(beats, bars, 120.0)
+        for field in ("beats_per_bar", "first_downbeat_ms", "phrase_first_ms", "phrase_count", "phrase_bars"):
+            self.assertEqual(result[field], clean[field], field)
+        self.assertEqual(result["beats_per_bar"], 4)
+
+    def test_a_waltz_keeps_its_three(self):
+        beats = beats_at(96, 120)
+        self.assertEqual(grid.analyse(beats, beats[::3], 120.0)["beats_per_bar"], 3)
+
     def test_too_few_downbeats(self):
         self.assertEqual(grid.bars(beats_at(120, 10), [0.5]), (None, 0.0))
 

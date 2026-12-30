@@ -902,5 +902,20 @@ class WordsTest(unittest.TestCase):
                 os.remove(path)
 
 
+class PiecesTest(unittest.TestCase):
+    """1.10: the pieces CLAP hears cover the whole song, each part of it once."""
+
+    def test_a_song_is_heard_once_to_its_end(self):
+        from beats import hear
+
+        song = np.linspace(-1.0, 1.0, 480_000 * 3 + 1000, dtype=np.float32)
+        cut = hear.pieces(song)
+        self.assertEqual([len(p) for p in cut], [480_000] * 4)
+        for piece, start in zip(cut, (0, 480_000, 960_000, len(song) - 480_000)):
+            self.assertAlmostEqual(float(piece[0]), float(song[start]), delta=1e-4)
+        self.assertEqual(len(hear.pieces(song[:960_000])), 2)
+        self.assertEqual([len(p) for p in hear.pieces(song[:1000])], [480_000])
+
+
 if __name__ == "__main__":
     unittest.main()

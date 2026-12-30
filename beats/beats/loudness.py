@@ -35,7 +35,10 @@ ABSOLUTE_GATE = -70.0
 RELATIVE_GATE = -10.0
 BLOCK_CHUNKS = 4  # a 400 ms gating block is four 100 ms chunks, stepped by one (75 % overlap)
 RESPONSE = 16_384  # samples of the K-weighting's impulse response kept (0.34 s at 48 kHz)
-VERSION = 2  # of this measure: a newer one measures songs again (2, 0.74: the key and sound of each end)
+# Of this measure: a newer one measures songs again (2, 0.74: the key and sound of each end; 3, 1.10: keys that drums
+# don't turn into A minor, for which songs measured before get their keys alone read again).
+VERSION = 3
+KEYS_VERSION = 3  # the version that found keys anew: the loudness and fades of a song measured by 2 stay as they are
 
 # The levels a ramp records, quietest first. Siansa fades on -18 dB; the others let it pick another level later
 # without measuring again. At most 15 levels fit a ramp.
