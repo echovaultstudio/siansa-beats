@@ -386,7 +386,9 @@ class Store:
         taken over from elsewhere when it's that (:meth:`sound_again`). Nothing but its beats is done for a song whose
         beats failed while a library wants them, so it isn't among those for anything else."""
         these, values = self._of_these(among, "s.id")
-        if what != "beats":
+        if what == "vocals":  # found by its beats: not without them, whether they failed or aren't wanted
+            these += " AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.song_id = s.id AND j.state IN ('failed', 'skipped'))"
+        elif what != "beats":
             these += (" AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.song_id = s.id AND j.state = 'failed' "
                       f"AND NOT {skipped('beats', 'j.song_id')})")
         if what == "sound":

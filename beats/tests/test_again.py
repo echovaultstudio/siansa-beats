@@ -144,6 +144,14 @@ class Again(unittest.TestCase):
         self.assertFalse(self.store.one_again("b", "sound"), "taken over from elsewhere: it stays")
         self.assertEqual(self.lacking()["beats"], ["a"])
 
+    def test_no_vocals_are_promised_for_a_song_that_gets_no_beats(self):
+        self.store.set_state("a", "failed", "no beats")
+        self.store.set_skips(MAIN, "1", ["beats"])
+        self.assertFalse(self.store.one_again("a", "vocals"))
+        self.assertEqual(self.store.vocals(["a"])["a"]["version"], V.VERSION)
+        self.assertEqual(self.ask(what="vocals", library="1")["songs"], 1)
+        self.assertEqual(self.lacking(), {"vocals": ["b"]})
+
     def test_the_catch_ups_list_starts_with_a_song_asked_for(self):
         self.ask(what="loudness", library="1")
         self.ask(what="sound", library="1")
