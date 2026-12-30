@@ -38,7 +38,10 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from . import log
 from .vault import Vault
+
+_log = log.get("devices")
 
 CODE_BYTES = 16
 NONCE_BYTES = 12
@@ -140,6 +143,7 @@ class Devices:
         # offer and expire remove a device while holding it.
         self._lock = threading.RLock()
         self._seen = {}  # device id: when its last use was written down
+        self._seen_lock = threading.Lock()  # for _seen alone: never held while the database is waited for
 
     def _all(self):
         return list(self.store.setting("devices") or [])
@@ -205,18 +209,32 @@ class Devices:
 
     def seen(self, device_id, by):
         """A device's key was used just now, by ``by`` (the app and phone its request named): written down at most
-        once a minute, so the page can say when each was last used."""
+        once a minute, so the page can say when each was last used. Behind the request (1.9.1): with the database busy
+        writing, a phone's first request waited for it, and every other one of that phone behind that one. The thread
+        that writes it, or None when there's nothing to write yet."""
         now = self.now()
-        with self._lock:
+        with self._seen_lock:
             if now - self._seen.get(device_id, 0) < SEEN_EVERY:
-                return
-            devices = self._all()
-            found = next((d for d in devices if d["id"] == device_id), None)
-            if found is None:  # removed meanwhile: nothing to write, and nothing written back
-                return
+                return None
             self._seen[device_id] = now
-            found["used"], found["by"] = int(now), str(by or "")[:120]
-            self.store.set_setting("devices", devices)
+        thread = threading.Thread(target=self._write_seen, args=(device_id, now, by), name="device-seen", daemon=True)
+        thread.start()
+        return thread
+
+    def _write_seen(self, device_id, now, by):
+        try:
+            with self._lock:
+                devices = self._all()
+                found = next((d for d in devices if d["id"] == device_id), None)
+                if found is None:  # removed meanwhile: nothing to write, and nothing written back
+                    return
+                if self._seen.get(device_id, now) > now:  # held up until a later use came: that one is written
+                    return
+                found["used"], found["by"] = int(now), str(by or "")[:120]
+                # Not a change to anything counted: the counts kept for the page and the apps stay right.
+                self.store.set_setting("devices", devices, counted=False)
+        except Exception:  # said again at its next use
+            _log.exception("When a device's key was last used couldn't be written down")
 
     def waiting(self, code):
         """Whether a key waits under ``code`` (added already, not yet confirmed by its device)."""

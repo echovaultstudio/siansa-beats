@@ -29,11 +29,14 @@ import json
 import os
 import queue
 import sqlite3
+import sys
 import threading
 import time
 
 from . import log
 from . import match
+
+_log = log.get("store")
 
 _activity = log.get("activity")
 _LOG_LEVEL = {"info": 20, "warn": 30, "error": 40}
@@ -130,6 +133,7 @@ CREATE INDEX IF NOT EXISTS songs_by_name ON songs (artist COLLATE NOCASE, title 
 
 MAIN = "main"  # the container's own server (beats.servers.MAIN): every song before 0.23 is its
 READERS = 4  # connections for reading: the page asks for a few things at once
+SLOW_WRITE = 0.5  # seconds: a change that took this long is said in the log
 SOUND_LOG = 2000  # changes of the sound table remembered song by song (:meth:`Store.sound_since`)
 
 RESULT_FIELDS = ("bpm", "bpm_fit", "main_share", "grid_bpm", "on_grid", "grid_drift", "analysis_version", "downbeat_source", "grid_counted",
@@ -279,17 +283,28 @@ class Store:
             self.db.close()
 
     @contextlib.contextmanager
-    def _write(self):
-        """One change, written whole or not at all, one at a time. What this thread reads meanwhile is its own change."""
-        with self.lock:
-            depth = getattr(self._writing, "depth", 0)
-            self._writing.depth = depth + 1
-            try:
-                with self.db:
-                    yield self.db
-            finally:
-                self._writing.depth = depth
-                self.writes += 1
+    def _write(self, counted=True):
+        """One change, written whole or not at all, one at a time. What this thread reads meanwhile is its own change.
+        Without ``counted``, it's of nothing the kept answers are made from (:attr:`writes`), so they stay as they are.
+        One that took long is said in the log with what made it (1.9.1), as the changes after it waited."""
+        maker, took = None, 0
+        try:
+            with self.lock:
+                depth = getattr(self._writing, "depth", 0)
+                self._writing.depth = depth + 1
+                # Whose change it is: the function with the "with", past this one and contextlib's __enter__.
+                maker = None if depth else sys._getframe(2).f_code.co_name
+                started = time.monotonic()
+                try:
+                    with self.db:
+                        yield self.db
+                finally:
+                    self._writing.depth = depth
+                    self.writes += counted
+                    took = time.monotonic() - started
+        finally:  # one that failed too, and once the next change can go on
+            if maker and took >= SLOW_WRITE:
+                _log.info("Writing to the database took %.1fs (%s, in %s)", took, maker, threading.current_thread().name)
 
     def _rows(self, sql, args=()):
         if self._readers is None or getattr(self._writing, "depth", 0):
@@ -1095,8 +1110,8 @@ class Store:
             kept = self._settings[key] = (version, rows[0]["value"] if rows else None)
         return json.loads(kept[1]) if kept[1] is not None else default
 
-    def set_setting(self, key, value):
-        with self._write():
+    def set_setting(self, key, value, counted=True):
+        with self._write(counted):
             self.db.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, json.dumps(value)))
 
     def set_state(self, song_id, state, error=None):

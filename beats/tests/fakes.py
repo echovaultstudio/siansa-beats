@@ -27,6 +27,13 @@ SECOND_PASSWORD = "second-pass-9431"
 USERS = {USER: PASSWORD, "second": SECOND_PASSWORD}  # Navidrome's users: both see every song
 
 
+def uses_written():
+    """Waits until when the devices' keys were last used is written down: the service does it behind its answer."""
+    for thread in threading.enumerate():
+        if thread.name == "device-seen":
+            thread.join(5)
+
+
 def file_path(song):
     """Where a song's file is under the music folder, the same on every server: artist/album/file."""
     return f"{song['artist']}/{song.get('album', 'Test')}/{song['file']}"

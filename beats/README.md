@@ -356,6 +356,13 @@ They're now tried again by themselves, up to three times, an hour apart, and tho
 file that can't be read stays failed. The debug report says why songs failed, and how many for each reason. Start
 analysis also clears every kind of temporary file a stopped run left behind; three kinds stayed before.
 
+**Opening the Siansa app is quicker (1.9.1).** The covers of the Portal's mixes are drawn ahead as the app shows them too,
+not only as this page does: the app waited while they were drawn one after the other. A cover that's there already no
+longer waits behind one being drawn, and more than a few pictures asked for at once no longer wait a second to get in.
+And when each phone's key was last used is written down behind its request, so a busy
+database doesn't hold up everything the phone asks for as it opens. A write to the database that takes half a second or
+more is named in the log.
+
 **Your listens go on to ListenBrainz (1.9.0).** Siansa Beats can send a listener's new listens on to ListenBrainz, as it
 does to Last.fm: the Siansa app's, and those of the apps that send to its ListenBrainz address (Navidrome, Jellyfin, Pano
 Scrobbler). What's playing now goes too. On the page: **Listening › Settings › On to ListenBrainz**, with your user token;

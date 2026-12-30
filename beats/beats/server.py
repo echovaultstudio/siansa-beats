@@ -783,6 +783,10 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
 
 
 class _Server(ThreadingHTTPServer):
+    # Connections waiting to be taken: five without this, and one more waited a whole second to try again (1.9.1). A page or an
+    # app opens more than that at once for its pictures.
+    request_queue_size = 128
+
     def handle_error(self, request, client_address):  # a request that broke: the traceback goes to the log
         import sys
 

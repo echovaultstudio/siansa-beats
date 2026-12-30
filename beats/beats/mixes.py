@@ -617,15 +617,15 @@ class Mixes:
         # In colours of its own it's kept in memory alone: there are as many of those as a client asks for, and the folder
         # is on the same disk as the database.
         path = self.cover_dir and colours in ("", "glow", "none") and os.path.join(self.cover_dir, hashlib.sha256(repr(token).encode()).hexdigest()[:32] + ".jpg")
+        # One that's there already is read, never waited for behind the ones being drawn (1.9.1).
+        drawn = self._cover_file(path)
+        if drawn:
+            return self._hold(token, drawn)
         with self._draw_lock:
             with self._lock:
                 drawn = self._drawn.get(token)  # drawn while this ask waited
-            if drawn is None and path and os.path.exists(path):
-                try:
-                    with open(path, "rb") as kept:
-                        drawn = kept.read() or None
-                except OSError:
-                    drawn = None
+            if drawn is None:
+                drawn = self._cover_file(path)
             if drawn is None:
                 drawn = cover.draw(design, name, size, art=self._art_once(design["songs"], design["look"]), colours=colours, tiny=tiny)
                 if drawn and path:
@@ -636,11 +636,26 @@ class Mixes:
                         os.replace(path + ".part", path)
                     except OSError:
                         _log.warning("A mix's cover couldn't be kept in %s", self.cover_dir)
-            with self._lock:
-                if len(self._drawn) > 600:
-                    self._drawn.clear()
-                self._drawn[token] = drawn
+            return self._hold(token, drawn)
+
+    def _hold(self, token, drawn):
+        """Keeps a cover in memory, and gives it back."""
+        with self._lock:
+            if len(self._drawn) > 600:
+                self._drawn.clear()
+            self._drawn[token] = drawn
         return drawn
+
+    @staticmethod
+    def _cover_file(path):
+        """The cover kept at ``path``, or None when there's none."""
+        if not path or not os.path.exists(path):
+            return None
+        try:
+            with open(path, "rb") as kept:
+                return kept.read() or None
+        except OSError:
+            return None
 
     def _art_once(self, songs, look):
         """A mix's pictures for its cover, the last mix's kept: its other sizes are drawn from the same."""
