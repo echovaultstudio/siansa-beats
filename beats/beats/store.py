@@ -285,21 +285,24 @@ class Store:
         """One change, written whole or not at all, one at a time. What this thread reads meanwhile is its own change.
         Without ``counted``, it's of nothing the kept answers are made from (:attr:`writes`), so they stay as they are.
         One that took long is said in the log with what made it (1.9.1), as the changes after it waited."""
-        with self.lock:
-            depth = getattr(self._writing, "depth", 0)
-            self._writing.depth = depth + 1
-            # Whose change it is: the function with the "with", past this one and contextlib's __enter__.
-            maker = None if depth else sys._getframe(2).f_code.co_name
-            started = time.monotonic()
-            try:
-                with self.db:
-                    yield self.db
-            finally:
-                self._writing.depth = depth
-                self.writes += counted
-                took = time.monotonic() - started
-        if maker and took >= SLOW_WRITE:
-            _log.info("Writing to the database took %.1fs (%s, in %s)", took, maker, threading.current_thread().name)
+        maker, took = None, 0
+        try:
+            with self.lock:
+                depth = getattr(self._writing, "depth", 0)
+                self._writing.depth = depth + 1
+                # Whose change it is: the function with the "with", past this one and contextlib's __enter__.
+                maker = None if depth else sys._getframe(2).f_code.co_name
+                started = time.monotonic()
+                try:
+                    with self.db:
+                        yield self.db
+                finally:
+                    self._writing.depth = depth
+                    self.writes += counted
+                    took = time.monotonic() - started
+        finally:  # one that failed too, and once the next change can go on
+            if maker and took >= SLOW_WRITE:
+                _log.info("Writing to the database took %.1fs (%s, in %s)", took, maker, threading.current_thread().name)
 
     def _rows(self, sql, args=()):
         if self._readers is None or getattr(self._writing, "depth", 0):

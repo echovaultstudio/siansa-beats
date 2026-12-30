@@ -227,6 +227,10 @@ class StoreTest(unittest.TestCase):
         self.assertEqual((store.setting("devices"), store.writes), ([1], before))
         store.set_setting("devices", [2])
         self.assertEqual(store.writes, before + 1)
+        with mock.patch("beats.store.SLOW_WRITE", 0.0), self.assertLogs("siansa_beats", "INFO") as said, \
+                self.assertRaises(TypeError):
+            store.set_setting("slow", object())  # one that fails is said too
+        self.assertIn("(set_setting, in MainThread)", said.output[-1])
 
     def test_which_songs_sound_was_kept_since(self):
         """1.4.5: only those are read into memory again."""
