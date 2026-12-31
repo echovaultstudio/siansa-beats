@@ -333,6 +333,31 @@ class AMixesCover(test_mixes.Library):
         self.mixes.cover(answer["user"], mix["key"], size=96)  # another size is another drawing
         self.assertLessEqual(len(asked), 2)
 
+    def test_mixes_made_again_the_same_day_have_their_covers_drawn_ahead_too(self):
+        """1.12.1: they have the same keys, so theirs counted as drawn, and were drawn when the app asked."""
+        import tempfile
+
+        self.play("rock", "2026-11-10 06:30")
+        self.play("piano", "2026-11-10 06:50")
+        with tempfile.TemporaryDirectory() as folder:
+            self.mixes.cover_dir, self.mixes.background = os.path.join(folder, "mix-covers"), False
+
+            def covers(answer):
+                return {m["key"]: m["cover"] for sh in answer["shelves"] for m in sh["mixes"]}
+            first = self.make()
+            for _ in range(20):  # until one of them is another
+                self.mixes.again(first["user"])
+                second = self.make()
+                if any(covers(second).get(key, cover) != cover for key, cover in covers(first).items()):
+                    break
+            self.assertEqual(set(covers(second)), set(covers(first)))
+            self.assertNotEqual(covers(second), covers(first))
+            with mock.patch.object(cover, "draw", side_effect=AssertionError("drawn when asked for")):
+                for key in covers(second):
+                    self.assertTrue(self.mixes.cover(second["user"], key, 300, named=False, colours="none"))
+                with mock.patch.object(self.mixes, "cover", side_effect=AssertionError("looked at again")):
+                    self.make()  # the same set: nothing to do
+
     def test_covers_are_kept_in_the_data_folder_and_drawn_ahead_for_the_mixes_of_now(self):
         """0.90: covers are kept, drawn as a job of their own, and only for the time of day shown, not all ten."""
         import tempfile
