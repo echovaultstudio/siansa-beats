@@ -51,6 +51,13 @@ class GridFixes(unittest.TestCase):
     def profile(self, song):
         return api_v1.profiles(self.app, [song])["profiles"][0]
 
+    def test_a_fixed_song_is_named_by_the_id_it_was_reported_by(self):
+        with self.store._write():
+            self.store.db.execute("INSERT INTO links (item_id, server, song_id) VALUES (?,?,?)", ("nd-1", "main", "music-people"))
+        self.report("nd-1", "skyfall", 33)
+        self.assertEqual([("nd-1", "shifted")], [(f["id"], f["state"]) for f in self.report("nd-1", "crush", 29)["fixed"]])
+        self.assertEqual(["music-people"], list(self.store.grid_fixes(["music-people"])))
+
     def test_one_blend_isnt_enough_two_that_agree_move_the_grid(self):
         # A real mix, 5 Dec: Music People's kicks 33 ms after its grid.
         self.assertEqual(self.report("music-people", "skyfall", 33)["fixed"], [])
