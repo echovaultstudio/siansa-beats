@@ -79,7 +79,7 @@ Each test file runs on its own, and none of these needs Docker or a model:
 ```
 cd beats
 python3 -P tests/test_grid.py                       # one file
-python3 -P tests/run_all.py                         # all of them; --coverage shows which code they reach
+python3 -P tests/run_all.py                         # all of them
 ```
 
 To see the page on a few made-up songs, with a stand-in for the model:

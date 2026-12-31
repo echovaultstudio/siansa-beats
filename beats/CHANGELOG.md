@@ -27,8 +27,8 @@ measured the models right for 84 to 98 songs in 100 on their own collections (MI
 shows what they said, to check on songs you know. `/api/v1/sound/songs` gives them as `traits` and `valence`;
 `/api/v1/capabilities` counts them under `traits`. The older feelings stay as `other_features`.
 
-**Mixes made from your listening (0.53).** The app's mixes for the time of day were a fixed list by the clock
-("sunshine mixes in Finland at 6:40 am, it's winter and dark outside"). Siansa Beats now makes them itself
+**Mixes made from your listening (0.53).** The app's mixes for the time of day were a fixed list by the clock,
+so a sunny mix could come on a dark winter morning. Siansa Beats now makes them itself
 (`beats/mixes.py`), from what it keeps: when each listen was (the week in ten parts: early morning, morning, afternoon,
 evening and night, on weekdays and at the weekend), what the songs sound like (the songs played in a part fall into a
 few kinds that sound alike; each kind is a mix of some of them and of songs like them that weren't played for 45
@@ -839,8 +839,8 @@ under the pointer. The genres are the analysis's (else the file's genre tag); th
   once, and it can't be undone).
 - **From the app:** turn on **Scrobble to Siansa Beats** in Siansa (Settings › Scrobbling). Each listen is kept
   under the name the app scrobbles as (your music server's user name), so two people have a history each; the page
-  has a listener switch when there's more than one. A name is the same whatever its capitals (0.46.1: "Max" typed on
-  the TV is the phone's "max"), so one person's listens stay together and go on to their Last.fm; listens kept
+  has a listener switch when there's more than one. A name is the same whatever its capitals (0.46.1: "Anna" typed on
+  the TV is the phone's "anna"), so one person's listens stay together and go on to their Last.fm; listens kept
   apart before are joined at the start.
 - **From a file:** an export of Koito (its own JSON), of Last.fm (the JSON or CSV of an export tool, e.g.
   lastfm.ghan.nl/export) or of ListenBrainz. Choose the file and whose listens they are. A listen that's here
@@ -863,7 +863,7 @@ under the pointer. The genres are the analysis's (else the file's genre tag); th
   server that shows its listens, so still turn the app's own ListenBrainz off. Hearts aren't sent. The token is kept
   encrypted.
 - **A history brought in without a name** (the "whose listens" box left empty) is offered to the app's listener once
-  the app sends something: **Make them max's** joins them (a listen both have is kept once), and sending on to
+  the app sends something: **Make them anna's** joins them (a listen both have is kept once), and sending on to
   Last.fm or ListenBrainz, if it was connected on the unnamed one, moves along, with the app's listens since then.
 - **On a phone** the page shows one part at a time (Overview, Top, When, History, Settings; the bar stays in view), long
   lists show their first lines with **Show all**, the Setup cards open by their heading, and **↑ Top** goes back up.
@@ -945,7 +945,7 @@ OpenSubsonic side) is one line, in the `requests` part: who it's for, the app an
 (Pixel 8)`), what was asked, the answer, its size, how long it took, and the app's request id, which the app's own log
 has too:
 
-    max · Siansa/1.4.2 (Pixel 8) · GET /api/v1/mixes?user=max → 200 · 12 kB · 0.4 s · id 7f3a9c
+    anna · Siansa/1.4.2 (Pixel 8) · GET /api/v1/mixes?user=anna → 200 · 12 kB · 0.4 s · id 7f3a9c
 
 - **Usual (info):** those lines, the page's changes (Save, Look again), and the pictures sent counted once a minute
   ("Pictures: 120 sent in the last minute"). A slow request says **slow** on its own line.

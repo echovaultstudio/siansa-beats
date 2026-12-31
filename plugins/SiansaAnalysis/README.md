@@ -43,6 +43,9 @@ The calls the app makes, and their answers, are in
 are in `plugin.json` and the zips AudioMuse-AI installs in `dist/`. A published zip never changes: installed copies check its
 checksum.
 
+The tests need NumPy, SciPy, PyAV and Flask:
+
 ```sh
+pip install numpy scipy av flask
 cd plugins/SiansaAnalysis && python3 -m unittest discover -s tests
 ```
