@@ -4710,7 +4710,7 @@
                         "properties": {
                           "id": {
                             "type": "string",
-                            "description": "The song, by Siansa Beats' own id (not the music server's)"
+                            "description": "The song, by the id it was reported by"
                           },
                           "end": {
                             "type": "string"
@@ -7638,7 +7638,7 @@
         "name": "server",
         "in": "query",
         "required": false,
-        "description": "The music server meant: its id or name from the capabilities' servers. The default server without it. An unknown one answers 400 (for similar albums and artists: the default server). What isn't about one server's songs (Discover, the mix settings, the backups, a plan) takes it and does the same with any.",
+        "description": "The music server meant: its id or name from the capabilities' servers. The default server without it. An unknown one answers 400. What isn't about one server's songs (Discover, the mix settings, the backups, a plan) takes it and does the same with any.",
         "schema": {
           "type": "string"
         }

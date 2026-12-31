@@ -1242,7 +1242,9 @@ class ServiceTest(Service):
         self.assertFalse(self.call("/api/v1/capabilities")["features"]["similar"]["available"])
         albums = self.call("/api/v1/similar/albums?track_id=t140")
         self.assertEqual((albums["source"], albums["similar"]), ("beats", []))  # not known yet: empty, never an error
-        for path, code in (("/api/v1/similar/albums", 400), ("/api/v1/similar/albums?artist=x", 400)):
+        for path, code in (("/api/v1/similar/albums", 400), ("/api/v1/similar/albums?artist=x", 400),
+                           ("/api/v1/similar/albums?track_id=t140&server=nowhere", 400),
+                           ("/api/v1/similar/artists?track_id=t140&server=nowhere", 400)):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call(path)
             self.assertEqual(caught.exception.code, code, path)

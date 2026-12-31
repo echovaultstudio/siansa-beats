@@ -269,9 +269,7 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
             if path == "/api/servers":
                 return self._json({"servers": app.server_list(), "default": app.servers.default_id,
                                    "kinds": [{"id": k, "name": v} for k, v in KINDS.items()]})
-            # Similar music: the server is named as the app names it.
-            server = app.servers.find((query.get("server") or [""])[0]) or app.servers.default_id \
-                if path.startswith("/api/v1/similar/") else self._server(query, path)
+            server = self._server(query, path)
             if server is None:
                 return None
             if path.startswith("/api/v1/") and api_v1.get(self, path, query, server):
