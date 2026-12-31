@@ -18,7 +18,14 @@ def anchors(text):
     """A page's headings as GitHub names them in an address."""
     heads = re.findall(r"^#+ (.*)", re.sub(r"^```.*?^```", "", text, flags=re.S | re.M), re.M)
     names = [re.sub(r"[^\w\- ]", "", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", h).lower()).replace(" ", "-") for h in heads]
-    return {n if (before := names[:i].count(n)) == 0 else f"{n}-{before}" for i, n in enumerate(names)}
+    taken = set()
+    for name in names:
+        slug, again = name, 0
+        while slug in taken:
+            again += 1
+            slug = f"{name}-{again}"
+        taken.add(slug)
+    return taken
 
 
 class Guides(unittest.TestCase):
