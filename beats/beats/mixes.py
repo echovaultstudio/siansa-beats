@@ -693,7 +693,8 @@ class Mixes:
             except Exception:  # noqa: BLE001 - drawn when asked for, then
                 _log.exception("The mixes' covers weren't drawn ahead")
                 with self._lock:
-                    self._drawing.pop(token, None)
+                    if self._drawing.get(token) is covers:  # not what another set's drawing left there meanwhile
+                        del self._drawing[token]
         if self.background:
             thread = threading.Thread(target=work, name="mix-covers", daemon=True)
             thread.start()
