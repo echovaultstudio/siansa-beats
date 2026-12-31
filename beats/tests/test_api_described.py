@@ -106,6 +106,15 @@ class AnswersNothingElseAsksFor(Service):
         super().tearDown()
         self.assertEqual(set(), self.wrong)
 
+    def test_a_name_looked_for_but_never_sent(self):
+        self.start()
+        found, about = set(), Description()
+        call = about.spec["paths"]["/api/v1/similar/albums"]["get"]
+        call["parameters"] = [p for p in call["parameters"] if p["name"] != "limit"]
+        watch(found, set(), about)
+        self.call("/api/v1/similar/albums?track_id=t140")
+        self.assertEqual({"GET /api/v1/similar/albums ?limit: not described"}, found)
+
     def test_discover(self):
         self.start()
         album = {"id": 3, "title": "New", "released": "2026-12-01", "kind": "ep", "cover": "https://cdn/3.jpg", "link": "https://deezer/3"}

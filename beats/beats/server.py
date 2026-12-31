@@ -249,7 +249,7 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
         if not self._guard():
             return
         path = self.path.split("?", 1)[0]
-        query = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+        query = self._query()
         app = self.app
         try:
             if path == "/add-tv":  # a Siansa TV's QR code (0.96), once signed in
