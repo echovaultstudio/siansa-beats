@@ -1471,6 +1471,13 @@ To see that it works, with it on: `docker exec siansa-beats python -m beats.tell
 
 ## Settings
 
+With `docker-compose.yml`, a `.env` next to it sets the ones `.env.example` lists, and `BEATS_MEMORY`.
+`BEATS_DEVICE` and `BEATS_FLOAT16` need `docker-compose.gpu.yml` too. Any other goes in the YAML under `environment:`,
+as all of them do on TrueNAS, where `BEATS_MEMORY` and `BEATS_CPUS` do nothing.
+
+**`BEATS_OPENSUBSONIC` in `.env` (1.12.4).** It did nothing there, because `docker-compose.yml` didn't pass it on. Now
+it does: with a `docker-compose.yml` from before, get the new one, or add the line to yours.
+
 | Variable | Default | |
 |---|---|---|
 | `STYLE_THREADS` | `2` | The style model's CPU threads. |
@@ -1487,6 +1494,9 @@ To see that it works, with it on: `docker exec siansa-beats python -m beats.tell
 | `BEATS_DB_COPIES` | `3` | The daily copies of the database kept in the data folder's `db-copies` ([Copies of the database](#copies-of-the-database)). `0`: none are made. |
 | `BEATS_SECRET_KEY` | empty | The key the kept secrets are encrypted with, to keep it out of the data folder. Without it, a key file (`secret.key`) is made there. Changing it means entering the servers' passwords again. |
 | `BEATS_RESET_ACCESS` | empty | `yes`: takes the page's password and the app's key away at the start, when the password is forgotten. Take it off again afterwards. Simpler, and without a restart: `docker exec siansa-beats python -m beats.reset` (below). |
+| `DATA_DIR` | `/data` | Where the database, its copies and the key file are kept. The image sets it; put your volume at `/data` and leave it. |
+| `MODELS_DIR` | `/models` | Where the models are. They come in the image there, so leave it. |
+| `PORT` | `8090` | The port inside the container. For another port on your server, change the left number under `ports:` (`"9000:8090"`) and leave this. |
 
 The music servers, the page's password and the app's key are **not** settings of the container: they're
 set on the page, under Settings.
