@@ -1,4 +1,4 @@
-"""The container's settings: what .env.example offers reaches the container, and the README lists all that's read."""
+"""The container's settings: what .env.example offers reaches the container, and the guide lists all that's read."""
 
 import os
 import re
@@ -10,7 +10,7 @@ BEATS = os.path.join(HERE, "..")
 sys.path.insert(0, BEATS)
 from beats.app import Config  # noqa: E402
 
-# Read once when coming from 0.23 or before; the README tells of them under Secrets, not in the table.
+# Read once when coming from 0.23 or before; the README tells of them under Secrets, the guide doesn't.
 OLD = {"NAVIDROME_URL", "NAVIDROME_USER", "NAVIDROME_PASSWORD", "BEATS_PASSWORD", "BEATS_API_KEY", "AUDIOMUSE_URL",
        "AUDIOMUSE_TOKEN"}
 
@@ -39,10 +39,10 @@ class Settings(unittest.TestCase):
         self.assertIn("BEATS_OPENSUBSONIC", offered)
         self.assertEqual(offered - used, set())
 
-    def test_the_readme_lists_every_setting_that_is_read(self):
+    def test_the_guide_lists_every_setting_that_is_read(self):
         asked = Asked()
         Config(asked)
-        listed = set(re.findall(r"^\| `([A-Z][A-Z0-9_]*)` \|", read("README.md"), re.M))
+        listed = set(re.findall(r"^\| `([A-Z][A-Z0-9_]*)` \|", read("../docs/settings.md"), re.M))
         self.assertIn("PORT", asked.names)
         self.assertEqual(asked.names - OLD - listed, set())
 

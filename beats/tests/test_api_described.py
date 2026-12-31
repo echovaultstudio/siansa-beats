@@ -1,4 +1,4 @@
-"""The app's API is described (beats/openapi.json): every path the service has, every call the README's table names, and
+"""The app's API is described (beats/openapi.json): every path the service has, every call the table in docs/api.md names, and
 the answers no other test asks for. What each answer holds is checked by api_check.py, which every test file runs under."""
 
 import os
@@ -43,12 +43,12 @@ class EveryPathIsDescribed(unittest.TestCase):
         gone = {p for p in self.described if p.startswith(PREFIX)} - asked
         self.assertEqual([], sorted(gone), "described, but the service doesn't have them")
 
-    def test_every_described_path_is_in_the_readme(self):
-        with open(os.path.join(HERE, "..", "README.md"), encoding="utf-8") as f:
+    def test_every_described_path_is_in_the_docs(self):
+        with open(os.path.join(HERE, "..", "..", "docs", "api.md"), encoding="utf-8") as f:
             table = f.read().split("## The app's API (v1)", 1)[1].split("\n## ", 1)[0]
         named = set(re.findall(r"(/api/[a-z0-9/._{}-]*[a-z0-9}])", table))
         wanted = {p for p in self.described if not p.startswith(OLDER)} - {"/api/health"}
-        self.assertEqual([], sorted(wanted - named), "add these to the README's table of the app's API")
+        self.assertEqual([], sorted(wanted - named), "add these to docs/api.md's table of the app's API")
 
 
 class TheCheckItself(unittest.TestCase):
