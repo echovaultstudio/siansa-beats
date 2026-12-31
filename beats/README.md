@@ -1283,6 +1283,9 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 
 [Settings of the container](../docs/settings.md#settings-of-the-container).
 
+**`BEATS_OPENSUBSONIC` in `.env` (1.12.4).** It did nothing there, because `docker-compose.yml` didn't pass it on. Now
+it does: with a `docker-compose.yml` from before, get the new one, or add the line to yours.
+
 ### Secrets
 
 [How secrets are kept](../docs/settings.md#how-secrets-are-kept).

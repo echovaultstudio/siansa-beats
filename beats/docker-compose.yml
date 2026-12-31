@@ -14,6 +14,8 @@ services:
       BEATS_THREADS: ${BEATS_THREADS:-0}
       # Optional: the key the kept secrets are encrypted with, to keep it out of the data volume (else a key file there).
       BEATS_SECRET_KEY: ${BEATS_SECRET_KEY:-}
+      # off: Siansa Beats doesn't answer other apps as an OpenSubsonic server.
+      BEATS_OPENSUBSONIC: ${BEATS_OPENSUBSONIC:-on}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
       - beats-data:/data
