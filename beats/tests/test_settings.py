@@ -10,7 +10,7 @@ BEATS = os.path.join(HERE, "..")
 sys.path.insert(0, BEATS)
 from beats.app import Config  # noqa: E402
 
-# Read once when coming from 0.23 or before; the README tells of them under Secrets, the guide doesn't.
+# What 0.23 and before were set up with, looked at only when coming from there: not settings, so not in the guide.
 OLD = {"NAVIDROME_URL", "NAVIDROME_USER", "NAVIDROME_PASSWORD", "BEATS_PASSWORD", "BEATS_API_KEY", "AUDIOMUSE_URL",
        "AUDIOMUSE_TOKEN"}
 
