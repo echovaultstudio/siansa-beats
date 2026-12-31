@@ -280,6 +280,43 @@ class StoreTest(unittest.TestCase):
         self.assertTrue(changed(lambda: store.remove_items("emby", ["b"])))
         self.assertTrue(changed(lambda: store.remove("a")))
 
+    def test_a_library_read_that_brings_nothing_new_changes_nothing(self):
+        """1.12.1: every read counted as a change, so all that's made from the songs was worked out again after it."""
+        store = self.fresh()
+        songs = [{**self.SONG, "id": i, "title": f"Title {i}", "path": f"A/B/{i}.flac", "genres": ["House"], "artists": ["A", "B"]}
+                 for i in ("a", "b")]
+
+        def moved(songs, server="main", folder="1", twins=()):
+            before = store.library_changes, store.song_changes
+            store.link_songs(server, folder, songs, twins)
+            now = store.library_changes, store.song_changes
+            self.assertIn((now[0] - before[0], now[1] - before[1]), ((0, 0), (1, 1)))
+            return now != before
+        self.assertTrue(moved(songs))
+        self.assertFalse(moved(songs))
+        self.assertTrue(moved(songs, "kids", "9", ("main",)))  # another user of the same server
+        self.assertFalse(moved(songs, "kids", "9", ("main",)))
+        self.assertFalse(moved(songs, folder=None))  # a read that doesn't say the library
+        self.assertFalse(moved([{**songs[0], "path": None, "artists": []}]))  # nor what's known already
+        for changed in ({"title": "Other"}, {"artist": "C"}, {"album": "D"}, {"duration": 7.0}, {"suffix": "ogg"}, {"tag_bpm": 99.0},
+                        {"tag_bpm": None}, {"path": "A/C/a.flac"}, {"artists": ["A"]}, {"genres": ["House", "Techno"]}, {"genres": []}):
+            songs[0] = {**songs[0], **changed}
+            self.assertTrue(moved(songs), changed)
+            self.assertFalse(moved(songs), changed)
+        self.assertTrue(moved(songs, folder="2"))
+        self.assertEqual({folder for _, _, folder in store.links_of("main")}, {"2"})
+        self.assertTrue(moved([*songs, {**self.SONG, "id": "c", "title": "New"}], folder="2"))
+        row = store._rows("SELECT title, artist, album, duration, suffix, tag_bpm, path, artists, folder FROM songs WHERE id='a'")[0]
+        self.assertEqual(tuple(row.values()), ("Other", "C", "D", 7.0, "ogg", None, "A/C/a.flac", '["A"]', "2"))
+        # A song gone from the server counts too: a read that finds the others as they were doesn't tell of it.
+        before = store.library_changes
+        self.assertEqual(store.remove_items("main", ["not-here"]), 0)
+        self.assertEqual(store.library_changes, before)
+        store.remove_items("main", ["c"])
+        self.assertEqual(store.library_changes, before + 1)
+        store.remove("a")
+        self.assertEqual(store.library_changes, before + 2)
+
     def test_a_library_counts_as_read_once_its_written(self):
         """Who looked while it was being written kept the songs' old names in memory until the next read."""
         store, seen = self.fresh(), []

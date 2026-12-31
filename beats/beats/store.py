@@ -185,7 +185,7 @@ class Store:
         self.energy_changes = 0  # the same for the songs' energy and mood (the table arousal, beats.drive)
         self.measure_changes = 0  # the same for the loudness measures
         self.writes = 0  # every change to anything (0.35.1): answers kept while nothing is written are still right
-        self.library_changes = 0  # counts the libraries read here: what's kept in memory of the songs is from one
+        self.library_changes = 0  # counts the library reads that changed something, and songs removed: what's kept in memory of the songs is from one
         self.song_changes = 0  # counts the changes to which songs are here and what they're called (not to what's known of them)
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -719,6 +719,7 @@ class Store:
         here for the first time, by what."""
         queued, matched = [], {}
         with self._write():
+            before = self.db.total_changes
             for song in songs:
                 song_id, how = self._link(server, folder, song, source, twins, queued)
                 if how:
@@ -726,10 +727,14 @@ class Store:
             if queued and self._apply_skips():
                 still = {r["song_id"] for r in self.db.execute("SELECT song_id FROM jobs WHERE state='queued'")}
                 queued = [i for i in queued if i in still]
+            changed = self.db.total_changes != before
         # What's kept in memory of the songs (their names, Listening's artists and lengths) is old now. Counted once it's
-        # written (1.4.5): who looked while it was being written kept the old names until the next library read.
-        self.library_changes += 1
-        self.song_changes += 1
+        # written (1.4.5): who looked while it was being written kept the old names until the next library read. Only
+        # when the read brought something else than was here (1.12.1): each read, every six hours, had everything made
+        # from the songs worked out again, and whoever opened the app next waited beside it.
+        if changed:
+            self.library_changes += 1
+            self.song_changes += 1
         return {"songs": len(songs), "queued": queued, "matched": matched}
 
     def _link(self, server, folder, song, source, twins, queued):
@@ -739,8 +744,9 @@ class Store:
         how = None
         if row is not None:
             song_id = row["song_id"]
-            self.db.execute("UPDATE links SET folder=COALESCE(?, folder) WHERE server=? AND item_id=?",
-                            (folder, server, item_id))
+            if folder is not None:
+                self.db.execute("UPDATE links SET folder=? WHERE server=? AND item_id=? AND folder IS NOT ?",
+                                (folder, server, item_id, folder))
         else:
             song_id, how = self._find(server, song, twins)
             if song_id is None:
@@ -791,15 +797,19 @@ class Store:
 
         return match.choose(song, by("tail"), by("meta"), by("loose"))
 
+    # What a library read says of a song here already: each column and what it becomes (what's known stays where the read
+    # doesn't say). Written only when one of them differs (1.12.1), so a read that brings nothing new changes nothing.
+    READ_AGAIN = {**{c: f"excluded.{c}" for c in ("title", "artist", "album", "duration", "suffix", "tag_bpm", "meta", "loose")},
+                  **{c: f"COALESCE(excluded.{c}, songs.{c})" for c in ("folder", "path", "tail", "artists")}}
+    SAVE_SONG = ("INSERT INTO songs (id, title, artist, album, duration, suffix, tag_bpm, folder, added_at, path, tail, meta, "
+                 "loose, server, artists) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                 + ", ".join(f"{c}={new}" for c, new in READ_AGAIN.items())
+                 + " WHERE " + " OR ".join(f"songs.{c} IS NOT {new}" for c, new in READ_AGAIN.items()))
+
     def _save_song(self, song_id, song, folder, server):
         artists = [str(a).strip() for a in song.get("artists") or [] if str(a or "").strip()]
         self.db.execute(
-            "INSERT INTO songs (id, title, artist, album, duration, suffix, tag_bpm, folder, added_at, path, tail, meta, "
-            "loose, server, artists) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, "
-            "artist=excluded.artist, album=excluded.album, duration=excluded.duration, suffix=excluded.suffix, "
-            "tag_bpm=excluded.tag_bpm, folder=COALESCE(excluded.folder, songs.folder), "
-            "path=COALESCE(excluded.path, songs.path), tail=COALESCE(excluded.tail, songs.tail), meta=excluded.meta, "
-            "loose=excluded.loose, artists=COALESCE(excluded.artists, songs.artists)",
+            self.SAVE_SONG,
             (song_id, song["title"], song["artist"], song["album"], song["duration"], song["suffix"],
              song["tag_bpm"], folder, time.time(), song.get("path"), match.tail(song.get("path")), match.meta(song),
              match.loose(song), None if server == MAIN else server, json.dumps(artists) if artists else None))
@@ -982,6 +992,7 @@ class Store:
                 self.db.execute(f"DELETE FROM {table} WHERE {key}=?", (song_id,))
         self.genre_changes += 1
         self._sound_changed()
+        self.library_changes += 1
         self.song_changes += 1
 
     def remove_folder(self, folder, server=MAIN):
@@ -1033,6 +1044,7 @@ class Store:
         self.genre_changes += 1
         if ids:  # the songs in memory, and which of them each server has
             self._sound_changed()
+            self.library_changes += 1
             self.song_changes += 1
         return len(ids)
 
