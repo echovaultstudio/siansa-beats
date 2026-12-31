@@ -762,14 +762,14 @@ class ServiceTest(Service):
 
         from beats import log
         with self.assertLogs(log.logger, logging.DEBUG) as got:
-            self.call("/api/v1/capabilities?user=max", headers={"User-Agent": "Siansa/1.4.2 (Pixel 8) okhttp/4.12",
+            self.call("/api/v1/listens/totals?user=max", headers={"User-Agent": "Siansa/1.4.2 (Pixel 8) okhttp/4.12",
                                                                "X-Request-Id": "r42"})
             self.call("/api/status")
             time.sleep(0.2)  # the line is written as the answer starts
         lines = [(r.levelname, r.getMessage()) for r in got.records if r.name.endswith("requests")]
-        app_line = [m for level, m in lines if level == "INFO" and "/api/v1/capabilities" in m]
+        app_line = [m for level, m in lines if level == "INFO" and "/api/v1/listens/totals" in m]
         self.assertEqual(1, len(app_line), lines)
-        self.assertRegex(app_line[0], r"^max · Siansa/1\.4\.2 \(Pixel 8\) · GET /api/v1/capabilities\?user=max → 200 · "
+        self.assertRegex(app_line[0], r"^max · Siansa/1\.4\.2 \(Pixel 8\) · GET /api/v1/listens/totals\?user=max → 200 · "
                                       r"\d+ (B|kB) · .* · id r42$")
         self.assertIn("DEBUG", [level for level, m in lines if "/api/status" in m])
 

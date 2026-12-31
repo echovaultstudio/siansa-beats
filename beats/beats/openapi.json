@@ -51,8 +51,11 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         },
         "parameters": [
@@ -101,7 +104,7 @@
             }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -120,11 +123,22 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         },
         "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Taken and not needed: every genre is always sent",
+            "schema": {
+              "type": "integer"
+            }
+          },
           {
             "$ref": "#/components/parameters/Server"
           }
@@ -178,7 +192,7 @@
             }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -195,6 +209,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
           }
         ],
         "responses": {
@@ -219,7 +236,7 @@
             }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -264,7 +281,17 @@
             }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -335,7 +362,7 @@
             }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -398,7 +425,7 @@
             }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -463,37 +490,33 @@
         ],
         "responses": {
           "200": {
-            "description": "The songs, nearest first, with the server's own ids.",
+            "description": "The songs, the most alike first.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "item_id": {
-                        "type": "string"
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "author": {
-                        "type": "string"
-                      },
-                      "album": {
-                        "type": "string"
-                      },
-                      "distance": {
-                        "type": "number"
-                      }
-                    }
+                    "$ref": "#/components/schemas/SoundSong"
                   }
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
           "404": {
-            "description": "The song isn't known here, or its sound isn't yet."
+            "description": "The song isn't known here, or its sound isn't yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -558,37 +581,33 @@
         ],
         "responses": {
           "200": {
-            "description": "The songs, nearest first, with the server's own ids.",
+            "description": "The songs, the most alike first.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "item_id": {
-                        "type": "string"
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "author": {
-                        "type": "string"
-                      },
-                      "album": {
-                        "type": "string"
-                      },
-                      "distance": {
-                        "type": "number"
-                      }
-                    }
+                    "$ref": "#/components/schemas/SoundSong"
                   }
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
           "404": {
-            "description": "The song isn't known here, or its sound isn't yet."
+            "description": "The song isn't known here, or its sound isn't yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "deprecated": true
@@ -650,6 +669,14 @@
               "type": "string"
             },
             "description": "The music server the app plays from (its id or name, from the capabilities); the default one without it."
+          },
+          {
+            "name": "path_fix_size",
+            "in": "query",
+            "description": "AudioMuse-AI's own, taken and not needed: a path always has max_steps songs, fewer only in a small library",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -663,33 +690,33 @@
                     "path": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "item_id": {
-                            "type": "string"
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "author": {
-                            "type": "string"
-                          },
-                          "album": {
-                            "type": "string"
-                          },
-                          "distance": {
-                            "type": "number"
-                          }
-                        }
+                        "$ref": "#/components/schemas/SoundSong"
                       }
+                    },
+                    "total_distance": {
+                      "type": "null",
+                      "description": "AudioMuse-AI's own; always null here"
                     }
                   }
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
           "404": {
-            "description": "The song isn't known here, or its sound isn't yet."
+            "description": "The song isn't known here, or its sound isn't yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -750,6 +777,14 @@
               "type": "string"
             },
             "description": "The music server the app plays from (its id or name, from the capabilities); the default one without it."
+          },
+          {
+            "name": "path_fix_size",
+            "in": "query",
+            "description": "AudioMuse-AI's own, taken and not needed: a path always has max_steps songs, fewer only in a small library",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -763,33 +798,33 @@
                     "path": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "item_id": {
-                            "type": "string"
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "author": {
-                            "type": "string"
-                          },
-                          "album": {
-                            "type": "string"
-                          },
-                          "distance": {
-                            "type": "number"
-                          }
-                        }
+                        "$ref": "#/components/schemas/SoundSong"
                       }
+                    },
+                    "total_distance": {
+                      "type": "null",
+                      "description": "AudioMuse-AI's own; always null here"
                     }
                   }
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
           "404": {
-            "description": "The song isn't known here, or its sound isn't yet."
+            "description": "The song isn't known here, or its sound isn't yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "deprecated": true
@@ -800,9 +835,57 @@
         "summary": "The mood centres, each with its tags.",
         "responses": {
           "200": {
-            "description": "Mood name to its centres."
+            "description": "Each mood's centres, by its name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "description": "What centroid_index takes"
+                        },
+                        "top_tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "n_songs": {
+                          "type": "integer"
+                        },
+                        "mood_score": {
+                          "type": "number"
+                        },
+                        "cluster_id": {
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/audiomuse/api/mood_centroids": {
@@ -810,10 +893,58 @@
         "summary": "The mood centres, each with its tags. Asked at /api/v1/sound/moods since 0.44; this path is kept for apps from before.",
         "responses": {
           "200": {
-            "description": "Mood name to its centres."
+            "description": "Each mood's centres, by its name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "description": "What centroid_index takes"
+                        },
+                        "top_tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "n_songs": {
+                          "type": "integer"
+                        },
+                        "mood_score": {
+                          "type": "number"
+                        },
+                        "cluster_id": {
+                          "type": [
+                            "integer",
+                            "string"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
           }
         },
-        "deprecated": true
+        "deprecated": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/sound/songs": {
@@ -836,11 +967,64 @@
               "type": "string"
             },
             "description": "The music server the app plays from (its id or name, from the capabilities); the default one without it."
+          },
+          {
+            "name": "include_embeddings",
+            "in": "query",
+            "description": "AudioMuse-AI's own, taken and not needed: the vectors are never sent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "AudioMuse-AI's own, taken and not needed",
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "{tracks: [{id, title, artist, album, tempo, key, scale, mood_vector, other_features, energy, arousal, valence, traits}]}"
+            "description": "The songs known here; one that isn't is left out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tracks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SongSound"
+                      }
+                    },
+                    "total_tracks": {
+                      "type": "integer"
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    },
+                    "next_page": {
+                      "type": "null"
+                    },
+                    "provider_type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The kind of the music server"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -865,11 +1049,64 @@
               "type": "string"
             },
             "description": "The music server the app plays from (its id or name, from the capabilities); the default one without it."
+          },
+          {
+            "name": "include_embeddings",
+            "in": "query",
+            "description": "AudioMuse-AI's own, taken and not needed: the vectors are never sent",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "AudioMuse-AI's own, taken and not needed",
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "{tracks: [{id, title, artist, album, tempo, key, scale, mood_vector, other_features, energy, arousal, valence, traits}]}"
+            "description": "The songs known here; one that isn't is left out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tracks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SongSound"
+                      }
+                    },
+                    "total_tracks": {
+                      "type": "integer"
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    },
+                    "next_page": {
+                      "type": "null"
+                    },
+                    "provider_type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The kind of the music server"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
           }
         },
         "deprecated": true
@@ -935,24 +1172,7 @@
                     "results": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "item_id": {
-                            "type": "string"
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "author": {
-                            "type": "string"
-                          },
-                          "album": {
-                            "type": "string"
-                          },
-                          "distance": {
-                            "type": "number"
-                          }
-                        }
+                        "$ref": "#/components/schemas/SoundSong"
                       }
                     }
                   }
@@ -960,8 +1180,31 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
           "404": {
-            "description": "The song isn't known here, or its sound isn't yet."
+            "description": "The song isn't known here, or its sound isn't yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1026,24 +1269,7 @@
                     "results": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "item_id": {
-                            "type": "string"
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "author": {
-                            "type": "string"
-                          },
-                          "album": {
-                            "type": "string"
-                          },
-                          "distance": {
-                            "type": "number"
-                          }
-                        }
+                        "$ref": "#/components/schemas/SoundSong"
                       }
                     }
                   }
@@ -1051,8 +1277,31 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
           "404": {
-            "description": "The song isn't known here, or its sound isn't yet."
+            "description": "The song isn't known here, or its sound isn't yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "deprecated": true
@@ -1094,37 +1343,53 @@
         },
         "responses": {
           "200": {
-            "description": "The songs.",
+            "description": "The songs; empty when none of the most played are known here.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "item_id": {
-                        "type": "string"
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "author": {
-                        "type": "string"
-                      },
-                      "album": {
-                        "type": "string"
-                      },
-                      "distance": {
-                        "type": "number"
-                      }
-                    }
+                    "$ref": "#/components/schemas/SoundSong"
                   }
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
           "404": {
-            "description": "The song isn't known here, or its sound isn't yet."
+            "description": "The song isn't known here, or its sound isn't yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The music server couldn't say what was played most.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1165,37 +1430,53 @@
         },
         "responses": {
           "200": {
-            "description": "The songs.",
+            "description": "The songs; empty when none of the most played are known here.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "item_id": {
-                        "type": "string"
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "author": {
-                        "type": "string"
-                      },
-                      "album": {
-                        "type": "string"
-                      },
-                      "distance": {
-                        "type": "number"
-                      }
-                    }
+                    "$ref": "#/components/schemas/SoundSong"
                   }
                 }
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
           "404": {
-            "description": "The song isn't known here, or its sound isn't yet."
+            "description": "The song isn't known here, or its sound isn't yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The music server couldn't say what was played most.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "deprecated": true
@@ -1250,6 +1531,10 @@
                         }
                       }
                     }
+                  },
+                  "n": {
+                    "type": "integer",
+                    "description": "Not used here: limit says how many"
                   }
                 }
               }
@@ -1258,13 +1543,110 @@
         },
         "responses": {
           "200": {
-            "description": "{query, count, results: [{item_id, title, author, album, similarity}], steering, steering_warnings}"
+            "description": "The songs, the most alike first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "query": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "item_id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "type": "string"
+                          },
+                          "album": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "similarity": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "steering": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "term": {
+                            "type": "string"
+                          },
+                          "direction": {
+                            "type": "string",
+                            "enum": [
+                              "more",
+                              "less"
+                            ]
+                          },
+                          "weight": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "description": "The concepts it was steered by"
+                    },
+                    "steering_warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Terms that aren't concepts, left out"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "No query, or nothing usable to steer by."
+            "description": "No query, or nothing usable to steer by.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "No text model in this image, or no song has the vector for it yet."
+            "description": "No text model in this image, or no song has the vector for it yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1318,6 +1700,10 @@
                         }
                       }
                     }
+                  },
+                  "n": {
+                    "type": "integer",
+                    "description": "Not used here: limit says how many"
                   }
                 }
               }
@@ -1326,13 +1712,110 @@
         },
         "responses": {
           "200": {
-            "description": "{query, count, results: [{item_id, title, author, album, similarity}], steering, steering_warnings}"
+            "description": "The songs, the most alike first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "query": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "item_id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "type": "string"
+                          },
+                          "album": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "similarity": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    },
+                    "steering": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "term": {
+                            "type": "string"
+                          },
+                          "direction": {
+                            "type": "string",
+                            "enum": [
+                              "more",
+                              "less"
+                            ]
+                          },
+                          "weight": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "description": "The concepts it was steered by"
+                    },
+                    "steering_warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Terms that aren't concepts, left out"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "No query, or nothing usable to steer by."
+            "description": "No query, or nothing usable to steer by.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "No text model in this image, or no song has the vector for it yet."
+            "description": "No text model in this image, or no song has the vector for it yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "deprecated": true
@@ -1343,9 +1826,80 @@
         "summary": "The concepts a search by words can be steered by, in their groups.",
         "responses": {
           "200": {
-            "description": "{available, categories: [{category, label, terms: [{term, grounding}]}], max_terms, alpha_steps, default_alpha}"
+            "description": "The concepts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why there are none"
+                    },
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "category": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "terms": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "term": {
+                                  "type": "string"
+                                },
+                                "grounding": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "alpha_steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "The weights a concept can have"
+                    },
+                    "default_alpha": {
+                      "type": "number"
+                    },
+                    "max_terms": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/audiomuse/api/clap/concepts": {
@@ -1353,10 +1907,81 @@
         "summary": "The concepts a search by words can be steered by, in their groups. Asked at /api/v1/sound/concepts since 0.44; this path is kept for apps from before.",
         "responses": {
           "200": {
-            "description": "{available, categories: [{category, label, terms: [{term, grounding}]}], max_terms, alpha_steps, default_alpha}"
+            "description": "The concepts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why there are none"
+                    },
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "category": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "terms": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "term": {
+                                  "type": "string"
+                                },
+                                "grounding": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "alpha_steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "The weights a concept can have"
+                    },
+                    "default_alpha": {
+                      "type": "number"
+                    },
+                    "max_terms": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
           }
         },
-        "deprecated": true
+        "deprecated": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/listens": {
@@ -1412,6 +2037,14 @@
                         "duration": {
                           "type": "integer",
                           "description": "Seconds"
+                        },
+                        "album_artist": {
+                          "type": "string",
+                          "description": "Goes on to Last.fm, which finds a collaboration's album by it (0.37)"
+                        },
+                        "client": {
+                          "type": "string",
+                          "description": "The app that played it"
                         }
                       }
                     }
@@ -1444,10 +2077,27 @@
             }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1527,10 +2177,27 @@
             }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1563,6 +2230,17 @@
                   },
                   "duration": {
                     "type": "integer"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "The music server's id of the song"
+                  },
+                  "album_artist": {
+                    "type": "string"
+                  },
+                  "client": {
+                    "type": "string",
+                    "description": "The app that plays it, for ListenBrainz"
                   }
                 }
               }
@@ -1571,15 +2249,49 @@
         },
         "responses": {
           "200": {
-            "description": "Taken"
+            "description": "Taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "playing": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/listens/top": {
@@ -1655,8 +2367,48 @@
                     "top": {
                       "type": "array",
                       "items": {
-                        "type": "object"
-                      }
+                        "type": "object",
+                        "properties": {
+                          "artist": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "songs"
+                          },
+                          "album": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "songs and albums"
+                          },
+                          "listens": {
+                            "type": "integer"
+                          },
+                          "id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "songs: the named server's id, null when it hasn't the song"
+                          },
+                          "song": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "One of its songs, by Siansa Beats' own id"
+                          }
+                        }
+                      },
+                      "description": "The most listened first"
+                    },
+                    "from": {
+                      "type": "integer"
+                    },
+                    "to": {
+                      "type": "integer"
                     }
                   }
                 }
@@ -1664,10 +2416,17 @@
             }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -1709,15 +2468,50 @@
         },
         "responses": {
           "200": {
-            "description": "passed_on: whether it goes on to Last.fm"
+            "description": "Taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "passed_on": {
+                      "type": "boolean",
+                      "description": "Whether it goes on to Last.fm"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/songs/genres": {
@@ -1759,7 +2553,7 @@
             }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -1857,10 +2651,17 @@
             }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -1965,6 +2766,10 @@
                     "taken_away": {
                       "type": "integer",
                       "description": "A count that moves when listens were removed or joined to another name's"
+                    },
+                    "schema_version": {
+                      "type": "integer",
+                      "description": "The layout's version: 1"
                     }
                   }
                 }
@@ -1972,10 +2777,17 @@
             }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -2050,10 +2862,17 @@
             }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -2105,10 +2924,17 @@
             }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -2201,6 +3027,50 @@
             }
           },
           {
+            "name": "weather",
+            "in": "query",
+            "description": "What it's like outside, when the listener lets the app say (0.61)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rain",
+                "snow",
+                "storm",
+                "fog",
+                "cloudy",
+                "clear",
+                "hot",
+                "cold"
+              ]
+            }
+          },
+          {
+            "name": "movement",
+            "in": "query",
+            "description": "What the listener is doing, likewise (1.7)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "still",
+                "walking",
+                "running"
+              ]
+            }
+          },
+          {
+            "name": "room",
+            "in": "query",
+            "description": "The light they're in, likewise (1.7)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dark",
+                "dim",
+                "bright"
+              ]
+            }
+          },
+          {
             "$ref": "#/components/parameters/Server"
           }
         ],
@@ -2216,10 +3086,17 @@
             }
           },
           "400": {
-            "description": "Something was missing or wrong: {\"error\": why}"
+            "description": "Something was missing or wrong: {\"error\": why}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       }
@@ -2288,6 +3165,14 @@
                             "items": {
                               "type": "string"
                             }
+                          },
+                          "cover": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "additionalProperties": true,
+                            "description": "The look its cover is drawn from, for Siansa Beats itself: the picture is at /api/mixes/cover/{key}"
                           }
                         }
                       }
@@ -2297,11 +3182,21 @@
               }
             }
           },
-          "404": {
-            "description": "No such mix kept (with key)"
+          "400": {
+            "$ref": "#/components/responses/Refused"
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
+          },
+          "404": {
+            "description": "No such mix kept (with key)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2311,74 +3206,1102 @@
         "summary": "A listener's Discover, worked out once a night from their own listening (0.91)",
         "description": "Artists like the ones the listener plays (Deezer's related artists), new releases of their most played artists, and those artists' albums the library lacks. Their most played artists of the last 30 days lead; all their listening counts a little. Worked out after 3 am on the listener's clock for every listener asked for in the last 14 days; the first time it's asked for, it's worked out in the background (working: true) and the lists are empty until then. Each artist, release and artist's albums say the music servers the listener's artist is on (servers), so the app can leave a server's music out.",
         "parameters": [
-          {"name": "user", "in": "query", "schema": {"type": "string"}},
-          {"name": "tz", "in": "query", "schema": {"type": "string"}, "description": "The listener's IANA time zone: when their night is"}],
-        "responses": {"200": {"description": "{schema_version, user, made, working, seeds: [{name, weight, month, all, servers}], artists: [{id, name, photo, albums, fans, link, because, servers, score}], releases: [{id, title, released, kind, cover, link, artist, servers}], missing: [{artist, deezer, have, total, servers, albums: [{id, title, released, kind, cover, link}]}]}"}}
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The listener's IANA time zone: when their night is"
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was worked out last",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer",
+                      "description": "The layout's version: 1"
+                    },
+                    "user": {
+                      "type": "string"
+                    },
+                    "made": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "When it was worked out, seconds since 1970; null: not yet"
+                    },
+                    "working": {
+                      "type": "boolean",
+                      "description": "Being worked out now: ask again"
+                    },
+                    "seeds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "weight": {
+                            "type": "number"
+                          },
+                          "month": {
+                            "type": "integer",
+                            "description": "Listens in the last 30 days"
+                          },
+                          "all": {
+                            "type": "integer",
+                            "description": "Listens in all"
+                          },
+                          "servers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The music servers the listener's artist is on"
+                          }
+                        }
+                      },
+                      "description": "The listener's own artists it was worked out from"
+                    },
+                    "artists": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "description": "Deezer's"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "photo": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "albums": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "fans": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "link": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "because": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The listener's artists it's like, the strongest first"
+                          },
+                          "servers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The music servers the listener's artist is on"
+                          },
+                          "score": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "description": "Artists like theirs that the library lacks"
+                    },
+                    "releases": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "released": {
+                            "type": "string",
+                            "description": "2026-12-23"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "description": "album, ep or single"
+                          },
+                          "cover": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "A picture at Deezer"
+                          },
+                          "link": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Its page at Deezer"
+                          },
+                          "artist": {
+                            "type": "string"
+                          },
+                          "servers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "description": "New ones by their artists, the newest first"
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "artist": {
+                            "type": "string"
+                          },
+                          "deezer": {
+                            "type": "integer",
+                            "description": "Deezer's id of the artist"
+                          },
+                          "have": {
+                            "type": "integer"
+                          },
+                          "total": {
+                            "type": "integer"
+                          },
+                          "servers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The music servers the listener's artist is on"
+                          },
+                          "albums": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "released": {
+                                  "type": "string",
+                                  "description": "2026-12-23"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "description": "album, ep or single"
+                                },
+                                "cover": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "A picture at Deezer"
+                                },
+                                "link": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "Its page at Deezer"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "description": "Their artists' albums the library lacks"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          }
+        }
       }
     },
     "/api/v1/discover/preview": {
       "get": {
         "summary": "Thirty seconds of an artist's most played song or an album's first, from Deezer (0.91)",
         "parameters": [
-          {"name": "artist", "in": "query", "schema": {"type": "integer"}, "description": "Deezer's id of the artist"},
-          {"name": "album", "in": "query", "schema": {"type": "integer"}, "description": "Deezer's id of the album"}],
-        "responses": {"200": {"description": "{schema_version, title, url}: the sound is fetched from Deezer, where its address lasts a while"},
-                      "404": {"description": "Deezer has no preview of it"}}
+          {
+            "name": "artist",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Deezer's id of the artist"
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Deezer's id of the album"
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer",
+                      "description": "The layout's version: 1"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The sound at Deezer; the address lasts a while"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "404": {
+            "description": "Deezer has no preview of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Deezer couldn't be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/discover/hide": {
       "post": {
         "summary": "An artist that isn't for the listener: never suggested to them again (0.91)",
-        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {
-          "user": {"type": "string"}, "name": {"type": "string"}}}}}},
-        "responses": {"200": {"description": "{schema_version, hidden}"}}
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "user": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer",
+                      "description": "The layout's version: 1"
+                    },
+                    "hidden": {
+                      "type": "string",
+                      "description": "The artist"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
-    "/api/v1/backups": {"get": {"summary": "A listener's backups of the Siansa apps, kept here locked (0.102), the newest first", "parameters": [{"name": "user", "in": "query", "description": "The listener", "schema": {"type": "string"}}], "responses": {"200": {"description": "Their backups", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema_version": {"type": "integer"}, "backups": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "device": {"type": "string"}, "kind": {"type": "string", "enum": ["phone", "tv"]}, "name": {"type": "string"}, "app": {"type": "string"}, "at": {"type": "integer", "description": "Seconds since 1970"}, "size": {"type": "integer", "description": "Bytes"}}}}, "keep": {"type": "integer"}, "most": {"type": "integer"}}}}}}}}, "post": {"summary": "Keeps the request's body as a backup (0.102). Only one locked on the device: it starts with SIANSA-BACKUP and the form's number, 1 (see beats/backups.py). The last 7 of each device are kept", "parameters": [{"name": "user", "in": "query", "description": "The listener", "schema": {"type": "string"}}, {"name": "device", "in": "query", "required": true, "description": "The device's own id: letters, digits, - and _, 64 at most", "schema": {"type": "string"}}, {"name": "kind", "in": "query", "description": "phone (the default) or tv", "schema": {"type": "string", "enum": ["phone", "tv"]}}, {"name": "name", "in": "query", "description": "The device's name, for the lists", "schema": {"type": "string"}}, {"name": "app", "in": "query", "description": "The app's version", "schema": {"type": "string"}}], "requestBody": {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}, "responses": {"200": {"description": "What was kept", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema_version": {"type": "integer"}, "backup": {"type": "object", "properties": {"id": {"type": "string"}, "device": {"type": "string"}, "kind": {"type": "string", "enum": ["phone", "tv"]}, "name": {"type": "string"}, "app": {"type": "string"}, "at": {"type": "integer", "description": "Seconds since 1970"}, "size": {"type": "integer", "description": "Bytes"}}}, "keep": {"type": "integer"}}}}}}, "400": {"description": "Not a locked backup, or a device or kind that can't be"}, "413": {"description": "Bigger than 64 MB"}}}, "delete": {"summary": "Lets one of a listener's backups go (0.102)", "parameters": [{"name": "user", "in": "query", "description": "The listener", "schema": {"type": "string"}}, {"name": "id", "in": "query", "required": true, "description": "The backup's id", "schema": {"type": "string"}}], "responses": {"200": {"description": "The backups they have left", "content": {"application/json": {"schema": {"type": "object", "properties": {"schema_version": {"type": "integer"}, "backups": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "device": {"type": "string"}, "kind": {"type": "string", "enum": ["phone", "tv"]}, "name": {"type": "string"}, "app": {"type": "string"}, "at": {"type": "integer", "description": "Seconds since 1970"}, "size": {"type": "integer", "description": "Bytes"}}}}, "keep": {"type": "integer"}, "most": {"type": "integer"}}}}}}, "404": {"description": "No such backup"}}}},
-    "/api/v1/backups/file": {"get": {"summary": "One of a listener's backups, as it was sent (0.102)", "parameters": [{"name": "user", "in": "query", "description": "The listener", "schema": {"type": "string"}}, {"name": "id", "in": "query", "required": true, "description": "The backup's id", "schema": {"type": "string"}}], "responses": {"200": {"description": "The locked backup", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}, "404": {"description": "No such backup"}}}},
+    "/api/v1/backups": {
+      "get": {
+        "summary": "A listener's backups of the Siansa apps, kept here locked (0.102), the newest first",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "description": "The listener",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Their backups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "backups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "device": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "phone",
+                              "tv"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "app": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "integer",
+                            "description": "Seconds since 1970"
+                          },
+                          "size": {
+                            "type": "integer",
+                            "description": "Bytes"
+                          }
+                        }
+                      }
+                    },
+                    "keep": {
+                      "type": "integer"
+                    },
+                    "most": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          }
+        }
+      },
+      "post": {
+        "summary": "Keeps the request's body as a backup (0.102). Only one locked on the device: it starts with SIANSA-BACKUP and the form's number, 1 (see beats/backups.py). The last 7 of each device are kept",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "description": "The listener",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "required": true,
+            "description": "The device's own id: letters, digits, - and _, 64 at most",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "phone (the default) or tv",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "phone",
+                "tv"
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The device's name, for the lists",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "description": "The app's version",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "backup": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "device": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "phone",
+                            "tv"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "app": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "integer",
+                          "description": "Seconds since 1970"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "description": "Bytes"
+                        }
+                      }
+                    },
+                    "keep": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a locked backup, or a device or kind that can't be",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Bigger than 64 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Lets one of a listener's backups go (0.102)",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "description": "The listener",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "The backup's id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The backups they have left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "backups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "device": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "phone",
+                              "tv"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "app": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "integer",
+                            "description": "Seconds since 1970"
+                          },
+                          "size": {
+                            "type": "integer",
+                            "description": "Bytes"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "404": {
+            "description": "No such backup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/file": {
+      "get": {
+        "summary": "One of a listener's backups, as it was sent (0.102)",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "description": "The listener",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "The backup's id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The locked backup",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "404": {
+            "description": "No such backup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/mixes/pick": {
       "post": {
         "summary": "A mix for a sound in words, picked for a listener and the moment (1.8): the songs nearest the words, and among them the pick a mix makes by the listener's own mix settings (what's left out, songs played or skipped lately, songs by one artist, the share of songs they know). Without a query it's Today's mix: a few of the kinds of music they play at this time of day that suit the moment, with a title and a line",
-        "parameters": [{"name": "server", "in": "query", "description": "Which music server's songs and ids (the default server without it)", "schema": {"type": "string"}}],
-        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {
-          "user": {"type": "string", "description": "The listener"},
-          "tz": {"type": "string", "description": "IANA time zone, for the day and the daylight"},
-          "query": {"type": "string", "description": "The sound in words, as the search by words takes it. Leave it out for Today's mix"},
-          "steering": {"type": "array", "description": "Concepts to steer by, as the search by words takes them", "items": {"type": "object", "properties": {
-            "term": {"type": "string"}, "weight": {"type": "number"}, "direction": {"type": "string", "enum": ["more", "less"]}}}},
-          "size": {"type": "integer", "description": "How many songs, 1 to 100 (the listener's \"Songs in a mix\" without it)"},
-          "weather": {"type": "string", "enum": ["rain", "snow", "storm", "fog", "cloudy", "clear", "hot", "cold"], "description": "What it's like outside, as the app read it"},
-          "movement": {"type": "string", "enum": ["still", "walking", "running"], "description": "What the listener is doing, as the app reads it"},
-          "room": {"type": "string", "enum": ["dark", "dim", "bright"], "description": "The light they're in, as the app reads it"},
-          "exclude": {"type": "array", "items": {"type": "string"}, "description": "Song ids to leave out (another mix has them)"},
-          "seed": {"type": "integer", "description": "Another number gives another pick, the same number the same pick (the day's without it)"},
-          "at": {"type": "integer", "description": "Seconds since 1970 (now without it)"}}}}}},
+        "parameters": [
+          {
+            "name": "server",
+            "in": "query",
+            "description": "Which music server's songs and ids (the default server without it)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string",
+                    "description": "The listener"
+                  },
+                  "tz": {
+                    "type": "string",
+                    "description": "IANA time zone, for the day and the daylight"
+                  },
+                  "query": {
+                    "type": "string",
+                    "description": "The sound in words, as the search by words takes it. Leave it out for Today's mix"
+                  },
+                  "steering": {
+                    "type": "array",
+                    "description": "Concepts to steer by, as the search by words takes them",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "term": {
+                          "type": "string"
+                        },
+                        "weight": {
+                          "type": "number"
+                        },
+                        "direction": {
+                          "type": "string",
+                          "enum": [
+                            "more",
+                            "less"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "size": {
+                    "type": "integer",
+                    "description": "How many songs, 1 to 100 (the listener's \"Songs in a mix\" without it)"
+                  },
+                  "weather": {
+                    "type": "string",
+                    "enum": [
+                      "rain",
+                      "snow",
+                      "storm",
+                      "fog",
+                      "cloudy",
+                      "clear",
+                      "hot",
+                      "cold"
+                    ],
+                    "description": "What it's like outside, as the app read it"
+                  },
+                  "movement": {
+                    "type": "string",
+                    "enum": [
+                      "still",
+                      "walking",
+                      "running"
+                    ],
+                    "description": "What the listener is doing, as the app reads it"
+                  },
+                  "room": {
+                    "type": "string",
+                    "enum": [
+                      "dark",
+                      "dim",
+                      "bright"
+                    ],
+                    "description": "The light they're in, as the app reads it"
+                  },
+                  "exclude": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Song ids to leave out (another mix has them)"
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "description": "Another number gives another pick, the same number the same pick (the day's without it)"
+                  },
+                  "at": {
+                    "type": "integer",
+                    "description": "Seconds since 1970 (now without it)"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {"description": "The pick", "content": {"application/json": {"schema": {"type": "object", "properties": {
-            "schema_version": {"type": "integer"}, "query": {"type": "string", "description": "Not in Today's mix"}, "user": {"type": "string"},
-            "title": {"type": "string", "description": "Today's mix only: its title, from the moment (\"Rainy Sunday evening\"); with a seed, from how it sounds too (\"Smoky Sunday evening\")"},
-            "about": {"type": "string", "description": "Today's mix only: what's in it, in a line"},
-            "part": {"type": "string", "enum": ["early", "morning", "afternoon", "evening", "night"], "description": "Today's mix only: the part of the day it's for"},
-            "at": {"type": "integer"}, "size": {"type": "integer"}, "seed": {"type": "integer"},
-            "own": {"type": "integer", "description": "How many of the songs the listener knows"},
-            "why": {"type": "string", "description": "What the pick went by, in a line"},
-            "songs": {"type": "array", "items": {"type": "object", "properties": {
-              "id": {"type": "string", "description": "The asking server's id"}, "title": {"type": "string"}, "artist": {"type": "string"},
-              "album": {"type": "string"}, "own": {"type": "boolean", "description": "One the listener has played"}}}},
-            "steering": {"type": "array", "items": {"type": "object"}, "description": "The concepts it was steered by, when any"},
-            "steering_warnings": {"type": "array", "items": {"type": "string"}}}}}}},
-          "400": {"description": "An empty query, steering without one, a word for the moment it doesn't know, or nothing usable to steer by"},
-          "503": {"description": "The search by words isn't there yet: no song has its vector for it, or the text model is missing. For Today's mix: too few songs' sound is known"}}
+          "200": {
+            "description": "The pick",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "query": {
+                      "type": "string",
+                      "description": "Not in Today's mix"
+                    },
+                    "user": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Today's mix only: its title, from the moment (\"Rainy Sunday evening\"); with a seed, from how it sounds too (\"Smoky Sunday evening\")"
+                    },
+                    "about": {
+                      "type": "string",
+                      "description": "Today's mix only: what's in it, in a line"
+                    },
+                    "part": {
+                      "type": "string",
+                      "enum": [
+                        "early",
+                        "morning",
+                        "afternoon",
+                        "evening",
+                        "night"
+                      ],
+                      "description": "Today's mix only: the part of the day it's for"
+                    },
+                    "at": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    },
+                    "seed": {
+                      "type": "integer"
+                    },
+                    "own": {
+                      "type": "integer",
+                      "description": "How many of the songs the listener knows"
+                    },
+                    "why": {
+                      "type": "string",
+                      "description": "What the pick went by, in a line"
+                    },
+                    "songs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "The asking server's id"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "artist": {
+                            "type": "string"
+                          },
+                          "album": {
+                            "type": "string"
+                          },
+                          "own": {
+                            "type": "boolean",
+                            "description": "One the listener has played"
+                          }
+                        }
+                      }
+                    },
+                    "steering": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "term": {
+                            "type": "string"
+                          },
+                          "direction": {
+                            "type": "string",
+                            "enum": [
+                              "more",
+                              "less"
+                            ]
+                          },
+                          "weight": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "description": "The concepts it was steered by"
+                    },
+                    "steering_warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An empty query, steering without one, a word for the moment it doesn't know, or nothing usable to steer by",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The search by words isn't there yet: no song has its vector for it, or the text model is missing. For Today's mix: too few songs' sound is known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/mixes/again": {
       "post": {
         "summary": "Makes a listener's mixes again now, picked anew from the same songs and settings (0.60.4)",
-        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {
-          "user": {"type": "string", "description": "The listener"},
-          "tz": {"type": "string", "description": "IANA time zone, for which day it is"}}}}}},
-        "responses": {"200": {"description": "How many times today", "content": {"application/json": {"schema": {"type": "object", "properties": {
-          "schema_version": {"type": "integer"}, "user": {"type": "string"}, "times": {"type": "integer"}}}}}}}
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user": {
+                    "type": "string",
+                    "description": "The listener"
+                  },
+                  "tz": {
+                    "type": "string",
+                    "description": "IANA time zone, for which day it is"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many times today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "user": {
+                      "type": "string"
+                    },
+                    "times": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/mixes/settings": {
@@ -2392,6 +4315,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
           }
         ],
         "responses": {
@@ -2456,14 +4382,18 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
           }
         }
       },
       "post": {
         "summary": "Changes the settings named (0.56); keep_days sets how long every listener's mixes are kept",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -2476,7 +4406,10 @@
                     "type": "object",
                     "additionalProperties": true
                   }
-                }
+                },
+                "required": [
+                  "settings"
+                ]
               }
             }
           }
@@ -2544,52 +4477,290 @@
             }
           },
           "400": {
-            "description": "A setting that can't be read, named"
+            "description": "A setting that can't be read, named",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The password or API key is needed"
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/meet": {
       "post": {
         "summary": "How the end of each song in from meets the start of each in to, by the ends' neural fingerprints (0.78): the best pair of 4-second windows, their likeness and where each starts",
-        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["from", "to"], "properties": {
-          "from": {"type": "array", "maxItems": 120, "items": {"type": "string"}},
-          "to": {"type": "array", "maxItems": 120, "items": {"type": "string"}}}}}}},
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "properties": {
+                  "from": {
+                    "type": "array",
+                    "maxItems": 120,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "to": {
+                    "type": "array",
+                    "maxItems": 120,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {"description": "Only pairs whose ends both have fingerprints; not a song with itself", "content": {"application/json": {"schema": {"type": "object", "properties": {
-            "schema_version": {"type": "integer"},
-            "pairs": {"type": "array", "items": {"type": "object", "properties": {
-              "from": {"type": "string"}, "to": {"type": "string"},
-              "score": {"type": "number", "description": "cosine of the best windows, -1..1"},
-              "out_ms": {"type": "integer", "description": "where the best window of the first song's end starts, from the song's start"},
-              "in_ms": {"type": "integer", "description": "where the best window of the second song's start starts"}}}}}}}}},
-          "400": {"description": "from and to aren't lists of ids, or more than 120 on a side"}
-        }
+          "200": {
+            "description": "Only pairs whose ends both have fingerprints; not a song with itself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "pairs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "score": {
+                            "type": "number",
+                            "description": "cosine of the best windows, -1..1"
+                          },
+                          "out_ms": {
+                            "type": "integer",
+                            "description": "where the best window of the first song's end starts, from the song's start"
+                          },
+                          "in_ms": {
+                            "type": "integer",
+                            "description": "where the best window of the second song's start starts"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "from and to aren't lists of ids, or more than 120 on a side",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/grid-reports": {
       "post": {
         "summary": "Song ends the app heard off their beat grid in a DJ blend (0.80): after blends with two songs, each end gets one fix (its grid moved, or the song analysed again); still off after that, it's sent as not steady and blended without beat-matching",
-        "parameters": [{"$ref": "#/components/parameters/Server"}],
-        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["reports"], "properties": {
-          "reports": {"type": "array", "maxItems": 50, "items": {"type": "object", "required": ["id", "partner", "end", "off_ms", "kicks"], "properties": {
-            "id": {"type": "string", "description": "the song whose grid was off"},
-            "partner": {"type": "string", "description": "the song it was blended with"},
-            "end": {"type": "string", "enum": ["intro", "outro"]},
-            "off_ms": {"type": "number", "description": "where its kicks landed against the grid, their middle (ms, later when positive)"},
-            "kicks": {"type": "integer", "description": "how many kicks were heard near the grid's beats"},
-            "beat_ms": {"type": "number", "description": "the end's beat_ms the app blended by: a report against an older grid is left out"}}}}}}}}},
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reports"
+                ],
+                "properties": {
+                  "reports": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "partner",
+                        "end",
+                        "off_ms",
+                        "kicks"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "the song whose grid was off"
+                        },
+                        "partner": {
+                          "type": "string",
+                          "description": "the song it was blended with"
+                        },
+                        "end": {
+                          "type": "string",
+                          "enum": [
+                            "intro",
+                            "outro"
+                          ]
+                        },
+                        "off_ms": {
+                          "type": "number",
+                          "description": "where its kicks landed against the grid, their middle (ms, later when positive)"
+                        },
+                        "kicks": {
+                          "type": "integer",
+                          "description": "how many kicks were heard near the grid's beats"
+                        },
+                        "beat_ms": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "description": "the end's beat_ms the app blended by: a report against an older grid is left out"
+                        }
+                      }
+                    }
+                  },
+                  "song_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The songs in reports, for the app's own choice of server; not read here"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {"description": "Kept", "content": {"application/json": {"schema": {"type": "object", "properties": {
-            "schema_version": {"type": "integer"}, "kept": {"type": "integer"},
-            "fixed": {"type": "array", "items": {"type": "object", "properties": {
-              "id": {"type": "string"}, "end": {"type": "string"},
-              "state": {"type": "string", "enum": ["shifted", "redone", "untrusted"]},
-              "shift_ms": {"type": "number", "nullable": true}}}}}}}}},
-          "400": {"description": "Not a list of reports, or more than 50"}
+          "200": {
+            "description": "Kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "kept": {
+                      "type": "integer"
+                    },
+                    "fixed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "The song, by Siansa Beats' own id (not the music server's)"
+                          },
+                          "end": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "shifted",
+                              "redone",
+                              "untrusted"
+                            ]
+                          },
+                          "shift_ms": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "description": "How far the grid was moved; null when it wasn't"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a list of reports, or more than 50",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -2602,7 +4773,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["options"],
+                "required": [
+                  "options"
+                ],
                 "properties": {
                   "options": {
                     "type": "array",
@@ -2610,16 +4783,31 @@
                     "maxItems": 8,
                     "items": {
                       "type": "object",
-                      "required": ["id"],
+                      "required": [
+                        "id"
+                      ],
                       "properties": {
-                        "id": {"type": "integer"},
-                        "technique": {"type": "string", "description": "long blend, bass swap, drop swap, filter fade, quick swap"},
-                        "bars": {"type": "integer"},
-                        "why": {"type": "string"}
+                        "id": {
+                          "type": "integer"
+                        },
+                        "technique": {
+                          "type": "string",
+                          "description": "long blend, bass swap, drop swap, filter fade, quick swap"
+                        },
+                        "bars": {
+                          "type": "integer"
+                        },
+                        "why": {
+                          "type": "string"
+                        }
                       }
                     }
                   },
-                  "facts": {"type": "object", "description": "Numbers about where the two songs meet: tempos, keys, how sure the beat is, bars without bass or voice, how loud each end is"}
+                  "facts": {
+                    "type": "object",
+                    "description": "Numbers about where the two songs meet: tempos, keys, how sure the beat is, bars without bass or voice, how loud each end is",
+                    "additionalProperties": true
+                  }
                 }
               }
             }
@@ -2628,13 +4816,74 @@
         "responses": {
           "200": {
             "description": "The pick: one of the ids, or null when the AI's answer wasn't one",
-            "content": {"application/json": {"schema": {"type": "object", "properties": {
-              "schema_version": {"type": "integer"}, "pick": {"type": ["integer", "null"]}}}}}
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer"
+                    },
+                    "pick": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
-          "400": {"description": "No options, or not 2 to 8 with integer ids"},
-          "502": {"description": "The AI service failed"},
-          "503": {"description": "No AI service is set up"}
-        }
+          "400": {
+            "description": "No options, or not 2 to 8 with integer ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The AI service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No AI service is set up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
       }
     },
     "/api/v1/plan": {
@@ -2703,15 +4952,599 @@
             }
           },
           "400": {
-            "description": "No brief"
+            "description": "No brief",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "502": {
-            "description": "The AI service failed or answered without a title and a search"
+            "description": "The AI service failed or answered without a title and a search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "No AI service is set up on Siansa Beats"
+            "description": "No AI service is set up on Siansa Beats",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ]
+      }
+    },
+    "/api/v1/songs/families": {
+      "get": {
+        "summary": "How CLAP hears up to 20 songs' genre families, and the styles it would leave (0.38): a look, nothing is kept. Not asked by the app",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "description": "Song ids, comma separated",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The look",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer",
+                      "description": "The layout's version: 1"
+                    },
+                    "songs": {
+                      "type": "object",
+                      "description": "By the song id asked",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "error": {
+                            "type": "string",
+                            "description": "Why there's nothing for it"
+                          },
+                          "song": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "artist": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "album": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            }
+                          },
+                          "families": {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          "styles": {
+                            "type": "array",
+                            "items": {
+                              "type": "array"
+                            }
+                          },
+                          "gated": {
+                            "type": "array",
+                            "items": {
+                              "type": "array"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "503": {
+            "description": "The model for it isn't here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
+      }
+    },
+    "/api/v1/songs/styles/again": {
+      "get": {
+        "summary": "Hears up to 10 songs' styles again, on the GPU and the CPU, to compare them (0.37.1). Slow: each is downloaded. Not asked by the app",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "description": "Song ids, comma separated",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was heard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "type": "integer",
+                      "description": "The layout's version: 1"
+                    },
+                    "device": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "checked": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": true,
+                      "description": "The check of the GPU's scores against the CPU's"
+                    },
+                    "songs": {
+                      "type": "object",
+                      "description": "By the song id asked",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "error": {
+                            "type": "string",
+                            "description": "Why it wasn't heard"
+                          },
+                          "gpu": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "array"
+                            }
+                          },
+                          "cpu": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "array"
+                            }
+                          },
+                          "song": {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          "from": {
+                            "type": "array"
+                          },
+                          "file": {
+                            "type": "object",
+                            "properties": {
+                              "bytes": {
+                                "type": "integer"
+                              },
+                              "seconds": {
+                                "type": "number"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Refused"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          }
+        }
+      }
+    },
+    "/api/mixes/cover/{key}": {
+      "get": {
+        "summary": "A mix's cover, drawn here (0.85). A mix says its address as cover",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "The mix's key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "description": "The listener",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Pixels a side: 96, 300 (the default) or 640",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "0: without the mix's name on it (0.86.1)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "colour",
+            "in": "query",
+            "description": "glow, none, rrggbb or rrggbb-rrggbb (1.4)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tiny",
+            "in": "query",
+            "description": "1: for a picture shown small (1.4)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Only tells one look from the next",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "404": {
+            "description": "No such mix kept"
+          }
+        }
+      }
+    },
+    "/api/tv/add": {
+      "post": {
+        "summary": "Adds a TV or phone from its code: a key of its own, sealed for it to take (0.96). By who is signed in on the page, or a phone's own key adding a TV (0.98)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "pk"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "The device's claim code"
+                  },
+                  "pk": {
+                    "type": "string",
+                    "description": "Its public key: an uncompressed P-256 point, base64url"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "tv",
+                      "phone"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "added": {
+                      "type": "string",
+                      "description": "The device's id here"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a device's code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoKey"
+          },
+          "403": {
+            "description": "Not from the home network, or not signed in to add a device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Added already: it takes its key in a few seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tv/claim": {
+      "get": {
+        "summary": "The device takes its key (0.96). Open: it has no key yet; the answer is sealed to its public key",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "description": "Its claim code",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sealed key, or waiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "waiting": {
+                      "type": "boolean",
+                      "description": "true: not added yet, ask again"
+                    },
+                    "epk": {
+                      "type": "string",
+                      "description": "The key it's sealed with"
+                    },
+                    "sealed": {
+                      "type": "string",
+                      "description": "{id, key, name}, encrypted: ECDH P-256, HKDF-SHA256, AES-GCM"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the home network",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tv/claimed": {
+      "post": {
+        "summary": "The device says it has its key, with that key as Bearer (0.97); until then it's taken away after ten minutes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Known",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "claimed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the home network",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No key of this device's is waiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Sent more than 1 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device": []
+          }
+        ]
       }
     }
   },
@@ -2726,6 +5559,11 @@
         "type": "http",
         "scheme": "basic",
         "description": "User siansa, password BEATS_PASSWORD"
+      },
+      "device": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The key the device was just given by /api/tv/claim, nothing else"
       }
     },
     "schemas": {
@@ -2735,7 +5573,11 @@
           "error": {
             "type": "string"
           }
-        }
+        },
+        "required": [
+          "error"
+        ],
+        "description": "Why a request was refused, in plain words"
       },
       "Health": {
         "type": "object",
@@ -2805,6 +5647,19 @@
               },
               "set_up": {
                 "type": "boolean"
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Its id: what ?server= takes"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
@@ -2827,9 +5682,430 @@
           },
           "features": {
             "type": "object",
-            "description": "beat_grids, loudness, keys, genres, genre_about, bad_blends, similar; more may come",
+            "description": "What it can do, by name; more may come, so an app leaves one it doesn't know. An app offers a thing only when its feature says so",
             "additionalProperties": {
               "$ref": "#/components/schemas/Feature"
+            },
+            "properties": {
+              "beat_grids": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "description": "The beat model"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "Beats and bars (/api/v1/profiles)"
+              },
+              "loudness": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "waiting": {
+                        "type": "integer",
+                        "description": "Songs still to be measured"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "description": "The measure's version"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "Loudness and fades (/api/v1/profiles)"
+              },
+              "keys": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "Each song's key (/api/v1/profiles)"
+              },
+              "genres": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "styles": {
+                        "type": "integer",
+                        "description": "Genres with songs in them"
+                      },
+                      "per_song": {
+                        "type": "boolean",
+                        "description": "/api/v1/songs/genres (0.32)"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "Genres by sound (/api/v1/genres, /api/v1/genre)"
+              },
+              "genre_about": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/genre/about"
+              },
+              "bad_blends": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/bad-blends"
+              },
+              "similar": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/similar/albums and /artists"
+              },
+              "sound": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "of": {
+                        "type": "integer",
+                        "description": "Songs in all"
+                      },
+                      "answers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "What it answers, by AudioMuse-AI's path for it"
+                      },
+                      "prefix": {
+                        "type": "string",
+                        "description": "Where apps from before 0.44 ask"
+                      },
+                      "paths": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Where each answer is asked for (0.44): AudioMuse-AI's path to the one here, /api/similar_tracks to /api/v1/sound/similar"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "What songs sound like (0.25)"
+              },
+              "traits": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "Voice, moods and danceable of each song (0.51), in /api/v1/sound/songs"
+              },
+              "words": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "steering": {
+                        "type": "boolean",
+                        "description": "Whether it can be steered by concepts"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "The search by words, /api/v1/sound/search (0.26)"
+              },
+              "servers": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kinds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "Several music servers (0.23)"
+              },
+              "mixes": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "listeners": {
+                        "type": "integer"
+                      },
+                      "ai_names": {
+                        "type": "boolean",
+                        "description": "An AI names them"
+                      },
+                      "ahead": {
+                        "type": "boolean"
+                      },
+                      "keep_days": {
+                        "type": "integer"
+                      },
+                      "about": {
+                        "type": "boolean"
+                      },
+                      "settings": {
+                        "type": "boolean",
+                        "description": "/api/v1/mixes/settings"
+                      },
+                      "covers": {
+                        "type": "boolean"
+                      },
+                      "pick": {
+                        "type": "boolean",
+                        "description": "/api/v1/mixes/pick with a query (1.8)"
+                      },
+                      "today": {
+                        "type": "boolean",
+                        "description": "/api/v1/mixes/pick without one: Today's mix (1.8)"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/mixes (0.53)"
+              },
+              "portal": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "ranges": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/portal (1.3)"
+              },
+              "on_this_day": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "covers": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/on-this-day (1.5)"
+              },
+              "plans": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/plan (0.57)"
+              },
+              "discover": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "previews": {
+                        "type": "boolean"
+                      },
+                      "hide": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/discover (0.91)"
+              },
+              "backups": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "keep": {
+                        "type": "integer",
+                        "description": "Backups kept of each device"
+                      },
+                      "most": {
+                        "type": "integer",
+                        "description": "Bytes of the biggest one taken"
+                      },
+                      "form": {
+                        "type": "integer",
+                        "description": "The locked file's form"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/backups (0.102)"
+              },
+              "meet": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/meet (0.78)"
+              },
+              "blend_picks": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/blend-pick (0.76)"
+              },
+              "scrobbling": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Feature"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "listens": {
+                        "type": "integer",
+                        "description": "Listens kept here"
+                      },
+                      "most_at_once": {
+                        "type": "integer"
+                      },
+                      "totals": {
+                        "type": "boolean",
+                        "description": "/api/v1/listens/totals (0.33)"
+                      },
+                      "since": {
+                        "type": "boolean",
+                        "description": "/api/v1/listens/since (1.4.6)"
+                      },
+                      "skips": {
+                        "type": "boolean",
+                        "description": "/api/v1/skips (0.64)"
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                ],
+                "description": "/api/v1/listens (0.29)"
+              }
             }
           },
           "limits": {
@@ -2839,7 +6115,15 @@
                 "type": "integer"
               },
               "genre_songs": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Songs of one genre at a time; null: all of them"
+              },
+              "genre_ids": {
+                "type": "integer",
+                "description": "Songs asked for at once at /api/v1/songs/genres"
               }
             }
           },
@@ -2885,7 +6169,7 @@
           },
           "key": {
             "type": "string",
-            "description": "C, C#, D … B"
+            "description": "C, C#, D \u2026 B"
           },
           "scale": {
             "type": "string",
@@ -2940,12 +6224,17 @@
           },
           "intro_scale": {
             "type": "string",
-            "enum": ["major", "minor"],
+            "enum": [
+              "major",
+              "minor"
+            ],
             "description": "Scale of this end (0.74) (intro)"
           },
           "intro_sound": {
             "type": "array",
-            "items": {"type": "number"},
+            "items": {
+              "type": "number"
+            },
             "description": "Spectral shape of this end: 24 mel bands in dB about their mean, less the library's typical end (0.74) (intro)"
           },
           "outro_bpm": {
@@ -2994,12 +6283,17 @@
           },
           "outro_scale": {
             "type": "string",
-            "enum": ["major", "minor"],
+            "enum": [
+              "major",
+              "minor"
+            ],
             "description": "Scale of this end (0.74) (outro)"
           },
           "outro_sound": {
             "type": "array",
-            "items": {"type": "number"},
+            "items": {
+              "type": "number"
+            },
             "description": "Spectral shape of this end: 24 mel bands in dB about their mean, less the library's typical end (0.74) (outro)"
           },
           "beats_until_ms": {
@@ -3008,15 +6302,48 @@
           },
           "vocals": {
             "type": "string",
-            "enum": ["separated", "none"],
+            "enum": [
+              "separated",
+              "none"
+            ],
             "description": "Where the vocals are (0.60): separated (the fields below are known; a missing intro_vocal_ms or outro_vocal_ms means that end has none), or none (instrumental, by the voice model, not separated). Missing while not known."
           },
-          "intro_vocal_ms": {"type": "number", "description": "Where the first vocals start, on a bar line (ms)"},
-          "outro_vocal_ms": {"type": "number", "description": "Where the last vocals end, on a bar line (ms)"},
-          "intro_vocal_free_bars": {"type": "integer", "description": "Bars from the intro lock to the first vocals (with none in the intro, the bars heard)"},
-          "outro_vocal_free_bars": {"type": "integer", "description": "Bars from the last vocals to the outro lock (with none in the outro, the bars heard)"},
-          "vocal_sections_ms": {"type": "array", "description": "Every sung stretch heard: [from, to] ms on bar lines", "items": {"type": "array", "items": {"type": "number"}}},
-          "vocal_heard_ms": {"type": "array", "description": "The stretches that were separated: [from, to] ms", "items": {"type": "array", "items": {"type": "number"}}},
+          "intro_vocal_ms": {
+            "type": "number",
+            "description": "Where the first vocals start, on a bar line (ms)"
+          },
+          "outro_vocal_ms": {
+            "type": "number",
+            "description": "Where the last vocals end, on a bar line (ms)"
+          },
+          "intro_vocal_free_bars": {
+            "type": "integer",
+            "description": "Bars from the intro lock to the first vocals (with none in the intro, the bars heard)"
+          },
+          "outro_vocal_free_bars": {
+            "type": "integer",
+            "description": "Bars from the last vocals to the outro lock (with none in the outro, the bars heard)"
+          },
+          "vocal_sections_ms": {
+            "type": "array",
+            "description": "Every sung stretch heard: [from, to] ms on bar lines",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "vocal_heard_ms": {
+            "type": "array",
+            "description": "The stretches that were separated: [from, to] ms",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
           "mix_track": {
             "type": "boolean",
             "description": "Part of a continuous mix"
@@ -3037,6 +6364,40 @@
             "type": "string",
             "const": "siansa_beats",
             "description": "Present when the beat grid fields are there"
+          },
+          "bar_sure": {
+            "type": "boolean",
+            "description": "Whether the bars are known: with false no bar or phrase is sent, only beats"
+          },
+          "drops_db": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "How much louder the bass is after each of drops_ms (dB; 0.49)"
+          },
+          "breakdowns_db": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "How much quieter after each of breakdowns_ms (dB; 0.49)"
+          },
+          "intro_grid_shift_ms": {
+            "type": "number",
+            "description": "How far this end's grid was moved after the app's grid reports (0.80) (intro)"
+          },
+          "intro_grid_trusted": {
+            "type": "boolean",
+            "description": "false: still off after a fix, so it isn't beat-matched here (0.80) (intro)"
+          },
+          "outro_grid_shift_ms": {
+            "type": "number",
+            "description": "How far this end's grid was moved after the app's grid reports (0.80) (outro)"
+          },
+          "outro_grid_trusted": {
+            "type": "boolean",
+            "description": "false: still off after a fix, so it isn't beat-matched here (0.80) (outro)"
           }
         }
       },
@@ -3087,6 +6448,14 @@
               "type": "integer"
             },
             "description": "Its songs in each Navidrome library, by the library's id: leave out a genre whose songs are all in libraries the app hides"
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "sound",
+              "tags"
+            ],
+            "description": "tags: a tag the sound can't hear, such as Christian (0.103)"
           }
         }
       },
@@ -3095,12 +6464,111 @@
         "properties": {
           "styles": {
             "type": "object",
-            "description": "The style model's state"
+            "description": "The style model's state",
+            "properties": {
+              "available": {
+                "type": "boolean",
+                "description": "Whether this image has the style model"
+              },
+              "loaded": {
+                "type": "boolean"
+              },
+              "device": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "precision": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "problem": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "checked": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": true,
+                "description": "The check of the GPU's scores against the CPU's"
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done": {
+                "type": "integer",
+                "description": "Songs heard"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "agreement": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": true,
+                "description": "How often the sound agrees with the tags: {songs, style, family}"
+              },
+              "current": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": true,
+                "description": "The song being heard now"
+              },
+              "switch": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": true,
+                "description": "A change of style model under way"
+              }
+            }
           },
           "genres": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Genre"
+            }
+          },
+          "rules": {
+            "type": "object",
+            "description": "How songs get their genres (0.103): the score a song's best style needs, its others and a tagged one, and whether tags count",
+            "properties": {
+              "top": {
+                "type": "number"
+              },
+              "other": {
+                "type": "number"
+              },
+              "tag": {
+                "type": "number"
+              },
+              "tags": {
+                "type": "boolean"
+              }
             }
           }
         }
@@ -3130,7 +6598,30 @@
             }
           },
           "why": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why there are none; null with songs"
+          },
+          "weights": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "How much each of ids sounds like it, in their order (0.36)"
+          },
+          "songs": {
+            "type": "integer",
+            "description": "How many songs there are; ids is a random limit of them when there are more"
+          },
+          "sure": {
+            "type": "integer",
+            "description": "How many of ids are sure"
+          },
+          "by": {
+            "type": "string",
+            "description": "What it goes by: \"tags and sound\" or \"sound\""
           }
         }
       },
@@ -3154,6 +6645,10 @@
               },
               "source": {
                 "type": "string"
+              },
+              "at": {
+                "type": "number",
+                "description": "When it was fetched, seconds since 1970"
               }
             }
           },
@@ -3191,7 +6686,9 @@
             "maxLength": 80
           },
           "details": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Numbers about the blend, as the app has them: kept as they are"
           }
         }
       },
@@ -3222,6 +6719,33 @@
                 }
               }
             }
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The layout's version: 1"
+          },
+          "name": {
+            "type": "string",
+            "description": "The album or artist asked about"
+          },
+          "artist": {
+            "type": "string",
+            "description": "The album's artist (albums)"
+          },
+          "track_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The song asked by (albums)"
+          },
+          "artist_asked": {
+            "type": "string",
+            "description": "The same as name (artists)"
+          },
+          "note": {
+            "type": "string",
+            "description": "Why the list is empty: the sound asked about isn't known here yet"
           }
         }
       },
@@ -3727,7 +7251,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "now-1…, daily-1…, repeat, rediscover, new: the same all day"
+            "description": "now-1\u2026, daily-1\u2026, repeat, rediscover, new: the same all day"
           },
           "name": {
             "type": "string",
@@ -3755,13 +7279,17 @@
             }
           },
           "energy": {
-            "type": "number",
-            "nullable": true,
+            "type": [
+              "number",
+              "null"
+            ],
             "description": "0 (the library's calmest) to 1; null when unknown"
           },
           "mood": {
-            "type": "number",
-            "nullable": true,
+            "type": [
+              "number",
+              "null"
+            ],
             "description": "Valence: 0 (the library's darkest) to 1; null when unknown"
           },
           "own": {
@@ -3820,8 +7348,10 @@
             "type": "integer"
           },
           "tz": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "part": {
             "type": "string",
@@ -3846,7 +7376,7 @@
           },
           "hours": {
             "type": "string",
-            "description": "\"05:00–09:00\""
+            "description": "\"05:00\u201309:00\""
           },
           "basis": {
             "type": "string",
@@ -3870,8 +7400,10 @@
             "type": "integer"
           },
           "daylight": {
-            "type": "object",
-            "nullable": true,
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "Where the sun is; null when the place isn't known (no lat and lon, and a time zone without a city)",
             "properties": {
               "light": {
@@ -3886,12 +7418,16 @@
                 "type": "number"
               },
               "sunrise": {
-                "type": "string",
-                "nullable": true
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "sunset": {
-                "type": "string",
-                "nullable": true
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "said": {
                 "type": "string"
@@ -3929,6 +7465,170 @@
           "keep_days": {
             "type": "integer",
             "description": "How many days a mix given out is kept (0.55), set on Siansa Beats' page"
+          },
+          "made_for": {
+            "type": "integer",
+            "description": "The time the mixes are for: at, or when the listener's part of the day began"
+          },
+          "naming": {
+            "type": "boolean",
+            "description": "The AI is still naming some: ask again shortly for the names"
+          }
+        }
+      },
+      "SoundSong": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The named server's id for the song"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string",
+            "description": "The artist"
+          },
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "distance": {
+            "type": "number",
+            "description": "How unlike what was asked about; 0 the same"
+          }
+        }
+      },
+      "SongSound": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id it was asked by"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "album_artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tempo": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Beats a minute, by Beat This!; null for a song not analysed yet"
+          },
+          "tempo_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mood_vector": {
+            "type": [
+              "object",
+              "array",
+              "string",
+              "null"
+            ],
+            "description": "Its tags with their scores, as AudioMuse-AI gives them"
+          },
+          "other_features": {
+            "type": [
+              "object",
+              "array",
+              "string",
+              "null"
+            ],
+            "description": "AudioMuse-AI's feelings with their scores"
+          },
+          "energy": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "energy_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "beats, converted or audiomuse"
+          },
+          "arousal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "How energetic it feels: about 1 to 9 (0.35)"
+          },
+          "valence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "How bright it feels: about 1 to 9 (0.51)"
+          },
+          "traits": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Each 0 to 1 (0.51); their names are in the capabilities' traits"
+          },
+          "fp": {
+            "type": [
+              "string",
+              "number",
+              "integer",
+              "object",
+              "array",
+              "null"
+            ],
+            "description": "AudioMuse-AI's fingerprint of the song"
           }
         }
       }
@@ -3938,9 +7638,31 @@
         "name": "server",
         "in": "query",
         "required": false,
-        "description": "The music server meant: its id or name from the capabilities' servers. The default server without it. An unknown one answers 400.",
+        "description": "The music server meant: its id or name from the capabilities' servers. The default server without it. An unknown one answers 400 (for similar albums and artists: the default server). What isn't about one server's songs (Discover, the mix settings, the backups, a plan) takes it and does the same with any.",
         "schema": {
           "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Refused": {
+        "description": "Something was missing or wrong, or no such server",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NoKey": {
+        "description": "The password or API key is needed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
         }
       }
     }

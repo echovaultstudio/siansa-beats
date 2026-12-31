@@ -237,8 +237,9 @@ def get(handler, path, query, server=None):
     if path.startswith(AUDIOMUSE + "/"):  # as apps from before 0.44 ask
         return sound_get(handler, path[len(AUDIOMUSE):], arg, server)
     if path in ("/api/v1/similar/albums", "/api/v1/similar/artists"):
-        asked = {k: arg(k) for k in SIMILAR_ASKED if arg(k)}
-        if not asked.get("track_id") and not (path.endswith("artists") and asked.get("artist")):
+        by_name = path.endswith("artists")  # an album is asked by a song of it only
+        asked = {k: arg(k) for k in SIMILAR_ASKED if (by_name or k != "artist") and arg(k)}
+        if not asked.get("track_id") and not asked.get("artist"):
             return handler._error(HTTPStatus.BAD_REQUEST, "track_id needed (or artist, for artists)") or True
         kind = path.rsplit("/", 1)[1]
         own = similar_here(app, kind, asked, server)

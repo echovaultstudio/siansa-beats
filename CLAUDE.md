@@ -11,6 +11,10 @@ shared rules (branches). Three parts, each with its own tests and version:
   -s tests`. Version in `plugin.json` (newest first) and `siansa_analysis/web.py`'s `VERSION`, kept equal.
 - `navidrome-plugin/` (Go): `go test ./...` in that folder.
 
+What the app asks of Beats is described in `beats/beats/openapi.json`, and listed in `beats/README.md` ("The app's API")
+and in the app's `docs/api.md`. A new or changed call, parameter or field goes into them in the same piece of work: the
+tests hold every answer to the description (`beats/tests/api_check.py`) and fail on anything that isn't in it.
+
 Lint for all the Python: `ruff check .`
 
 The web pages (`beats/beats/static/`) follow the design set shared with the app, `docs/design-set.md` in
