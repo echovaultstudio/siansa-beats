@@ -441,7 +441,7 @@ class Mixes:
         # (listener, day, mix id, its songs) -> (when it's asked for again, how often it was, which AI was asked): the
         # AI gave it no name that could be used (#308)
         self._unnamed = {}
-        self._drawing = set()  # (listener, the mixes) whose covers are being drawn ahead
+        self._drawing = {}  # (listener, the mixes, the sizes) -> the covers last drawn ahead for them
         self._draw_lock = threading.Lock()  # one cover drawn at a time: twelve at once were each slower
         self._last_art = None  # (a mix's songs, a style) -> its pictures, for the same mix's next size
         self._by = None  # (the songs they're of, the library's albums, its artists): see _albums
@@ -667,15 +667,18 @@ class Mixes:
     def covers_ahead(self, user, answer, sizes=COVERS_AHEAD):
         """Draws the covers of ``answer``'s mixes in the background (0.90), in
         the sizes the page and the Siansa app ask for (``sizes``: each with its name on it or not, and its colour), so they're
-        there before anyone looks. Not while the AI is still naming them: a cover drawn then would be drawn again."""
+        there before anyone looks. Not while the AI is still naming them: a cover drawn then would be drawn again. Mixes made
+        again under the same keys (another light, other songs) have theirs drawn too (1.12.1): each cover's address says
+        which it is."""
         keys = tuple(m["key"] for shelf in answer["shelves"] for m in shelf["mixes"])
+        covers = tuple(m["cover"] for shelf in answer["shelves"] for m in shelf["mixes"])
         token = (user, keys, sizes)
         with self._lock:
-            if answer.get("naming") or not keys or not self.cover_dir or token in self._drawing:
+            if answer.get("naming") or not keys or not self.cover_dir or self._drawing.get(token) == covers:
                 return None
             if len(self._drawing) > 200:
                 self._drawing.clear()
-            self._drawing.add(token)
+            self._drawing[token] = covers
 
         def work():
             started, drawn = time.monotonic(), 0
@@ -690,7 +693,8 @@ class Mixes:
             except Exception:  # noqa: BLE001 - drawn when asked for, then
                 _log.exception("The mixes' covers weren't drawn ahead")
                 with self._lock:
-                    self._drawing.discard(token)
+                    if self._drawing.get(token) is covers:  # not what another set's drawing left there meanwhile
+                        del self._drawing[token]
         if self.background:
             thread = threading.Thread(target=work, name="mix-covers", daemon=True)
             thread.start()

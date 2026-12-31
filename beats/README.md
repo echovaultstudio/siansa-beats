@@ -343,6 +343,11 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
 
+**Fewer waits when the app is opened (1.12.1).** The libraries are read every six hours. Everything made from the songs was
+worked out again after each read, even one with nothing new, and the next look at the app waited for it. Now only a read that
+changed something does that. And when the mixes of now are made again, as when the light around you changes, their new covers
+are drawn ahead too, not only when the app asks for them.
+
 **Vocals for songs whose tempo drifts (1.12.0).** Where someone sings was only found for songs at one exact tempo from
 start to end. The app also blends songs whose tempo drifts slowly (a track off a mixed CD, a band that speeds up a
 little) and songs with a steady start or end alone, so two singers could be heard at once there. Those songs get their
