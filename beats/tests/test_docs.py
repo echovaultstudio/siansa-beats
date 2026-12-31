@@ -17,7 +17,8 @@ def read(path):
 def anchors(text):
     """A page's headings as GitHub names them in an address."""
     heads = re.findall(r"^#+ (.*)", re.sub(r"^```.*?^```", "", text, flags=re.S | re.M), re.M)
-    return {re.sub(r"[^\w\- ]", "", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", h).lower()).replace(" ", "-") for h in heads}
+    names = [re.sub(r"[^\w\- ]", "", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", h).lower()).replace(" ", "-") for h in heads]
+    return {n if (before := names[:i].count(n)) == 0 else f"{n}-{before}" for i, n in enumerate(names)}
 
 
 class Guides(unittest.TestCase):
@@ -42,6 +43,12 @@ class Guides(unittest.TestCase):
     def test_no_page_is_longer_than_a_forum_post(self):
         for path in self.here:
             self.assertLess(len(read(path)), LONGEST, f"{path}: split it")
+
+    def test_only_what_the_forum_copy_understands(self):
+        for path in self.here:
+            text = read(path)
+            self.assertNotRegex(text, r"(?m)^\s*(````|~~~)", f"{path}: a block of code is between lines of three backticks")
+            self.assertNotRegex(text, r"\]\([^)\s]+\s+[\"'(]", f"{path}: a link has no title of its own")
 
     def test_links_between_pages_lead_somewhere(self):
         for path in self.here + self.forum["not_published"] + ["README.md", "beats/README.md"]:
