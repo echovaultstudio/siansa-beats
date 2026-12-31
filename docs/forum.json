@@ -1,0 +1,46 @@
+{
+  "category": {
+    "slug": "siansa-beats-docs",
+    "name": "Siansa Beats Docs",
+    "description": "The guides to Siansa Beats, the companion that runs next to your music server.",
+    "color": "E8A55A",
+    "text_color": "1A1200"
+  },
+  "sections": [
+    {
+      "title": "Start here",
+      "pages": [
+        { "id": "beats", "repo": "siansa", "file": "docs/siansa-beats.md", "title": "What Siansa Beats does for Siansa", "short": "What it does" },
+        { "id": "beats-set-up", "file": "docs/set-up.md", "title": "Set up Siansa Beats", "short": "Set it up" },
+        { "id": "beats-graphics-card", "file": "docs/graphics-card.md", "title": "Siansa Beats on TrueNAS, or with a graphics card", "short": "TrueNAS, graphics" }
+      ]
+    },
+    {
+      "title": "Using it",
+      "pages": [
+        { "id": "beats-page", "file": "docs/page.md", "title": "The Siansa Beats page, part by part", "short": "The page, part by part" },
+        { "id": "beats-analysis", "file": "docs/analysis.md", "title": "What Siansa Beats finds in your songs", "short": "What it finds" },
+        { "id": "beats-servers", "file": "docs/servers.md", "title": "Several music servers and users with Siansa Beats", "short": "Servers and users" },
+        { "id": "beats-other-apps", "file": "docs/other-apps.md", "title": "Siansa Beats with other music apps", "short": "Other music apps" },
+        { "id": "beats-scrobbling", "file": "docs/scrobbling.md", "title": "Scrobbling from other apps to Siansa Beats", "short": "Scrobbling" }
+      ]
+    },
+    {
+      "title": "Looking after it",
+      "pages": [
+        { "id": "beats-settings", "file": "docs/settings.md", "title": "Siansa Beats' settings, passwords and keys", "short": "Settings and passwords" },
+        { "id": "beats-outside", "file": "docs/outside.md", "title": "Reaching Siansa Beats from outside your home", "short": "From outside your home" },
+        { "id": "beats-backups", "file": "docs/backups.md", "title": "Siansa Beats' backups and copies", "short": "Backups" }
+      ]
+    },
+    {
+      "title": "Add-ons and API",
+      "pages": [
+        { "id": "beats-audiomuse", "repo": "siansa", "file": "docs/audiomuse.md", "title": "AudioMuse-AI and the Siansa plugin", "short": "AudioMuse-AI" },
+        { "id": "beats-navidrome", "file": "navidrome-plugin/README.md", "title": "Siansa Beats' plugin for Navidrome", "short": "Navidrome plugin" },
+        { "id": "beats-api", "file": "docs/api.md", "title": "Siansa Beats' API", "short": "API" }
+      ]
+    }
+  ],
+  "not_published": ["docs/README.md"]
+}

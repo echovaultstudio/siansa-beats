@@ -17,6 +17,10 @@ tests hold every answer to the description (`beats/tests/api_check.py`) and fail
 
 Lint for all the Python: `ruff check .`
 
+The guides for users are in `docs/`, and the forum shows them (siansa.app/docs/beats, copied from `main`). A change a user
+would notice updates its guide in the same pull request; `docs/README.md` says how the pages are listed. A guide says how
+things are now, without version numbers.
+
 The web pages (`beats/beats/static/`) follow the design set shared with the app, `docs/design-set.md` in
 `echovaultstudio/siansa`: its corners, icon sizes, text styles, spacing and colour jobs, in the web values it gives.
 

@@ -20,38 +20,11 @@ what songs sound like: the [app's API](#the-apps-api-v1). It needs no other serv
 
 ## Set it up
 
-You need Docker on a machine that can reach your music server (Navidrome, Emby or Jellyfin), about 3 GB of disk
-for the image, and about 4 GB of memory free while it works. An NVIDIA GPU makes it many times faster; it isn't needed.
+One file on a Docker server, with nothing to fill in, then a **Get started** card on its page:
+[Set up Siansa Beats](../docs/set-up.md).
 
-1. **Start it.** One file, with nothing to fill in. The image is public, so no login is needed:
-
-   ```
-   mkdir -p ~/siansa-beats && cd ~/siansa-beats
-   curl -fsSLO https://raw.githubusercontent.com/echovaultstudio/siansa-beats/main/beats/docker-compose.yml
-   docker compose up -d
-   ```
-
-   With an NVIDIA GPU (and NVIDIA's container toolkit), get `docker-compose.gpu.yml` from the same place too and
-   start it with `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d`. On TrueNAS:
-   [below](#on-truenas-with-a-gpu).
-
-2. **Open http://\<the server\>:8090.** The Overview's **Get started** card walks through the rest, and ticks each
-   step as it's done:
-
-   - **Add your music server** (Settings › Servers): its address, user name and password, as you sign in to
-     Siansa. A Navidrome 0.65 or newer asks for an API key instead (made in Navidrome under your user's menu ›
-     Players & API keys, with Report Real Path switched on for it).
-   - **Choose what to analyse** (Libraries): switch on the libraries you want and press **Start analysis**. Try one
-     small library first: a song takes a few seconds on a GPU, much longer on a CPU. Compilations or audiobooks can
-     be left off.
-   - **Connect the Siansa app**: in the app, Settings › Services › Siansa Beats, with the address and key shown
-     under Settings › Connect apps.
-
-3. **Optional.** A password for the page and a key for the app (Settings › Access); the model, the CPU cores and the
-   log's detail in a `.env` next to the compose file ([Settings](#settings), `.env.example` lists them).
-
-To update later: `docker compose pull && docker compose up -d`. What's been analysed is kept. To watch it work:
-`docker compose logs -f`.
+All the guides are in [`docs/`](../docs/README.md), and read on the forum at [siansa.app/docs/beats](https://siansa.app/docs/beats).
+This file holds what changed in each version, how things are worked out, the tests and the credits.
 
 ### Good to know
 
@@ -833,42 +806,7 @@ than on the CPU.
 
 ## On TrueNAS with a GPU
 
-Beat This! runs much faster on an NVIDIA GPU. The **cuda** image (`ghcr.io/echovaultstudio/siansa-beats:cuda`) has
-the GPU build of PyTorch; with `BEATS_DEVICE=auto` (the default) it uses the GPU when the container is given one,
-and the CPU when it isn't. The page's first pill says which, with the GPU's name.
-
-1. **The NVIDIA driver on TrueNAS** (once): Apps › Configuration › Settings › tick **Install NVIDIA Drivers**,
-   Save. `nvidia-smi` in System › Shell should then list the card. (Driver 525 or newer; TrueNAS's is.)
-2. **Know your libraries**, as in step 1 above.
-3. **Install it:** Apps › Discover Apps › ⋮ › **Install via YAML**. Name it `siansa-beats`, paste
-   [`truenas.yml`](truenas.yml) (or [raw](https://raw.githubusercontent.com/echovaultstudio/siansa-beats/main/beats/truenas.yml)), fill in the values marked `<…>` (Navidrome's address, user and password),
-   and Save.
-4. Open **http://\<TrueNAS\>:8090**. After the first song, the pill says **Model final0 · GPU** and the card's name.
-   If it says CPU and a warning appears at the top, the container didn't get the GPU: check step 1, and that
-   `deploy: … driver: nvidia` is in the YAML.
-
-**Its icon on TrueNAS (optional).** An app installed from YAML shows TrueNAS's own icon, and the YAML has no place
-for one: TrueNAS keeps it in a file of its own. To give Siansa Beats its icon:
-
-1. System › Shell, then `sudo -i`.
-2. `vim /mnt/.ix-apps/app_configs/siansa-beats/metadata.yaml` (the folder is the name you gave the app).
-3. Press `i`, and under `host_mounts: []`, in line with it (two spaces in), add:
-   `icon: https://siansa.app/beats-icon.svg`
-4. Press `Esc`, type `:wq`, Enter.
-5. In Apps, open Siansa Beats' **Edit**, and **Save** without changing anything: the icon shows from then on.
-
-TrueNAS writes that file again when the app is edited or updated; if the icon goes, add the line again.
-
-On another Docker server with an NVIDIA GPU and NVIDIA's container toolkit:
-`docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d`.
-
-- `BEATS_DEVICE`: `auto` (the default), `cpu`, `cuda`, or `cuda:1` for the second GPU.
-- `BEATS_FLOAT16=1`: half precision on the GPU. Faster and lighter on memory, but its readings can differ slightly
-  from the full precision the model was tested in; compare a few songs before keeping it on.
-- The song is decoded on the CPU either way (ffmpeg); only the model runs on the GPU. The GPU's memory is handed
-  back after each song.
-- GitHub's runners have no GPU, so the cuda image is tested there on the CPU. Its first run on a GPU is on your
-  TrueNAS: the Activity list says where the model loaded and how long each song took.
+[On TrueNAS, or with a graphics card](../docs/graphics-card.md).
 
 ## Use it
 
@@ -893,122 +831,15 @@ The old addresses still open the same thing (`#setup`, `#log`, `#blends`, `#keys
 
 ### Several music servers, and several users of one
 
-Siansa Beats reads **Navidrome, Emby and Jellyfin**, as many as you have (0.23.0). Add each under
-**Settings › Servers**: its kind, a name, its address, a user name and password, or for a Navidrome that offers them
-(0.65 and newer) an API key in their place (0.100). **Edit** changes one (its name, or with its password or key its
-address, user or sign-in). It's only kept once it answers and takes the login (**Test** asks
-without adding, and says why when it can't). Then tick its libraries under **Libraries**: they're read in the
-background, and the page shows which library is being read and how far.
-
-- The address can be pasted as the browser shows it (`http://nas:8096/web/index.html#!/home`): it's cut back to the
-  server's own, and an Emby that answers under `/emby` only is found there.
-- An Emby or Jellyfin user without a password: leave the password empty.
-- When a test fails, the page and the log say why: nothing at that port, not that kind of server (Jellyfin chosen
-  for an Emby), an untrusted certificate, or the user name or password refused.
-
-- **A listener's mixes and sound are made from their own server (1.5.4).** With two servers (a main login and a kids'
-  one), a listener's mixes, Portal, On this day and listening numbers are found among the songs of the server whose
-  login has their name, whatever its capitals; when no login has it, of the server that has the most of the songs they
-  played. The page does so whichever server it shows; an app that names a server gets that one, and one that names
-  none gets the listener's own, where it got the default server's before: a kids' listener then got mixes of the main
-  library's songs, and an empty Portal on the page.
-- **A song two servers have is analysed once.** When a server's library is read, each song is looked for among the
-  songs already here: by its file (the same path, or paths that end alike, as each server has the music folder under
-  its own path: `/music/Artist/Album/01 Song.flac` and `/mnt/media/music/Artist/Album/01 Song.flac`), then by its tags
-  (title, artists and album), then by title and album when the lengths agree. Lengths more than 3 seconds apart never
-  match. A song that can't be placed for sure is analysed as a new one: never guessed. Activity says how many were
-  found and by what ("4,012 already analysed from another server (4,012 by their file)"). So pointing Emby or Jellyfin
-  at the folder Navidrome has costs a read of the library, not days of analysis.
-- **Navidrome's real paths** come from its own API (the one its web page uses), with the same user and password: the
-  path in the Subsonic API is made up from the tags unless the player is set to report real paths. Signed in with an
-  API key (0.100), that API isn't open to Siansa Beats, so the key's player is the one to set: **Report Real Path** on. A read asks for the
-  paths of the songs that have none kept, and for every song's once a week (0.46; asking for all of them at every
-  read took most of a read on a big library).
-- **Another user of the same server** is added the same way (same kind and address, another user name): it sees the
-  libraries that user may, and its songs are the first user's by their ids.
-- **The menu's Music server switch** (shown once there are two) picks whose songs the pages show: the overview's
-  numbers, the libraries, the table, the genres and the loudness are that server's alone.
-- **The default server** is read first and is the one the Siansa app is answered for when it doesn't name one (an app
-  from before 0.23). **Make default** changes it.
-- **Removing a server** forgets the songs only it had; songs another server has too stay, analysed.
-- No password is kept as it's typed (see "Secrets" below), and none is ever shown, logged or put in the debug
-  report. Emby's and Jellyfin's token is sent in a header, never in an address. Nothing is ever written to a server.
-- What songs sound like (below) is answered for each server in its own ids.
-- **Similar albums and artists are found among that server's own music** (0.44.1): a Kids login beside the main one
-  gets the Kids library's albums, not the main one's. The Siansa app names the login the songs belong to.
-- **Listening** says, beside a listener's name, which music server's login it is (or where its listens came from),
-  so two listeners of one name can be told apart.
+[Several music servers and users](../docs/servers.md).
 
 ### Other apps: Siansa Beats as an OpenSubsonic server
 
-Any app that plays from an OpenSubsonic server can use Siansa Beats (0.70). In the app, give **Siansa Beats' address**
-as the server (`http://<the server>:8090`) and sign in with the **user name and password of your music server**.
-Settings › Connect apps shows the address.
-
-| The app asks for | Answered by |
-|---|---|
-| Browsing, search, playing, covers, playlists, favourites, ratings, `getUser`, everything else | Your music server: each call is passed on as it came and its answer comes back untouched |
-| `getOpenSubsonicExtensions` | The server's list, with `sonicSimilarity` added once songs have their sound here |
-| `getSonicSimilarTracks`, `findSonicPath` | Siansa Beats: songs that sound like one (with how alike, 1 the same song), and a path of songs from one to another |
-| `getSimilarSongs`, `getSimilarSongs2` for a song | Siansa Beats: the song's radio by its sound. For an album or an artist, or a song not heard yet: the server's own answer |
-| `getPlaylists`, `getPlaylist` | The server's playlists, and your mixes of now as playlists (they change with the time of day, and can't be edited: copy a mix's songs to a playlist of your own to keep them) |
-| `scrobble` | Passed on, and kept as a listen here, so your mixes and Listening learn from any app |
-
-- **Your music server checks the login on every call.** Siansa Beats keeps no password for this and adds no user of
-  its own: whoever can sign in to the music server can sign in here, with what that user may do there. The page's
-  password and the app's key are for the page and the Siansa app, and aren't asked for on this side.
-- **The music server must speak OpenSubsonic itself** (Navidrome and the like). Emby and Jellyfin aren't answered
-  this way yet.
-- **Several music servers:** the address alone is the default server; another is
-  `http://<the server>:8090/server/<its name>`.
-- **Mixes** are made for someone with listens here: from the Siansa app, from an export, or from an app signed in
-  this way. A new listener has none until a few songs were played.
-- Song entries are the server's own, asked with your login, so favourites, ratings and play counts are yours.
-- JSON, JSONP and XML, as the app asks; parameters in the address or in a form (`formPost`).
-- Listens from the Siansa app aren't counted twice: it tells Siansa Beats what it played itself.
-- To switch this side off: `BEATS_OPENSUBSONIC=off` ([Settings](#settings)).
+[Siansa Beats with other music apps](../docs/other-apps.md).
 
 ### Scrobbling from other apps (ListenBrainz)
 
-Siansa Beats takes listens the way a ListenBrainz server does (1.1, issue #274), so a player or tool that can send
-to ListenBrainz, and lets you change its address, can send to Siansa Beats instead. The address:
-
-    http://<the server>:8090/apis/listenbrainz/1/
-
-Some tools add the `1/` themselves and want the address without it: the table says which.
-
-**A token for each listener.** On the page, **Listening › Settings › Other apps**: type whose listens they are (the
-name the Siansa app scrobbles as, your music server's user name) and **Make a token**. The token is shown once:
-paste it into the tool. It says whose listens they are, so each person in the house keeps their own history; make one
-per tool, so one can be removed on its own. Only its hash is kept, and it opens nothing else (not the page, not the
-app's side).
-
-| Tool | Where to set it |
-|---|---|
-| **Navidrome** | `ND_LISTENBRAINZ_BASEURL=http://<the server>:8090/apis/listenbrainz/1/` in its settings, and restart it; then in Navidrome, your user's **Personal › ListenBrainz**, paste the token. Every app that plays from Navidrome then counts. |
-| **Jellyfin** | The **ListenBrainz** add-on (from its catalogue), in a version that lets you change the server's address: set it to the address above without the `1/` and give each user their token. |
-| **Pano Scrobbler** (Android) | Settings › Accounts › add **ListenBrainz (custom)**: the address above without the `1/`, and the token. It sees what any app on the phone plays: **Spotify**, **Apple Music**, YouTube Music, and the rest. |
-| **Web Scrobbler** (browser) | Its settings › Accounts › **Custom ListenBrainz**: the address above with `submit-listens` on the end, and the token. Music played in the browser counts. |
-| **multi-scrobbler** | A `listenbrainz` client with `url` set to the address and the token. |
-
-- **Songs that aren't in your library** (a Spotify song you don't own) are kept too: they count in Listening (top
-  artists, hours, Time Machine), but not in the mixes, which only pick songs you can play. A listen is linked to a
-  song in your library by artist and title.
-- **A play sent twice is kept once:** the same listener, artist and title within the song's length. So the Siansa app
-  and Pano Scrobbler on one phone don't count a song double; Pano Scrobbler can stay on for everything else.
-- **On to Last.fm and ListenBrainz:** listens that come this way are sent on to the listener's Last.fm and ListenBrainz
-  like the app's, when they're connected.
-- **What's playing now** (`playing_now`) shows in Listening while the song plays. It isn't a listen, so it isn't kept:
-  the song counts once the tool sends it as played. It leaves 10 seconds after the song's length; no tool says when a
-  song was stopped.
-- **In Navidrome, each user links their own account.** What a user plays is sent only with a token pasted while signed in
-  as that user.
-- At most 1,000 listens in one request. Ten wrong tokens from one address in a minute and it must wait.
-- Remove a token under **Other apps** and the tool using it can't send any more. To take away the listens that came
-  this way: **Remove listens…** › `scrobbler`.
-- How it differs from [signing in to Siansa Beats as an OpenSubsonic server](#other-apps-siansa-beats-as-an-opensubsonic-server):
-  that way an app plays through Siansa Beats and gets the mixes as playlists; this way only listens are sent, from
-  anything that plays, wherever the music comes from.
+[Scrobbling from other apps](../docs/scrobbling.md).
 
 ### What songs sound like
 
@@ -1446,215 +1277,35 @@ A new address in the page has to be taught to `demo/shim.js` and named in `ADDRE
 
 ## Help improve Siansa Beats
 
-**Settings › Maintenance › Help improve Siansa Beats** (1.6.0) is off unless you turn it on. While it's off, nothing
-about what goes wrong leaves your home. Turning it off again also forgets what hasn't been sent yet.
-
-While it's on, Siansa Beats tells its makers' own tracker, errors.siansa.app, about:
-
-- **errors in its code:** the kind of error, where in the code it happened and the log line without what was put in it.
-  The error's own words go along only when Python, its database or its maths libraries wrote them, with addresses and
-  file names taken out. The same error goes once a day
-- **blends marked as bad in the Siansa app:** how the blend was made and both songs' tempos, grids and timing, as numbers
-- **answers that keep being slow:** which one, without the ids in it, how often and how many seconds
-- **trouble:** it stopped twice while working on one song (most often too little memory; with the container's memory limit
-  and that song's length), or the model isn't on the GPU you asked for
-
-With each go the version of Siansa Beats and of Python, the system (such as Linux, x86_64), CPU or GPU, the kinds of music
-server (Navidrome, Emby, Jellyfin) and a random id, made when you turn it on and forgotten when you turn it off, so ten errors from
-one home can be told from one error in ten homes.
-
-It **never** sends a song, an artist, an album, a listener's name, your listening, a server's name or address, a password or
-key, or the log. The tracker keeps at most a shortened internet address (its last part set to 0). What was sent is deleted
-after 90 days.
-
-To see that it works, with it on: `docker exec siansa-beats python -m beats.tell` sends a test.
+[Help improve Siansa Beats: what is sent, and what never is](../docs/settings.md#help-improve-siansa-beats).
 
 ## Settings
 
-| Variable | Default | |
-|---|---|---|
-| `STYLE_THREADS` | `2` | The style model's CPU threads. |
-| `STYLE_PRECISION` | `auto` | The style model on a GPU: `auto` hears in half precision on a card with tensor cores (an RTX, or any card of compute capability 7 or more; about twice as quick) and in full precision on older cards; `fp16` or `fp32` insist. The first real song is checked against the CPU either way, and half precision that strays goes back to full precision by itself, then to the CPU. |
-| `LOG_LEVEL` | `info` | `debug`: every step of every song in the log, from the start. The page's **Debug details** switch (Settings › Maintenance) changes it while running and wins over this. |
-| `BEATS_MODEL` | `final0` | `small0` is smaller and faster, a little less exact. Both are in the image. |
-| `BEATS_DEVICE` | `auto` | `auto` (the GPU when the container has one), `cpu`, `cuda`, `cuda:N`. Needs the `cuda` image for a GPU. |
-| `BEATS_FLOAT16` | `0` | `1`: half precision on a GPU. |
-| `BEATS_THREADS` | `0` (all) | The model's CPU threads. |
-| `BEATS_MAX_MINUTES` | `0` (no limit) | The longest song that's analysed, in minutes: longer ones are left out. |
-| `BEATS_MEMORY` | `4g` | (`docker-compose.yml`) The most memory the container may hold. |
-| `BEATS_CPUS` | `4` | (docker-compose) The cores the container may use. |
-| `BEATS_OPENSUBSONIC` | `on` | `off`: Siansa Beats doesn't answer as an OpenSubsonic server ([Other apps](#other-apps-siansa-beats-as-an-opensubsonic-server)). |
-| `BEATS_DB_COPIES` | `3` | The daily copies of the database kept in the data folder's `db-copies` ([Copies of the database](#copies-of-the-database)). `0`: none are made. |
-| `BEATS_SECRET_KEY` | empty | The key the kept secrets are encrypted with, to keep it out of the data folder. Without it, a key file (`secret.key`) is made there. Changing it means entering the servers' passwords again. |
-| `BEATS_RESET_ACCESS` | empty | `yes`: takes the page's password and the app's key away at the start, when the password is forgotten. Take it off again afterwards. Simpler, and without a restart: `docker exec siansa-beats python -m beats.reset` (below). |
-
-The music servers, the page's password and the app's key are **not** settings of the container: they're
-set on the page, under Settings.
+[Settings of the container](../docs/settings.md#settings-of-the-container).
 
 ### Secrets
 
-No secret is kept as plain text, and none belongs in the YAML (0.24.0).
-
-| Secret | How it's kept |
-|---|---|
-| The page's password | **Hashed** (scrypt, salted). It can't be read back, only checked. |
-| The one key every app shared (before 0.97) | **Hashed** (SHA-256 of a random key). Listed under Setup › Access until you remove it; keys are now made one per app. |
-| A device's key | **Hashed** (SHA-256 of a random key, 0.96). A TV's or phone's is given once to it, encrypted to the public key in its code (0.97), and never shown; a key made on the page for an app is shown once. |
-| Emby's and Jellyfin's password | **Not kept.** It's used once to sign in; the sign-in token the server gives is kept, encrypted. If the server stops taking it (you signed its devices out), Edit the server and enter the password again. |
-| Navidrome's API key, or its password where it has no keys | **Encrypted.** It can't be hashed: Siansa Beats has to say it to Navidrome each time, and a hash can't be said in its place. Once a server is changed to a key, its password is no longer kept. |
-| A browser's sign-in | **Hashed** (SHA-256 of a random session token, 0.43). The token itself is only in the browser's cookie, which scripts can't read and other sites aren't sent; it lasts 30 days, and ends at Sign out, a changed password or a reset. |
-
-What's encrypted is locked with a key that isn't in the database: `BEATS_SECRET_KEY` from the container when you set
-one, else the file `secret.key` in the data folder, readable by Siansa Beats alone. A copy or backup of `beats.db`
-without the key gives nothing away. Someone who has the whole data folder, key file included, can decrypt them, so
-set `BEATS_SECRET_KEY` (in the container's settings, or a Docker secret) to keep the key apart from the data. If the
-key is lost, the servers show "enter its password again".
-
-**Coming from 0.23 or before:** `NAVIDROME_URL`, `NAVIDROME_USER`, `NAVIDROME_PASSWORD`, `BEATS_PASSWORD` and
-`BEATS_API_KEY` are taken over once at the first start of 0.24 (hashed or encrypted) and never read again.
-`AUDIOMUSE_URL` and `AUDIOMUSE_TOKEN` are read by nothing since 0.43. Setup says which are still in your YAML: delete
-those lines. Nothing is analysed
-again, and the app keeps its key.
-
-A key for the app needs the page to have a password (without one the page is open to your home network only, and the
-app needs no key there), and goes when the password is removed.
+[How secrets are kept](../docs/settings.md#how-secrets-are-kept).
 
 ### Reaching it from outside your home
 
-Siansa Beats is made for a home network. Its web server is Python's own: simple and fine at home, but not built to
-face the internet by itself, and it speaks plain HTTP, so the page's password and the apps' keys cross the network
-unencrypted. To reach it from elsewhere, use one of these, and don't open its port (8090) on the router:
-
-- **A VPN into your home** (WireGuard, Tailscale): nothing is open to the internet. With a VPN that gives you an
-  address of your home network (WireGuard set up that way), Siansa Beats sees you as at home. Tailscale's own
-  addresses (`100.64.0.0/10`) don't count as home: set a password, and add a TV or phone (its QR code or **Add this
-  phone**) while on the home network itself.
-- **A reverse proxy with HTTPS** in front of it (Caddy, Traefik, nginx): only the proxy is reachable from outside, and
-  it encrypts everything. Have it pass on `X-Forwarded-For`, so Siansa Beats can tell requests from the internet from
-  those at home, and set a password on the page first (Settings › Access).
-
-Either way, set a password: without one, the page and its API answer only your home network. The page's password
-doesn't cover these, which have rules of their own:
-
-- `/api/health` (the version, the beat model's name and whether it's loaded) answers anyone.
-- `/apis/listenbrainz/`, for other apps' listens, says what it is to anyone and takes listens with a listener's token.
-- The OpenSubsonic side (`/rest/`) asks for a login of your music server on every call.
+[Reaching it from outside your home](../docs/outside.md).
 
 ### Copies of the database
 
-Once a day Siansa Beats copies `beats.db` into `db-copies` in the data folder, as `beats-2026-12-21.db`. SQLite checks
-each copy before it's kept; a copy that fails its check is thrown away and the ones before stay. The newest three are
-kept (`BEATS_DB_COPIES` changes how many; `0` makes none), so allow room for that many times the database's size, and ideally one more: a new copy is written before the
-oldest goes. When the disk is too full for that, the oldest copies make way first (never the last one), before the new copy is
-written and checked: if that copy then fails, the one removed for it is gone, and the newer ones stay.
-Activity says when a copy was made, and why when one couldn't be (no room on the disk, say).
-
-The copies sit on the same disk as the database. They protect against a damaged database or a mistake, not against
-losing the disk: for that, back up the data folder (or just `db-copies`) somewhere else.
-
-To go back to a copy:
-
-1. Stop the container.
-2. In the data folder, put the copy in the database's place: copy `db-copies/beats-2026-12-21.db` over `beats.db`,
-   and delete `beats.db-wal` and `beats.db-shm` if they're there.
-3. Start the container. What happened after that copy was made (listens, new analyses) isn't in it.
+[Backups and copies](../docs/backups.md#copies-of-the-database).
 
 ### A forgotten password
 
-On the server, with the container running:
-
-    docker exec siansa-beats python -m beats.reset
-
-It takes the page's password and the app's key away at once, without a restart, and says what it took. The page is
-then open to your home network again (only to it): set a new password under Settings › Access and give the Siansa app its new key. Nothing else is
-changed (not the songs, not the listens, not the servers' logins). On TrueNAS, the app's Shell does the same with
-`python -m beats.reset`.
+[A forgotten password](../docs/settings.md#a-forgotten-password).
 
 ## The app's API (v1)
 
-What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/openapi.json`](beats/openapi.json)
-(`GET /api/v1/openapi.json`). Within v1, fields are only ever added, so an older app keeps working. The tests hold every
-answer to that description (`tests/api_check.py`): a call, a parameter or a field that isn't in it fails them.
-
-| | |
-|---|---|
-| `GET /api/v1/capabilities` | What this Siansa Beats can do now and how far it is: songs analysed, measured for loudness, the style model. |
-| `GET /api/v1/backups?user=` · `POST` · `DELETE ?id=` · `GET /api/v1/backups/file?user=&id=` | The apps' backups (0.102): a listener's list, one kept from the request's body (`?device=&kind=&name=&app=`), one let go, one handed back as it came. Only backups locked on the device are taken (they start with `SIANSA-BACKUP` and the form's number); the last 7 of each device are kept, 64 MB each at most. |
-| `GET /api/v1/profiles?ids=a,b` | Up to 500 songs: loudness (`ref_lufs`), fades (`start_ramp`, `end_ramp`), key and scale, and the beat grid at each end. Songs with nothing yet are `pending`. |
-| `GET /api/v1/genres` | Every genre with songs in it, by their tags and sound (0.103), most songs first; `by` is `tags` for a tag the model can't hear (Christian), and `rules` says how they're picked. |
-| `GET /api/v1/genre?name=&limit=` | The songs of a genre, by their tags and sound, the ones that sound most like it first: all of them (`songs` says how many), or a random `limit` of them. |
-| `POST /api/v1/listens` | Finished listens of a listener: `{"user", "listens": [{"id", "at", "artist", "title", "album", "album_artist", "duration"}]}` (at most 500; `at`: seconds since 1970). Answers `{"kept", "known", "skipped"}`; the same listen twice is kept once. `album_artist` (0.37) goes on to Last.fm, which finds a collaboration's or compilation's album, and its cover, by it. |
-| `POST /api/v1/listens/now` | What's playing now: `{"user", "artist", "title", "album", "album_artist", "duration"}`. |
-| `GET /api/v1/listens/top?user=&kind=&from=&to=&limit=` | A listener's most listened `songs` (with the server's id, when it has the song), `artists` or `albums` in a stretch of time. |
-| `GET /api/v1/listens/totals?user=&from=&to=&tz=` | That stretch in numbers (0.33): `listens`, `seconds`, `artists`, `songs`, `albums`, `new_artists` and `hours` (listens per hour of the day in `tz`). Siansa's Time machine and listening reports read a listener's history from this and `listens/top`. |
-| `GET /api/v1/listens/since?user=&after=&limit=` | A listener's listens one by one, for the copy an app keeps (1.4.6): `{"listens": [{"n", "at", "artist", "title", "album", "duration", "id"}], "next", "more", "taken_away"}`, in the order they were kept here, at most 5,000 at a time. Ask again with `after` = the last `next` while `more` is true, and later for what came since. `id` is the song's on the named server (`null` when it hasn't the song). When `taken_away` isn't what it was, listens were removed or joined to another name's: start the copy again from `after=0`. |
-| `GET /api/v1/on-this-day?user=&tz=&day=` | On this day (1.5): what the listener played a year ago today, this month last year, last month and last year, each a list as a mix is (`key`, `cover`), its songs with their `plays` and its artists (`people`). `day` (`2026-12-23`) is the date looked back from; today without it. |
-| `GET /api/v1/songs/genres?ids=a,b` | The genres each of up to 500 songs is in by its sound, its best first (0.32): `{"songs": {"<id>": [{"name", "genre", "style", "score"}]}}`. Siansa picks a vibe's sound dials from it: what that mix has to offer. |
-| `GET /api/v1/genre/about?name=` | A short description of a genre, from Wikipedia. Every genre's (the sound's and the songs' tags) is fetched in the background every 6 hours and kept; one not fetched yet waits up to 3 s and then answers `"pending": true`, to ask again shortly. |
-| `GET /api/v1/similar/albums?track_id=` | Albums that sound like that song's album, among the named server's own (`?server=`; `source`: `beats`). An empty list, with a `note`, while that song's sound isn't known here yet. |
-| `GET /api/v1/similar/artists?track_id=` or `?artist=` | Artists that sound like that one, the same way. |
-| `GET /api/v1/sound/similar?item_id=&n=` | Songs that sound like a song (`mood_similarity=true`: only in its mood; `mood=&centroid_index=`: around a mood centre). |
-| `GET /api/v1/sound/path?start_song_id=&end_song_id=&max_steps=` | A path of exactly `max_steps` songs from one song to the other (an end can be `start_mood` / `end_mood`). |
-| `POST /api/v1/sound/blend` | `{"items": [{"id", "op": "ADD" or "SUBTRACT", "type": "song"}], "n"}`: songs near the ones to blend, away from the ones to avoid. |
-| `GET /api/v1/sound/moods` | The mood centres, each with its tags. |
-| `POST /api/v1/sound/yours` | `{"n"}`: songs near what this server's user has played most (or near `ids`, when given). |
-| `POST /api/v1/sound/search` | `{"query", "limit", "steering": [{"term", "direction": "more" or "less", "weight"}]}`: the songs that sound like the description (0.26), each with its `similarity`; `steering_warnings` names terms that aren't concepts. |
-| `GET /api/v1/sound/concepts` | The concepts a search can be steered by, in their groups. |
-| `POST /api/v1/mixes/pick` | `{"user", "tz", "query", "steering", "size", "weather", "movement", "room", "exclude", "seed"}`: a mix for a sound in words (1.8), the songs nearest the words picked as the listener's mixes are (their Mix settings, plays and skips) and leaned by the moment; each song says `own`, and `why` says what the pick went by. 503 without the search by words. Without `query` it's Today's mix, whose sound is chosen here, with its `title`, `about` and `part`. |
-| `GET /api/v1/sound/songs?ids=` | Up to 500 songs' tempo (Beat This!'s, `tempo_source`: `beat_this`), key, moods, genres and energy, without the vectors. `energy_source` says where the energy is from (`beats`, `converted`: the same scale; `audiomuse`: kept from before 0.43, as it was). `arousal` (0.35) is how energetic the song is to a listener, the one to order songs by. |
-| `POST /api/v1/bad-blends` | A song change marked as bad in the app. |
-| `GET /api/v1/discover?user=&tz=` | A listener's Discover (0.91): `seeds`, `artists`, `releases` and `missing`, each with the `servers` its artists are on; `made` and `working`. Worked out once a night; the first ask starts it. |
-| `GET /api/v1/discover/preview?artist=` or `?album=` | Thirty seconds from Deezer (Deezer's ids): `{"title", "url"}`. |
-| `POST /api/v1/discover/hide` | `{"user", "name"}`: an artist that isn't for them, never suggested again. |
-| `GET /api/v1/mixes?user=&tz=&at=&lat=&lon=&part=&days=&size=&weather=&movement=&room=` | The shelves of mixes made for a listener from their own listening (0.53), for the app's Home. |
-| `GET /api/v1/mixes/kept?user=&key=` | The mixes given out lately (0.55), or the one with that `key`. |
-| `POST /api/v1/mixes/again` | `{"user", "tz"}`: a listener's mixes made again now, picked anew (0.60.4). |
-| `GET /api/v1/mixes/settings?user=` · `POST` | What goes into a listener's mixes (0.56), each setting described; `{"user", "settings": {name: value}}` changes the ones named. |
-| `GET /api/mixes/cover/{key}?user=&size=&name=&colour=&tiny=` | A mix's cover, drawn here (0.85). Each mix says its address as `cover`. |
-| `GET /api/v1/portal?user=&tz=&range=&at=&size=` | A stretch of a listener's listening as things to play (1.3). |
-| `POST /api/v1/skips` | `{"user", "skips": [{"id", "at", "heard"}]}`: songs left before they counted as a listen (0.64), for the mixes. |
-| `POST /api/v1/loves` | `{"user", "id", "artist", "title", "loved"}`: a heart given or taken back, passed on to Last.fm. |
-| `POST /api/v1/plan` | `{"brief"}`: a playlist's title, sound search, line and steering, by the AI set up here (0.57). |
-| `POST /api/v1/meet` | `{"from", "to"}`: how each song's end meets each one's start, by their fingerprints (0.78). |
-| `POST /api/v1/blend-pick` | `{"options", "facts"}`: which of the app's DJ blends that fit about as well, by the AI (0.76). |
-| `POST /api/v1/grid-reports` | `{"reports": [{"id", "partner", "end", "off_ms", "kicks", "beat_ms"}]}`: song ends heard off their beat grid (0.80). |
-| `POST /api/tv/add` · `GET /api/tv/claim?code=` · `POST /api/tv/claimed` | A TV or phone added from its code: its key made, taken by it, and confirmed (0.96). |
-| `GET /api/v1/songs/families?ids=` · `GET /api/v1/songs/styles/again?ids=` | Two looks at how a few songs' genres were heard. Not asked by the app. |
-| `GET /api/v1/openapi.json` | This API described. |
-
-With several music servers, every one of these takes `?server=`: the id (or name) of the server the app plays from,
-from the capabilities' `servers` (each with its `kind`, `url` and `user`, to tell which is the app's). Ids asked about
-(`profiles`, `bad-blends`) are understood from any server; ids answered (`genre`) are that server's own, and the counts
-(`capabilities`, `genres`) are of its songs. Without `server` the default one is meant.
-
-What songs sound like is asked under `/api/v1/sound/` (0.44). The capabilities' `sound` says what's answered and for
-how many songs, and its `paths` where each answer is. Apps from before 0.44 ask the same things under
-`/api/v1/audiomuse/`, the older name of the same paths; they're answered the same and stay until no released app
-asks there.
-
-Songs analysed before 0.20 get their loudness, fades and key while the queue is empty: each is downloaded once more
-and measured here. New songs are measured on the way.
+[The app's API](../docs/api.md#the-apps-api-v1).
 
 ## The page's API
 
-`POST /api/analyse-again` with `{"what": "beats" | "loudness" | "sound" | "genres" | "vocals"}` does one kind of
-analysis again for every song, or for those of `"library"` (its id) or, with `"only_failed": true`, those it failed for (1.11; `"all"`
-does everything but the vocals, or whatever failed) (0.45; on the page under **Start over** since 0.46, in Settings › Maintenance since 0.83; vocals since 0.60.2):
-beats are queued; loudness, key, genres, the sound and the vocals are worked out again while what's known stays in
-use (0.46: the sound was forgotten first before). A paused service starts again. `POST /api/songs/<id>/analyse` does it for one
-song, before the others waiting for the same: `"what"` is `beats`, `loudness`, `genres`, `sound` or `vocals`; leave it out for everything but the vocals.
-
-`POST /api/vocals` with `{"on": bool}` (0.61) switches finding vocals on or off (409 without the model); with
-`{"only_sung": bool}` it sets Only songs with vocals; with `{"alone": true}` (0.60.2) the rest of
-the analysis pauses and the vocals are found now, until every song's are (409 in an image without the model);
-`{"alone": false}`, `/api/pause` and `/api/resume` end it (409 too while finding vocals is off). Its answer, like `GET /api/vocals`, has `on`, `chosen` (switched on or
-off yet), `alone`, `vocal_seconds` and `analysis_seconds`, and `working` has `for_seconds`.
-
-`GET /api/health`, `/api/status`, `/api/libraries`, `/api/songs` (with `find`, `show`, `limit`, and for Browse `letter`, `artist`,
-`album`), `/api/browse?kind=artists|albums&letter=&find=&look=1&artist=&limit=&offset=`, `/api/songs/<id>` (with every beat),
-`/api/beats/<id>`, `/api/audio/<id>`, `/api/grids?ids=`, `/api/export.csv`, `/api/export.json`;
-`/api/bad-blends`, `/api/failed/export`, `/api/listens?user=&year=&month=&tz=`, `/api/listens/now` (what's playing, with the seconds each song still shows as `left`, and `changes`, which moves with every listen: 1.4.5), `/api/art/cover/<song id>?size=` and `/api/art/artist/<song id>?size=` (a song's cover and its artist's picture), `/api/listens/import` (`POST`: the export file as the body, `?user=&name=`), `/api/listens/artist?user=&name=&tz=` (one artist's page), `/api/listens/profile?user=&tz=` (My profile, 0.59), `/api/listens/tokens` (the ListenBrainz tokens, 1.1; `POST {"user"}` makes one, shown once; `DELETE /api/listens/tokens/<id>` removes one), `POST /api/listens/lastfm`, `POST /api/listens/to-listenbrainz` (`{"user", "token", "address"}`, `{"user", "paused"}` or `{"user", "disconnect": true}`), `POST /api/listens/remove`, `/api/genres`, `/api/genres/rules` (how genres are picked, 0.103; `POST {"top", "other", "tag", "tags"}` changes any of them), `/api/genre?name=&limit=`, `/api/mixes?user=&tz=&part=&days=` (the Mixes page, 0.53), `/api/voice` (the Voice and mood page's numbers, 0.52), `/api/voice/songs?line=&order=&limit=&offset=` (the songs of one of its lines; order: `most`, `least` or `unsure`), `/api/style/models` (the style models to choose from, 0.39; `POST /api/style/model {"model"}` picks one), `/api/log?after=&limit=&level=`, `/api/log/download`, `POST /api/improve {"on": bool}` (Help improve Siansa Beats, 1.6.0), `/api/debug`, `/api/analysis/checks` (the last Start analysis report, 0.40), `/api/clean/preview` (what could be tidied away, with a token); `POST /api/analysis/start {"ids", "skips": {library: [tasks]}}` (the checks, then the ticked libraries read for new songs; tasks: `beats`, `loudness`, `sound`, `styles`), `/api/clean {"token", "groups"}`, `/api/libraries {"ids"}`, `/api/libraries/read`, `/api/bad-blends`, `/api/songs/<id>/analyse`, `/api/analyse-all`, `/api/log/level {"level"}`, `/api/pause`, `/api/resume`; `DELETE /api/songs/<id>`, `/api/bad-blends/<n>`, `/api/libraries/<id>/songs`. See
-`beats/server.py`.
+[The page's API](../docs/api.md#the-pages-api).
 
 ## Building the image
 
