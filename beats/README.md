@@ -1568,7 +1568,8 @@ changed (not the songs, not the listens, not the servers' logins). On TrueNAS, t
 ## The app's API (v1)
 
 What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/openapi.json`](beats/openapi.json)
-(`GET /api/v1/openapi.json`). Within v1, fields are only ever added, so an older app keeps working.
+(`GET /api/v1/openapi.json`). Within v1, fields are only ever added, so an older app keeps working. The tests hold every
+answer to that description (`tests/api_check.py`): a call, a parameter or a field that isn't in it fails them.
 
 | | |
 |---|---|
@@ -1600,6 +1601,21 @@ What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/ope
 | `GET /api/v1/discover?user=&tz=` | A listener's Discover (0.91): `seeds`, `artists`, `releases` and `missing`, each with the `servers` its artists are on; `made` and `working`. Worked out once a night; the first ask starts it. |
 | `GET /api/v1/discover/preview?artist=` or `?album=` | Thirty seconds from Deezer (Deezer's ids): `{"title", "url"}`. |
 | `POST /api/v1/discover/hide` | `{"user", "name"}`: an artist that isn't for them, never suggested again. |
+| `GET /api/v1/mixes?user=&tz=&at=&lat=&lon=&part=&days=&size=&weather=&movement=&room=` | The shelves of mixes made for a listener from their own listening (0.53), for the app's Home. |
+| `GET /api/v1/mixes/kept?user=&key=` | The mixes given out lately (0.55), or the one with that `key`. |
+| `POST /api/v1/mixes/again` | `{"user", "tz"}`: a listener's mixes made again now, picked anew (0.60.4). |
+| `GET /api/v1/mixes/settings?user=` · `POST` | What goes into a listener's mixes (0.56), each setting described; `{"user", "settings": {name: value}}` changes the ones named. |
+| `GET /api/mixes/cover/{key}?user=&size=&name=&colour=&tiny=` | A mix's cover, drawn here (0.85). Each mix says its address as `cover`. |
+| `GET /api/v1/portal?user=&tz=&range=&at=&size=` | A stretch of a listener's listening as things to play (1.3). |
+| `POST /api/v1/skips` | `{"user", "skips": [{"id", "at", "heard"}]}`: songs left before they counted as a listen (0.64), for the mixes. |
+| `POST /api/v1/loves` | `{"user", "id", "artist", "title", "loved"}`: a heart given or taken back, passed on to Last.fm. |
+| `POST /api/v1/plan` | `{"brief"}`: a playlist's title, sound search, line and steering, by the AI set up here (0.57). |
+| `POST /api/v1/meet` | `{"from", "to"}`: how each song's end meets each one's start, by their fingerprints (0.78). |
+| `POST /api/v1/blend-pick` | `{"options", "facts"}`: which of the app's DJ blends that fit about as well, by the AI (0.76). |
+| `POST /api/v1/grid-reports` | `{"reports": [{"id", "partner", "end", "off_ms", "kicks", "beat_ms"}]}`: song ends heard off their beat grid (0.80). |
+| `POST /api/tv/add` · `GET /api/tv/claim?code=` · `POST /api/tv/claimed` | A TV or phone added from its code: its key made, taken by it, and confirmed (0.96). |
+| `GET /api/v1/songs/families?ids=` · `GET /api/v1/songs/styles/again?ids=` | Two looks at how a few songs' genres were heard. Not asked by the app. |
+| `GET /api/v1/openapi.json` | This API described. |
 
 With several music servers, every one of these takes `?server=`: the id (or name) of the server the app plays from,
 from the capabilities' `servers` (each with its `kind`, `url` and `user`, to tell which is the app's). Ids asked about

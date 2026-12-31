@@ -567,8 +567,8 @@ class AnswersTest(Service):
         loaded = threading.Event()
         self.words.loaded, self.words.ready = False, loaded.set
         with mock.patch.object(A.Ai, "ready", True), mock.patch.object(
-                self.app.ai, "plan", side_effect=lambda brief: {"title": "t", "query": "q", "loaded": loaded.wait(5)}):
-            self.assertTrue(self.call("/api/v1/plan", "POST", {"brief": "Time slot: Morning"})["loaded"])
+                self.app.ai, "plan", side_effect=lambda brief: {"title": "t", "query": "loaded" if loaded.wait(5) else "not yet"}):
+            self.assertEqual("loaded", self.call("/api/v1/plan", "POST", {"brief": "Time slot: Morning"})["query"])
         self.words.loaded = True
         self.assertIsNone(self.app.ready_search())  # there already
         self.words.loaded, self.words.ready = False, mock.Mock(side_effect=OSError("no memory"))

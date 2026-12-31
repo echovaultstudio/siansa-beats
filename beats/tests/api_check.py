@@ -1,0 +1,225 @@
+"""Holds what the Siansa app asks, and every answer it gets, to the description in ``beats/openapi.json``.
+
+    cd beats && python3 -P tests/api_check.py tests/test_service.py    # one test file, its answers checked too
+
+``run_all.py`` runs every test file this way. Each request to a path the app asks (``/api/v1/`` and :data:`MORE`) that a
+test makes is compared with the description, and so is its answer: a path, a parameter, a status or a field that isn't
+described fails the file, and so does a value of another type, or a parameter the service looks for that nobody was told of.
+"""
+
+import json
+import os
+import re
+import runpy
+import sys
+import threading
+import urllib.parse
+
+SPEC = os.path.join(os.path.dirname(__file__), "..", "beats", "openapi.json")
+PREFIX = "/api/v1/"
+MORE = re.compile(r"/api/(mixes/cover/[^/]+|tv/(add|claim|claimed))")  # what the app asks outside of it
+SEEN_FILE = "BEATS_API_SEEN"  # the environment's name of the file run_all.py gathers the calls that were answered in
+ANYWHERE = {"user", "tz", "server"}  # looked for in every request, whatever it's about
+TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None)}
+
+
+class Description:
+    def __init__(self, spec=None):
+        if spec is None:
+            with open(SPEC, encoding="utf-8") as f:
+                spec = json.load(f)
+        self.spec = spec
+
+    def follow(self, node):
+        """``node``, or what its ``$ref`` points to."""
+        while isinstance(node, dict) and "$ref" in node:
+            found = self.spec
+            for part in node["$ref"][2:].split("/"):
+                found = found[part]
+            node = found
+        return node
+
+    def _is(self, value, kind):
+        if kind == "integer":
+            return isinstance(value, int) and not isinstance(value, bool)
+        if kind == "number":
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        return isinstance(value, TYPES[kind])
+
+    def _parts(self, schema):
+        """``schema`` with every ``allOf`` in it, each on its own."""
+        schema = self.follow(schema)
+        yield schema
+        for each in schema.get("allOf", ()):
+            yield from self._parts(each)
+
+    def mismatches(self, value, schema, where=""):
+        """What in ``value`` isn't as ``schema`` says, each as "where: what"."""
+        parts = list(self._parts(schema))
+        found = []
+        for part in parts:
+            for choice in ("oneOf", "anyOf"):
+                if choice in part:
+                    tried = [self.mismatches(value, each, where) for each in part[choice]]
+                    if all(tried):
+                        found += min(tried, key=len)
+            kinds = part.get("type")
+            if kinds and not any(self._is(value, k) for k in ([kinds] if isinstance(kinds, str) else kinds)):
+                return found + [f"{where or 'the answer'}: {type(value).__name__}, described as {kinds}"]
+            if "const" in part and value != part["const"]:
+                found.append(f"{where}: not {part['const']!r}")
+            if "enum" in part and value not in part["enum"]:
+                found.append(f"{where}: {value!r} isn't one of those described")
+        if isinstance(value, dict):
+            named, others, open_to_any = {}, None, False
+            for part in parts:
+                for name, each in part.get("properties", {}).items():
+                    named.setdefault(name, []).append(each)
+                found += [f"{where}.{name}: missing" for name in part.get("required", ()) if name not in value]
+                extra = part.get("additionalProperties")
+                if isinstance(extra, dict):
+                    others = extra
+                open_to_any = open_to_any or extra is True
+            choices = any(c in p for p in parts for c in ("oneOf", "anyOf"))
+            for name, each in value.items():
+                if name in named:  # by every part that names it, together
+                    shape = named[name][0] if len(named[name]) == 1 else {"allOf": named[name]}
+                    found += self.mismatches(each, shape, f"{where}.{name}")
+                elif others is not None:
+                    found += self.mismatches(each, others, f"{where}.*")
+                elif not open_to_any and not choices:
+                    found.append(f"{where}.{name}: not described")
+        elif isinstance(value, list):
+            items = [part["items"] for part in parts if "items" in part]
+            if items:
+                shape = items[0] if len(items) == 1 else {"allOf": items}
+                for each in value:
+                    found += self.mismatches(each, shape, f"{where}[]")
+        return found
+
+    def path_of(self, address):
+        """The described path of ``address`` ("/api/mixes/cover/{key}" for a key's), or the address itself."""
+        path = address.partition("?")[0]
+        if path in self.spec["paths"]:
+            return path
+        for each in self.spec["paths"]:
+            if "{" in each and re.fullmatch(re.sub(r"\\{[^}]*\\}", "[^/]+", re.escape(each)), path):
+                return each
+        return path
+
+    def call(self, method, address):
+        return self.spec["paths"].get(self.path_of(address), {}).get(method.lower())
+
+    def query_names(self, call):
+        return {p["name"] for p in map(self.follow, call.get("parameters", [])) if p["in"] == "query"}
+
+    def body_schema(self, call):
+        return call.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
+
+    def request(self, method, address, body=None, looked_for=(), looked_in_body=()):
+        """What of a request the description doesn't name. ``looked_for`` and ``looked_in_body``: what the service
+        looked for in its address and its body, sent or not."""
+        call, path = self.call(method, address), self.path_of(address)
+        if call is None:
+            return [f"{method} {path}: not described"]
+        query = urllib.parse.parse_qs(address.partition("?")[2], keep_blank_values=True)
+        found = [f"?{n}: not described" for n in sorted({*query, *(set(looked_for) - ANYWHERE)} - self.query_names(call))]
+        shape = self.body_schema(call)
+        if shape is not None:
+            named = {n for part in self._parts(shape) for n in part.get("properties", {})}
+            found += [f"body.{n}: looked for, not described" for n in sorted(set(looked_in_body) - ANYWHERE - named)]
+            if body:
+                found += self.mismatches(body, shape, "body")
+        elif body:
+            found.append("a body: not described")
+        return [f"{method} {path} {f}" for f in found]
+
+    def answer(self, method, address, status, body):
+        """What of an answer isn't as described. ``body`` is what was sent before it became JSON."""
+        call, path = self.call(method, address), self.path_of(address)
+        if call is None:
+            return []  # said by request()
+        about = self.follow(call["responses"].get(str(int(status))))
+        if about is None:
+            return [f"{method} {path}: answers {int(status)}, not described"]
+        if not isinstance(body, (dict, list)):
+            return []
+        shape = about.get("content", {}).get("application/json", {}).get("schema")
+        if shape is None:
+            return [f"{method} {path} {int(status)}: its JSON isn't described"]
+        # As the app gets it: a tuple is a list, a number as a name is text.
+        body = json.loads(json.dumps(body))
+        return [f"{method} {path} {int(status)} {f}" for f in self.mismatches(body, shape)]
+
+
+class Noted(dict):
+    """A request's address or body as the service reads it, noting what it looks for."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.looked_for = set()
+
+    def get(self, name, default=None):
+        self.looked_for.add(name)
+        return super().get(name, default)
+
+
+def ours(address):
+    path = address.partition("?")[0]
+    return path.startswith(PREFIX) or MORE.fullmatch(path) is not None
+
+
+def watch(found, seen, description=None):
+    """Puts a check between the service and its answers. What doesn't match goes into the set ``found``, each call that
+    was answered with 200 into the set ``seen``."""
+    from beats.http_answers import Answers
+
+    description, lock = description or Description(), threading.Lock()
+    send, read_body, read_query = Answers._send, Answers._body, Answers._query
+
+    def _query(self):
+        self._asked_query = Noted(read_query(self))
+        return self._asked_query
+
+    def _body(self):
+        self._asked_body = Noted(read_body(self))
+        return self._asked_body
+
+    def _send(self, status, body=b"", kind="application/json", headers=None):
+        address = getattr(self, "path", "")
+        asked, sent = self.__dict__.pop("_asked_query", None), self.__dict__.pop("_asked_body", None)
+        if ours(address) and not (int(status) == 404 and description.call(self.command, address) is None):
+            wrong = description.answer(self.command, address, status, body)
+            if int(status) == 200:  # a refused request may well be one that isn't described
+                wrong += description.request(self.command, address, sent, asked.looked_for if asked is not None else (),
+                                             sent.looked_for if sent is not None else ())
+            with lock:
+                found.update(wrong)
+                if int(status) == 200:
+                    seen.add(f"{self.command} {description.path_of(address)}")
+        return send(self, status, body, kind, headers)
+
+    Answers._query, Answers._body, Answers._send = _query, _body, _send
+
+
+def main():
+    found, seen = set(), set()
+    sys.argv = sys.argv[1:]
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    watch(found, seen)
+    code = 0
+    try:
+        runpy.run_path(sys.argv[0], run_name="__main__")
+    except SystemExit as ended:
+        code = ended.code
+    if seen and os.environ.get(SEEN_FILE):
+        with open(os.environ[SEEN_FILE], "a", encoding="utf-8") as f:
+            f.write("".join(f"{each}\n" for each in sorted(seen)))
+    if found:
+        print("\nNot as beats/openapi.json describes it (change the description with the service):\n  "
+              + "\n  ".join(sorted(found)), file=sys.stderr)
+    sys.exit(code or (1 if found else 0))
+
+
+if __name__ == "__main__":
+    main()

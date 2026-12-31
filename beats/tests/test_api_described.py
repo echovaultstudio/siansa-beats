@@ -1,0 +1,144 @@
+"""The app's API is described (beats/openapi.json): every path the service has, every call the README's table names, and
+the answers no other test asks for. What each answer holds is checked by api_check.py, which every test file runs under."""
+
+import os
+import re
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+
+from api_check import MORE, PREFIX, Description, watch  # noqa: E402
+from beats import ai as A  # noqa: E402
+from beats import api_v1  # noqa: E402
+from test_service import Service  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SERVICE = os.path.join(HERE, "..", "beats")
+OLDER = "/api/v1/audiomuse/"  # the older names of the paths under /api/v1/sound/
+
+
+def source():
+    texts = []
+    for name in sorted(os.listdir(SERVICE)):
+        if name.endswith(".py"):
+            with open(os.path.join(SERVICE, name), encoding="utf-8") as f:
+                texts.append(f.read())
+    return "\n".join(texts)
+
+
+class EveryPathIsDescribed(unittest.TestCase):
+    def setUp(self):
+        self.described = set(Description().spec["paths"])
+
+    def test_every_path_of_the_service(self):
+        # As the service compares them: path == "/api/v1/listens", path in ("/api/v1/genre", …).
+        asked = set(re.findall(r'"(/api/v1/[a-z0-9/._-]*[a-z0-9])"', source()))
+        asked -= {api_v1.SOUND, api_v1.AUDIOMUSE}  # what the paths below start with
+        asked |= {api_v1.SOUND + new for new in api_v1.SOUND_PATHS} | {api_v1.AUDIOMUSE + old for old in api_v1.SOUND_PATHS.values()}
+        self.assertGreater(len(asked), 40)
+        self.assertEqual([], sorted(asked - self.described), "describe these in beats/openapi.json")
+        gone = {p for p in self.described if p.startswith(PREFIX)} - asked
+        self.assertEqual([], sorted(gone), "described, but the service doesn't have them")
+
+    def test_every_described_path_is_in_the_readme(self):
+        with open(os.path.join(HERE, "..", "README.md"), encoding="utf-8") as f:
+            table = f.read().split("## The app's API (v1)", 1)[1].split("\n## ", 1)[0]
+        named = set(re.findall(r"(/api/[a-z0-9/._{}-]*[a-z0-9}])", table))
+        wanted = {p for p in self.described if not p.startswith(OLDER)} - {"/api/health"}
+        self.assertEqual([], sorted(wanted - named), "add these to the README's table of the app's API")
+
+
+class TheCheckItself(unittest.TestCase):
+    def setUp(self):
+        self.about = Description({"paths": {
+            "/api/v1/things": {"get": {
+                "parameters": [{"name": "user", "in": "query"}],
+                "responses": {"200": {"content": {"application/json": {"schema": {
+                    "type": "object", "required": ["n"], "properties": {
+                        "n": {"type": "integer"}, "kind": {"type": ["string", "null"], "enum": ["a", None]},
+                        "all": {"allOf": [{"type": "object", "properties": {"x": {"type": "number"}}},
+                                          {"type": "object", "properties": {"y": {"type": "number"}}}]}}}}}}}}},
+            "/api/mixes/cover/{key}": {"get": {"responses": {"200": {}}}}}})
+
+    def said(self, body, status=200):
+        return self.about.answer("GET", "/api/v1/things?user=max", status, body)
+
+    def test_an_answer_as_described(self):
+        self.assertEqual([], self.said({"n": 1, "kind": None, "all": {"x": 1, "y": 0.5}}))
+
+    def test_what_isnt_as_described(self):
+        at = "GET /api/v1/things 200 "
+        self.assertEqual([at + ".new: not described"], self.said({"n": 1, "new": 2}))
+        self.assertEqual([at + ".n: missing"], self.said({}))
+        self.assertEqual([at + ".n: str, described as integer"], self.said({"n": "1"}))
+        self.assertEqual([at + ".kind: 'b' isn't one of those described"], self.said({"n": 1, "kind": "b"}))
+        self.assertEqual([at + ".all.z: not described"], self.said({"n": 1, "all": {"z": 1}}))
+        self.assertEqual(["GET /api/v1/things: answers 418, not described"], self.said({}, 418))
+
+    def test_a_request(self):
+        ask = self.about.request
+        self.assertEqual([], ask("GET", "/api/v1/things?user=max", looked_for={"user", "server"}))
+        self.assertEqual(["GET /api/v1/things ?size: not described"], ask("GET", "/api/v1/things?size=3"))
+        self.assertEqual(["GET /api/v1/things ?size: not described"], ask("GET", "/api/v1/things", looked_for={"size"}))
+        self.assertEqual(["POST /api/v1/things: not described"], ask("POST", "/api/v1/things"))
+        self.assertEqual([], ask("GET", "/api/mixes/cover/now-1@main?"))
+        self.assertTrue(MORE.fullmatch("/api/tv/claim"))
+
+
+class AnswersNothingElseAsksFor(Service):
+    def setUp(self):
+        super().setUp()
+        self.wrong = set()
+
+    def start(self, *args, **kwargs):
+        made = super().start(*args, **kwargs)
+        # Also when this file is run by itself, without api_check.py around it.
+        from beats.http_answers import Answers
+        kept = {n: getattr(Answers, n) for n in ("_send", "_body", "_query")}
+        self.addCleanup(lambda: [setattr(Answers, n, f) for n, f in kept.items()])
+        watch(self.wrong, set())
+        return made
+
+    def tearDown(self):
+        super().tearDown()
+        self.assertEqual(set(), self.wrong)
+
+    def test_discover(self):
+        self.start()
+        album = {"id": 3, "title": "New", "released": "2026-12-01", "kind": "ep", "cover": "https://cdn/3.jpg", "link": "https://deezer/3"}
+        kept = {"seeds": [{"name": "Ecsape", "weight": 1.5, "month": 3, "all": 9, "servers": ["main"]}],
+                "artists": [{"id": 7, "name": "Other", "photo": None, "albums": 2, "fans": 10, "link": "https://deezer/7",
+                             "because": ["Ecsape"], "servers": ["main"], "score": 0.5}],
+                "releases": [{**album, "artist": "Ecsape", "servers": ["main"]}],
+                "missing": [{"artist": "Ecsape", "deezer": 1, "have": 1, "total": 2, "servers": ["main"], "albums": [album]}]}
+        discover = self.app.discover
+        with mock.patch.object(discover, "kept", return_value=(discover.now(), kept)), mock.patch.object(discover, "start", return_value=False):
+            answer = self.call("/api/v1/discover?user=max&tz=Europe/Helsinki")
+        self.assertEqual(["Other"], [a["name"] for a in answer["artists"]])
+        with mock.patch.object(discover.deezer, "preview", side_effect=[{"title": "T", "url": "https://cdn/t.mp3"}, None]):
+            self.assertEqual("T", self.call("/api/v1/discover/preview?artist=7")["title"])
+        self.assertEqual("Other", self.call("/api/v1/discover/hide", "POST", {"user": "max", "name": "Other"})["hidden"])
+
+    def test_grid_reports(self):
+        self.start()
+        report = {"id": "t140", "partner": "t122", "end": "outro", "off_ms": 33.0, "kicks": 68, "beat_ms": 428.6}
+        self.assertEqual([], self.call("/api/v1/grid-reports", "POST", {"reports": [report], "song_ids": ["t140", "t122"]})["fixed"])
+        fixed = {"id": "t140", "end": "outro", "state": "redone", "shift_ms": None}
+        with mock.patch("beats.gridfix.decide", return_value=fixed):
+            answer = self.call("/api/v1/grid-reports", "POST", {"reports": [dict(report, beat_ms=None)]})
+        self.assertEqual([fixed], answer["fixed"])
+
+    def test_the_ai_picks_a_blend(self):
+        self.start()
+        options = [{"id": n, "technique": "filter fade", "bars": 8, "why": "fits"} for n in (0, 1)]
+        with mock.patch.object(A.Ai, "ready", True), mock.patch.object(self.app.ai, "pick_blend", side_effect=[1, None]):
+            for picked in (1, None):
+                answer = self.call("/api/v1/blend-pick", "POST", {"options": options, "facts": {"from_bpm": 125.0}})
+                self.assertEqual(picked, answer["pick"])
+
+
+if __name__ == "__main__":
+    unittest.main()
