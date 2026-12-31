@@ -1,6 +1,6 @@
 # On a Docker server with an NVIDIA GPU (and NVIDIA's container toolkit): the cuda image, given the GPU.
 #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
-# On TrueNAS, use truenas.yml instead (see README.md).
+# On TrueNAS, use truenas.yml instead (see siansa.app/docs/beats-graphics-card).
 services:
   beats:
     image: ghcr.io/echovaultstudio/siansa-beats:cuda

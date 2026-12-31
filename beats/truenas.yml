@@ -1,6 +1,6 @@
 # Siansa Beats on TrueNAS with an NVIDIA GPU: Apps › Discover Apps › ⋮ › Install via YAML, name it siansa-beats,
-# paste this and Save. Then open http://<your TrueNAS>:8090 and add your music server under Setup: no password goes
-# in this YAML (0.24.0). See README.md ("On TrueNAS with a GPU").
+# paste this and Save. Then open http://<your TrueNAS>:8090 and add your music server under Settings: no password goes
+# in this YAML (0.24.0). See siansa.app/docs/beats-graphics-card.
 services:
   beats:
     image: ghcr.io/echovaultstudio/siansa-beats:cuda

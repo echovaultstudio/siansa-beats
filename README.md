@@ -66,10 +66,10 @@ install, and nothing you change there is kept.
   phone. Each gets a key of its own, which you can take away again on the page.
 - **Other apps.** Any OpenSubsonic app can sign in to Siansa Beats instead of the music server and get the same
   library with Siansa Beats' similar songs, song paths and mixes
-  ([how](beats/README.md#other-apps-siansa-beats-as-an-opensubsonic-server)).
+  ([how](docs/other-apps.md)).
 - **Yours alone.** What goes wrong stays with you too, unless you switch on Help improve Siansa Beats: it then tells its
   makers about errors, slow answers and bad blends, without your music or names
-  ([what is sent](beats/README.md#help-improve-siansa-beats)).
+  ([what is sent](docs/settings.md#help-improve-siansa-beats)).
 - **Housekeeping.** Songs removed from the server are forgotten; new ones are analysed as they arrive.
 
 It reads Navidrome, Emby and Jellyfin, several servers and several users of one, without changing anything on them
@@ -93,7 +93,7 @@ choose the libraries to analyse, and connect the Siansa app (Settings › Servic
 - **Images:** `ghcr.io/echovaultstudio/siansa-beats` (`:latest` for the CPU, `:cuda` for an NVIDIA GPU; `:dev` and
   `:dev-cuda` to try what's coming).
 - **Everything else** (a GPU, TrueNAS, several servers and users, every page, the settings, the API, a forgotten
-  password): [`beats/README.md`](beats/README.md).
+  password): [the guides](https://siansa.app/docs/beats).
 
 ## How it works, in short
 
@@ -106,14 +106,14 @@ choose the libraries to analyse, and connect the Siansa app (Settings › Servic
 | How songs sound, moods, search by words | MusiCNN and CLAP |
 
 Everything is kept in one SQLite file in the container's volume (`/data/beats.db`). A copy of it is made every day
-([how to put one back](beats/README.md#copies-of-the-database)).
+([how to put one back](docs/backups.md#copies-of-the-database)).
 Nothing is ever written to your music server or your files.
 
 ## Good to know
 
 - **Siansa never needs it.** The app plays from a music server alone; Siansa Beats adds DJ mixes, similar music,
   genres from the sound, mixes and the listening history.
-- **In the app:** [Siansa's page about Siansa Beats](https://github.com/echovaultstudio/Siansa/blob/main/docs/siansa-beats.md).
+- **In the app:** [Siansa's page about Siansa Beats](https://siansa.app/docs/beats).
 - **On the web:** [siansa.app/beats](https://siansa.app/beats).
 
 ## License
