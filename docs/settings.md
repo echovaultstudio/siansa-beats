@@ -18,7 +18,11 @@ changed: the songs, the listens and the servers' logins stay. On TrueNAS, the ap
 
 These go in a file named `.env` next to `docker-compose.yml`: `BEATS_MODEL`, `BEATS_THREADS`, `BEATS_CPUS`,
 `BEATS_MEMORY`, `BEATS_SECRET_KEY` and `LOG_LEVEL`, and with the graphics card's file `BEATS_DEVICE` and `BEATS_FLOAT16`.
-Any other one, and all of them on TrueNAS, goes in the YAML under `environment:`. Restart the container after a change.
+Any other one, and all of them on TrueNAS, goes in the YAML under `environment:`, except the two limits: on TrueNAS,
+`BEATS_CPUS` and `BEATS_MEMORY` do nothing there. Write `cpus: 4` and `mem_limit: 4g` next to `image:` instead.
+
+A change counts once the container is made anew, not after a restart alone: run `docker compose up -d`, with the graphics
+card's file `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d`. On TrueNAS, saving the app does it.
 
 | Variable | Default | What it does |
 |---|---|---|

@@ -32,7 +32,8 @@ adding a Jellyfin that has the same music folder as your Navidrome takes a read 
 ## Switch, change or remove one
 
 - **Music server** in the menu, shown once there are two, picks whose songs the pages show.
-- **Make default** sets the server that's read first, and that's used when an app doesn't name one.
+- **Make default** sets the server that's read first, and that's used when an app doesn't name one. What an app asks
+  about a listener comes from that listener's own server, when Siansa Beats knows it.
 - **Edit** changes a server's name, address or sign-in. The change is kept only once the server answers.
 - **Removing a server** forgets the songs only it had. A song another server has too stays, analysed.
 
