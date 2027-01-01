@@ -1,10 +1,12 @@
 # <img src="beats/brand/siansa-beats-icon.svg" alt="" width="40" height="40" align="top"> Siansa Beats
 
 **The companion for [Siansa](https://github.com/echovaultstudio/Siansa), the music app for Navidrome, Emby and
-Jellyfin.** Siansa plays your music on your phone and TV. Siansa Beats is made for it, and runs on your own server: one
-Docker container that listens to every song in your library once and tells Siansa what it heard. The app's DJ mixes,
-even volume, genres, radios and similar music come from that. It also keeps your listening history, and makes mixes
-from it.
+Jellyfin.** Siansa plays your music on your phone and TV. Siansa Beats is the complete package for everything smart
+around it, in one Docker container on your own server: mixes made from your listening, DJ mixes on the beat, radios and
+similar music, search by sound, genres, even volume and new music to discover. It's also your own scrobbler, with your
+whole listening history.
+
+It listens to every song in your library once, remembers what you play, and tells Siansa what it knows.
 
 New here? Start with the app: **[get Siansa](https://siansa.app/#get)**, then add Siansa Beats beside your music server.
 
@@ -41,13 +43,15 @@ install, and nothing you change there is kept.
 - **Music by how it sounds.** Similar songs, albums and artists, song radios, song paths, moods, and searching in your own
   words.
 - **Genres** for the app's genre list and radios, from your files' tags and from the sound itself.
-- **Your listening history.** Your month, your profile, and a Time Machine of any month or year. It takes in exports of
-  Koito, Last.fm and ListenBrainz, and can [send your listens on](docs/scrobbling.md) to Last.fm and ListenBrainz.
+- **Your own scrobbler.** It keeps every play from Siansa, and from [other apps](docs/scrobbling.md) too. It takes in exports
+  of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm and ListenBrainz.
+- **Your listening history.** Your month, your profile, and a Time Machine of any month or year.
 - **Your Sound.** The kinds of music you play most, a map of your songs, and where your listening is heading.
 - **Mixes** made from what you play, for this part of the day and for your taste, each with a cover of its own. **On this
   day** brings back what you played a year ago.
 - **Discover.** Artists like the ones you play, their new releases, and the albums you don't have yet. Deezer is asked
   about artists by name; your listening and your library stay home.
+- **Backups** of your Siansa apps, [locked with your own password](docs/backups.md).
 - **Other apps.** Any OpenSubsonic app can [sign in to Siansa Beats](docs/other-apps.md) and get its mixes and similar songs.
 
 It reads Navidrome, Emby and Jellyfin, several servers and several users of one, without changing anything on them
