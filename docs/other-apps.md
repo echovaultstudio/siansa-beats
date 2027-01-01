@@ -13,7 +13,8 @@ Settings › Connect apps shows the address.
 | `getPlaylists`, `getPlaylist` | The server's playlists, and your mixes of now as playlists (they change with the time of day, and can't be edited: copy a mix's songs to a playlist of your own to keep them) |
 | `scrobble` | Passed on, and kept as a listen here, so your mixes and Listening learn from any app |
 
-- **Your music server checks the login on every call.** Siansa Beats keeps no password for this and adds no user of
+- **Your music server checks the login.** What Siansa Beats answers by itself trusts a login the server took for five
+  minutes, so a changed password or a removed user may still get those answers that long. Siansa Beats keeps no password for this and adds no user of
   its own: whoever can sign in to the music server can sign in here, with what that user may do there. The page's
   password and the app's key are for the page and the Siansa app, and aren't asked for on this side.
 - **The music server must speak OpenSubsonic itself** (Navidrome and the like). Emby and Jellyfin aren't answered

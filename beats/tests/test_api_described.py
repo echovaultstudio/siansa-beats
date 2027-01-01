@@ -81,7 +81,20 @@ class TheCheckItself(unittest.TestCase):
         said = lambda body, kind="application/json": about.answer("POST", "/api/v1/many", 200, body, kind)  # noqa: E731
         self.assertEqual([at + "200 .n: str, described as integer"], said(b'{"n": "1"}'))
         self.assertEqual([at + "200 the answer: bool, described as object"], said("false"))
-        self.assertEqual([], said(b"\xff\xd8", "image/jpeg"))
+        self.assertEqual([at.strip() + " 200: image/jpeg, described as application/json"], said(b"\xff\xd8", "image/jpeg"))
+        for body in (b"", "not JSON"):
+            self.assertEqual([at.strip() + " 200: its JSON can't be read"], said(body))
+
+    def test_a_query_that_is_needed_and_how_long_a_text_may_be(self):
+        about = Description({"paths": {"/api/v1/named": {"get": {
+            "parameters": [{"name": "ids", "in": "query", "required": True, "schema": {"type": "string", "maxLength": 3}},
+                           {"name": "limit", "in": "query", "schema": {"type": "integer"}}],
+            "responses": {"200": {"content": {"image/jpeg": {}}}}}}}})
+        ask, at = lambda query: about.request("GET", "/api/v1/named" + query), "GET /api/v1/named "  # noqa: E731
+        self.assertEqual([at + "?ids: missing"], ask(""))
+        self.assertEqual([], ask("?ids=abc"))
+        self.assertEqual([at + "?ids: 4 characters, described as 3 at most"], ask("?ids=abcd"))
+        self.assertEqual([], about.answer("GET", "/api/v1/named", 200, b"\xff\xd8", "image/jpeg"))
 
     def said(self, body, status=200):
         return self.about.answer("GET", "/api/v1/things?user=max", status, body)

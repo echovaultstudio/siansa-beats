@@ -211,11 +211,17 @@ class OnToListenBrainz:
     def _save(self, saved):
         self.store.set_setting(SETTING, saved)
 
+    @staticmethod
+    def _safe(address):
+        """Whether a token may go to ``address``: one kept before plain http was refused (:func:`api_root`) may not be."""
+        return address.startswith("https://") or is_private(address)
+
     def _keys(self, user):
         saved = self.relays().get(user)
         if not saved or saved.get("paused") or self.vault is None:
             return None
-        return {"token": self.vault.open(saved.get("token")), "address": saved.get("address") or HOME,
+        address = saved.get("address") or HOME
+        return {"token": self.vault.open(saved.get("token")) if self._safe(address) else None, "address": address,
                 "name": saved.get("name") or "", "since": saved.get("since")}  # since: another one once connected again
 
     def status(self, user):
@@ -363,7 +369,8 @@ class OnToListenBrainz:
             for user in list(self.relays()):
                 keys = self._keys(user)
                 if keys and not keys["token"]:
-                    self.trouble[user] = {"error": "The token can't be read any more: connect again"}
+                    self.trouble[user] = {"error": "The token can't be read any more: connect again" if self._safe(keys["address"]) else
+                                          "That address needs https:// now: connect again"}
                 elif keys and self._settled(user):
                     self._came.pop(user, None)
                     sent[user] = self._relay_user(user, keys)

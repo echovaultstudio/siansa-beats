@@ -427,6 +427,17 @@ class On(unittest.TestCase):
         self.listens = self.again()
         self.assertEqual(self.onward.relay(), {"max": 1})
 
+    def test_a_public_http_address_from_before_gets_nothing(self):
+        self.connect()
+        self.add(10)
+        saved = self.onward.relays()
+        self.onward._save({"max": {**saved["max"], "address": "http://koito.example/apis/listenbrainz/1"}})
+        with mock.patch.object(self.onward.client, "call", side_effect=AssertionError("sent")):
+            self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+            self.assertEqual(self.relay(), {})
+        self.assertIn("needs https://", self.onward.status("max")["error"])
+        self.assertEqual(self.onward.status("max")["waiting"], 1)
+
     def test_a_lost_key_is_said(self):
         self.connect()
         os.remove(os.path.join(self.tmp, "secret.key"))

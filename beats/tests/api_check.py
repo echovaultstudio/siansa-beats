@@ -72,6 +72,8 @@ class Description:
                 found.append(f"{where}: {value!r} isn't one of those described")
             if isinstance(value, list) and not part.get("minItems", 0) <= len(value) <= part.get("maxItems", len(value)):
                 found.append(f"{where or 'the answer'}: {len(value)} items, described as {part.get('minItems', 0)} to {part.get('maxItems', 'any')}")
+            if isinstance(value, str) and len(value) > part.get("maxLength", len(value)):
+                found.append(f"{where}: {len(value)} characters, described as {part['maxLength']} at most")
             if self._is(value, "number") and not part.get("minimum", value) <= value <= part.get("maximum", value):
                 found.append(f"{where}: {value}, described as {part.get('minimum', 'any')} to {part.get('maximum', 'any')}")
         if isinstance(value, dict):
@@ -122,6 +124,8 @@ class Description:
         found = []
         for p in map(self.follow, call.get("parameters", [])):
             if p["in"] == "query":
+                if p.get("required") and p["name"] not in query:
+                    found.append(f"?{p['name']}: missing")
                 for text in query.get(p["name"], ()):
                     found += self.mismatches(self.meant(text, p.get("schema", {})), p.get("schema", {}), f"?{p['name']}")
         return found
@@ -169,10 +173,16 @@ class Description:
         about = self.follow(call["responses"].get(str(int(status))))
         if about is None:
             return [f"{method} {path}: answers {int(status)}, not described"]
+        kind, described = kind.partition(";")[0].strip(), about.get("content", {})
+        if described and kind not in described:
+            return [f"{method} {path} {int(status)}: {kind}, described as {' or '.join(sorted(described))}"]
         if isinstance(body, (str, bytes)):  # written out already: JSON, or a picture or a file
-            if not kind.startswith("application/json") or not body:
+            if kind != "application/json" or not (body or described):
                 return []
-            body = json.loads(body)
+            try:
+                body = json.loads(body)
+            except ValueError:
+                return [f"{method} {path} {int(status)}: its JSON can't be read"]
         shape = about.get("content", {}).get("application/json", {}).get("schema")
         if shape is None:
             return [f"{method} {path} {int(status)}: its JSON isn't described"]
