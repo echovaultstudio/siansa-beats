@@ -9,6 +9,7 @@ tells a misread tempo from a different one.
 Pure Python, so it's tested without numpy or the model.
 """
 
+import bisect
 import math
 import statistics
 
@@ -643,27 +644,62 @@ def song_grid(beats, downbeats, bpm, per_bar, levels=None):
     return with_sound(found, levels)
 
 
-def bars_throughout(downbeats, duration, per_bar=4):
-    """The bar lines of a whole song from the model's own ``downbeats``, for one with no grid of its own: a stretch where
-    it heard none (a singer alone, a break) is split into bars of the usual length, as are the song's start and end, so no
-    singing falls outside every bar. Empty with too few downbeats to say how long a bar is. Heard as bars of 2 beats
-    (``per_bar`` 2), they're put together in fours, as in :func:`analyse`."""
+BEATS_AROUND = 8  # beats on each side of a gap that say how long one is, when the gap has too few of its own
+SAME_BEAT = 0.05  # seconds a downbeat may be off its own beat and still be it
+SLOWEST_BEAT = 2.05  # seconds: beats heard further apart than this (30 BPM, the slowest heard) are strays, not a tempo
+
+
+def _usual(lengths):
+    """How long a beat usually is among ``lengths``: the mean of those near the median. Each is heard to 0.02 s only, which
+    over a long stretch would come to a bar."""
+    middle = statistics.median_low(lengths)  # one of them, so there's always one near it
+    return statistics.fmean(length for length in lengths if abs(length - middle) <= middle / 4)
+
+
+def _paced(beats):
+    """``(when, how long, how long usually around there)`` from each beat to the next, without the strays. Around there:
+    before it or after it, whichever it fits better, as the tempo may change right at it."""
+    steps = [(a, b - a) for a, b in zip(beats, beats[1:]) if 0 < b - a <= SLOWEST_BEAT]
+    lengths = [length for _, length in steps]
+    paced = []
+    for i, (at, length) in enumerate(steps):
+        sides = _usual(lengths[max(0, i - BEATS_AROUND):i + 1]), _usual(lengths[i:i + BEATS_AROUND + 1])
+        paced.append((at, length, min(sides, key=lambda pace: abs(math.log(length / pace)))))
+    return paced
+
+
+def _beats_between(steps, start, end):
+    """How many beats there are from ``start`` to ``end``, as a fraction too: each by the tempo around it, so one missed or
+    heard twice changes nothing and the tempo may change on the way. Where hardly any were heard, by those around."""
+    first = bisect.bisect_left(steps, (start - SAME_BEAT,))
+    last = max(first, bisect.bisect_left(steps, (end - SAME_BEAT,)))
+    here = steps[first:last]
+    if len(here) < 3:
+        return (end - start) / _usual([length for _, length, _ in steps[max(0, first - BEATS_AROUND):last + BEATS_AROUND]])
+    silent = end - start - sum(length for _, length, _ in here)
+    return sum(length / pace for _, length, pace in here) + silent / _usual([pace for _, _, pace in here])
+
+
+def bars_throughout(beats, downbeats, duration, per_bar=4):
+    """The bar lines of a whole song from the model's own ``beats`` and ``downbeats``, for one with no grid of its own: a
+    stretch where it heard no downbeat (a singer alone, a break) is split into as many bars as its beats make (the song's
+    tempo may change), as are the song's start and end, so no singing falls outside every bar. Empty with too few
+    downbeats or beats to say how long a bar is. Heard as bars of 2 beats (``per_bar`` 2), they're put together in fours, as
+    in :func:`analyse`; a part heard in bars of 4 already keeps them."""
+    steps = _paced(sorted(beats))
     downs = sorted(d for d in downbeats if 0.0 <= d <= duration)
-    if len(downs) < 3:
+    if len(downs) < 3 or not steps:
         return []
-    usual = statistics.median(b - a for a, b in zip(downs, downs[1:]))
-    if usual <= 0:
-        return []
-    least = usual / 2
-    if per_bar == 2:
-        usual, least = 2 * usual, 1.5 * usual  # a line in the middle of a bar of 4 is passed over, one after 4 beats kept
+    # A line this much of a bar after the last is passed over: a stray beat, or the middle of a bar of 4 heard as two.
+    counted, least = (4, 0.7) if per_bar == 2 else (per_bar or 4, 0.4)
     out = [0.0]
     for at in [*downs, duration]:
         gap = at - out[-1]
-        # Too short for a bar of its own (the first downbeat just after the start, say); the song's end always closes one.
-        if gap <= 0 or (gap < least and at != duration):
+        bars = _beats_between(steps, out[-1], at) / counted if gap > 0 else 0
+        # The first downbeat may come just after the start; the song's end always closes a bar.
+        if gap <= 0 or (bars < least and at != duration):
             continue
-        parts = max(1, round(gap / usual))
+        parts = max(1, round(bars))
         out += [out[-1] + gap * k / parts for k in range(1, parts)] + [at]
     return out
 

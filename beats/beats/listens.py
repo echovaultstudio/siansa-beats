@@ -696,7 +696,6 @@ class Listens:
         by_id = self.store.resolve([str(r["id"]) for r in rows if r.get("id")], server) if source in ("siansa", "opensubsonic") else {}
         songs = None
         relay = 0 if source in RELAYED and self.relays(user) else None
-        lb_since = self.onward.since(user, source)
         values, skipped = [], 0
         for r in rows:
             at, artist, title = r.get("at"), str(r.get("artist") or "").strip(), str(r.get("title") or "").strip()
@@ -717,13 +716,15 @@ class Listens:
                 duration = None
             values.append((user, int(at), artist, title, str(r.get("album") or "").strip() or None, duration, song_id,
                            source, str(r.get("client") or "")[:80] or None, akey, tkey, relay,
-                           str(r.get("album_artist") or "").strip() or None,
-                           0 if lb_since is not None and at >= lb_since else None))
+                           str(r.get("album_artist") or "").strip() or None))
         before = self.count(user)
         with self.store._write():
+            # Looked up in the same change: an account connected, or switched off, meanwhile decides which are sent on.
+            lb_since = self.onward.since(user, source)
             self.store.db.executemany(
                 "INSERT OR IGNORE INTO listens (user, at, artist, title, album, duration, song_id, source, client, "
-                "akey, tkey, relayed, album_artist, lb_relayed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values)
+                "akey, tkey, relayed, album_artist, lb_relayed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(*v, 0 if lb_since is not None and v[1] >= lb_since else None) for v in values])
         kept = self.count(user) - before
         if kept:
             if lb_since is not None:
@@ -855,13 +856,14 @@ class Listens:
         old, new = str(old or "").strip(), str(new or "").strip()
         if old == new:
             return 0
-        with self.store._write():
+        with self.onward.changing(), self.store._write():
             moved = self.store.db.execute("UPDATE OR IGNORE listens SET user=? WHERE user=?", (new, old)).rowcount
             both = self.store.db.execute("DELETE FROM listens WHERE user=?", (old,)).rowcount  # the ones new had already
             self.store.db.execute("UPDATE OR IGNORE skips SET user=? WHERE user=?", (new, old))
             self.store.db.execute("DELETE FROM skips WHERE user=?", (old,))
             if moved or both:
                 self._took_away(old, new)
+            self.onward.renamed(old, new)  # in the same change: nothing of the one goes to the other's account between
         relays = dict(self._relays())
         if old in relays:
             mine = relays.pop(old)
@@ -874,7 +876,6 @@ class Listens:
                 self.store.db.execute("UPDATE listens SET relayed=0 WHERE user=? AND source IN ('siansa', 'scrobbler') "
                                       "AND relayed IS NULL AND at>=?", (new, since))
             self._marked += 1
-        self.onward.renamed(old, new)
         self.changes += 1
         self._forget_kept()
         self.store.event(f"The listens of {old or 'no name'} are {new or 'no name'}'s now ({moved} moved)")

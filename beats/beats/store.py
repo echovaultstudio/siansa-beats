@@ -547,9 +547,7 @@ class Store:
         ``need_voice``, only songs the voice model has scored (the table ``traits``, :mod:`beats.traits`); with ``sung``
         too, also those kept as instrumental that score at least that much (1.10: less is needed now than when they were kept)."""
         voice = " AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND t.voice IS NOT NULL)" if need_voice else ""
-        # To three places, as :meth:`beats.traits.Traits.of` gives the score the song is judged by then.
-        unsure = (" OR (v.how = 'none' AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND ROUND(t.voice, 3) >= ?))"
-                  if need_voice and sung is not None else "")
+        unsure = f" OR {self.UNSURE}" if need_voice and sung is not None else ""
         first, asked = self._asked_first("j.song_id")
         return [r["song_id"] for r in self._rows(
             "SELECT j.song_id FROM jobs j LEFT JOIN vocals v ON v.song_id = j.song_id WHERE j.state = 'done' AND "
@@ -582,12 +580,18 @@ class Store:
                 "AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT ?", (latest,))]
         return {"vocal_seconds": median(vocal), "analysis_seconds": median(analysis)}
 
-    def vocal_counts(self, version):
-        """``{"separated", "none", "failed", "waiting"}``: songs with their beats found, by how their vocals are known."""
+    # A song kept as instrumental that scores at least so much as sung now (1.10: less is needed than when it was kept). To
+    # three places, as :meth:`beats.traits.Traits.of` gives the score the song is judged by then.
+    UNSURE = "(v.how = 'none' AND EXISTS (SELECT 1 FROM traits t WHERE t.song_id = j.song_id AND ROUND(t.voice, 3) >= ?))"
+
+    def vocal_counts(self, version, sung=None):
+        """``{"separated", "none", "failed", "waiting"}``: songs with their beats found, by how their vocals are known.
+        With ``sung``, the songs :meth:`without_vocals` asks for again by it are waiting too."""
+        unsure = f" OR {self.UNSURE}" if sung is not None else ""
         out = {"separated": 0, "none": 0, "failed": 0, "waiting": 0}
-        for r in self._rows("SELECT CASE WHEN v.song_id IS NULL OR v.version IS NOT ? THEN 'waiting' ELSE v.how END AS how, "
+        for r in self._rows(f"SELECT CASE WHEN v.song_id IS NULL OR v.version IS NOT ?{unsure} THEN 'waiting' ELSE v.how END AS how, "
                             "COUNT(*) AS n FROM jobs j LEFT JOIN vocals v ON v.song_id = j.song_id WHERE j.state = 'done' "
-                            f"AND NOT {skipped('vocals', 'j.song_id')} GROUP BY 1", (version,)):
+                            f"AND NOT {skipped('vocals', 'j.song_id')} GROUP BY 1", (version, *([sung] if unsure else []))):
             out[r["how"]] = out.get(r["how"], 0) + r["n"]
         return out
 
@@ -1374,15 +1378,16 @@ class Store:
 
     # ---- loudness, fades and key ----
 
-    def save_keys(self, song_id, values, version):
+    def save_keys(self, song_id, values, version, seen):
         """Only the keys (the song's and its ends', 1.10) and the ends' sound, for a song whose loudness is kept, marked
-        as measured by ``version``. A song with no key now has none kept."""
+        as measured by ``version``. A song with no key now has none kept. ``seen``: the version it was kept at when the
+        work began; asked for again since (:meth:`measure_again`), nothing is written and it's measured whole next."""
         ends = [json.dumps(values.get(f)) if f.endswith("_sound") and values.get(f) is not None else values.get(f)
                 for f in END_FIELDS]
         with self._write():
             self.db.execute(f"UPDATE measures SET key=?, scale=?, key_strength=?, {', '.join(f'{f}=?' for f in END_FIELDS)}, "
-                            "version=?, measured_at=? WHERE song_id=?",
-                            (values.get("key"), values.get("scale"), values.get("key_strength"), *ends, version, time.time(), song_id))
+                            "version=?, measured_at=? WHERE song_id=? AND version IS ?",
+                            (values.get("key"), values.get("scale"), values.get("key_strength"), *ends, version, time.time(), song_id, seen))
         self.measure_changes += 1
 
     def measure_failed(self, song_id, version, error):

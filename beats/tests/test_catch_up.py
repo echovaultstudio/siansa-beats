@@ -6,6 +6,7 @@ import sys
 import shutil
 import sqlite3
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -302,6 +303,26 @@ class OneDownloadASong(unittest.TestCase):
         why[0] = "stream: HTTP 500"
         w._catch_up("s00", {"loudness"})  # its own last try, once there's room
         self.assertEqual(store.measure("s00")["version"], loudness.VERSION)
+
+    def test_a_loudness_asked_for_while_the_keys_are_read_is_still_measured(self):
+        store, _ = self.songs_measured_before(1)
+        seen = store.measure("s00")["version"]
+        store.measure_again(["s00"])  # asked for while the song was being decoded
+        store.save_keys("s00", {"key": "C", "scale": "major"}, loudness.VERSION, seen)
+        self.assertEqual(store.without_measure(loudness.VERSION), ["s00"])
+        self.assertEqual(store.measure("s00")["version"], 0)
+
+    def test_a_song_asked_for_by_itself_isnt_put_off_any_longer(self):
+        store, names = self.songs_measured_before(2)
+        w = self.worker(store)
+        w.fingerprinter = w.hearer = None
+        w._put_off = {"s01": (1, time.monotonic() + 3000)}
+        w.paused = True
+        store.one_again("s01", "loudness")
+        w._wake = threading.Event()
+        w.asked_for("s01")
+        self.assertEqual([s for s, _ in w._lacking()], ["s01", "s00"])
+        self.assertFalse(w.paused)
 
     def songs_measured_before(self, count, version=loudness.KEYS_VERSION - 1):
         store = self.a_store()

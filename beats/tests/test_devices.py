@@ -1,6 +1,7 @@
 """TVs added from their QR code (beats.devices, 0.96): the home network only, one-time keys, sealed keys."""
 
 import base64
+import copy
 import json
 import os
 import sys
@@ -22,10 +23,10 @@ class FakeStore:
         self.settings, self.events = {}, []
 
     def setting(self, key, default=None):
-        return self.settings.get(key, default)
+        return copy.deepcopy(self.settings.get(key, default))  # as the real one: each ask has its own
 
     def set_setting(self, key, value, counted=True):
-        self.settings[key] = value
+        self.settings[key] = copy.deepcopy(value)
 
     def event(self, message, **_):
         self.events.append(message)
