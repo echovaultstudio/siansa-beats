@@ -4,7 +4,8 @@
 
 ``run_all.py`` runs every test file this way. Each request to a path the app asks (``/api/v1/`` and :data:`MORE`) that a
 test makes is compared with the description, and so is its answer: a path, a parameter, a status or a field that isn't
-described fails the file, and so does a value of another type, or a parameter the service looks for that nobody was told of.
+described fails the file (other fields are fine where the description says so), and so does a value of another type, or a
+parameter the service looks for that nobody was told of.
 """
 
 import json
@@ -159,7 +160,9 @@ class Description:
         if shape is not None:
             named = {n for part in self._parts(shape) for n in part.get("properties", {})}
             found += [f"body.{n}: looked for, not described" for n in sorted(set(looked_in_body) - ANYWHERE - named)]
-            if body is not None:
+            if body is UNREADABLE:
+                found.append("body: its JSON can't be read")
+            elif body is not None:
                 found += self.mismatches(body, shape, "body")
             elif call["requestBody"].get("required"):
                 found.append("body: missing")
@@ -196,12 +199,37 @@ class Description:
         return [f"{method} {path} {int(status)} {f}" for f in self.mismatches(body, shape)]
 
 
+UNREADABLE = object()  # a body that isn't JSON, or says null
+
+
+class Kept:
+    """A request's ``rfile`` that keeps what was read of it."""
+
+    def __init__(self, file):
+        self.file, self.data = file, b""
+
+    def read(self, *args):
+        self.data += (got := self.file.read(*args))
+        return got
+
+    def said(self):
+        """What came, before the service makes an empty object of what isn't one; None when nothing was."""
+        if not self.data:
+            return None
+        try:
+            said = json.loads(self.data)
+        except ValueError:
+            return UNREADABLE
+        return UNREADABLE if said is None else said
+
+
 class Noted(dict):
     """A request's address or body as the service reads it, noting what it looks for."""
 
     def __init__(self, *args):
         super().__init__(*args)
         self.looked_for = set()
+        self.said = None  # a body as it came (:meth:`Kept.said`)
 
     def get(self, name, default=None):
         self.looked_for.add(name)
@@ -227,8 +255,15 @@ def watch(found, seen, description=None):
         return getattr(self, asked_query)
 
     def _body(self):
-        setattr(self, asked_body, Noted(read_body(self)))
-        return getattr(self, asked_body)
+        file = self.rfile
+        self.rfile = kept = Kept(file)
+        try:
+            body = Noted(read_body(self))
+        finally:
+            self.rfile = file
+        body.said = kept.said()
+        setattr(self, asked_body, body)
+        return body
 
     def _send(self, status, body=b"", kind="application/json", headers=None):
         address = getattr(self, "path", "")
@@ -236,7 +271,7 @@ def watch(found, seen, description=None):
         if ours(address) and not (int(status) == 404 and description.call(self.command, address) is None):
             wrong = description.answer(self.command, address, status, body, kind)
             if int(status) == 200:  # a refused request may well be one that isn't described
-                came = sent if (self.headers.get("Content-Length") or "0") != "0" else None  # none is read as {} too
+                came = sent.said if sent is not None else None
                 wrong += description.request(self.command, address, came, asked.looked_for if asked is not None else (),
                                              sent.looked_for if sent is not None else ())
             with lock:

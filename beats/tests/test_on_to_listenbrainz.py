@@ -350,6 +350,29 @@ class On(unittest.TestCase):
         self.fake.unlisted = None
         self.assertEqual(self.relay(), {"max": 1})
 
+    def test_a_list_that_isnt_one_holds_up_nobody_else(self):
+        self.connect("alma")
+        self.connect("max")
+        self.add(10, user="alma")
+        self.add(20, user="max")
+        ask = self.onward.client.call
+        broken = iter([5])
+
+        def call(keys, path, *args, **kwargs):
+            if "/listens?" in path and (n := next(broken, None)):
+                return {"payload": {"listens": n}}
+            return ask(keys, path, *args, **kwargs)
+        with mock.patch.object(self.onward.client, "call", side_effect=call):
+            self.assertEqual(self.relay(), {"alma": 0, "max": 1})
+        self.assertIn("no list of listens", self.onward.status("alma")["error"])
+        self.assertEqual(self.onward.status("alma")["waiting"], 1)
+        with mock.patch.object(self.onward.client, "call", return_value={"payload": {"listens": None}}):
+            self.assertEqual(self.onward.client.listens(self.onward._keys("max"), NOW), [])
+        for answer in ({}, {"payload": {}}, {"payload": None}):  # none at all isn't an empty one
+            with mock.patch.object(self.onward.client, "call", return_value=answer), \
+                    self.assertRaisesRegex(O.ListenBrainzError, "no list of listens"):
+                self.onward.client.listens(self.onward._keys("max"), NOW)
+
     def test_listens_wait_while_it_cant_take_them(self):
         self.connect()
         self.add(10)

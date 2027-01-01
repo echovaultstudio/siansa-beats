@@ -36,5 +36,10 @@ To go back to a copy:
 
 1. Stop the container.
 2. In the data folder, put the copy in the database's place: copy `db-copies/beats-2026-12-21.db` over `beats.db`,
-   and delete `beats.db-wal` and `beats.db-shm` if they're there.
+   and delete `beats.db-wal` and `beats.db-shm` if they're there. With the `docker-compose.yml` from here, the data
+   folder is a Docker volume. This does it from the folder of that file, with the container stopped:
+
+       docker compose run --rm beats sh -c \
+         "cp /data/db-copies/beats-2026-12-21.db /data/beats.db && rm -f /data/beats.db-wal /data/beats.db-shm"
+
 3. Start the container. What happened after that copy was made (listens, new analyses) isn't in it.

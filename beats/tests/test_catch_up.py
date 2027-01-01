@@ -166,6 +166,25 @@ class OneDownloadASong(unittest.TestCase):
         self.assertEqual(w._style_round(["a", "b", "c"], w.store.asks), 1)
         self.assertEqual(heard, ["a"])
 
+    def test_a_fetch_that_breaks_leaves_no_file_of_the_others(self):
+        store = self.a_store()
+        w = self.worker(store)
+        w.paused, w.held, w.queue_waits = False, False, lambda: False
+        w._stop = threading.Event()
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+
+        def fetch(song_id):
+            if song_id == "b":
+                raise OSError("no room for its file")
+            path = os.path.join(folder, song_id)
+            open(path, "w").close()
+            return {"song": {"id": song_id}, "path": path, "samples": None, "rate": 1}
+        w.style, w._fetch_for_style = unittest.mock.Mock(songs_at_once=2), fetch
+        with self.assertRaisesRegex(OSError, "no room"):
+            w._style_round(["a", "b", "c"])
+        self.assertEqual(os.listdir(folder), [])
+
     def a_store(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
@@ -336,6 +355,20 @@ class OneDownloadASong(unittest.TestCase):
         for name in names:
             store.save_measure(name, {"ref_lufs": -9.5, "start_ramp": "AAAA", "key": "A", "scale": "minor"}, version)
         return store, names
+
+    def test_a_song_asked_for_while_its_keys_couldnt_be_read_isnt_put_off(self):
+        store, (name,) = self.songs_measured_before(1)
+        w = self.worker(store)
+        w.paused, w.wake = False, lambda: None
+
+        def decode(path):
+            store.one_again(name, "loudness")
+            w.asked_for(name)
+            raise RuntimeError("stream: HTTP 500")
+        w.decode = decode
+        w._measure_from(store.song(name), "x")
+        self.assertEqual(w._put_off, {})
+        self.assertIn("loudness", dict(w._lacking())[name])
 
     def test_songs_put_off_dont_hold_up_the_ones_after_them(self):
         store, names = self.songs_measured_before(25)

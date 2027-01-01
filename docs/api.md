@@ -3,8 +3,9 @@
 ## The app's API (v1)
 
 What the Siansa app asks for, under `/api/v1/`, described in full in [`beats/openapi.json`](../beats/beats/openapi.json)
-(`GET /api/v1/openapi.json`). Within v1, fields are only ever added, so an older app keeps working. The tests hold every
-answer to that description (`tests/api_check.py`): a call, a parameter or a field that isn't in it fails them.
+(`GET /api/v1/openapi.json`). Within v1, fields are only ever added, so an older app keeps working. The tests hold
+what they ask and every answer they get to that description (`tests/api_check.py`): a call, a parameter or a field that
+isn't in it fails them, except where it says that other fields may come.
 
 | | |
 |---|---|
@@ -61,8 +62,8 @@ when it has to be a certain one.
 
 What songs sound like is asked under `/api/v1/sound/`. The capabilities' `sound` says what's answered and for
 how many songs, and its `paths` where each answer is. Older apps ask the same things under
-`/api/v1/audiomuse/`, the older name of the same paths; they're answered the same and stay until no released app
-asks there.
+`/api/v1/audiomuse/`, where each has an older name of its own (`/api/v1/sound/path` is
+`/api/v1/audiomuse/api/find_path`); they're answered the same and stay until no released app asks there.
 
 Songs analysed long ago, without them, get their loudness, fades and key while the queue is empty: each is downloaded once more
 and measured here. New songs are measured on the way.

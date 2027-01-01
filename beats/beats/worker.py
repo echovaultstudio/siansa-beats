@@ -732,7 +732,9 @@ class Worker:
                     if (self._stop.is_set() or self.paused or self.held or self.queue_waits()
                             or (asks is not None and self.store.asks != asks)):
                         break
-                    group = [fetched.pop(0).result() for _ in range(min(at_once(), len(fetched)))]
+                    many = min(at_once(), len(fetched))
+                    group = [f.result() for f in fetched[:many]]  # one that broke leaves the others to be let go below
+                    del fetched[:many]
                     try:
                         ahead()
                     finally:
@@ -866,18 +868,21 @@ class Worker:
             if "beats" in again:
                 self.wake()
 
-    def _later(self, song_id, why):
+    def _later(self, song_id, why, seen):
         """Whether a song measured before, whose keys couldn't be read again now because of ``why``, is put off for an
         hour: for a reason that passes, :data:`TRIES_AGAIN` times. Without it a full disk would mark a whole library as
         read again within minutes, with the keys of before. A reason that's the machine's (:data:`MACHINES`) costs the
         song none of its tries: catching up rests instead, :data:`TRY_AGAIN_EVERY` seconds, as it does after
-        :data:`PUT_OFF_IN_A_ROW` songs put off with none read between them."""
+        :data:`PUT_OFF_IN_A_ROW` songs put off with none read between them. ``seen``: the version it was kept at when the
+        work began; one asked for again since isn't put off, as that is still to be done."""
         kept = self.store.measure(song_id)
         tries = self._put_off.get(song_id, (0, 0.0))[0] + 1
         now = time.monotonic()
         measured = kept and kept.get("error") is None and kept.get("ref_lufs") is not None
         if measured and _the_machines(why):
             self._rests_until = now + TRY_AGAIN_EVERY
+            return True
+        if measured and kept.get("version") != seen:
             return True
         if not measured or not passes(why) or tries > TRIES_AGAIN:
             self._put_off.pop(song_id, None)
@@ -995,7 +1000,7 @@ class Worker:
                     if _the_machines(why):  # every song would fail now: none is marked, and all wait a while
                         self._rests_until = time.monotonic() + TRY_AGAIN_EVERY
                         return
-                    if "loudness" in lacks and not self._later(song_id, why):
+                    if "loudness" in lacks and not self._later(song_id, why, seen):
                         self.store.measure_failed(song_id, loudness.VERSION, why, seen)
                     if "map" in lacks:
                         self.store.save_map(song_id, None, fingerprint.VERSION, why)
@@ -1038,7 +1043,7 @@ class Worker:
         except Exception as e:  # a file ffmpeg can't read: kept, so it isn't tried again and again
             _log.warning("%s – %s: couldn't get its sound for its loudness: %s", song.get("artist"), song.get("title"), e)
             why = str(e) or e.__class__.__name__
-            if not self._later(song_id, why):
+            if not self._later(song_id, why, (kept or {}).get("version")):
                 self.store.measure_failed(song_id, loudness.VERSION, why, (kept or {}).get("version"))
         finally:
             self.measuring = None
