@@ -4,6 +4,7 @@ Moved out of beats/server.py (1.2.2): nothing here changed in the move.
 """
 import base64
 import time
+import urllib.parse
 from http import HTTPStatus
 
 from . import log
@@ -64,7 +65,7 @@ class Access:
         password itself, or anyone on the home network when the page has no password. A device's key or an app's key
         can't (0.96)."""
         if not self.app.access().get("password"):
-            return self._from_home()
+            return self._from_home() and self._from_this_page()
         if self.app.session_ok(self._session()):
             return True
         header = self.headers.get("Authorization", "")
@@ -75,6 +76,23 @@ class Access:
             except (ValueError, UnicodeDecodeError, PermissionError):
                 return False
         return False
+
+    def _from_this_page(self):
+        """False for what another site's page has a browser at home ask for. A browser says which page a change comes from
+        (``Origin``); an app or a script says nothing, and is no other site. By the name alone, as a proxy in front may
+        leave out or change the port."""
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True
+        if self.headers.get("Sec-Fetch-Site"):  # the browser's own word, whatever name a proxy passes on
+            return self.headers["Sec-Fetch-Site"] == "same-origin"
+        names = []
+        for address in (origin, *("//" + self.headers.get(h, "").split(",")[0].strip() for h in ("Host", "X-Forwarded-Host"))):
+            try:
+                names.append(urllib.parse.urlsplit(address).hostname)
+            except ValueError:
+                names.append(None)
+        return names[0] is not None and names[0] in names[1:]
 
     def _session(self):
         """The session token in this request's cookie, or None."""

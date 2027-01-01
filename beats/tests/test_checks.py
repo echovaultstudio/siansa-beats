@@ -70,8 +70,12 @@ class LeftoverTest(unittest.TestCase):
             f.write(b"x")
         os.utime(os.path.join(data, "beats.db"), (1, 1))
         app = type("App", (), {"config": type("Config", (), {"data_dir": data})})
+        app.vocals = type("Vocals", (), {"path": os.path.join(data, "vocals-long")})
+        with open(app.vocals.path, "wb") as f:
+            f.write(b"x")
+        os.utime(app.vocals.path, (time.time() - 7200,) * 2)
         line = checks.Checks(app)._space(None, None)
-        self.assertEqual(sorted(os.listdir(data)), sorted(["beats.db", *(n + "now" for n in names)]), "one being read now stays")
+        self.assertEqual(sorted(os.listdir(data)), sorted(["beats.db", "vocals-long", *(n + "now" for n in names)]), "one being read now stays")
         self.assertIn(f"{len(names)} temporary files", line["detail"])
 
 

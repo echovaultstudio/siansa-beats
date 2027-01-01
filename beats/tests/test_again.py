@@ -144,6 +144,21 @@ class Again(unittest.TestCase):
         self.assertFalse(self.store.one_again("b", "sound"), "taken over from elsewhere: it stays")
         self.assertEqual(self.lacking()["beats"], ["a"])
 
+    def test_one_part_of_a_song_that_never_had_it(self):
+        for what, table in (("loudness", "measures"), ("genres", "genres"), ("sound", "sound"), ("vocals", "vocals")):
+            self.store.db.execute(f"DELETE FROM {table} WHERE song_id = 'a'")
+            self.assertTrue(self.store.one_again("a", what), what)
+            self.assertIn("a", self.lacking()[what])
+        self.store.set_skips(MAIN, "1", ["loudness"])
+        self.assertFalse(self.store.one_again("a", "loudness"), "its library doesn't want it")
+
+    def test_a_failure_from_before_a_song_was_asked_for_isnt_its(self):
+        self.store.one_again("a", "loudness")
+        self.store.measure_failed("a", loudness.VERSION, "gone", seen=2)
+        self.assertEqual(self.lacking(), {"loudness": ["a"]})
+        self.store.measure_failed("a", loudness.VERSION, "gone", seen=0)
+        self.assertEqual(self.lacking(), {})
+
     def test_no_vocals_are_promised_for_a_song_that_gets_no_beats(self):
         self.store.set_state("a", "failed", "no beats")
         self.store.set_skips(MAIN, "1", ["beats"])

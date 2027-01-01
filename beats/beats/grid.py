@@ -669,15 +669,33 @@ def _paced(beats):
 
 
 def _beats_between(steps, start, end):
-    """How many beats there are from ``start`` to ``end``, as a fraction too: each by the tempo around it, so one missed or
-    heard twice changes nothing and the tempo may change on the way. Where hardly any were heard, by those around."""
+    """``[(when, how many beats since start)]`` from ``start`` to ``end``, as fractions too: each beat by the tempo around
+    it, so one missed or heard twice changes nothing and the tempo may change on the way. Where hardly any were heard, by
+    those around."""
     first = bisect.bisect_left(steps, (start - SAME_BEAT,))
     last = max(first, bisect.bisect_left(steps, (end - SAME_BEAT,)))
     here = steps[first:last]
     if len(here) < 3:
-        return (end - start) / _usual([length for _, length, _ in steps[max(0, first - BEATS_AROUND):last + BEATS_AROUND]])
-    silent = end - start - sum(length for _, length, _ in here)
-    return sum(length / pace for _, length, pace in here) + silent / _usual([pace for _, _, pace in here])
+        usual = _usual([length for _, length, _ in steps[max(0, first - BEATS_AROUND):last + BEATS_AROUND]])
+        return [(start, 0.0), (end, (end - start) / usual)]
+    usual = _usual([pace for _, _, pace in here])
+    at, count = start, 0.0
+    along = [(at, count)]
+    for when, length, pace in here:
+        for to, each in ((when, usual), (when + length, pace)):  # a silence up to the beat, then the beat
+            if at < min(to, end):
+                count += (min(to, end) - at) / each
+                at = min(to, end)
+                along.append((at, count))
+    return [*along, (end, count + (end - at) / usual)]
+
+
+def _when(along, count):
+    """When beat ``count`` of ``along`` (:func:`_beats_between`) is."""
+    for (a, before), (b, after) in zip(along, along[1:]):
+        if count <= after and after > before:
+            return a + (b - a) * (count - before) / (after - before)
+    return along[-1][0]
 
 
 def bars_throughout(beats, downbeats, duration, per_bar=4):
@@ -695,12 +713,14 @@ def bars_throughout(beats, downbeats, duration, per_bar=4):
     out = [0.0]
     for at in [*downs, duration]:
         gap = at - out[-1]
-        bars = _beats_between(steps, out[-1], at) / counted if gap > 0 else 0
+        along = _beats_between(steps, out[-1], at) if gap > 0 else [(at, 0.0)]
+        beats_in = along[-1][1]
+        bars = beats_in / counted
         # The first downbeat may come just after the start; the song's end always closes a bar.
         if gap <= 0 or (bars < least and at != duration):
             continue
         parts = max(1, round(bars))
-        out += [out[-1] + gap * k / parts for k in range(1, parts)] + [at]
+        out += [_when(along, beats_in * k / parts) for k in range(1, parts)] + [at]
     return out
 
 

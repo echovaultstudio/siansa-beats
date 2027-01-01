@@ -74,8 +74,8 @@ bookmarks work.
 
 ## Test it
 
-Each test file runs on its own, and none of these needs Docker or a model. They need Python 3.12, ffmpeg and a few
-packages, in the versions CI uses (`.github/workflows/beats.yml`):
+Each test file runs on its own, and none of these needs Docker or a model. They need Python 3.12, ffmpeg, Node.js (the
+page's own tests are left out without it) and a few packages, in the versions CI uses (`.github/workflows/beats.yml`):
 
 ```
 python3 -m pip install numpy==1.26.4 scipy==1.13.1 cryptography==51.0.1 pillow==13.0.0

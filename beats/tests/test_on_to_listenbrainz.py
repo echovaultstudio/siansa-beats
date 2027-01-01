@@ -225,6 +225,36 @@ class On(unittest.TestCase):
                 self.assertEqual(self.relay(), {"max": 0})
             self.assertEqual((self.fake.kept, self.onward.status("max")["waiting"]), ([], 0))
 
+    def test_listens_that_keep_coming_hold_the_others_up_for_a_while_only(self):
+        self.connect()
+        sent = []
+        for i in range(6):  # one comes 5 seconds before each look, every 30 seconds
+            self.now += 25
+            self.add(self.now - NOW, f"Song {i}")
+            self.now += 5
+            sent.append(self.onward.relay().get("max", 0))
+        self.assertEqual(sent, [0, 0, 3, 0, 0, 3])
+
+    def test_whats_playing_isnt_said_once_its_switched_off(self):
+        self.connect()
+        keys = self.onward._keys("max")
+        self.onward.disconnect("max")  # while it waited for its turn
+        self.onward._say_playing("max", keys, {"artist": "Moby", "title": "Honey"})
+        self.assertEqual((self.fake.playing, self.onward.trouble), ([], {}))
+
+    def test_a_listen_that_became_anothers_meanwhile_still_waits_for_their_account(self):
+        self.connect("old")
+        self.connect("max")
+        self.add(10, user="old")
+
+        def join(*_):
+            self.listens.rename("old", "max")
+            return [(NOW + 10, "Moby", "Honey")]  # old's account has it, max's may not
+        with mock.patch.object(self.onward.client, "listens", side_effect=join):
+            self.onward._relay_user("old", self.onward._keys("old"))
+        self.assertEqual(self.onward.status("max")["waiting"], 1)
+        self.assertEqual(self.relay(), {"max": 1})
+
     def test_what_went_before_it_was_switched_off_still_counts(self):
         self.connect()
         self.add(10)
@@ -438,6 +468,19 @@ class OnThePage(Service):
         self.assertTrue(self.call(where, "POST", {"user": "max", "paused": True})["paused"])
         self.assertFalse(self.call(where, "POST", {"user": "max", "paused": False})["paused"])
         self.assertFalse(self.call(where, "POST", {"user": "max", "disconnect": True})["connected"])
+
+    def test_another_sites_page_cant_say_where_listens_go(self):
+        self.start()  # no password: whoever is at home may, but not a site open in a browser there
+        where, off = "/api/listens/to-listenbrainz", {"user": "max", "disconnect": True}
+        host = urllib.parse.urlsplit(self.base).netloc
+        for headers in ({"Origin": "https://elsewhere.example"}, {"Origin": "null"}, {"Origin": "http://[bad"},
+                        {"Origin": f"http://{host}", "Sec-Fetch-Site": "cross-site"}):
+            with self.assertRaises(urllib.error.HTTPError, msg=headers) as e:
+                self.call(where, "POST", off, headers=headers)
+            self.assertEqual(e.exception.code, 403)
+        for headers in ({}, {"Origin": f"http://{host}"}, {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example"},
+                        {"Origin": "https://beats.example", "Sec-Fetch-Site": "same-origin"}):
+            self.assertFalse(self.call(where, "POST", off, headers=headers)["connected"], headers)
 
     def test_an_apps_key_cant_say_where_listens_go(self):
         self.start(password="page", api_key="app-key")

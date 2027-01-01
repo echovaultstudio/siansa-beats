@@ -424,10 +424,14 @@ class Store:
             return self.all_again([song_id]) > 0
         if self.again(what, [song_id]):
             return True
-        if not self._rows("SELECT 1 FROM jobs WHERE song_id=? AND state='failed'", (song_id,)) or AGAIN[what] not in self.wanted(song_id):
+        if AGAIN[what] not in self.wanted(song_id):
             return False
         if what == "sound" and self._rows("SELECT 1 FROM sound WHERE song_id=? AND source IS NOT 'beats'", (song_id,)):
             return False  # taken over from elsewhere: it stays (sound_again)
+        if not self._rows("SELECT 1 FROM jobs WHERE song_id=? AND state='failed'", (song_id,)):
+            # Never made for it, as its library left it out until now: it's waiting already, and is first now. Its vocals
+            # need its beats.
+            return bool(self.wanting(what, [song_id]))
         if what == "vocals":  # the queue's work leaves these out: they're found again once the beats are there
             self.vocals_again([song_id])
         return self.queue(song_id, force=True)
@@ -1390,11 +1394,15 @@ class Store:
                             (values.get("key"), values.get("scale"), values.get("key_strength"), *ends, version, time.time(), song_id, seen))
         self.measure_changes += 1
 
-    def measure_failed(self, song_id, version, error):
+    def measure_failed(self, song_id, version, error, seen=None):
         """Keeps why ``song_id`` couldn't be measured by ``version``, so it isn't tried again and again. A loudness
         that's known is never replaced by a failure (0.81, as a known sound isn't since 0.46): a song measured before
-        that couldn't be had for its ends keeps its loudness, fades and key, and isn't asked for again."""
+        that couldn't be had for its ends keeps its loudness, fades and key, and isn't asked for again. ``seen``: the version it was kept at when the
+        work began; asked for again since, nothing is written, as in :meth:`save_keys`."""
         with self._write():
+            if seen is not None and self.db.execute("SELECT 1 FROM measures WHERE song_id=? AND version IS NOT ?",
+                                                    (song_id, seen)).fetchone():
+                return
             kept = self.db.execute("UPDATE measures SET version = ? WHERE song_id = ? AND error IS NULL AND ref_lufs IS NOT NULL",
                                    (version, song_id)).rowcount
         if kept:

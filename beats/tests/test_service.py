@@ -1220,7 +1220,7 @@ class ServiceTest(Service):
                 self.call(path)
             self.assertEqual(caught.exception.code, 400, path)
         self.app.store.set_setting("about:trance", {"summary": "Fast.", "url": "https://en.wikipedia.org/wiki/Trance_music",
-                                                    "source": "Wikipedia", "at": time.time()})
+                                                    "source": "Wikipedia", "title": "Trance music", "at": time.time(), "v": 2})
         about = self.call("/api/v1/genre/about?name=Trance")  # kept: not looked up on Wikipedia in the tests
         self.assertEqual((about["name"], about["about"]["summary"]), ("Trance", "Fast."))
         self.assertEqual(about["status"], "found")

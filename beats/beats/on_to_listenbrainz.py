@@ -28,6 +28,7 @@ _log = log.get("listenbrainz")
 SETTING = "listenbrainz_relay"  # {listener: {"token" (sealed), "address", "name", "since", "paused"}}
 HOME = "https://api.listenbrainz.org/1"
 SETTLE = 20  # seconds since the last new listen before any are sent on
+SETTLE_MOST = 60  # but no longer than this since the first of them, however many more come
 SAME_PLAYING = 30  # seconds in which the same song said to be playing again isn't said on again
 APART = 1.0  # seconds between two calls: ListenBrainz asks for no more than one a second
 WAITING, SENT, TURNED_AWAY = 0, 1, 2
@@ -157,8 +158,8 @@ class Client:
         return self.call(keys, "/submit-listens", {"listen_type": "single" if len(rows) == 1 else "import",
                                                    "payload": [{"listened_at": r["at"], **self._track(r)} for r in rows]}, still)
 
-    def now_playing(self, keys, row):
-        return self.call(keys, "/submit-listens", {"listen_type": "playing_now", "payload": [self._track(row)]})
+    def now_playing(self, keys, row, still=None):
+        return self.call(keys, "/submit-listens", {"listen_type": "playing_now", "payload": [self._track(row)]}, still)
 
     @staticmethod
     def _track(row):
@@ -186,7 +187,7 @@ class OnToListenBrainz:
         self.client = client or Client()
         self.trouble = {}  # listener -> {"error", "playing"}: the last trouble sending on
         self._edit, self._sending = threading.RLock(), threading.Lock()
-        self._came = {}  # listener -> when a new listen of theirs last came
+        self._came = {}  # listener -> when the first and the last new listen of theirs came since any were sent
         self._said = {}  # listener -> (the song last said to be playing, when)
         self._marked, self._counts = 0, None
         with self.store._write():
@@ -305,6 +306,7 @@ class OnToListenBrainz:
         with self.store._write():
             self.store.db.execute("UPDATE listens SET lb_relayed=NULL WHERE user=? AND lb_relayed=0", (user,))
         self._marked += 1
+        self._came.pop(user, None)
         self.trouble.pop(user, None)
 
     def _event(self, user, what):
@@ -321,7 +323,14 @@ class OnToListenBrainz:
 
     def came(self, user):
         """New listens of ``user``'s were kept: sending waits a moment (:data:`SETTLE`)."""
-        self._came[user] = self.listens.now()
+        now = self.listens.now()
+        self._came[user] = (self._came.get(user, (now,))[0], now)
+
+    def _settled(self, user):
+        """Whether ``user``'s new listens have waited long enough. A clock set back doesn't hold them up."""
+        now = self.listens.now()
+        first, last = self._came.get(user, (0, 0))
+        return not (0 <= now - last < SETTLE and 0 <= now - first < SETTLE_MOST)
 
     def playing(self, user, playing):
         """Says on what's playing, in the background."""
@@ -338,9 +347,11 @@ class OnToListenBrainz:
 
     def _say_playing(self, user, keys, playing):
         try:
-            self.client.now_playing(keys, playing)
+            self.client.now_playing(keys, playing, lambda: self._keys(user) == keys)
             if (self.trouble.get(user) or {}).get("playing"):
                 self.trouble.pop(user, None)
+        except NoLonger:
+            pass
         except ListenBrainzError as e:
             self.trouble[user] = {"error": f"{place(keys['address'])} wasn't told what's playing: {e}", "playing": True}
             _log.warning("What %s is playing wasn't said on: %s", user or "the listener", e)
@@ -353,7 +364,8 @@ class OnToListenBrainz:
                 keys = self._keys(user)
                 if keys and not keys["token"]:
                     self.trouble[user] = {"error": "The token can't be read any more: connect again"}
-                elif keys and not 0 <= self.listens.now() - self._came.get(user, 0) < SETTLE:
+                elif keys and self._settled(user):
+                    self._came.pop(user, None)
                     sent[user] = self._relay_user(user, keys)
         return sent
 
@@ -366,7 +378,7 @@ class OnToListenBrainz:
                 break
             try:
                 there = self._there_already(keys, rows)
-                self._mark([r for r in rows if r["id"] in there], SENT)
+                self._mark(user, keys, [r for r in rows if r["id"] in there], SENT)
                 left = [r for r in rows if r["id"] not in there]
                 if left:
                     sent += self._send(user, keys, left)
@@ -428,17 +440,19 @@ class OnToListenBrainz:
             if len(rows) > 1:
                 half = len(rows) // 2
                 return self._send(user, keys, rows[:half]) + self._send(user, keys, rows[half:])
-            self._mark(rows, TURNED_AWAY)
+            self._mark(user, keys, rows, TURNED_AWAY)
             self.trouble[user] = {"error": str(e)}
             _log.warning("A listen of %s wasn't taken: %s", user or "the listener", e)
             return 0
-        self._mark(rows, SENT)
+        self._mark(user, keys, rows, SENT)
         self.trouble.pop(user, None)
         return len(rows)
 
-    def _mark(self, rows, state):
-        if rows:
-            with self.store._write():
-                self.store.db.executemany("UPDATE listens SET lb_relayed=? WHERE id=? AND lb_relayed=0",
-                                          [(state, r["id"]) for r in rows])
-            self._marked += 1
+    def _mark(self, user, keys, rows, state):
+        """Keeps what became of ``rows`` at ``user``'s account (``keys``). Not for one that's another listener's by now, or
+        when another account was connected: it still waits for that one."""
+        with self._edit, self.store._write():
+            if rows and self._keys(user) == keys:
+                self.store.db.executemany("UPDATE listens SET lb_relayed=? WHERE id=? AND user=? AND lb_relayed=0",
+                                          [(state, r["id"], user) for r in rows])
+                self._marked += 1

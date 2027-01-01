@@ -407,6 +407,8 @@ class BarsThroughout(unittest.TestCase):
             beats, downs = [[round(t / 0.02) * 0.02 for t in heard] for heard in (beats, downs)]
             lines = grid.bars_throughout(beats, downs[:missed[0]] + downs[missed[1]:], end)
             self.assertEqual(len(lines), len(downs) + 1, parts)
+            for line, down in zip(lines, downs):  # each where the beats put it, not evenly apart
+                self.assertAlmostEqual(line, down, delta=0.1, msg=parts)
 
     def test_beats_missed_or_heard_twice_change_nothing(self):
         beats, downs, end = self.song((100, 30), (140, 30))

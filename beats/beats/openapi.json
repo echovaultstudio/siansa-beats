@@ -668,7 +668,7 @@
             "schema": {
               "type": "integer"
             },
-            "description": "How many songs, both ends counted (25)."
+            "description": "How many songs, both ends counted (25): 2 at least, 200 at most."
           },
           {
             "name": "server",
@@ -681,7 +681,7 @@
           {
             "name": "path_fix_size",
             "in": "query",
-            "description": "AudioMuse-AI's own, taken and not needed: a path always has max_steps songs, fewer only in a small library",
+            "description": "AudioMuse-AI's own, taken and not needed: a path always has max_steps songs (2 to 200), fewer only in a small library",
             "schema": {
               "type": "string"
             }
@@ -776,7 +776,7 @@
             "schema": {
               "type": "integer"
             },
-            "description": "How many songs, both ends counted (25)."
+            "description": "How many songs, both ends counted (25): 2 at least, 200 at most."
           },
           {
             "name": "server",
@@ -789,7 +789,7 @@
           {
             "name": "path_fix_size",
             "in": "query",
-            "description": "AudioMuse-AI's own, taken and not needed: a path always has max_steps songs, fewer only in a small library",
+            "description": "AudioMuse-AI's own, taken and not needed: a path always has max_steps songs (2 to 200), fewer only in a small library",
             "schema": {
               "type": "string"
             }
@@ -6657,6 +6657,14 @@
               "at": {
                 "type": "number",
                 "description": "When it was fetched, seconds since 1970"
+              },
+              "title": {
+                "type": "string",
+                "description": "The Wikipedia page's title"
+              },
+              "v": {
+                "type": "integer",
+                "description": "How the record was made, for Siansa Beats itself"
               }
             }
           },
