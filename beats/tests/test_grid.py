@@ -400,11 +400,18 @@ class BarsThroughout(unittest.TestCase):
         beats, downs = [[round(t / 0.02) * 0.02 for t in heard] for heard in (beats, downs)]  # as the model gives them
         self.assertEqual(len(grid.bars_throughout(beats, downs[:100] + downs[140:], end)), len(downs) + 1)
 
-    def test_a_stretch_without_downbeats_across_a_change_of_tempo_is_split_too(self):
-        beats, downs, end = self.song((60, 20), (120, 20))  # as many beats of 1 s as of 0.5 s in the stretch
-        lines = grid.bars_throughout(beats, downs[:19] + downs[22:], end)
-        self.assertEqual((lines[:19], lines[-1]), (downs[:19], end))
-        self.assertTrue(all(b - a <= 4.1 for a, b in zip(lines, lines[1:])), lines)
+    def test_a_stretch_without_downbeats_across_a_change_of_tempo_has_the_right_number_of_bars(self):
+        for parts, missed in (([(60, 20), (120, 20)], (19, 22)), ([(90, 30), (130, 32)], (29, 32)),
+                              ([(160, 19), (100, 43), (156, 55)], (10, 26))):
+            beats, downs, end = self.song(*parts)
+            beats, downs = [[round(t / 0.02) * 0.02 for t in heard] for heard in (beats, downs)]
+            lines = grid.bars_throughout(beats, downs[:missed[0]] + downs[missed[1]:], end)
+            self.assertEqual(len(lines), len(downs) + 1, parts)
+
+    def test_beats_missed_or_heard_twice_change_nothing(self):
+        beats, downs, end = self.song((100, 30), (140, 30))
+        heard = [b for i, b in enumerate(beats) if i % 7 != 3] + [b + 0.2 for b in beats[41::9]]
+        self.close(grid.bars_throughout(heard, downs[:10] + downs[18:], end), [*downs, end])
 
     def test_a_very_slow_song_has_bars(self):
         beats, downs, end = self.song((32, 30), (38, 30))

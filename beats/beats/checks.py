@@ -37,7 +37,7 @@ def _mb(n):
 def is_private(url):
     """Whether ``url`` stays in the home: an IP that isn't public, localhost, a bare name or a ``.local``/``.lan``/
     ``.home``/``.internal`` one. A plain-http address to anywhere else sends the password across the internet."""
-    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    host = (urllib.parse.urlsplit(url).hostname or "").lower().removesuffix(".")  # "localhost." is localhost
     if not host or host in PRIVATE_HOSTS:
         return True
     try:
