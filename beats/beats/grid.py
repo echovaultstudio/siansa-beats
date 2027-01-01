@@ -646,7 +646,7 @@ def song_grid(beats, downbeats, bpm, per_bar, levels=None):
 
 BEATS_AROUND = 8  # beats on each side of a gap that say how long one is, when the gap has too few of its own
 SAME_BEAT = 0.05  # seconds a downbeat may be off its own beat and still be it
-SLOWEST_BEAT = 1.5  # seconds: beats heard further apart than this (40 BPM) are strays, not a tempo
+SLOWEST_BEAT = 2.05  # seconds: beats heard further apart than this (30 BPM, the slowest heard) are strays, not a tempo
 
 
 def _beat_between(steps, start, end):
@@ -656,7 +656,10 @@ def _beat_between(steps, start, end):
     last = max(first, bisect.bisect_left(steps, (end - SAME_BEAT,)))
     if last - first < 3:
         first, last = max(0, first - BEATS_AROUND), last + BEATS_AROUND
-    return statistics.median(step for _, step in steps[first:last])
+    lengths = [step for _, step in steps[first:last]]
+    usual = statistics.median_low(lengths)  # one of them, so the mean below always has some
+    # The mean of those near the median: each is heard to 0.02 s only, which over a long gap would come to a bar.
+    return statistics.fmean(step for step in lengths if abs(step - usual) <= usual / 4)
 
 
 def bars_throughout(beats, downbeats, duration, per_bar=4):

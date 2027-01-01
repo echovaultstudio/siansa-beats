@@ -10,6 +10,7 @@ import hashlib
 import ipaddress
 import logging
 import os
+import re
 import shutil
 import socket
 import time
@@ -46,7 +47,10 @@ def is_private(url):
     try:  # an address written as a number or cut short (134744072, 8.8.8), which a connection takes too
         return not ipaddress.ip_address(socket.inet_aton(host)).is_global
     except OSError:
-        return "." not in host or host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
+        pass
+    if not re.fullmatch(r"[a-z0-9._-]+", host):  # other digits, or %38: a connection may read a public address in them
+        return False
+    return "." not in host or host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
 
 
 def fingerprints(models_dir):
