@@ -8,6 +8,9 @@ whole listening history.
 
 It listens to every song in your library once, remembers what you play, and tells Siansa what it knows.
 
+> 💬 **The forum is open, and everyone is invited!** Ask a question, share an idea or show your setup at
+> [forum.siansa.app](https://forum.siansa.app).
+
 New here? Start with the app: **[get Siansa](https://siansa.app/#get)**, then add Siansa Beats beside your music server.
 
 Your music server keeps doing what it does (your library, playback). Nothing leaves your home, and nothing is ever
