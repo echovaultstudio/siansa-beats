@@ -25,10 +25,12 @@ losing the disk. For that, keep three things from the data folder somewhere else
 - `db-copies`: the copies of the database.
 - `backups`: the Siansa apps' backups.
 - The key: the file `secret.key`, or the value of `BEATS_SECRET_KEY` if you set one. Without it, you enter your music
-  servers' passwords again. Whoever has both the key and a copy can read those passwords, so keep the key somewhere safe.
+  servers' passwords and any AI key again, and connect Last.fm and ListenBrainz again. Whoever has both the key and a
+  copy can read those, so keep the key somewhere safe.
 
 Don't copy `beats.db` itself while the container runs: its newest changes can still be in the file next to it,
-`beats.db-wal`. Use a copy from `db-copies`, or stop the container first and copy the whole data folder.
+`beats.db-wal`. Use a copy from `db-copies`. With the daily copies switched off, stop the container first and copy the
+whole data folder.
 
 To go back to a copy:
 
