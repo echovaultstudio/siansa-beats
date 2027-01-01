@@ -135,6 +135,16 @@ class Again(unittest.TestCase):
         self.store.set_skips(MAIN, "1", ["loudness"])
         self.assertFalse(self.store.one_again("a", "loudness"), "its library doesn't want it")
 
+    def test_a_list_under_way_is_left_once_the_song_asked_for_is_in_the_next(self):
+        kept, seen = self.store.measure_again, []
+
+        def slow(among=None):
+            seen.append(self.store.asks)
+            return kept(among)
+        self.store.measure_again = slow
+        self.assertTrue(self.store.one_again("a", "loudness"))
+        self.assertEqual((seen, self.store.asks), ([0], 1))
+
     def test_one_part_of_a_song_whose_beats_failed_is_that_part(self):
         self.store.set_state("a", "failed", "no beats")
         self.assertTrue(self.store.one_again("a", "vocals"))

@@ -892,6 +892,7 @@ class Worker:
         """A song asked for by itself: it isn't put off any longer, and a paused analysis carries on, or it would wait
         unseen."""
         self._put_off.pop(song_id, None)
+        self.store.asks += 1  # a list made while it was still put off is left for one that has it
         if self.paused:
             self.pause(False)
         self.wake()

@@ -427,7 +427,13 @@ class Store:
     def one_again(self, song_id, what=None):
         """Does ``what`` (one of :data:`AGAIN`; None: everything but the vocals) again for one song, before the others:
         whether there was anything to do. A song whose beats failed is done from its beats on: the rest needs them."""
-        self.ask_first(song_id)
+        self._asked.append(song_id)  # the queue may take it as soon as it's in there
+        try:
+            return self._one_again(song_id, what)
+        finally:  # a list made before it was there is left only now that the next one has it
+            self.asks += 1
+
+    def _one_again(self, song_id, what):
         if what is None:
             return self.all_again([song_id]) > 0
         if self.again(what, [song_id]):

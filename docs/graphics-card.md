@@ -46,5 +46,5 @@ Use the same two `-f` files when you update.
 - `BEATS_FLOAT16=1`: half precision on the GPU. Faster and lighter on memory, but its readings can differ slightly
   from the full precision the model was tested in; compare a few songs before keeping it on.
 - The song is decoded on the CPU either way (ffmpeg); only the model runs on the GPU. The GPU's memory a song
-  needed is handed back after it. The models themselves stay loaded for ten minutes after
-  their last song; the one for the vocals counts its own ten minutes.
+  needed is handed back after it. The models themselves stay loaded between songs and go
+  when there was nothing for them to do for about ten minutes; the one for the vocals counts by itself.

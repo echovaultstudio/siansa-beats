@@ -256,6 +256,31 @@ class On(unittest.TestCase):
         self.onward._say_playing("max", keys, {"artist": "Moby", "title": "Honey"})
         self.assertEqual((self.fake.playing, self.onward.trouble), ([], {}))
 
+    def test_another_account_is_told_whats_playing_too(self):
+        self.connect()
+        for _ in range(2):
+            self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+            self.assertTrue(until(lambda: not self.onward._saying))
+        self.assertEqual(len(self.fake.playing), 1)
+        self.connect()
+        self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+        self.assertTrue(until(lambda: not self.onward._saying))
+        self.assertEqual(len(self.fake.playing), 2)
+
+    def test_a_new_listen_with_a_removed_ones_id_still_waits(self):
+        self.connect()
+        self.add(10)
+        send = self.onward.client.submit
+
+        def submit(*args):
+            self.listens.remove("max")
+            self.add(900, "Archangel", "Burial")
+            return send(*args)
+        with mock.patch.object(self.onward.client, "submit", side_effect=submit):
+            self.onward._relay_user("max", dict(self.onward._keys("max")))
+        self.assertIn("Honey", self.fake.titles())
+        self.assertIn("Archangel", self.fake.titles())
+
     def test_a_listen_that_became_anothers_meanwhile_still_waits_for_their_account(self):
         self.connect("old")
         self.connect("max")
@@ -543,6 +568,15 @@ class OnThePage(Service):
                         {"Origin": "https://beats.example:8443", "X-Forwarded-Host": "beats.example:8443"},
                         {"Origin": "https://beats.example", "Sec-Fetch-Site": "same-origin"}):
             self.assertFalse(self.call(where, "POST", off, headers=headers)["connected"], headers)
+
+    def test_another_sites_page_cant_set_the_password(self):
+        self.start()
+        path = "/api/access/password"  # text/plain: what a page may send elsewhere without asking first
+        for origin in ("http://127.0.0.1:1", "https://elsewhere.example"):
+            with self.assertRaises(urllib.error.HTTPError, msg=origin) as e:
+                self.call(path, "POST", {"password": "taken-over"}, headers={"Origin": origin, "Content-Type": "text/plain"})
+            self.assertEqual(e.exception.code, 403)
+        self.assertFalse(self.app.access().get("password"))
 
     def test_an_apps_key_cant_say_where_listens_go(self):
         self.start(password="page", api_key="app-key")

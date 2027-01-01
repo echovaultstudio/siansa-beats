@@ -26,7 +26,7 @@ class PrivateAddressTest(unittest.TestCase):
         for url in ("http://192.168.1.10:4533", "http://10.0.0.2", "http://172.16.5.5", "http://localhost:4533",
                     "http://navidrome:4533", "http://nas.local", "http://music.lan", "http://127.0.0.1", "http://[::1]:4533",
                     "http://[fd00::5]:4533", "http://[fe80::1]", "http://127.1", "http://my_nas-2",
-                    "http://localhost.:4533", "http://nas.lan."):
+                    "http://localhost.:4533", "http://nas.lan.", "http://büro.local", "http://xn--bro-hoa.local", "http://büro"):
             self.assertTrue(checks.is_private(url), url)
         for url in ("http://music.example.com", "http://8.8.8.8:4533", "http://my-nas.duckdns.org",
                     "http://[2606:4700::1111]:4533",

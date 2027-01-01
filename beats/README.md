@@ -3,7 +3,7 @@
 The service itself, for people who run it or work on it. New here? Start with [the front page](../README.md) or
 [the guides](../docs/README.md).
 
-It runs in its own container and reads your music servers without changing anything. It analyses the songs, keeps the
+It runs in its own container and reads your music servers; its analysis changes nothing on them. It analyses the songs, keeps the
 listening history, makes the mixes, and tells the Siansa app what it knows.
 
 | | |
@@ -111,7 +111,7 @@ out with `demo/shim.js`, which answers from those.
     python3 demo/build.py --serve 8091      # the made-up service itself, to look at
 
 A new address in the page has to be taught to `demo/shim.js` and named in `ADDRESSES` (`demo/build.py`):
-`tests/test_demo.py` fails until it is.
+`tests/test_demo.py` fails until it's named there; that the shim answers it is yours to check.
 
 ## Building the image
 

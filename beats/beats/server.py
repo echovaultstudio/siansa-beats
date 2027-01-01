@@ -584,6 +584,8 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                     return self._error(HTTPStatus.BAD_REQUEST, "minutes needed: 0 (not kept), 30, 240 or -1 (always)")
                 return self._json(app.listens.memory())
             if path == "/api/listens/rename":  # {"from", "to"}: one listener's listens become another's
+                if not self._signed_in_here():  # where they're sent on to, and the tokens, move with them
+                    return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to join listeners")
                 if "from" not in body or not str(body.get("to") or "").strip():
                     return self._error(HTTPStatus.BAD_REQUEST, "from and to needed: whose listens, and whose they become")
                 moved = app.listens.rename(body["from"], body["to"])

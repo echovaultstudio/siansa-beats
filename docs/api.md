@@ -76,10 +76,10 @@ beats are queued; loudness, key, genres, the sound and the vocals are worked out
 use. A paused service starts again. `POST /api/songs/<id>/analyse` does it for one
 song, before the others waiting for the same: `"what"` is `beats`, `loudness`, `genres`, `sound` or `vocals`; leave it out for everything but the vocals.
 
-`POST /api/vocals` with `{"on": bool}` switches finding vocals on or off (409 without the model); with
+`POST /api/vocals` with `{"on": bool}` switches finding vocals on or off (on: 409 without the model); with
 `{"only_sung": bool}` it sets Only songs with vocals; with `{"alone": true}` the rest of
-the analysis pauses and the vocals are found now, until every song's are (409 in an image without the model);
-`{"alone": false}`, `/api/pause` and `/api/resume` end it (409 too while finding vocals is off). Its answer, like `GET /api/vocals`, has `on`, `chosen` (switched on or
+the analysis pauses and the vocals are found now, until every song's are (409 in an image without the model, and while finding vocals is off);
+`{"alone": false}`, `/api/pause` and `/api/resume` end it. Its answer, like `GET /api/vocals`, has `on`, `chosen` (switched on or
 off yet), `alone`, `vocal_seconds` and `analysis_seconds`, and `working` has `for_seconds`.
 
 `GET /api/health`, `/api/status`, `/api/libraries`, `/api/songs` (with `find`, `show`, `limit`, and for Browse `letter`, `artist`,

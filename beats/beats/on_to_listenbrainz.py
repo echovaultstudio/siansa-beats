@@ -316,6 +316,7 @@ class OnToListenBrainz:
             self.store.db.execute("UPDATE listens SET lb_relayed=NULL WHERE user=? AND lb_relayed=0", (user,))
         self._marked += 1
         self._came.pop(user, None)
+        self._said.pop(user, None)  # another account hasn't heard what's playing
         self.trouble.pop(user, None)
 
     def _event(self, user, what):
@@ -480,9 +481,9 @@ class OnToListenBrainz:
 
     def _mark(self, user, keys, rows, state):
         """Keeps what became of ``rows`` at ``user``'s account (``keys``). Not for one that's another listener's by now, or
-        when another account was connected: it still waits for that one."""
+        when another account was connected: it still waits for that one. Nor for a new listen that got a removed one's id."""
         with self._edit, self.store._write():
             if rows and self._keys(user) == keys:
-                self.store.db.executemany("UPDATE listens SET lb_relayed=? WHERE id=? AND user=? AND lb_relayed=0",
-                                          [(state, r["id"], user) for r in rows])
+                self.store.db.executemany("UPDATE listens SET lb_relayed=? WHERE id=? AND user=? AND at=? AND artist=? AND title=? AND "
+                                          "lb_relayed=0", [(state, r["id"], user, r["at"], r["artist"], r["title"]) for r in rows])
                 self._marked += 1

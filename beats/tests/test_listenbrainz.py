@@ -252,6 +252,17 @@ class Address(Service):
         self.call("/api/listens/rename", "POST", {"from": "max from a file", "to": "max"})
         self.assertEqual(self.lb("validate-token", token)[1]["user_name"], "max")
 
+    def test_an_apps_key_cant_join_listeners(self):
+        token = self.token("old")
+        self.app.set_password("the-pages-password")
+        key = self.app.devices.add("Phone", "app")[1]
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/listens/rename", "POST", {"from": "old", "to": "max"}, password="", headers={"Authorization": "Bearer " + key})
+        self.assertEqual(caught.exception.code, 403)
+        self.assertEqual(self.lb("validate-token", token)[1]["user_name"], "old")
+        self.call("/api/listens/rename", "POST", {"from": "old", "to": "max"}, password="the-pages-password")
+        self.assertEqual(self.lb("validate-token", token)[1]["user_name"], "max")
+
     def test_the_tokens_are_the_pages_to_hand_out(self):
         self.app.set_password("the-pages-password")
         for method, path, body in (("GET", "/api/listens/tokens", None), ("POST", "/api/listens/tokens", {"user": "max"})):

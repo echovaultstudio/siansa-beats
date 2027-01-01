@@ -24,8 +24,9 @@ app's side).
 - **Songs that aren't in your library** (a Spotify song you don't own) are kept too: they count in Listening (top
   artists, hours, Time Machine), but not in the mixes, which only pick songs you can play. A listen is linked to a
   song in your library by artist and title.
-- **A play sent twice is kept once:** the same listener, artist and title within the song's length. So the Siansa app
-  and Pano Scrobbler on one phone don't count a song double; Pano Scrobbler can stay on for everything else.
+- **A play that's there already isn't kept again** when it comes this way: the same listener, artist and title within
+  the song's length. The Siansa app sends its own plays, though, and one that another tool sent first counts twice: on a
+  phone with both, leave Siansa out of the apps Pano Scrobbler listens to.
 - **On to Last.fm and ListenBrainz:** listens that come this way are sent on to the listener's Last.fm and ListenBrainz
   like the app's, when they're connected.
 - **What's playing now** (`playing_now`) shows in Listening while the song plays. It isn't a listen, so it isn't kept:

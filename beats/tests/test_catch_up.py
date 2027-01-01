@@ -319,8 +319,9 @@ class OneDownloadASong(unittest.TestCase):
         w._put_off = {"s01": (1, time.monotonic() + 3000)}
         w.paused = True
         store.one_again("s01", "loudness")
-        w._wake = threading.Event()
+        w._wake, asks = threading.Event(), store.asks
         w.asked_for("s01")
+        self.assertGreater(store.asks, asks, "a list made without it is left")
         self.assertEqual([s for s, _ in w._lacking()], ["s01", "s00"])
         self.assertFalse(w.paused)
 
