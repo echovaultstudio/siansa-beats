@@ -11,6 +11,7 @@ import ipaddress
 import logging
 import os
 import shutil
+import socket
 import time
 import urllib.parse
 
@@ -41,6 +42,10 @@ def is_private(url):
     try:
         return not ipaddress.ip_address(host).is_global  # before the bare names: an IPv6 address has no dot either
     except ValueError:
+        pass
+    try:  # an address written as a number or cut short (134744072, 8.8.8), which a connection takes too
+        return not ipaddress.ip_address(socket.inet_aton(host)).is_global
+    except OSError:
         return "." not in host or host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
 
 

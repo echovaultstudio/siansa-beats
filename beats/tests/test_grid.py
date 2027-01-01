@@ -348,36 +348,60 @@ class CurveTest(unittest.TestCase):
 class BarsThroughout(unittest.TestCase):
     """The bars vocals are marked on for a song with no grid of its own (1.12)."""
 
+    @staticmethod
+    def song(*parts):
+        """The beats and the bars of 4 of a song of ``parts``, each ``(bpm, bars)``, and where it ends."""
+        beats, at = [], 0.0
+        for bpm, bars in parts:
+            beats += [at + i * 60 / bpm for i in range(bars * 4)]
+            at += bars * 240 / bpm
+        return beats, beats[::4], at
+
+    def close(self, lines, expected):
+        self.assertEqual(len(lines), len(expected), lines)
+        for line, other in zip(lines, expected):
+            self.assertAlmostEqual(line, other, places=6)
+
     def test_stretches_without_a_downbeat_are_split_into_bars(self):
         downs = [10.0, 12.0, 14.0, 16.0, 26.1, 28.1]
-        lines = grid.bars_throughout(downs, 33.0)
+        beats = [10.0 + i * 0.5 for i in range(13)] + [26.1 + i * 0.5 for i in range(5)]
+        lines = grid.bars_throughout(beats, downs, 33.0)
         self.assertEqual((lines[0], lines[-1]), (0.0, 33.0))
         self.assertTrue(set(downs) <= set(lines))
         self.assertTrue(all(1.0 <= b - a <= 3.0 for a, b in zip(lines, lines[1:])), lines)
+        strays = sorted([*beats, 18.0, 21.0, 24.0])  # a few beats heard in the break say nothing of its tempo
+        self.assertEqual(grid.bars_throughout(strays, downs, 33.0), lines)
 
     def test_the_songs_end_closes_the_last_bar_however_short(self):
-        self.assertEqual(grid.bars_throughout([0.0, 2.0, 4.0, 6.0], 6.5), [0.0, 2.0, 4.0, 6.0, 6.5])
-        self.assertEqual(grid.bars_throughout([0.3, 2.3, 4.3, 6.3], 6.3), [0.0, 2.3, 4.3, 6.3])
+        beats = [i * 0.5 for i in range(13)]
+        self.assertEqual(grid.bars_throughout(beats, [0.0, 2.0, 4.0, 6.0], 6.5), [0.0, 2.0, 4.0, 6.0, 6.5])
+        later = [b + 0.3 for b in beats]
+        self.assertEqual(grid.bars_throughout(later, [0.3, 2.3, 4.3, 6.3], 6.3), [0.0, 2.3, 4.3, 6.3])
 
     def test_bars_heard_as_two_beats_are_counted_in_fours(self):
+        beats = [i * 0.5 for i in range(48)]
         heard = [float(i) for i in range(17)] + [18.0, 20.0, 21.0, 22.0]  # 120 BPM: a line every 2 beats, or every 4
-        self.assertEqual(grid.bars_throughout(heard, 24.0, 2), [float(i) for i in range(0, 25, 2)])
-        self.assertEqual(len(grid.bars_throughout(heard[:17], 16.0)), 17)
+        self.assertEqual(grid.bars_throughout(beats, heard, 24.0, 2), [float(i) for i in range(0, 25, 2)])
+        self.assertEqual(len(grid.bars_throughout(beats[:33], heard[:17], 16.0)), 17)
 
     def test_a_song_that_changes_tempo_keeps_the_bars_of_each_part(self):
-        slow = [i * 8 / 3 for i in range(54)]  # 90 BPM for 144 s, then 171
-        fast = [144.0 + i * 240 / 171 for i in range(111)]
-        self.assertEqual(grid.bars_throughout([*slow, *fast], 299.0)[:165], [*slow, *fast])
+        for parts in ([(90, 54), (171, 110)], [(90, 12), (200, 3), (90, 12), (200, 40), (140, 40)]):
+            beats, downs, end = self.song(*parts)
+            self.close(grid.bars_throughout(beats, downs, end), [*downs, end])
+
+    def test_bars_whose_downbeats_were_missed_in_a_row_are_found(self):
+        beats, downs, end = self.song((100, 20), (150, 40))
+        heard = downs[:30:2] + downs[30:40:3] + downs[42:]  # one in two, then one in three, for a while
+        for per_bar in (4, 2):
+            self.close(grid.bars_throughout(beats, heard, end, per_bar), [*downs, end])
 
     def test_only_the_part_heard_in_bars_of_two_is_put_together(self):
-        beats = [i * 0.5 for i in range(160)] + [80 + i * 0.6 for i in range(133)]  # 120 BPM for 80 s, then 100
-        downs = beats[:160:2] + beats[160::4]
-        lines = grid.bars_throughout(downs, 160.0, 2, beats)
-        self.assertEqual(lines[:40], [i * 2.0 for i in range(40)])
-        self.assertEqual(lines[40:-1], beats[160::4])
+        beats, downs, end = self.song((120, 40), (100, 33))
+        self.close(grid.bars_throughout(beats, beats[:160:2] + beats[160::4], end, 2), [*downs, end])
 
     def test_too_few_downbeats_give_none(self):
-        self.assertEqual(grid.bars_throughout([1.0, 3.0], 60.0), [])
+        self.assertEqual(grid.bars_throughout([1.0, 1.5, 2.0], [1.0, 3.0], 60.0), [])
+        self.assertEqual(grid.bars_throughout([], [1.0, 3.0, 5.0], 60.0), [])
 
 
 if __name__ == "__main__":

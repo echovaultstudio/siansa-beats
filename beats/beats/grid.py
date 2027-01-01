@@ -644,38 +644,42 @@ def song_grid(beats, downbeats, bpm, per_bar, levels=None):
     return with_sound(found, levels)
 
 
-BARS_AROUND = 4  # bars on each side of one that say how long it usually is there
-SAME_BEAT = 0.05  # seconds a downbeat may come after its own beat and still be it
+BEATS_AROUND = 8  # beats on each side of a gap that say how long one is, when the gap has too few of its own
+SAME_BEAT = 0.05  # seconds a downbeat may be off its own beat and still be it
+SLOWEST_BEAT = 1.5  # seconds: beats heard further apart than this (40 BPM) are strays, not a tempo
 
 
-def bars_throughout(downbeats, duration, per_bar=4, beats=()):
-    """The bar lines of a whole song from the model's own ``downbeats``, for one with no grid of its own: a stretch where
-    it heard none (a singer alone, a break) is split into bars of the length usual around it (the song's tempo may change),
-    as are the song's start and end, so no singing falls outside every bar. Empty with too few downbeats to say how long a
-    bar is. Heard as bars of 2 beats (``per_bar`` 2), they're put together in fours, as in :func:`analyse`, but for the
-    parts that the song's ``beats`` show in bars of 4 already."""
-    downs = sorted(d for d in downbeats if 0.0 <= d <= duration)
-    if len(downs) < 3:
-        return []
-    lengths = [b - a for a, b in zip(downs, downs[1:])]
-    if statistics.median(lengths) <= 0:
-        return []
+def _beat_between(steps, start, end):
+    """How long a beat is from ``start`` to ``end``: by the beats heard there, or, with hardly any, by those around.
+    ``steps``: ``(when, how long)`` from each beat to the next, without the strays."""
+    first = bisect.bisect_left(steps, (start - SAME_BEAT,))
+    last = max(first, bisect.bisect_left(steps, (end - SAME_BEAT,)))
+    if last - first < 3:
+        first, last = max(0, first - BEATS_AROUND), last + BEATS_AROUND
+    return statistics.median(step for _, step in steps[first:last])
+
+
+def bars_throughout(beats, downbeats, duration, per_bar=4):
+    """The bar lines of a whole song from the model's own ``beats`` and ``downbeats``, for one with no grid of its own: a
+    stretch where it heard no downbeat (a singer alone, a break) is split into bars as long as the beats there say (the
+    song's tempo may change), as are the song's start and end, so no singing falls outside every bar. Empty with too few
+    downbeats or beats to say how long a bar is. Heard as bars of 2 beats (``per_bar`` 2), they're put together in fours, as
+    in :func:`analyse`; a part heard in bars of 4 already keeps them."""
     beats = sorted(beats)
-    starts = [bisect.bisect_left(beats, at - SAME_BEAT) for at in downs]
-    counts = [b - a for a, b in zip(starts, starts[1:])]  # how many beats each bar has
+    steps = [(a, b - a) for a, b in zip(beats, beats[1:]) if 0 < b - a <= SLOWEST_BEAT]
+    downs = sorted(d for d in downbeats if 0.0 <= d <= duration)
+    if len(downs) < 3 or not steps:
+        return []
+    # A line this much of a bar after the last is passed over: a stray beat, or the middle of a bar of 4 heard as two.
+    counted, least = (4, 0.7) if per_bar == 2 else (per_bar or 4, 0.4)
     out = [0.0]
-    for i, at in enumerate([*downs, duration]):
+    for at in [*downs, duration]:
         gap = at - out[-1]
-        near = min(max(i - 1, 0), len(lengths) - 1)  # the bar that ends here
-        around = slice(max(0, near - BARS_AROUND), near + BARS_AROUND + 1)
-        usual = statistics.median(lengths[around])
-        least = usual / 2
-        if per_bar == 2 and (not beats or statistics.median(counts[around]) < 3):
-            usual, least = 2 * usual, 1.5 * usual  # a line in the middle of a bar of 4 is passed over, one after 4 beats kept
-        # Too short for a bar of its own (the first downbeat just after the start, say); the song's end always closes one.
-        if gap <= 0 or (gap < least and at != duration):
+        usual = counted * _beat_between(steps, out[-1], at)
+        # The first downbeat may come just after the start; the song's end always closes a bar.
+        if gap <= 0 or (gap < least * usual and at != duration):
             continue
-        parts = max(1, round(gap / usual)) if usual > 0 else 1
+        parts = max(1, round(gap / usual))
         out += [out[-1] + gap * k / parts for k in range(1, parts)] + [at]
     return out
 
