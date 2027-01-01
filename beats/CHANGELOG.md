@@ -19,7 +19,8 @@ about 11 hours more on an RTX 3050.
 **Your listens go on to ListenBrainz.** Siansa Beats can send a listener's new listens on to ListenBrainz, as it does to
 Last.fm: those of the Siansa app, and of the apps that send to its ListenBrainz address (Navidrome, Jellyfin, Pano
 Scrobbler). What's playing now goes too. Connect it under **Listening › Settings › On to ListenBrainz** with your user
-token. A Koito of your own works as well. A play your account already has isn't sent again.
+token. A Koito of your own works as well. A play that's on ListenBrainz already isn't sent
+again; a Koito can't be asked which ones it has.
 
 **Songs' keys are right far more often.** Drums used to pull a song's key towards A minor. The key now comes from the
 notes alone, also when the song is tuned a little off. Of 200 dance tracks with known keys, 90 come out right, where it

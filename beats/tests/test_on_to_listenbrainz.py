@@ -368,6 +368,10 @@ class On(unittest.TestCase):
         self.assertEqual(self.onward.status("alma")["waiting"], 1)
         with mock.patch.object(self.onward.client, "call", return_value={"payload": {"listens": None}}):
             self.assertEqual(self.onward.client.listens(self.onward._keys("max"), NOW), [])
+        for answer in ({}, {"payload": {}}, {"payload": None}):  # none at all isn't an empty one
+            with mock.patch.object(self.onward.client, "call", return_value=answer), \
+                    self.assertRaisesRegex(O.ListenBrainzError, "no list of listens"):
+                self.onward.client.listens(self.onward._keys("max"), NOW)
 
     def test_listens_wait_while_it_cant_take_them(self):
         self.connect()

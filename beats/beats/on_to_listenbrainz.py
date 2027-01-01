@@ -148,7 +148,7 @@ class Client:
         name = urllib.parse.quote(keys["name"], safe="")
         answer = self.call(keys, f"/user/{name}/listens?max_ts={int(before)}&count={self.LISTED}")
         payload = answer.get("payload")
-        found = payload.get("listens") if isinstance(payload, dict) else False
+        found = payload.get("listens", False) if isinstance(payload, dict) else False
         if not isinstance(found, list) and found is not None:  # null: a list with nothing in it, as some servers write it
             raise ListenBrainzError(f"{place(keys['address'])} answered with no list of listens")
         out = []

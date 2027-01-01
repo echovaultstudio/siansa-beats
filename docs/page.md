@@ -63,7 +63,8 @@ ListenBrainz, and sending your listens on to Last.fm and ListenBrainz.
 To send them on, open **On to Last.fm** or **On to ListenBrainz** there. ListenBrainz needs your user token, from
 [your account's settings](https://listenbrainz.org/settings). For a Koito of your own, give its address too; outside your
 home it must start with `https://`. That's the safer choice at home as well: with `http://` your token isn't encrypted on
-the way. Only new listens are sent.
+the way. Only new listens are sent. One that's on ListenBrainz already isn't sent again, but a Koito can't be asked
+which ones it has: if the Siansa app sends to the same Koito itself, turn that off there.
 
 To fill it from the Siansa app, turn on **Scrobble to Siansa Beats** in the app, under Settings › Scrobbling.
 
