@@ -560,6 +560,7 @@ class OnThePage(Service):
         for headers in ({"Origin": "https://elsewhere.example"}, {"Origin": "null"}, {"Origin": "http://[bad"},
                         {"Origin": "http://127.0.0.1:1"}, {"Origin": "http://127.0.0.1"}, {"Origin": "http://127.0.0.1:port"},
                         {"Origin": "https://beats.example:8443", "X-Forwarded-Host": "beats.example"},
+                        {"Origin": "http://beats.example", "X-Forwarded-Host": "beats.example", "X-Forwarded-Proto": "https"},
                         {"Origin": f"http://{host}", "Sec-Fetch-Site": "cross-site"}):
             with self.assertRaises(urllib.error.HTTPError, msg=headers) as e:
                 self.call(where, "POST", off, headers=headers)
@@ -567,6 +568,7 @@ class OnThePage(Service):
         for headers in ({}, {"Origin": f"http://{host}"}, {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example"},
                         {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example:443"},
                         {"Origin": "https://beats.example:8443", "X-Forwarded-Host": "beats.example:8443"},
+                        {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example", "X-Forwarded-Proto": "https"},
                         {"Origin": "https://beats.example", "Sec-Fetch-Site": "same-origin"}):
             self.assertFalse(self.call(where, "POST", off, headers=headers)["connected"], headers)
 
