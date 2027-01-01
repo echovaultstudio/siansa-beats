@@ -20,5 +20,7 @@ siansa.app/docs/`id`, so it never changes. A page with `"repo": "siansa"` is kep
 - [The API](api.md)
 
 `beats/tests/test_docs.py` checks that every page is listed, that links between pages lead somewhere, and that no page is
-longer than a forum post can be. A guide says how things are now; what changed in each version goes in
-[`beats/README.md`](../beats/README.md).
+longer than a forum post can be.
+
+Write for someone who has never seen Siansa Beats: short sentences, everyday words, and how things are now, without version
+numbers. What changed in each version goes in [`beats/CHANGELOG.md`](../beats/CHANGELOG.md).

@@ -6,12 +6,12 @@ shared rules (branches). Three parts, each with its own tests and version:
 - `beats/` (the Python service): each test file runs on its own, `cd beats && python3 -P tests/test_<name>.py`.
   `cd beats && python3 -P tests/run_all.py` runs every `tests/test_*.py` (add `--coverage` to measure which code they
   reach), and CI runs it that way, so a new test file runs in CI without being listed anywhere. Version in
-  `beats/beats/__init__.py`, notes in `beats/README.md`.
+  `beats/beats/__init__.py`, notes in `beats/CHANGELOG.md`.
 - `plugins/SiansaAnalysis/` (the plugin for AudioMuse-AI): `cd plugins/SiansaAnalysis && python3 -m unittest discover
   -s tests`. Version in `plugin.json` (newest first) and `siansa_analysis/web.py`'s `VERSION`, kept equal.
 - `navidrome-plugin/` (Go): `go test ./...` in that folder.
 
-What the app asks of Beats is described in `beats/beats/openapi.json`, and listed in `beats/README.md` ("The app's API")
+What the app asks of Beats is described in `beats/beats/openapi.json`, and listed in `docs/api.md` ("The app's API")
 and in the app's `docs/api.md`. A new or changed call, parameter or field goes into them in the same piece of work: the
 tests hold every answer to the description (`beats/tests/api_check.py`) and fail on anything that isn't in it.
 
@@ -42,7 +42,7 @@ ready, say so and offer the critical way below instead; the owner decides.
 1. Ask before opening the pull request to `main`: what is broken, for whom, since which version, and what the fix
    changes. No yes, no pull request to `main`; meanwhile the fix can be prepared.
 2. Branch from `main`, never from `dev`, so no unfinished work goes out with it. When `dev` already has the fix, bring
-   over only its commits (`git cherry-pick -x`). Only the fix, its test, the README note and the version: `main`'s own
+   over only its commits (`git cherry-pick -x`). Only the fix, its test, the changelog note and the version: `main`'s own
    with the last number raised (1.8.3 → 1.8.4), whatever `dev` has.
 3. Every check green, and a finished review of the latest commit with no finding open, as under "Pull requests". No
    gate enforces the review here, so look at it yourself. Fix findings on this branch, not in `dev`.
@@ -52,7 +52,7 @@ ready, say so and offer the critical way below instead; the owner decides.
    that changes `beats/` publishes the images (`latest`, `cuda`).
 6. Nothing here brings `main` back into `dev` by itself: right after the merge, branch from `dev`, merge `main` into
    that branch, sort out the clashes there, and open it as a pull request "main into dev" against `dev`, merged with a
-   merge commit. Keep the README notes of both, the fix's own only once. `dev`'s version must end up higher than the one
+   merge commit. Keep the changelog notes of both, the fix's own only once. `dev`'s version must end up higher than the one
    just released, or its images would replace that release's: raise it, and the number in its unreleased notes, when it
    isn't.
 
@@ -68,8 +68,8 @@ ready, say so and offer the critical way below instead; the owner decides.
   update, started by the owner from siansa-dev: its pull request brings the README's pictures (`docs/screenshots/`,
   taken from the demo by siansa-dev's `deploy/beats-readme-shots.py`) and the READMEs' words up to date on `main`, and
   changes nothing under `beats/beats/`.
-- Describe before and after, and how it was tested. Bump the version of the part you changed and add a note to its
-  README for anything a user would notice. A note says the finished result, not the steps on the way: a change to
+- Describe before and after, and how it was tested. Bump the version of the part you changed and add a note for
+  anything a user would notice: `beats/CHANGELOG.md` for the service, `plugin.json` or the README for a plugin. A note says the finished result, not the steps on the way: a change to
   something no release has yet edits that thing's note, and undoing it takes the note out.
 - **Read every AI review in full before merging, every time, whichever bot wrote it.** The review bots change from time
   to time; this rule doesn't. Look at the pull request itself for who reviewed it (its reviews, inline comments,
