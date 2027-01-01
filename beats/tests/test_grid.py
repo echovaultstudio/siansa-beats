@@ -413,6 +413,11 @@ class BarsThroughout(unittest.TestCase):
         heard = [b for i, b in enumerate(beats) if i % 7 != 3] + [b + 0.2 for b in beats[41::9]]
         self.close(grid.bars_throughout(heard, downs[:10] + downs[18:], end), [*downs, end])
 
+    def test_a_beat_too_many_at_a_change_of_tempo_splits_no_bar(self):
+        beats, downs, end = self.song((40, 30), (140, 30), (50, 30))
+        for extra in (177.16, 180.2, 231.0, 231.9):
+            self.close(grid.bars_throughout([*beats, extra], downs, end), [*downs, end])
+
     def test_a_very_slow_song_has_bars(self):
         beats, downs, end = self.song((32, 30), (38, 30))
         self.close(grid.bars_throughout(beats, downs, end), [*downs, end])
