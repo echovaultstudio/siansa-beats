@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 from http import HTTPStatus
 
-from . import api_v1, log
+from . import api_v1, log, tidy
 from . import backups as backups_module
 from .servers import MAIN
 
@@ -39,8 +39,6 @@ class Listening:
     def _import_listens(self):
         """Takes an export file as the request's body (``?user=`` whose it is, ``?name=`` its name) and brings it in
         in the background."""
-        import tempfile
-
         app, query = self.app, self._query()
         length = int(self.headers.get("Content-Length") or 0)
         if not length:
@@ -49,11 +47,9 @@ class Listening:
             return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "That file is too big")
         if app.listens.importing.get("running"):
             return self._error(HTTPStatus.CONFLICT, "A file is being brought in already")
-        folder = os.path.join(app.config.data_dir, "tmp")
-        os.makedirs(folder, exist_ok=True)
-        handle, path = tempfile.mkstemp(prefix="listens-", dir=folder)
+        path = tidy.temporary(app.config.data_dir, "listens-")
         try:
-            with os.fdopen(handle, "wb") as out:
+            with open(path, "wb") as out:
                 left = length
                 while left:
                     piece = self.rfile.read(min(left, 1 << 20))
@@ -76,8 +72,6 @@ class Listening:
     def _take_backup(self):
         """Keeps the request's body as a backup of an app (``?user=`` whose, ``?device=`` its id, ``?kind=`` phone or
         tv, ``?name=`` the device's name, ``?app=`` the app's version). Only a locked one: see :mod:`beats.backups`."""
-        import tempfile
-
         app, query = self.app, self._query()
 
         def arg(name):
@@ -91,11 +85,9 @@ class Listening:
             status = HTTPStatus.REQUEST_ENTITY_TOO_LARGE if length > backups_module.MOST else HTTPStatus.BAD_REQUEST
             self.close_connection = True  # the rest of what was sent is left unread
             return self._error(status, str(e))
-        folder = os.path.join(app.config.data_dir, "tmp")
-        os.makedirs(folder, exist_ok=True)
-        handle, path = tempfile.mkstemp(prefix="backup-", dir=folder)
+        path = tidy.temporary(app.config.data_dir, "backup-")
         try:
-            with os.fdopen(handle, "wb") as out:
+            with open(path, "wb") as out:
                 out.write(head)
                 left = length - len(head)
                 while left:

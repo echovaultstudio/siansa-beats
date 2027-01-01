@@ -3,7 +3,6 @@ the page's safety; a song's download has a size cap on every server."""
 
 import io
 import os
-import re
 import urllib.error
 import shutil
 import sys
@@ -47,41 +46,6 @@ class FingerprintTest(unittest.TestCase):
         self.assertEqual(found["a.onnx"]["size"], 3)
         self.assertEqual(found["a.onnx"]["sha256"], "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         self.assertEqual(checks.fingerprints(os.path.join(folder, "none")), {})
-
-
-class LeftoverTest(unittest.TestCase):
-    def test_every_name_a_songs_file_is_kept_under_is_cleaned_up(self):
-        """The names are read from the code, so a new job's can't be forgotten here again (three were, until 1.10)."""
-        folder = os.path.join(os.path.dirname(__file__), "..", "beats")
-        names = set()
-        for module in ("worker.py", "vocals.py"):
-            with open(os.path.join(folder, module), encoding="utf-8") as f:
-                names |= set(re.findall(r'mkstemp\(prefix="([^"]+)", dir=self\.data_dir', f.read()))
-        self.assertLessEqual({"song-", "style-", "catch-up-", "ahead-", "vocals-"}, names)
-        data = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, data, True)
-        for name in names:
-            for age, hours in (("old", 2), ("now", 0)):
-                path = os.path.join(data, name + age)
-                with open(path, "wb") as f:
-                    f.write(b"x")
-                os.utime(path, (time.time() - hours * 3600,) * 2)
-        with open(os.path.join(data, "beats.db"), "wb") as f:
-            f.write(b"x")
-        os.utime(os.path.join(data, "beats.db"), (1, 1))
-        app = type("App", (), {"config": type("Config", (), {"data_dir": os.path.relpath(data)})})  # as it may be set
-        app.started = time.time() - 60
-        app.vocals = type("Vocals", (), {"path": os.path.join(data, "vocals-long")})
-        with open(app.vocals.path, "wb") as f:
-            f.write(b"x")
-        os.utime(app.vocals.path, (time.time() - 7200,) * 2)
-        line = checks.Checks(app)._space(None, None)
-        self.assertEqual(sorted(os.listdir(data)), sorted(["beats.db", "vocals-long", *(n + "now" for n in names)]), "one being read now stays")
-        self.assertIn(f"{len(names)} temporary files", line["detail"])
-        app.started = time.time() - 3 * 3600
-        os.utime(os.path.join(data, "ahead-now"), (time.time() - 7200,) * 2)
-        checks.Checks(app)._space(None, None)
-        self.assertIn("ahead-now", os.listdir(data), "fetched ahead by this run, waiting for a long song")
 
 
 class IntegrityTest(unittest.TestCase):
@@ -157,15 +121,13 @@ class StartAnalysisTest(Service):
         """0.40: one button. The checks come back as a list; with none failed the libraries are
         chosen and read for new songs in the background; the report is kept for the page."""
         models = os.path.join(self.tmp, "models")
-        self.start(style=FakeStyle(models))
-        data = self.app.config.data_dir
-        stale = os.path.join(data, "song-old")
-        with open(stale, "wb") as f:
-            f.write(b"x" * 10)
-        os.utime(stale, (time.time() - 7200, time.time() - 7200))
-        fresh = os.path.join(data, "song-new")
-        with open(fresh, "wb") as f:
+        data = os.path.join(self.tmp, "data")
+        os.makedirs(data)
+        left = os.path.join(data, "ahead-rhk_4pvv")  # by a run that was cut off: gone with the start (beats.tidy)
+        with open(left, "wb") as f:
             f.write(b"x")
+        self.start(style=FakeStyle(models))
+        self.assertFalse(os.path.exists(left))
         r = self.call("/api/analysis/start", "POST", {"ids": ["1"]})
         self.assertTrue(r["ok"])
         self.assertTrue(r["reading"])
@@ -175,9 +137,6 @@ class StartAnalysisTest(Service):
         self.assertIn("Nothing is ever written", by["server"]["detail"])
         self.assertEqual((by["libraries"]["state"], by["database"]["state"], by["space"]["state"]), ("ok", "ok", "ok"))
         self.assertIn("Music", by["libraries"]["detail"])
-        self.assertIn("1 temporary files of a run that was cut off removed", by["space"]["detail"])
-        self.assertFalse(os.path.exists(stale))
-        self.assertTrue(os.path.exists(fresh))  # one in use stays
         self.assertEqual(by["models"]["state"], "warn")  # the test image has no sound models
         self.assertIn("fingerprinted", by["models"]["detail"])
         self.assertEqual(by["access"]["state"], "warn")  # no password

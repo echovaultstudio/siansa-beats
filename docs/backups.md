@@ -19,6 +19,9 @@ oldest goes. When the disk is too full for that, the oldest copies make way firs
 written and checked: if that copy then fails, the one removed for it is gone, and the newer ones stay.
 Activity says when a copy was made, and why when one couldn't be (no room on the disk, say).
 
+**Clean database** makes a copy of its own before it removes anything: `beats-before-clean.db`, beside
+the database. The next clean replaces it.
+
 The copies sit on the same disk as the database. They protect against a damaged database or a mistake, not against
 losing the disk. For that, keep three things from the data folder somewhere else too:
 
@@ -43,3 +46,17 @@ To go back to a copy:
          "cp /data/db-copies/beats-2026-12-21.db /data/beats.db && rm -f /data/beats.db-wal /data/beats.db-shm"
 
 3. Start the container. What happened after that copy was made (listens, new analyses) isn't in it.
+
+## What's in the data folder
+
+`README.txt` in the folder says the same.
+
+| Name | What it is | Can it be deleted? |
+|---|---|---|
+| `beats.db`, `beats.db-wal`, `beats.db-shm` | The database: everything found in your songs, your listens, mixes and settings. The three belong together. | Never |
+| `secret.key` | Opens the saved passwords of your music servers. | Never |
+| `backups` | The backups of your Siansa apps. | Never |
+| `db-copies` | The copies of the database. | Better not: they're your way back. Old ones go by themselves. |
+| `beats-before-clean.db` | The copy your last **Clean database** made. | Yes, if you're happy with that clean |
+| `art`, `mix-covers` | Pictures, fetched or drawn again when needed. | Yes |
+| `tmp` | Songs being read and files being uploaded. Each goes when it's done, and every start clears what a stopped run left. | Not while Siansa Beats runs |

@@ -29,7 +29,7 @@ import time
 
 import numpy as np
 
-from . import log
+from . import log, tidy
 from .subsonic import ServerAway
 
 _log = log.get("vocals")
@@ -301,7 +301,6 @@ class Vocals:
         # Whether the voice model is there to ask: without it (an image without the models) every song is separated.
         self.voice_known = voice_known
         self.data_dir = data_dir
-        self.path = None  # the file being separated: it may take long, and isn't a leftover (beats.checks)
         self.working = None  # {"id", "title", "artist", "since"} while a song is separated
         self.last_seconds = None
         self.last_work = time.time()
@@ -472,8 +471,6 @@ class Vocals:
         model), ``"waiting"`` (its voice or beats aren't known yet), ``"away"`` (its music server doesn't answer),
         ``"again"`` (its bars changed meanwhile: still to be done) or ``"failed"``."""
         import os
-        import tempfile
-
         song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
         found = self.grid(song_id)
         if found is None:
@@ -500,9 +497,7 @@ class Vocals:
         worked, self.last_work = self.last_work, time.time()
         started = time.monotonic()
         try:
-            fd, path = tempfile.mkstemp(prefix="vocals-", dir=self.data_dir)
-            os.close(fd)
-            self.path = path
+            path = tidy.temporary(self.data_dir, "vocals-")
             self.download(song_id, path)
             self.working["step"] = "separating the voice" + ("" if self.separator.model is not None else " (loading the model)")
             parts, vocal, mix = [], [], []
@@ -535,7 +530,7 @@ class Vocals:
             self.store.save_vocals(song_id, "failed", None, VERSION, error=str(e) or e.__class__.__name__)
             return "failed"
         finally:
-            self.working = self.path = None
+            self.working = None
             if path and os.path.exists(path):
                 os.remove(path)
 
