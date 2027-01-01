@@ -8,6 +8,9 @@ A new note goes at the top of the list below.
 
 ## Notes
 
+**`BEATS_OPENSUBSONIC` in `.env` (1.12.4).** It did nothing there, because `docker-compose.yml` didn't pass it on. Now
+it does: with a `docker-compose.yml` from before, get the new one, or add the line to yours.
+
 **How energetic a song is (0.35).** Beside a song's energy (how loud its frames are), every song with a
 sound gets its **arousal**: about 1 (calm) to 9, from Essentia's emoMusic model (MTG, UPF; CC BY-NC-SA 4.0), which
 reads the vector already kept for the song. So the whole library is scored once in seconds, with no song read again,
