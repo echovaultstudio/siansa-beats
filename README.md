@@ -8,6 +8,9 @@ listening history from that.
 Your music server keeps doing what it does (your library, playback). Nothing leaves your home, and nothing is ever
 changed on the server or in your files.
 
+> 💬 **The forum is open, and everyone is invited!** Ask a question, share an idea or show your setup at
+> [forum.siansa.app](https://forum.siansa.app).
+
 **[Try the demo](https://siansa.app/beats-demo)**: Siansa Beats' own page in your browser, on made-up music. Nothing to
 install, and nothing you change there is kept.
 
