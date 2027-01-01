@@ -11,7 +11,6 @@ its copies, the key, the apps' backups, the pictures and anything unknown stay a
 
 It also writes ``README.txt``, which says what everything in the folder is, for whoever opens it on the server.
 """
-import contextlib
 import fcntl
 import logging
 import os
@@ -73,11 +72,7 @@ def at_start(data_dir):
     right now, and writes the folder's README. ``(files removed, their bytes)``. Nothing here stops the start."""
     gone = freed = 0
     try:
-        with _alone(data_dir) as alone:
-            if alone:
-                for folder, ours, follow in ((data_dir, IN_DATA, True), (os.path.join(data_dir, TMP), IN_TMP, False)):
-                    n, size = _clear(folder, ours, follow)
-                    gone, freed = gone + n, freed + size
+        gone, freed = _when_alone(data_dir, lambda: _clear_both(data_dir))
     except OSError as e:  # a disk that knows no locks: nobody can tell who else uses it, so nothing is cleared
         _log.warning("Old temporary files weren't cleared, the data folder can't be locked: %s", e)
     if gone:
@@ -89,29 +84,35 @@ def at_start(data_dir):
 _held = {}  # {data folder: its open handle}: this run's share of the lock, held until it ends, however it ends
 
 
-@contextlib.contextmanager
-def _alone(data_dir):
-    """Whether no other Siansa Beats uses ``data_dir`` now (two containers on one folder, say): every one holds a shared
-    lock on it from its start to its end, and the system lets go of a killed one's. While inside, no other gets past
-    here, so none makes a file that's then cleared; afterwards this run holds its share."""
+def _when_alone(data_dir, clear):
+    """What ``clear()`` gives, when no other Siansa Beats uses ``data_dir`` now (two containers on one folder, say), else
+    ``(0, 0)``. Every one holds a shared lock on the folder from its start to its end, and the system lets go of a
+    killed one's. During ``clear`` no other gets past here, so none makes a file that's then cleared; afterwards this
+    run holds its share."""
     folder = os.path.realpath(data_dir)
     before = _held.pop(folder, None)
     if before is not None:
         os.close(before)
     handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    done = 0, 0
     try:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            alone = True
+            done = clear()
         except BlockingIOError:
-            alone = False
             _log.warning("Another Siansa Beats uses this data folder: its temporary files are left alone")
-        yield alone
         fcntl.flock(handle, fcntl.LOCK_SH)
     except BaseException:
         os.close(handle)
         raise
     _held[folder] = handle
+    return done
+
+
+def _clear_both(data_dir):
+    gone, freed = _clear(data_dir, IN_DATA, follow=True)
+    more, bytes_more = _clear(os.path.join(data_dir, TMP), IN_TMP, follow=False)
+    return gone + more, freed + bytes_more
 
 
 def _clear(folder, ours, follow):
