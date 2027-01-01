@@ -3,13 +3,15 @@
 The service itself, for people who run it or work on it. New here? Start with [the front page](../README.md) or
 [the guides](../docs/README.md).
 
-It runs in its own container, reads your music servers without changing anything, and tells the Siansa app what it found.
+It runs in its own container and reads your music servers without changing anything. It analyses the songs, keeps the
+listening history, makes the mixes, and tells the Siansa app what it knows.
 
 | | |
 |---|---|
 | **Reads** | The libraries you choose on Navidrome, Emby and Jellyfin, on several servers and for several users. A song two servers have is analysed once. |
 | **Finds** | Beats, bars and tempo, loudness and fades, the key, genres, how a song sounds, its moods and voices. See [what it finds](../docs/analysis.md). |
-| **Keeps** | One database, `/data/beats.db`, in the container's volume, with [a copy made every day](../docs/backups.md#copies-of-the-database). Each song is downloaded to `/data` while it's read, then deleted. |
+| **Makes** | Mixes with their covers, radios, and Discover's new artists and releases, from what it found and what you play. |
+| **Keeps** | Every listen it's sent: by Siansa, with **Scrobble to Siansa Beats** on, and by [other apps](../docs/scrobbling.md) you set up. Also the apps' [backups](../docs/backups.md). One database, `/data/beats.db`, in the container's volume, with [a copy made every day](../docs/backups.md#copies-of-the-database). Each song is downloaded to `/data` while it's read, then deleted. |
 | **Shows** | [Its own page](../docs/page.md) at port 8090. |
 
 [What changed](CHANGELOG.md) has notes on each version and how things work inside.

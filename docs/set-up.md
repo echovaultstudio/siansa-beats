@@ -1,7 +1,8 @@
 # Set up Siansa Beats
 
-Siansa Beats runs in Docker next to your music server. It listens to every song once and tells the Siansa app what it
-heard. It only reads: nothing is ever changed on your music server or in your files.
+Siansa Beats is the complete package for everything smart in Siansa: mixes, DJ mixes, radios, discovery, scrobbling and your
+listening history. It runs in Docker next to your music server and listens to every song once. It only reads: nothing is
+ever changed on your music server or in your files.
 
 ## What you need
 
