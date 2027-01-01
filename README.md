@@ -46,8 +46,8 @@ install, and nothing you change there is kept.
 - **Music by how it sounds.** Similar songs, albums and artists, song radios, song paths, moods, and searching in your own
   words.
 - **Genres** for the app's genre list and radios, from your files' tags and from the sound itself.
-- **Your own scrobbler.** It keeps every play from Siansa, and from [other apps](docs/scrobbling.md) too. It takes in exports
-  of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm and ListenBrainz.
+- **Your own scrobbler.** Turn on **Scrobble to Siansa Beats** in the app, and it keeps every play. [Other apps](docs/scrobbling.md)
+  can send theirs too. It takes in exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm and ListenBrainz.
 - **Your listening history.** Your month, your profile, and a Time Machine of any month or year.
 - **Your Sound.** The kinds of music you play most, a map of your songs, and where your listening is heading.
 - **Mixes** made from what you play, for this part of the day and for your taste, each with a cover of its own. **On this
