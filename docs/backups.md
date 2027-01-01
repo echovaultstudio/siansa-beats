@@ -20,7 +20,17 @@ written and checked: if that copy then fails, the one removed for it is gone, an
 Activity says when a copy was made, and why when one couldn't be (no room on the disk, say).
 
 The copies sit on the same disk as the database. They protect against a damaged database or a mistake, not against
-losing the disk: for that, back up the data folder (or just `db-copies`) somewhere else.
+losing the disk. For that, keep three things from the data folder somewhere else too:
+
+- `db-copies`: the copies of the database.
+- `backups`: the Siansa apps' backups.
+- The key: the file `secret.key`, or the value of `BEATS_SECRET_KEY` if you set one. Without it, you enter your music
+  servers' passwords and any AI key again, and connect Last.fm and ListenBrainz again. Whoever has both the key and a
+  copy can read those, so keep the key somewhere safe.
+
+Don't copy `beats.db` itself while the container runs: its newest changes can still be in the file next to it,
+`beats.db-wal`. Use a copy from `db-copies`. With the daily copies switched off, stop the container first and copy the
+whole data folder.
 
 To go back to a copy:
 
