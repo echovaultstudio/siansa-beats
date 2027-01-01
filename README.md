@@ -42,7 +42,7 @@ install, and nothing you change there is kept.
   words.
 - **Genres** for the app's genre list and radios, from your files' tags and from the sound itself.
 - **Your listening history.** Your month, your profile, and a Time Machine of any month or year. It takes in exports of
-  Koito, Last.fm and ListenBrainz, and can [send your listens on](docs/scrobbling.md) to Last.fm and ListenBrainz.
+  Koito, Last.fm and ListenBrainz, and can [send your listens on](docs/page.md#listening) to Last.fm and ListenBrainz.
 - **Your Sound.** The kinds of music you play most, a map of your songs, and where your listening is heading.
 - **Mixes** made from what you play, for this part of the day and for your taste, each with a cover of its own. **On this
   day** brings back what you played a year ago.

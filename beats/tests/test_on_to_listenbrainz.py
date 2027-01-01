@@ -12,6 +12,7 @@ import time
 import unittest
 import urllib.error
 import urllib.parse
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -27,11 +28,11 @@ TOKEN = "0a1b2c3d-secret-token"
 
 class FakeListenBrainz:
     """Keeps what it's sent. ``fail``: the status it answers a submit with; ``unlisted``: it can't say what it has;
-    ``moved``: where it says every call has gone."""
+    ``moved``: where it says every call has gone; ``page``: how many listens it lists at once."""
 
     def __init__(self):
         self.kept, self.playing, self.calls, self.agents = [], [], [], set()
-        self.fail, self.unlisted, self.moved = None, None, None
+        self.fail, self.unlisted, self.moved, self.page = None, None, None, 1000
         fake = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -62,7 +63,8 @@ class FakeListenBrainz:
                     if fake.unlisted:
                         return self.answer(fake.unlisted, {"error": "no"})
                     before = int(urllib.parse.parse_qs(parts.query)["max_ts"][0])
-                    return self.answer(200, {"payload": {"listens": [r for r in fake.kept if r["listened_at"] < before]}})
+                    older = sorted((r for r in fake.kept if r["listened_at"] < before), key=lambda r: -r["listened_at"])
+                    return self.answer(200, {"payload": {"listens": older[:fake.page]}})
                 if fake.fail:
                     return self.answer(fake.fail, {"code": fake.fail, "error": "Not now"})
                 if any(r["track_metadata"]["track_name"] == "Refused" for r in body["payload"]):
@@ -109,9 +111,11 @@ class Addresses(unittest.TestCase):
                             ("http://nas:4110/", "http://nas:4110/apis/listenbrainz/1"),
                             ("http://nas:4110/apis/listenbrainz", "http://nas:4110/apis/listenbrainz/1"),
                             ("http://nas:4110/apis/listenbrainz/1", "http://nas:4110/apis/listenbrainz/1"),
+                            ("http://192.168.1.5:4110", "http://192.168.1.5:4110/apis/listenbrainz/1"),
                             ("https://notlistenbrainz.org", "https://notlistenbrainz.org/apis/listenbrainz/1")):
             self.assertEqual(O.api_root(typed), want, typed)
-        for wrong in ("ftp://nas", "file:///etc/passwd", "http://", "http://a:b@nas", "http://nas:port", "http://nas/?a=1", "http://[nas"):
+        for wrong in ("ftp://nas", "file:///etc/passwd", "http://", "http://a:b@nas", "http://nas:port", "http://nas/?a=1", "http://[nas",
+                      "http://koito.example", "http://203.0.114.5:4110", "http://[2606:4700::1111]:4110"):  # the token would cross the internet unencrypted
             with self.assertRaises(ValueError, msg=wrong):
                 O.api_root(wrong)
         self.assertEqual((O.place(O.HOME), O.place("http://nas:4110/apis/listenbrainz/1")), ("ListenBrainz", "nas:4110"))
@@ -188,6 +192,62 @@ class On(unittest.TestCase):
         self.add(700, "Eple", "Röyksopp", duration=200)  # played before the one that's there
         self.assertEqual(self.relay(), {"max": 2})
         self.assertEqual([r["listened_at"] for r in self.fake.kept[3:]], [NOW + 212, NOW + 700])
+        self.assertEqual(self.onward.status("max")["waiting"], 0)
+
+    def test_the_plays_there_already_are_looked_for_back_to_the_oldest_that_waits(self):
+        self.connect()
+        self.fake.page = 3
+        self.fake.kept = [listen(NOW + 10)] + [listen(NOW + 1000 + n * 300, f"Other {n}") for n in range(8)]
+        self.add(10)
+        self.add(5000, "Archangel", "Burial")
+        self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual(self.fake.titles()[9:], ["Archangel"])
+
+    def test_an_error_goes_once_everything_is_found_there(self):
+        self.connect()
+        self.add(10)
+        self.fake.unlisted = 503
+        self.relay()
+        self.assertTrue(self.onward.status("max")["error"])
+        self.fake.unlisted, self.fake.kept = None, [listen(NOW + 10)]
+        self.assertEqual(self.relay(), {"max": 0})
+        status = self.onward.status("max")
+        self.assertEqual((status["sent"], status["waiting"], status["error"]), (1, 0, None))
+
+    def test_nothing_goes_once_its_switched_off_or_connected_again(self):
+        for change in (lambda: self.onward.pause("max", True), lambda: self.onward.disconnect("max"), self.connect):
+            self.connect()
+            self.now += 1000
+            self.add(self.now - NOW)
+            self.now += 10
+            # Switched off while the service is asked what it has.
+            with mock.patch.object(self.onward.client, "listens", side_effect=lambda *_, change=change: change() and []):
+                self.assertEqual(self.relay(), {"max": 0})
+            self.assertEqual((self.fake.kept, self.onward.status("max")["waiting"]), ([], 0))
+
+    def test_what_went_before_it_was_switched_off_still_counts(self):
+        self.connect()
+        self.add(10)
+        self.add(500, "Archangel", "Burial")
+        send = self.onward.client.submit
+
+        def submit(keys, rows, still):
+            if len(rows) > 1:
+                raise O.ListenBrainzError("turned down", 400)  # so each goes by itself
+            send(keys, rows, still)
+            self.onward.pause("max", True)
+        with mock.patch.object(self.onward.client, "submit", side_effect=submit):
+            self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual(self.fake.titles(), ["Honey"])
+
+    def test_a_listen_kept_while_another_account_is_connected_isnt_for_that_one(self):
+        self.connect()
+        self.now += 100
+
+        def named(*_):
+            self.connect()
+        with mock.patch.object(self.listens, "_named", side_effect=named):
+            self.add(10)
         self.assertEqual(self.onward.status("max")["waiting"], 0)
 
     def test_a_server_that_cant_say_what_it_has_is_just_sent_them(self):
@@ -305,6 +365,21 @@ class On(unittest.TestCase):
         self.assertFalse(self.onward.status("")["connected"])
         self.assertEqual(self.relay(), {"max": 1})
         self.assertEqual(self.fake.titles(), ["Honey"])
+
+    def test_what_waited_for_ones_account_isnt_for_the_others(self):
+        self.connect("old")
+        self.add(10, user="old")
+        self.now += 100
+        self.connect("max")
+        self.add(150, "Since", user="old")
+        self.listens.rename("old", "max")
+        self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual(self.fake.titles(), ["Since"])
+        self.onward.pause("max", True)
+        self.connect("old")
+        self.add(500, "Later", user="old")
+        self.listens.rename("old", "max")
+        self.assertEqual(self.onward.status("max")["waiting"], 0)
 
     def test_a_listener_is_known_by_it_before_a_listen_is_kept(self):
         self.connect("Max")

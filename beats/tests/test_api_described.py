@@ -63,6 +63,26 @@ class TheCheckItself(unittest.TestCase):
                                           {"type": "object", "properties": {"y": {"type": "number"}}}]}}}}}}}}},
             "/api/mixes/cover/{key}": {"get": {"responses": {"200": {}}}}}})
 
+    def test_lists_queries_and_bodies_are_held_to_it_too(self):
+        about = Description({"paths": {"/api/v1/many": {"post": {
+            "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "maximum": 9}},
+                           {"name": "only", "in": "query", "schema": {"type": "boolean"}}],
+            "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["all"], "properties": {"all": {"type": "array", "maxItems": 2}}}}}},
+            "responses": {"200": {"content": {"application/json": {"schema": {"type": "object", "properties": {"n": {"type": "integer"}}}}}}}}}}})
+        ask = lambda query, body: about.request("POST", "/api/v1/many" + query, body)  # noqa: E731
+        at = "POST /api/v1/many "
+        self.assertEqual([], ask("?limit=5&only=true", {"all": [1, 2]}))
+        self.assertEqual([at + "?limit: str, described as integer"], ask("?limit=no-number", {"all": []}))
+        self.assertEqual([at + "?limit: 10, described as any to 9"], ask("?limit=10", {"all": []}))
+        self.assertEqual([at + "?only: str, described as boolean"], ask("?only=5", {"all": []}))
+        self.assertEqual([at + "body.all: 3 items, described as 0 to 2"], ask("", {"all": [1, 2, 3]}))
+        self.assertEqual([at + "body.all: missing"], ask("", {}))
+        said = lambda body, kind="application/json": about.answer("POST", "/api/v1/many", 200, body, kind)  # noqa: E731
+        self.assertEqual([at + "200 .n: str, described as integer"], said(b'{"n": "1"}'))
+        self.assertEqual([at + "200 the answer: bool, described as object"], said("false"))
+        self.assertEqual([], said(b"\xff\xd8", "image/jpeg"))
+
     def said(self, body, status=200):
         return self.about.answer("GET", "/api/v1/things?user=max", status, body)
 

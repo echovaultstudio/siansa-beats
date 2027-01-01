@@ -172,6 +172,14 @@ class Finder(unittest.TestCase):
         self.assertEqual(V.fields(self.store.vocals(["instr"])["instr"]), {"vocals": "none"})
         self.assertEqual(self.store.vocal_counts(V.VERSION), {"separated": 1, "none": 1, "failed": 0, "waiting": 1})
 
+    def test_a_song_kept_as_instrumental_that_counts_as_sung_now_is_waiting(self):
+        self.store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES ('edge', 'done', 1)")
+        self.store.db.execute("INSERT INTO traits VALUES ('edge', 0.2)")
+        self.store.save_vocals("edge", "none", None, V.VERSION)
+        before = self.store.vocal_counts(V.VERSION)
+        counts = self.store.vocal_counts(V.VERSION, sung=V.SUNG)
+        self.assertEqual((counts["none"], counts["waiting"]), (before["none"] - 1, before["waiting"] + 1))
+
     def test_unticked_every_song_is_separated_also_those_kept_as_instrumental(self):
         self.finder.one("instr")
         self.finder.set_only_sung(False)

@@ -545,7 +545,8 @@ class Vocals:
 
     def counts(self):
         """The counts :meth:`status` shows, worked out now (kept by the service, 0.93.3)."""
-        return {**self.store.vocal_counts(VERSION), **self.store.median_seconds(TIMED_SONGS)}
+        sung = SUNG if self.only_sung() and self.voice_known() else None  # as turn() asks for them
+        return {**self.store.vocal_counts(VERSION, sung), **self.store.median_seconds(TIMED_SONGS)}
 
     def status(self, fresh=False, counts=None):
         """The page's numbers: ``{"available", "only_sung", "separated", "none", "failed", "waiting", "working",

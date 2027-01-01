@@ -10,7 +10,9 @@ import hashlib
 import ipaddress
 import logging
 import os
+import re
 import shutil
+import socket
 import time
 import urllib.parse
 
@@ -35,13 +37,20 @@ def _mb(n):
 def is_private(url):
     """Whether ``url`` stays in the home: an IP that isn't public, localhost, a bare name or a ``.local``/``.lan``/
     ``.home``/``.internal`` one. A plain-http address to anywhere else sends the password across the internet."""
-    host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    if not host or host in PRIVATE_HOSTS or "." not in host:
+    host = (urllib.parse.urlsplit(url).hostname or "").lower().removesuffix(".")  # "localhost." is localhost
+    if not host or host in PRIVATE_HOSTS:
         return True
     try:
-        return not ipaddress.ip_address(host).is_global
+        return not ipaddress.ip_address(host).is_global  # before the bare names: an IPv6 address has no dot either
     except ValueError:
-        return host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
+        pass
+    try:  # an address written as a number or cut short (134744072, 8.8.8), which a connection takes too
+        return not ipaddress.ip_address(socket.inet_aton(host)).is_global
+    except OSError:
+        pass
+    if not re.fullmatch(r"[a-z0-9._-]+", host):  # other digits, or %38: a connection may read a public address in them
+        return False
+    return "." not in host or host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
 
 
 def fingerprints(models_dir):
