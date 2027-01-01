@@ -65,7 +65,8 @@ models and the safety of your set-up.
 
 - **One song:** open it under Browse and choose what to do beside **Analyse again**.
 - **Many songs:** **Settings › Maintenance › Start over** does one kind of analysis again, or everything, for every song,
-  one library, or only the songs it failed for. What's known stays in use until each song is done.
+  one library, or only the songs it failed for. **Everything again** leaves the vocals out: **Vocals again** does those.
+  What's known stays in use until each song is done.
 
 After an update there's nothing to press. What changed is done again by itself, in the background.
 

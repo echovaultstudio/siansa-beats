@@ -70,6 +70,7 @@ class LeftoverTest(unittest.TestCase):
             f.write(b"x")
         os.utime(os.path.join(data, "beats.db"), (1, 1))
         app = type("App", (), {"config": type("Config", (), {"data_dir": os.path.relpath(data)})})  # as it may be set
+        app.started = time.time() - 60
         app.vocals = type("Vocals", (), {"path": os.path.join(data, "vocals-long")})
         with open(app.vocals.path, "wb") as f:
             f.write(b"x")
@@ -77,6 +78,10 @@ class LeftoverTest(unittest.TestCase):
         line = checks.Checks(app)._space(None, None)
         self.assertEqual(sorted(os.listdir(data)), sorted(["beats.db", "vocals-long", *(n + "now" for n in names)]), "one being read now stays")
         self.assertIn(f"{len(names)} temporary files", line["detail"])
+        app.started = time.time() - 3 * 3600
+        os.utime(os.path.join(data, "ahead-now"), (time.time() - 7200,) * 2)
+        checks.Checks(app)._space(None, None)
+        self.assertIn("ahead-now", os.listdir(data), "fetched ahead by this run, waiting for a long song")
 
 
 class IntegrityTest(unittest.TestCase):

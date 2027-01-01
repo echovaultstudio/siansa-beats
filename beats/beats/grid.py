@@ -679,16 +679,17 @@ def _beats_between(steps, start, end):
     if len(here) < 3:
         usual = _usual([length for _, length, _ in steps[max(0, first - BEATS_AROUND):last + BEATS_AROUND]])
         return [(start, 0.0), (end, (end - start) / usual)]
-    usual = _usual([pace for _, _, pace in here])
-    at, count = start, 0.0
+    at, count, before = start, 0.0, here[0][2]
     along = [(at, count)]
     for when, length, pace in here:
-        for to, each in ((when, usual), (when + length, pace)):  # a silence up to the beat, then the beat
+        # A silence up to the beat, as long as the beats on both sides of it say, then the beat.
+        for to, rate in ((when, (1 / before + 1 / pace) / 2), (when + length, 1 / pace)):
             if at < min(to, end):
-                count += (min(to, end) - at) / each
+                count += (min(to, end) - at) * rate
                 at = min(to, end)
                 along.append((at, count))
-    return [*along, (end, count + (end - at) / usual)]
+        before = pace
+    return [*along, (end, count + (end - at) / before)]
 
 
 def _when(along, count):

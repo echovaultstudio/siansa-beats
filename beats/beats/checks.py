@@ -9,6 +9,7 @@ import glob
 import hashlib
 import ipaddress
 import logging
+import math
 import os
 import re
 import shutil
@@ -23,7 +24,7 @@ _log = logging.getLogger("beats.checks")
 
 SPACE_FAIL_MB = 500  # a song's file and the database's growth need this much free
 SPACE_WARN_MB = 2000
-STALE_HOURS = 1  # a song's temporary file older than this is from a run that was cut off
+STALE_HOURS = 1  # a song's temporary file at least this old, and from before this start, is from a run that was cut off
 # What a song's temporary file is named by the job that reads it (test_checks finds them all in the code); the last two
 # are older versions'.
 STALE_PREFIXES = ("song-", "style-", "catch-up-", "ahead-", "vocals-", "sound-", "loudness-")
@@ -152,7 +153,8 @@ class Checks:
     def _space(self, server, ids):
         data_dir = self.app.config.data_dir
         stale, freed = 0, 0
-        cutoff = time.time() - STALE_HOURS * 3600
+        # One made since the start may still be waiting for its turn, however long the song before it takes.
+        cutoff = min(time.time() - STALE_HOURS * 3600, getattr(self.app, "started", math.inf))
         in_use = os.path.abspath(getattr(getattr(self.app, "vocals", None), "path", None) or "")  # may take long without a GPU
         for prefix in STALE_PREFIXES:
             for path in glob.glob(os.path.join(data_dir, prefix + "*")):

@@ -1,6 +1,7 @@
 """The app's API is described (beats/openapi.json): every path the service has, every call the table in docs/api.md names, and
 the answers no other test asks for. What each answer holds is checked by api_check.py, which every test file runs under."""
 
+import io
 import os
 import re
 import sys
@@ -10,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from api_check import MORE, PREFIX, Description, watch  # noqa: E402
+from api_check import MORE, PREFIX, Description, Kept, watch  # noqa: E402
 from beats import ai as A  # noqa: E402
 from beats import api_v1  # noqa: E402
 from test_service import Service  # noqa: E402
@@ -125,6 +126,15 @@ class TheCheckItself(unittest.TestCase):
         self.assertEqual(["POST /api/v1/things: not described"], ask("POST", "/api/v1/things"))
         self.assertEqual([], ask("GET", "/api/mixes/cover/now-1@main?"))
         self.assertTrue(MORE.fullmatch("/api/tv/claim"))
+
+
+class BodiesAsTheyCame(unittest.TestCase):
+    def test_what_isnt_an_object_is_said_though_the_service_reads_it_as_an_empty_one(self):
+        ask = Description().request
+        for sent, right in ((b"", True), (b"{}", True), (b"[]", False), (b"false", False), (b"null", False), (b"{broken", False)):
+            file = Kept(io.BytesIO(sent))
+            self.assertEqual(sent, file.read(len(sent)))
+            self.assertEqual(right, not ask("POST", "/api/v1/mixes/again", file.said()), sent)
 
 
 class AnswersNothingElseAsksFor(Service):

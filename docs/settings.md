@@ -9,10 +9,10 @@ On the server, with the container running:
 
     docker exec siansa-beats python -m beats.reset
 
-It takes the page's password and the app's key away at once, without a restart, and says what it took. The page is
-then open to your home network again (only to it): set a new password under Settings › Access and give the Siansa app its new key. Nothing else is
-changed: the songs, the listens and the servers' logins stay. On TrueNAS, the app's Shell does the same with
-`python -m beats.reset`.
+It takes the page's password and the one key older apps shared away at once, without a restart, and says what it took.
+The page is then open to your home network again (only to it): set a new password under Settings › Access. The keys made
+for one app or device stay and work again then; remove there any you no longer trust. Nothing else is changed: the songs,
+the listens and the servers' logins stay. On TrueNAS, the app's Shell does the same with `python -m beats.reset`.
 
 ## Settings of the container
 
@@ -60,12 +60,14 @@ No secret is kept as plain text, and none belongs in the YAML.
 
 What's encrypted is locked with a key that isn't in the database: `BEATS_SECRET_KEY` from the container when you set
 one, else the file `secret.key` in the data folder, readable by Siansa Beats alone. A copy or backup of `beats.db`
-without the key gives nothing away. Someone who has the whole data folder, key file included, can decrypt them, so
+without the key gives none of these away, but who listened to what and when can be read in it, so keep copies private.
+Someone who has the whole data folder, key file included, can decrypt them, so
 set `BEATS_SECRET_KEY` (in the container's settings, or a Docker secret) to keep the key apart from the data. If the
 key is lost, the servers show "enter its password again".
 
 A key for the app needs the page to have a password (without one the page is open to your home network only, and the
-app needs no key there), and goes when the password is removed.
+app needs no key there). The one key older apps shared goes when the password is removed. The keys made for one app or
+device stay, and count again once there's a new password: remove those you no longer trust under Settings › Access.
 
 ## Help improve Siansa Beats
 

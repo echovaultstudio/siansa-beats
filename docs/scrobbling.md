@@ -25,13 +25,15 @@ app's side).
   artists, hours, Time Machine), but not in the mixes, which only pick songs you can play. A listen is linked to a
   song in your library by artist and title.
 - **A play that's there already isn't kept again** when it comes this way: the same listener, artist and title within
-  the song's length. The Siansa app sends its own plays, though, and one that another tool sent first counts twice: on a
+  the song's length, or within three and a half minutes when the tool doesn't say how long the song is: a shorter song
+  played twice in a row may then count once. The Siansa app sends its own plays, though, and one that another tool sent first counts twice: on a
   phone with both, leave Siansa out of the apps Pano Scrobbler listens to.
 - **On to Last.fm and ListenBrainz:** listens that come this way are sent on to the listener's Last.fm and ListenBrainz
-  like the app's, when they're connected.
+  like the app's, when they're connected. ListenBrainz gets those from after it was connected, and Last.fm takes none
+  older than two weeks.
 - **What's playing now** (`playing_now`) shows in Listening while the song plays. It isn't a listen, so it isn't kept:
-  the song counts once the tool sends it as played. It leaves 10 seconds after the song's length; no tool says when a
-  song was stopped.
+  the song counts once the tool sends it as played. It leaves 10 seconds after the song's length, or after ten
+  minutes when the tool doesn't say how long the song is; no tool says when a song was stopped.
 - **In Navidrome, each user links their own account.** What a user plays is sent only with a token pasted while signed in
   as that user.
 - At most 1,000 listens in one request. Ten wrong tokens from one address in a minute and it must wait.

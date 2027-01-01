@@ -3,7 +3,7 @@
 A plugin for [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI) that measures your songs for the Siansa app.
 
 **It's no longer worked on and gets no fixes.** What's installed keeps working. [Siansa Beats](../../README.md) does all of
-this and more, and doesn't need AudioMuse-AI.
+this and more for Navidrome, Emby and Jellyfin, and doesn't need AudioMuse-AI. It doesn't work with Lyrion or Plex.
 
 ## What it does
 
