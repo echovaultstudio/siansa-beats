@@ -20,7 +20,11 @@ written and checked: if that copy then fails, the one removed for it is gone, an
 Activity says when a copy was made, and why when one couldn't be (no room on the disk, say).
 
 The copies sit on the same disk as the database. They protect against a damaged database or a mistake, not against
-losing the disk: for that, back up the data folder (or just `db-copies`) somewhere else.
+losing the disk: for that, back up `db-copies` somewhere else too. Without the data folder's
+`secret.key`, a copy put back on a new disk asks for your music servers' passwords again.
+
+Don't copy `beats.db` itself while the container runs: its newest changes can still be in the file next to it,
+`beats.db-wal`. Use a copy from `db-copies`, or stop the container first and copy the whole data folder.
 
 To go back to a copy:
 
