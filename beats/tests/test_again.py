@@ -163,6 +163,10 @@ class Again(unittest.TestCase):
         self.store.queue("a", force=True)
         self.store.set_state("a", "analysing")
         self.assertFalse(self.store.one_again("a"), "all of it is being done already")
+        self.ask(what="beats", library="2")
+        self.store.set_state("c", "analysing")
+        self.store.set_skips(MAIN, "2", ["loudness", "styles", "sound"])
+        self.assertFalse(self.store.one_again("c"), "its library wants no more than the beats")
 
     def test_one_part_of_a_song_that_never_had_it(self):
         for what, table in (("loudness", "measures"), ("genres", "genres"), ("sound", "sound"), ("vocals", "vocals")):

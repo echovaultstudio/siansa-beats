@@ -406,9 +406,10 @@ class Store:
                 if self.queue(song_id, force=True):
                     songs += 1
                 elif self.only_beats(song_id):  # being worked on for its beats alone: the rest is made after them
-                    for what in ("loudness", "genres", "sound"):
+                    after = [what for what in ("loudness", "genres", "sound") if self.wanting(what, [song_id])]
+                    for what in after:
                         self.again(what, [song_id])
-                    songs += 1
+                    songs += bool(after)
         rest, others = [song_id for song_id in among if song_id not in beats], set()
         for what in ("loudness", "genres", "sound") if rest else ():
             wanting = self.wanting(what, rest)
