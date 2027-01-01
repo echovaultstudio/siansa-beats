@@ -16,8 +16,12 @@ install, and nothing you change there is kept.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/mixes.jpg" alt="Mixes: For now and Made for you, each mix with a cover Siansa Beats drew for it"><br><sub><b>Mixes</b> from your listening, each with a cover of its own</sub></td>
-<td width="50%"><img src="docs/screenshots/time-machine.jpg" alt="Listening: the time machine on one month, with its plays, hours, artists and a chart of each day"><br><sub><b>Listening</b>: a time machine of any month or year</sub></td>
+<td width="50%"><img src="docs/screenshots/your-sound.jpg" alt="Portal, Your Sound: the kinds of music you play most, a map of the songs you play most, and where your listening is heading"><br><sub><b>Your Sound</b>: your sides, a map of what you play, where you're heading</sub></td>
+<td width="50%"><img src="docs/screenshots/mixes.jpg" alt="Mixes for the evening and Made for you, each mix with a cover Siansa Beats drew for it"><br><sub><b>Mixes</b> from your listening, each with a cover of its own</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/time-machine.jpg" alt="The Time Machine on one month: its plays, hours, artists and albums, and a chart of each day"><br><sub><b>Time Machine</b>: any month or year you played</sub></td>
+<td><img src="docs/screenshots/listening.jpg" alt="Listening: this month so far, with its plays, top artists and songs"><br><sub><b>Listening</b>: this month, and your profile</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/discover.jpg" alt="Discover: artists like the ones you play, with new releases and missing albums beside them"><br><sub><b>Discover</b>: music you don't have yet</sub></td>
