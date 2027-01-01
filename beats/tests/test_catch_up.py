@@ -200,7 +200,7 @@ class OneDownloadASong(unittest.TestCase):
         w._catch_up("t1", {"loudness", "map", "sound"})
         self.assertEqual(self.downloads, ["t1"])
         self.assertEqual(self.made, [("sound", "t1", True), ("loudness", "t1", True), ("map", "t1", True)])
-        self.assertEqual(os.listdir(w.data_dir), [], "the download is removed")
+        self.assertEqual(os.listdir(os.path.join(w.data_dir, "tmp")), [], "the download is removed")
         self.assertEqual((w.hearing, w.measuring), (None, None))
         self.assertEqual(store.missing(loudness.VERSION, maps_version=fp.VERSION), [])
 
@@ -228,7 +228,7 @@ class OneDownloadASong(unittest.TestCase):
         w = self.worker(store, away)
         w._catch_up("t1", {"loudness", "map"})
         self.assertEqual(self.made, [])
-        self.assertEqual(os.listdir(w.data_dir), [])
+        self.assertEqual(os.listdir(os.path.join(w.data_dir, "tmp")), [])
         self.assertEqual(store.measure("t1")["error"], "the server is away")
         self.assertTrue(store.has_map("t1", fp.VERSION))
         self.assertEqual(store.missing(loudness.VERSION, maps_version=fp.VERSION), [], "not asked for again and again")

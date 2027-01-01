@@ -6,6 +6,13 @@ see [the guides](../docs/README.md).
 
 A new note goes at the top, above the last release's.
 
+## Siansa Beats 1.12.5
+
+**The data folder keeps itself tidy.** Songs being read now go into `tmp`, and each is deleted once it's done. Every start
+clears what a stopped run left there, and the old `ahead-`, `catch-up-`, `vocals-` and similar files in the data folder
+itself. Only these temporary files go: the database, its copies, the key, your apps' backups and the pictures are never
+touched. A new `README.txt` in the folder says what everything is and what never to delete.
+
 ## Siansa Beats 1.12.4
 
 What's new since 1.8.3.

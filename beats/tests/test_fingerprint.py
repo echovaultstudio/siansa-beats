@@ -205,7 +205,7 @@ class FetchAheadTest(unittest.TestCase):
 
         w = self.worker(download)
         self.assertIsNone(w._fetch_ahead("t1").result(timeout=5))
-        self.assertEqual(os.listdir(w.data_dir), [])  # nothing left behind
+        self.assertEqual(os.listdir(os.path.join(w.data_dir, "tmp")), [])  # nothing left behind
 
 
 @unittest.skipUnless(WEIGHTS and os.path.exists(os.path.join(WEIGHTS, fp.WEIGHTS_FILE)), "needs the model's weights")

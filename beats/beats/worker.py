@@ -21,7 +21,6 @@ again (:mod:`beats.match`). A song is downloaded from the server it was first fo
 import concurrent.futures
 import os
 import queue
-import tempfile
 import threading
 import time
 from http.client import HTTPException
@@ -35,6 +34,7 @@ from . import key as key_finder
 from . import log
 from . import loudness
 from . import memory
+from . import tidy
 from .servers import MAIN, folders_key
 from .store import TASKS
 from .subsonic import ServerAway, ServerError, SubsonicError
@@ -642,8 +642,7 @@ class Worker:
         """Hears one song's styles again now, on the GPU and the CPU alike (0.37.1): ``{"gpu", "cpu"}``, each the
         best five as ``[(style, score)]`` (the GPU's None without one), and keeps the trusted ones as the song's."""
         song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
-        fd, path = tempfile.mkstemp(prefix="style-", dir=self.data_dir)
-        os.close(fd)
+        path = tidy.temporary(self.data_dir, "style-")
         try:
             size = self.download(song_id, path)
             samples = self.decode(path, STYLE_RATE) if self.decode_takes_rate else self.decode(path)
@@ -752,8 +751,7 @@ class Worker:
         """A song's sound for the style model, got in the background: ``{"song", "path", "samples", "rate",
         "downloaded", "decoded"}``, or ``{"song", "path", "error"}`` when it couldn't be got."""
         song = self.store.song(song_id) or {"id": song_id, "title": song_id, "artist": ""}
-        fd, path = tempfile.mkstemp(prefix="style-", dir=self.data_dir)
-        os.close(fd)
+        path = tidy.temporary(self.data_dir, "style-")
         try:
             started = time.monotonic()
             self.download(song_id, path)
@@ -986,8 +984,7 @@ class Worker:
             return
         try:
             if path is None:
-                fd, path = tempfile.mkstemp(prefix="catch-up-", dir=self.data_dir)
-                os.close(fd)
+                path = tidy.temporary(self.data_dir, "catch-up-")
                 try:
                     self.download(song_id, path)
                 except ServerAway:  # it still lacks what it lacked: made once the server is back
@@ -1062,8 +1059,7 @@ class Worker:
         def fetch():
             path = None
             try:
-                fd, path = tempfile.mkstemp(prefix="ahead-", dir=self.data_dir)
-                os.close(fd)
+                path = tidy.temporary(self.data_dir, "ahead-")
                 self.download(song_id, path)
                 samples = None
                 if for_map and self.fingerprinter is not None and getattr(self.fingerprinter, "available", False):
@@ -1212,8 +1208,7 @@ class Worker:
             too_long(song.get("duration"))
             self._step(holder, song_id, "downloading")
             started = time.monotonic()
-            fd, path = tempfile.mkstemp(prefix="song-", dir=self.data_dir)
-            os.close(fd)
+            path = tidy.temporary(self.data_dir, "song-")
             size = self.download(song_id, path)
             download_seconds = time.monotonic() - started
             _log.debug("%s: downloaded %.1f MB in %.2fs", label, size / 1e6, download_seconds)

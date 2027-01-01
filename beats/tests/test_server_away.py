@@ -93,7 +93,7 @@ class AwayTest(unittest.TestCase):
         self.assertEqual(w.store.claim_next(w.away()), "a")
         self.assertIsNotNone(w.prepare("a"))
         self.assertIn("Main answers again: carrying on", [e["message"] for e in w.store.events(limit=10)])
-        self.assertEqual([f for f in os.listdir(w.data_dir) if f.startswith("song-")], [])
+        self.assertEqual(os.listdir(os.path.join(w.data_dir, "tmp")), [])
 
     def test_a_song_the_server_cant_give_still_fails(self):
         w = self.worker({"a": ["main"]}, main=Client(bad=("a",)))
@@ -145,7 +145,7 @@ class AwayTest(unittest.TestCase):
         w._away["main"] = 0
         self.assertIn(("a", {"loudness"}), w._lacking())
         self.assertEqual(w.store.songs_without_style(limit=5), ["a"])
-        self.assertEqual([f for f in os.listdir(w.data_dir) if not f.startswith("beats.db")], [])
+        self.assertEqual(os.listdir(os.path.join(w.data_dir, "tmp")), [])
 
     def test_vocals_wait_too(self):
         w = self.worker({"a": ["main"]}, main=Client(on=False))
@@ -227,7 +227,7 @@ class AwayTest(unittest.TestCase):
         w._style_pass = full
         with self.assertRaises(OSError):
             w._style_round(list("abcdef"))
-        self.assertEqual([f for f in os.listdir(w.data_dir) if f.startswith("style-")], [])
+        self.assertEqual(os.listdir(os.path.join(w.data_dir, "tmp")), [])
 
     def test_a_loop_that_breaks_off_goes_on(self):
         w = self.worker({}, main=Client())

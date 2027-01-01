@@ -5,11 +5,9 @@ A check is ``ok``, ``warn`` (analysis goes ahead; the line says what to look at)
 line says why). The models are fingerprinted: every file in the models folder is hashed the first time a version is
 checked and compared each time after, so a damaged or swapped model is caught before it analyses anything.
 """
-import glob
 import hashlib
 import ipaddress
 import logging
-import math
 import os
 import re
 import shutil
@@ -24,10 +22,6 @@ _log = logging.getLogger("beats.checks")
 
 SPACE_FAIL_MB = 500  # a song's file and the database's growth need this much free
 SPACE_WARN_MB = 2000
-STALE_HOURS = 1  # a song's temporary file at least this old, and from before this start, is from a run that was cut off
-# What a song's temporary file is named by the job that reads it (test_checks finds them all in the code); the last two
-# are older versions'.
-STALE_PREFIXES = ("song-", "style-", "catch-up-", "ahead-", "vocals-", "sound-", "loudness-")
 PRIVATE_HOSTS = ("localhost", "host.docker.internal")
 
 
@@ -152,27 +146,13 @@ class Checks:
 
     def _space(self, server, ids):
         data_dir = self.app.config.data_dir
-        stale, freed = 0, 0
-        # One made since the start may still be waiting for its turn, however long the song before it takes.
-        cutoff = min(time.time() - STALE_HOURS * 3600, getattr(self.app, "started", math.inf))
-        in_use = os.path.abspath(getattr(getattr(self.app, "vocals", None), "path", None) or "")  # may take long without a GPU
-        for prefix in STALE_PREFIXES:
-            for path in glob.glob(os.path.join(data_dir, prefix + "*")):
-                try:
-                    if os.path.abspath(path) != in_use and os.path.isfile(path) and os.path.getmtime(path) < cutoff:
-                        freed += os.path.getsize(path)
-                        os.remove(path)
-                        stale += 1
-                except OSError:
-                    pass
         free = shutil.disk_usage(data_dir).free
-        note = f" {stale} temporary files of a run that was cut off removed ({_mb(freed)})." if stale else ""
         if free < SPACE_FAIL_MB * 1e6:
             return self._line("space", "Disk", "fail",
-                              f"Only {_mb(free)} free where the data lives: a song's file and the database need room. Make space first.{note}")
+                              f"Only {_mb(free)} free where the data lives: a song's file and the database need room. Make space first.")
         if free < SPACE_WARN_MB * 1e6:
-            return self._line("space", "Disk", "warn", f"{_mb(free)} free where the data lives: getting tight.{note}")
-        return self._line("space", "Disk", "ok", f"{_mb(free)} free where the data lives.{note}")
+            return self._line("space", "Disk", "warn", f"{_mb(free)} free where the data lives: getting tight.")
+        return self._line("space", "Disk", "ok", f"{_mb(free)} free where the data lives.")
 
     def _models(self, server, ids):
         app = self.app

@@ -718,7 +718,7 @@ class ServiceTest(Service):
         self.assertEqual(self.call("/api/songs/bad", "DELETE"), {"removed": True})
         self.assertEqual(len(self.call("/api/songs")), 3)
         # Temporary downloads are gone.
-        self.assertEqual([f for f in os.listdir(self.app.config.data_dir) if f.startswith("song-")], [])
+        self.assertEqual(os.listdir(os.path.join(self.app.config.data_dir, "tmp")), [])
 
     def test_status_shows_songs_being_worked_out_again(self):
         self.start()

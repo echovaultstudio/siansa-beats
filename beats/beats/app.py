@@ -19,7 +19,7 @@ import threading
 import time
 
 
-from . import __version__, grid, loudness, rest
+from . import __version__, grid, loudness, rest, tidy
 from .checks import Checks
 from .clean import Cleaner
 from .devices import Devices
@@ -92,6 +92,7 @@ class App:
 
         self.config = config
         os.makedirs(config.data_dir, exist_ok=True)
+        tidy.at_start(config.data_dir)  # before anything here makes a file of its own (1.12.5)
         self.store = Store(os.path.join(config.data_dir, "beats.db"))
         self.vault = Vault(config.data_dir, config.secret_key)
         self.devices = Devices(self.store)  # the TVs added from their QR code, each with a key of its own (0.96)
