@@ -301,6 +301,7 @@ class Vocals:
         # Whether the voice model is there to ask: without it (an image without the models) every song is separated.
         self.voice_known = voice_known
         self.data_dir = data_dir
+        self.path = None  # the file being separated: it may take long, and isn't a leftover (beats.checks)
         self.working = None  # {"id", "title", "artist", "since"} while a song is separated
         self.last_seconds = None
         self.last_work = time.time()
@@ -501,6 +502,7 @@ class Vocals:
         try:
             fd, path = tempfile.mkstemp(prefix="vocals-", dir=self.data_dir)
             os.close(fd)
+            self.path = path
             self.download(song_id, path)
             self.working["step"] = "separating the voice" + ("" if self.separator.model is not None else " (loading the model)")
             parts, vocal, mix = [], [], []
@@ -530,7 +532,7 @@ class Vocals:
             self.store.save_vocals(song_id, "failed", None, VERSION, error=str(e) or e.__class__.__name__)
             return "failed"
         finally:
-            self.working = None
+            self.working = self.path = None
             if path and os.path.exists(path):
                 os.remove(path)
 

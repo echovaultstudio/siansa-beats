@@ -1,7 +1,7 @@
 # Several music servers and users with Siansa Beats
 
-Siansa Beats reads **Navidrome, Emby and Jellyfin**, as many as you have, and several users of the same one. Nothing is
-ever written to a server.
+Siansa Beats reads **Navidrome, Emby and Jellyfin**, as many as you have, and several users of the same one. Reading
+and analysing them changes nothing there.
 
 ## Add a server or a user
 

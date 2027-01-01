@@ -10,8 +10,8 @@ It listens to every song in your library once, remembers what you play, and tell
 
 New here? Start with the app: **[get Siansa](https://siansa.app/#get)**, then add Siansa Beats beside your music server.
 
-Your music server keeps doing what it does (your library, playback). Nothing leaves your home, and nothing is ever
-changed on the server or in your files.
+Your music server keeps doing what it does (your library, playback). Siansa Beats only reads it and never changes
+your files. Your listening stays home unless you connect Last.fm or ListenBrainz; Discover asks Deezer about artists by name.
 
 > 💬 **The forum is open, and everyone is invited!** Ask a question, share an idea or show your setup at
 > [forum.siansa.app](https://forum.siansa.app).
@@ -58,7 +58,7 @@ install, and nothing you change there is kept.
 - **Backups** of your Siansa apps, [locked with your own password](docs/backups.md).
 - **Other apps.** Any OpenSubsonic app can [sign in to Siansa Beats](docs/other-apps.md) and get its mixes and similar songs.
 
-It reads Navidrome, Emby and Jellyfin, several servers and several users of one, without changing anything on them
+It reads Navidrome, Emby and Jellyfin, several servers and several users of one, and its analysis changes nothing on them
 or in your music files. It runs on a CPU or an NVIDIA GPU, and everything is set up on its own web page (port 8090).
 
 ## Quick start

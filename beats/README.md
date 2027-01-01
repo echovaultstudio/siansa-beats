@@ -3,7 +3,7 @@
 The service itself, for people who run it or work on it. New here? Start with [the front page](../README.md) or
 [the guides](../docs/README.md).
 
-It runs in its own container and reads your music servers without changing anything. It analyses the songs, keeps the
+It runs in its own container and reads your music servers; its analysis changes nothing on them. It analyses the songs, keeps the
 listening history, makes the mixes, and tells the Siansa app what it knows.
 
 | | |
@@ -76,8 +76,8 @@ bookmarks work.
 
 ## Test it
 
-Each test file runs on its own, and none of these needs Docker or a model. They need Python 3.12, ffmpeg and a few
-packages, in the versions CI uses (`.github/workflows/beats.yml`):
+Each test file runs on its own, and none of these needs Docker or a model. They need Python 3.12, ffmpeg, Node.js (the
+page's own tests are left out without it) and a few packages, in the versions CI uses (`.github/workflows/beats.yml`):
 
 ```
 python3 -m pip install numpy==1.26.4 scipy==1.13.1 cryptography==51.0.1 pillow==13.0.0
@@ -93,7 +93,7 @@ python3 tests/make_test_songs.py /tmp/songs         # needs ffmpeg
 python3 tests/preview.py /tmp/songs                 # http://127.0.0.1:8090
 ```
 
-GitHub Actions runs more on every change:
+GitHub Actions runs more on every change to the service (`beats/`) or to how it's checked (`.github/workflows/beats.yml`):
 
 - **Real servers** (`tests/real_servers.py`): real Navidrome, Emby and Jellyfin with the same music, in their newest and
   their oldest supported releases.
@@ -111,7 +111,7 @@ out with `demo/shim.js`, which answers from those.
     python3 demo/build.py --serve 8091      # the made-up service itself, to look at
 
 A new address in the page has to be taught to `demo/shim.js` and named in `ADDRESSES` (`demo/build.py`):
-`tests/test_demo.py` fails until it is.
+`tests/test_demo.py` fails until it's named there; that the shim answers it is yours to check.
 
 ## Building the image
 

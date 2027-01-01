@@ -17,4 +17,5 @@ doesn't cover these, which have rules of their own:
 
 - `/api/health` (the version, the beat model's name and whether it's loaded) answers anyone.
 - `/apis/listenbrainz/`, for other apps' listens, says what it is to anyone and takes listens with a listener's token.
-- The OpenSubsonic side (`/rest/`) asks for a login of your music server on every call.
+- The OpenSubsonic side (`/rest/`) asks for a login of your music server on every call. What Siansa Beats answers by itself
+  trusts one your server took for five minutes.

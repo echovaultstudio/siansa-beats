@@ -26,7 +26,7 @@ class PrivateAddressTest(unittest.TestCase):
         for url in ("http://192.168.1.10:4533", "http://10.0.0.2", "http://172.16.5.5", "http://localhost:4533",
                     "http://navidrome:4533", "http://nas.local", "http://music.lan", "http://127.0.0.1", "http://[::1]:4533",
                     "http://[fd00::5]:4533", "http://[fe80::1]", "http://127.1", "http://my_nas-2",
-                    "http://localhost.:4533", "http://nas.lan."):
+                    "http://localhost.:4533", "http://nas.lan.", "http://büro.local", "http://xn--bro-hoa.local", "http://büro"):
             self.assertTrue(checks.is_private(url), url)
         for url in ("http://music.example.com", "http://8.8.8.8:4533", "http://my-nas.duckdns.org",
                     "http://[2606:4700::1111]:4533",
@@ -69,9 +69,13 @@ class LeftoverTest(unittest.TestCase):
         with open(os.path.join(data, "beats.db"), "wb") as f:
             f.write(b"x")
         os.utime(os.path.join(data, "beats.db"), (1, 1))
-        app = type("App", (), {"config": type("Config", (), {"data_dir": data})})
+        app = type("App", (), {"config": type("Config", (), {"data_dir": os.path.relpath(data)})})  # as it may be set
+        app.vocals = type("Vocals", (), {"path": os.path.join(data, "vocals-long")})
+        with open(app.vocals.path, "wb") as f:
+            f.write(b"x")
+        os.utime(app.vocals.path, (time.time() - 7200,) * 2)
         line = checks.Checks(app)._space(None, None)
-        self.assertEqual(sorted(os.listdir(data)), sorted(["beats.db", *(n + "now" for n in names)]), "one being read now stays")
+        self.assertEqual(sorted(os.listdir(data)), sorted(["beats.db", "vocals-long", *(n + "now" for n in names)]), "one being read now stays")
         self.assertIn(f"{len(names)} temporary files", line["detail"])
 
 

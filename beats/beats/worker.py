@@ -892,6 +892,7 @@ class Worker:
         """A song asked for by itself: it isn't put off any longer, and a paused analysis carries on, or it would wait
         unseen."""
         self._put_off.pop(song_id, None)
+        self.store.asks += 1  # a list made while it was still put off is left for one that has it
         if self.paused:
             self.pause(False)
         self.wake()
@@ -969,6 +970,7 @@ class Worker:
         be had is kept as failed for each thing it lacked, so it isn't asked for again and again."""
         worked, self.last_work = self.last_work, (began := time.time())
         song = self.store.song(song_id)
+        seen = (self.store.measure(song_id) or {}).get("version")
         path, prints = fetched or (None, None)
         if song is None:  # removed since it was listed (0.82, Clean database): nothing is written for a song that's gone
             if path:
@@ -994,7 +996,7 @@ class Worker:
                         self._rests_until = time.monotonic() + TRY_AGAIN_EVERY
                         return
                     if "loudness" in lacks and not self._later(song_id, why):
-                        self.store.measure_failed(song_id, loudness.VERSION, why)
+                        self.store.measure_failed(song_id, loudness.VERSION, why, seen)
                     if "map" in lacks:
                         self.store.save_map(song_id, None, fingerprint.VERSION, why)
                     if "sound" in lacks:
@@ -1018,7 +1020,7 @@ class Worker:
     def _measure_from(self, song, path):
         """The loudness, fades, key and ends of the song at ``path`` (downloaded), kept, or why not. A song measured
         before whose keys alone are new (1.10) isn't measured for its loudness again."""
-        song_id = song["id"]
+        song_id, kept = song["id"], None
         self.measuring = {"id": song_id, "title": song.get("title"), "artist": song.get("artist"), "since": time.time()}
         try:
             kept = self.store.measure(song_id)
@@ -1037,7 +1039,7 @@ class Worker:
             _log.warning("%s – %s: couldn't get its sound for its loudness: %s", song.get("artist"), song.get("title"), e)
             why = str(e) or e.__class__.__name__
             if not self._later(song_id, why):
-                self.store.measure_failed(song_id, loudness.VERSION, why)
+                self.store.measure_failed(song_id, loudness.VERSION, why, (kept or {}).get("version"))
         finally:
             self.measuring = None
 

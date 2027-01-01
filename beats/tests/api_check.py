@@ -72,6 +72,8 @@ class Description:
                 found.append(f"{where}: {value!r} isn't one of those described")
             if isinstance(value, list) and not part.get("minItems", 0) <= len(value) <= part.get("maxItems", len(value)):
                 found.append(f"{where or 'the answer'}: {len(value)} items, described as {part.get('minItems', 0)} to {part.get('maxItems', 'any')}")
+            if isinstance(value, str) and len(value) > part.get("maxLength", len(value)):
+                found.append(f"{where}: {len(value)} characters, described as {part['maxLength']} at most")
             if self._is(value, "number") and not part.get("minimum", value) <= value <= part.get("maximum", value):
                 found.append(f"{where}: {value}, described as {part.get('minimum', 'any')} to {part.get('maximum', 'any')}")
         if isinstance(value, dict):
@@ -122,6 +124,8 @@ class Description:
         found = []
         for p in map(self.follow, call.get("parameters", [])):
             if p["in"] == "query":
+                if p.get("required") and p["name"] not in query:
+                    found.append(f"?{p['name']}: missing")
                 for text in query.get(p["name"], ()):
                     found += self.mismatches(self.meant(text, p.get("schema", {})), p.get("schema", {}), f"?{p['name']}")
         return found
@@ -155,8 +159,10 @@ class Description:
         if shape is not None:
             named = {n for part in self._parts(shape) for n in part.get("properties", {})}
             found += [f"body.{n}: looked for, not described" for n in sorted(set(looked_in_body) - ANYWHERE - named)]
-            if body or (body is not None and call["requestBody"].get("required")):  # {}: also what no body is read as
+            if body is not None:
                 found += self.mismatches(body, shape, "body")
+            elif call["requestBody"].get("required"):
+                found.append("body: missing")
         elif body:
             found.append("a body: not described")
         return [f"{method} {path} {f}" for f in found]
@@ -169,15 +175,24 @@ class Description:
         about = self.follow(call["responses"].get(str(int(status))))
         if about is None:
             return [f"{method} {path}: answers {int(status)}, not described"]
+        kind, described = kind.partition(";")[0].strip(), about.get("content", {})
+        if described and kind not in described:
+            return [f"{method} {path} {int(status)}: {kind}, described as {' or '.join(sorted(described))}"]
         if isinstance(body, (str, bytes)):  # written out already: JSON, or a picture or a file
-            if not kind.startswith("application/json") or not body:
+            if kind != "application/json" or not (body or described):
                 return []
-            body = json.loads(body)
+            try:
+                body = json.loads(body)
+            except ValueError:
+                return [f"{method} {path} {int(status)}: its JSON can't be read"]
         shape = about.get("content", {}).get("application/json", {}).get("schema")
         if shape is None:
             return [f"{method} {path} {int(status)}: its JSON isn't described"]
         # As the app gets it: a tuple is a list, a number as a name is text.
-        body = json.loads(json.dumps(body))
+        try:
+            body = json.loads(json.dumps(body, allow_nan=False))
+        except ValueError:
+            return [f"{method} {path} {int(status)}: a number in it can't be written as JSON"]
         return [f"{method} {path} {int(status)} {f}" for f in self.mismatches(body, shape)]
 
 
@@ -205,22 +220,24 @@ def watch(found, seen, description=None):
 
     description, lock = description or Description(), threading.Lock()
     send, read_body, read_query = Answers._send, Answers._body, Answers._query
+    asked_query, asked_body = f"_asked_query_{id(found)}", f"_asked_body_{id(found)}"  # its own: one watch may be inside another
 
     def _query(self):
-        self._asked_query = Noted(read_query(self))
-        return self._asked_query
+        setattr(self, asked_query, Noted(read_query(self)))
+        return getattr(self, asked_query)
 
     def _body(self):
-        self._asked_body = Noted(read_body(self))
-        return self._asked_body
+        setattr(self, asked_body, Noted(read_body(self)))
+        return getattr(self, asked_body)
 
     def _send(self, status, body=b"", kind="application/json", headers=None):
         address = getattr(self, "path", "")
-        asked, sent = self.__dict__.pop("_asked_query", None), self.__dict__.pop("_asked_body", None)
+        asked, sent = self.__dict__.pop(asked_query, None), self.__dict__.pop(asked_body, None)
         if ours(address) and not (int(status) == 404 and description.call(self.command, address) is None):
             wrong = description.answer(self.command, address, status, body, kind)
             if int(status) == 200:  # a refused request may well be one that isn't described
-                wrong += description.request(self.command, address, sent, asked.looked_for if asked is not None else (),
+                came = sent if (self.headers.get("Content-Length") or "0") != "0" else None  # none is read as {} too
+                wrong += description.request(self.command, address, came, asked.looked_for if asked is not None else (),
                                              sent.looked_for if sent is not None else ())
             with lock:
                 found.update(wrong)

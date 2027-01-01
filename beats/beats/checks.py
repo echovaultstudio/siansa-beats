@@ -40,6 +40,10 @@ def is_private(url):
     host = (urllib.parse.urlsplit(url).hostname or "").lower().removesuffix(".")  # "localhost." is localhost
     if not host or host in PRIVATE_HOSTS:
         return True
+    try:  # as a connection asks for it: büro.local is xn--bro-hoa.local, and other scripts' digits are plain ones
+        host = host.encode("idna").decode()
+    except UnicodeError:
+        return False
     try:
         return not ipaddress.ip_address(host).is_global  # before the bare names: an IPv6 address has no dot either
     except ValueError:
@@ -48,7 +52,7 @@ def is_private(url):
         return not ipaddress.ip_address(socket.inet_aton(host)).is_global
     except OSError:
         pass
-    if not re.fullmatch(r"[a-z0-9._-]+", host):  # other digits, or %38: a connection may read a public address in them
+    if not re.fullmatch(r"[a-z0-9._-]+", host):  # %38: a connection may read a public address in it
         return False
     return "." not in host or host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
 
@@ -149,10 +153,11 @@ class Checks:
         data_dir = self.app.config.data_dir
         stale, freed = 0, 0
         cutoff = time.time() - STALE_HOURS * 3600
+        in_use = os.path.abspath(getattr(getattr(self.app, "vocals", None), "path", None) or "")  # may take long without a GPU
         for prefix in STALE_PREFIXES:
             for path in glob.glob(os.path.join(data_dir, prefix + "*")):
                 try:
-                    if os.path.isfile(path) and os.path.getmtime(path) < cutoff:
+                    if os.path.abspath(path) != in_use and os.path.isfile(path) and os.path.getmtime(path) < cutoff:
                         freed += os.path.getsize(path)
                         os.remove(path)
                         stale += 1

@@ -407,6 +407,8 @@ class BarsThroughout(unittest.TestCase):
             beats, downs = [[round(t / 0.02) * 0.02 for t in heard] for heard in (beats, downs)]
             lines = grid.bars_throughout(beats, downs[:missed[0]] + downs[missed[1]:], end)
             self.assertEqual(len(lines), len(downs) + 1, parts)
+            for line, down in zip(lines, downs):  # each where the beats put it, not evenly apart
+                self.assertAlmostEqual(line, down, delta=0.1, msg=parts)
 
     def test_beats_missed_or_heard_twice_change_nothing(self):
         beats, downs, end = self.song((100, 30), (140, 30))
@@ -418,6 +420,11 @@ class BarsThroughout(unittest.TestCase):
         beats, downs = [[round(t / 0.02) * 0.02 for t in heard] for heard in (beats, downs)]
         for extra in (177.16, 180.2, 231.0, 231.9):
             self.close(grid.bars_throughout([*beats, extra], downs, end), [*downs, end])
+
+    def test_a_stray_beat_at_the_very_start_or_end_is_no_tempo_of_its_own(self):
+        beats, downs, end = self.song((100, 30))
+        for strays in ((0.08, 0.16), (end - 0.5, end - 0.45, end - 0.4)):
+            self.close(grid.bars_throughout(sorted([*beats, *strays]), downs, end), [*downs, end])
 
     def test_a_very_slow_song_has_bars(self):
         beats, downs, end = self.song((32, 30), (38, 30))

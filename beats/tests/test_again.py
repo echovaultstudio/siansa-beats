@@ -135,6 +135,16 @@ class Again(unittest.TestCase):
         self.store.set_skips(MAIN, "1", ["loudness"])
         self.assertFalse(self.store.one_again("a", "loudness"), "its library doesn't want it")
 
+    def test_a_list_under_way_is_left_once_the_song_asked_for_is_in_the_next(self):
+        kept, seen = self.store.measure_again, []
+
+        def slow(among=None):
+            seen.append(self.store.asks)
+            return kept(among)
+        self.store.measure_again = slow
+        self.assertTrue(self.store.one_again("a", "loudness"))
+        self.assertEqual((seen, self.store.asks), ([0], 1))
+
     def test_one_part_of_a_song_whose_beats_failed_is_that_part(self):
         self.store.set_state("a", "failed", "no beats")
         self.assertTrue(self.store.one_again("a", "vocals"))
@@ -144,6 +154,35 @@ class Again(unittest.TestCase):
         self.assertFalse(self.store.one_again("b", "sound"), "taken over from elsewhere: it stays")
         self.assertEqual(self.lacking()["beats"], ["a"])
 
+    def test_a_song_whose_beats_alone_are_being_worked_on_gets_the_rest_after(self):
+        self.ask(what="beats", library="1")
+        self.store.set_state("a", "analysing")
+        self.assertTrue(self.store.one_again("a"))
+        self.store.set_state("a", "done")
+        self.assertEqual({k: v for k, v in self.lacking().items() if k != "beats"}, {"loudness": ["a"], "genres": ["a"], "sound": ["a"]})
+        self.store.queue("a", force=True)
+        self.store.set_state("a", "analysing")
+        self.assertFalse(self.store.one_again("a"), "all of it is being done already")
+        self.ask(what="beats", library="2")
+        self.store.set_state("c", "analysing")
+        self.store.set_skips(MAIN, "2", ["loudness", "styles", "sound"])
+        self.assertFalse(self.store.one_again("c"), "its library wants no more than the beats")
+
+    def test_one_part_of_a_song_that_never_had_it(self):
+        for what, table in (("loudness", "measures"), ("genres", "genres"), ("sound", "sound"), ("vocals", "vocals")):
+            self.store.db.execute(f"DELETE FROM {table} WHERE song_id = 'a'")
+            self.assertTrue(self.store.one_again("a", what), what)
+            self.assertIn("a", self.lacking()[what])
+        self.store.set_skips(MAIN, "1", ["loudness"])
+        self.assertFalse(self.store.one_again("a", "loudness"), "its library doesn't want it")
+
+    def test_a_failure_from_before_a_song_was_asked_for_isnt_its(self):
+        self.store.one_again("a", "loudness")
+        self.store.measure_failed("a", loudness.VERSION, "gone", seen=2)
+        self.assertEqual(self.lacking(), {"loudness": ["a"]})
+        self.store.measure_failed("a", loudness.VERSION, "gone", seen=0)
+        self.assertEqual(self.lacking(), {})
+
     def test_no_vocals_are_promised_for_a_song_that_gets_no_beats(self):
         self.store.set_state("a", "failed", "no beats")
         self.store.set_skips(MAIN, "1", ["beats"])
@@ -151,6 +190,13 @@ class Again(unittest.TestCase):
         self.assertEqual(self.store.vocals(["a"])["a"]["version"], V.VERSION)
         self.assertEqual(self.ask(what="vocals", library="1")["songs"], 1)
         self.assertEqual(self.lacking(), {"vocals": ["b"]})
+
+    def test_nothing_is_promised_for_a_song_no_library_has_analysed(self):
+        with self.store._write():
+            for table in ("jobs", "measures", "sound", "vocals"):
+                self.store.db.execute(f"DELETE FROM {table} WHERE song_id='a'")
+        for what in ("loudness", "sound", "vocals"):
+            self.assertFalse(self.store.one_again("a", what), what)
 
     def test_the_catch_ups_list_starts_with_a_song_asked_for(self):
         self.ask(what="loudness", library="1")

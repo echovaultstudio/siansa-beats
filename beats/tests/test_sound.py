@@ -494,6 +494,10 @@ class AnswersTest(Service):
         own = "/api/v1/sound"
         self.assertEqual(self.call(f"{own}/similar?item_id=t140&n=5"), like)
         self.assertEqual(self.call(f"{own}/songs?ids=t122,t140,bad&include_embeddings=false")["tracks"], feats)
+        # One measured here with no clear key has none, whatever was taken over; one not measured has what was.
+        self.app.store.save_measure("t122", {"ref_lufs": -9.0}, 3)
+        self.app.store.db.execute("DELETE FROM measures WHERE song_id = 't140'")
+        self.assertEqual([(t["key"], t["scale"]) for t in self.call(f"{own}/songs?ids=t122,t140")["tracks"]], [(None, None), ("A", "minor")])
         self.assertEqual(self.call(f"{own}/path?start_song_id=t140&end_song_id=t96w&max_steps=3&path_fix_size=true")["path"], path)
         self.assertEqual(self.call(f"{own}/blend", "POST", {"items": [{"id": "t140", "op": "ADD", "type": "song"}], "n": 5}), blend)
         self.assertEqual(self.call(f"{own}/moods"), self.call(f"{am}/api/mood_centroids"))

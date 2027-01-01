@@ -121,6 +121,11 @@ class Addresses(unittest.TestCase):
         self.assertEqual((O.place(O.HOME), O.place("http://nas:4110/apis/listenbrainz/1")), ("ListenBrainz", "nas:4110"))
 
 
+    def test_a_token_goes_out_encrypted_however_https_is_written(self):
+        for address, safe in (("HTTPS://koito.example", True), ("https://koito.example", True), ("http://koito.example", False), ("http://nas", True)):
+            self.assertEqual(O.OnToListenBrainz._safe(address), safe, address)
+
+
 class On(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -203,6 +208,15 @@ class On(unittest.TestCase):
         self.assertEqual(self.relay(), {"max": 1})
         self.assertEqual(self.fake.titles()[9:], ["Archangel"])
 
+    def test_a_second_that_fills_a_whole_list_doesnt_hide_whats_before_it(self):
+        self.connect()
+        self.fake.page = 3
+        self.fake.kept = [listen(NOW + 10)] + [listen(NOW + 1000, f"Imported {n}") for n in range(4)]
+        self.add(10)
+        self.add(5000, "Archangel", "Burial")
+        self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual(self.fake.titles()[5:], ["Archangel"])
+
     def test_an_error_goes_once_everything_is_found_there(self):
         self.connect()
         self.add(10)
@@ -224,6 +238,61 @@ class On(unittest.TestCase):
             with mock.patch.object(self.onward.client, "listens", side_effect=lambda *_, change=change: change() and []):
                 self.assertEqual(self.relay(), {"max": 0})
             self.assertEqual((self.fake.kept, self.onward.status("max")["waiting"]), ([], 0))
+
+    def test_listens_that_keep_coming_hold_the_others_up_for_a_while_only(self):
+        self.connect()
+        sent = []
+        for i in range(6):  # one comes 5 seconds before each look, every 30 seconds
+            self.now += 25
+            self.add(self.now - NOW, f"Song {i}")
+            self.now += 5
+            sent.append(self.onward.relay().get("max", 0))
+        self.assertEqual(sent, [0, 0, 3, 0, 0, 3])
+
+    def test_whats_playing_isnt_said_once_its_switched_off(self):
+        self.connect()
+        keys = self.onward._keys("max")
+        self.onward.disconnect("max")  # while it waited for its turn
+        self.onward._say_playing("max", keys, {"artist": "Moby", "title": "Honey"})
+        self.assertEqual((self.fake.playing, self.onward.trouble), ([], {}))
+
+    def test_another_account_is_told_whats_playing_too(self):
+        self.connect()
+        for _ in range(2):
+            self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+            self.assertTrue(until(lambda: not self.onward._saying))
+        self.assertEqual(len(self.fake.playing), 1)
+        self.connect()
+        self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+        self.assertTrue(until(lambda: not self.onward._saying))
+        self.assertEqual(len(self.fake.playing), 2)
+
+    def test_a_new_listen_with_a_removed_ones_id_still_waits(self):
+        self.connect()
+        self.add(10)
+        send = self.onward.client.submit
+
+        def submit(*args):
+            self.listens.remove("max")
+            self.add(900, "Archangel", "Burial")
+            return send(*args)
+        with mock.patch.object(self.onward.client, "submit", side_effect=submit):
+            self.onward._relay_user("max", dict(self.onward._keys("max")))
+        self.assertIn("Honey", self.fake.titles())
+        self.assertIn("Archangel", self.fake.titles())
+
+    def test_a_listen_that_became_anothers_meanwhile_still_waits_for_their_account(self):
+        self.connect("old")
+        self.connect("max")
+        self.add(10, user="old")
+
+        def join(*_):
+            self.listens.rename("old", "max")
+            return [(NOW + 10, "Moby", "Honey")]  # old's account has it, max's may not
+        with mock.patch.object(self.onward.client, "listens", side_effect=join):
+            self.onward._relay_user("old", self.onward._keys("old"))
+        self.assertEqual(self.onward.status("max")["waiting"], 1)
+        self.assertEqual(self.relay(), {"max": 1})
 
     def test_what_went_before_it_was_switched_off_still_counts(self):
         self.connect()
@@ -397,6 +466,50 @@ class On(unittest.TestCase):
         self.listens = self.again()
         self.assertEqual(self.onward.relay(), {"max": 1})
 
+    def test_songs_changed_fast_are_said_one_at_a_time_and_only_the_latest(self):
+        self.connect()
+        going, go, said = threading.Event(), threading.Event(), []
+
+        def slow(keys, row, still):
+            said.append((row["title"], still()))
+            going.set()
+            go.wait(5)
+        with mock.patch.object(self.onward.client, "now_playing", side_effect=slow):
+            self.onward.playing("max", {"artist": "Moby", "title": "Song 0"})
+            self.assertTrue(going.wait(5))
+            for i in range(1, 6):
+                self.onward.playing("max", {"artist": "Moby", "title": f"Song {i}"})
+            go.set()
+            self.assertTrue(until(lambda: not self.onward._saying))
+        self.assertEqual(said, [("Song 0", True), ("Song 5", True)])
+
+    def test_an_address_that_isnt_one_keeps_what_was_connected(self):
+        self.connect()
+        self.add(10)
+        with mock.patch.object(self.onward.client, "call", return_value={"message": "hello"}), self.assertRaises(O.ListenBrainzError):
+            self.onward.connect("max", TOKEN, "https://elsewhere.example")
+        self.assertEqual(self.onward.status("max")["waiting"], 1)
+
+    def test_what_went_before_the_rest_failed_counts(self):
+        self.connect()
+        self.add(10)
+        self.add(500, "Archangel", "Burial")
+        answers = [O.ListenBrainzError("turned down", 400), None, O.ListenBrainzError("away", 503)]
+        with mock.patch.object(self.onward.client, "submit", side_effect=answers):
+            self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual((self.onward.status("max")["sent"], self.onward.status("max")["waiting"]), (1, 1))
+
+    def test_a_public_http_address_from_before_gets_nothing(self):
+        self.connect()
+        self.add(10)
+        saved = self.onward.relays()
+        self.onward._save({"max": {**saved["max"], "address": "http://koito.example/apis/listenbrainz/1"}})
+        with mock.patch.object(self.onward.client, "call", side_effect=AssertionError("sent")):
+            self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+            self.assertEqual(self.relay(), {})
+        self.assertIn("needs https://", self.onward.status("max")["error"])
+        self.assertEqual(self.onward.status("max")["waiting"], 1)
+
     def test_a_lost_key_is_said(self):
         self.connect()
         os.remove(os.path.join(self.tmp, "secret.key"))
@@ -438,6 +551,32 @@ class OnThePage(Service):
         self.assertTrue(self.call(where, "POST", {"user": "max", "paused": True})["paused"])
         self.assertFalse(self.call(where, "POST", {"user": "max", "paused": False})["paused"])
         self.assertFalse(self.call(where, "POST", {"user": "max", "disconnect": True})["connected"])
+
+    def test_another_sites_page_cant_say_where_listens_go(self):
+        self.start()  # no password: whoever is at home may, but not a site open in a browser there
+        where, off = "/api/listens/to-listenbrainz", {"user": "max", "disconnect": True}
+        host = urllib.parse.urlsplit(self.base).netloc
+        for headers in ({"Origin": "https://elsewhere.example"}, {"Origin": "null"}, {"Origin": "http://[bad"},
+                        {"Origin": "http://127.0.0.1:1"}, {"Origin": "http://127.0.0.1"}, {"Origin": "http://127.0.0.1:port"},
+                        {"Origin": "https://beats.example:8443", "X-Forwarded-Host": "beats.example"},
+                        {"Origin": f"http://{host}", "Sec-Fetch-Site": "cross-site"}):
+            with self.assertRaises(urllib.error.HTTPError, msg=headers) as e:
+                self.call(where, "POST", off, headers=headers)
+            self.assertEqual(e.exception.code, 403)
+        for headers in ({}, {"Origin": f"http://{host}"}, {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example"},
+                        {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example:443"},
+                        {"Origin": "https://beats.example:8443", "X-Forwarded-Host": "beats.example:8443"},
+                        {"Origin": "https://beats.example", "Sec-Fetch-Site": "same-origin"}):
+            self.assertFalse(self.call(where, "POST", off, headers=headers)["connected"], headers)
+
+    def test_another_sites_page_cant_set_the_password(self):
+        self.start()
+        path = "/api/access/password"  # text/plain: what a page may send elsewhere without asking first
+        for origin in ("http://127.0.0.1:1", "https://elsewhere.example"):
+            with self.assertRaises(urllib.error.HTTPError, msg=origin) as e:
+                self.call(path, "POST", {"password": "taken-over"}, headers={"Origin": origin, "Content-Type": "text/plain"})
+            self.assertEqual(e.exception.code, 403)
+        self.assertFalse(self.app.access().get("password"))
 
     def test_an_apps_key_cant_say_where_listens_go(self):
         self.start(password="page", api_key="app-key")

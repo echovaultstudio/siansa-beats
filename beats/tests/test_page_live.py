@@ -113,6 +113,21 @@ return [there, opened, count("api/status") - there - opened];
 """)
         self.assertEqual(got, [4, 1, 10])
 
+    def test_a_late_answer_about_another_servers_libraries_isnt_shown(self):
+        got = self.steps("""
+await open("#overview");
+await pass(5000);
+answer["api/libraries"] = (address) => [{id: "1", name: address.includes("server=a") ? "First" : "Second", on: true, songs: 1, done: 1}];
+slow["api/libraries"] = 3000;
+at("server").on.change[0]({target: {value: "a"}});
+await pass(100);
+slow["api/libraries"] = 0;
+at("server").on.change[0]({target: {value: "b"}});
+await pass(5000);
+return ["First", "Second"].filter((name) => at("libs").innerHTML.includes(name));
+""")
+        self.assertEqual(got, ["Second"])
+
     # ---- Listening's settings ----
 
     def test_where_listens_are_sent_on_to(self):
