@@ -267,6 +267,26 @@ class On(unittest.TestCase):
         self.assertTrue(until(lambda: not self.onward._saying))
         self.assertEqual(len(self.fake.playing), 2)
 
+    def test_an_account_connected_just_as_a_song_starts_is_told_the_next_time(self):
+        self.connect()
+        read, others = self.onward._keys, []
+
+        def meanwhile(user):
+            keys = read(user)
+            if not others:
+                others.append(threading.Thread(target=self.connect))
+                others[0].start()
+                others[0].join(1)
+            return keys
+        with mock.patch.object(self.onward, "_keys", side_effect=meanwhile):
+            self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+            others[0].join(5)
+            self.assertTrue(until(lambda: not self.onward._saying))
+        self.fake.playing.clear()
+        self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+        self.assertTrue(until(lambda: not self.onward._saying))
+        self.assertEqual(len(self.fake.playing), 1)
+
     def test_a_new_listen_with_a_removed_ones_id_still_waits(self):
         self.connect()
         self.add(10)
