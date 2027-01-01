@@ -888,6 +888,14 @@ class Worker:
             self._put_off_in_a_row, self._rests_until = 0, now + TRY_AGAIN_EVERY
         return True
 
+    def asked_for(self, song_id):
+        """A song asked for by itself: it isn't put off any longer, and a paused analysis carries on, or it would wait
+        unseen."""
+        self._put_off.pop(song_id, None)
+        if self.paused:
+            self.pause(False)
+        self.wake()
+
     CATCH_UP_REST = 0.25  # seconds between songs, so the rest isn't crowded
 
     def _lacking(self, limit=20):
@@ -895,7 +903,7 @@ class Worker:
         their map with the fingerprint model, their sound with the models that hear it. Songs put off (:meth:`_later`)
         aren't asked for their loudness until their hour is over, so the songs after them have their turn."""
         now = time.monotonic()
-        put_off = [song_id for song_id, (_, until) in self._put_off.items() if until > now]
+        put_off = [song_id for song_id, (_, until) in list(self._put_off.items()) if until > now]
         maps = fingerprint.VERSION if self.fingerprinter is not None and getattr(self.fingerprinter, "available", False) else None
         sound = self.hearer is not None and bool(getattr(self.hearer, "available", False))
         return self.store.missing(loudness.VERSION, maps_version=maps, ticked=self.ticked() if maps is not None else None,
@@ -1021,7 +1029,7 @@ class Worker:
                     0 < (kept.get("version") or 0) < loudness.KEYS_VERSION and loudness.VERSION == loudness.KEYS_VERSION:
                 # 1.10: only its keys are found another way; its loudness and fades are as they'd be measured now.
                 self.store.save_keys(song_id, {**(key_finder.find(samples, self.decode_rate) or {}),
-                                               **edges.measure(samples, self.decode_rate)}, loudness.VERSION)
+                                               **edges.measure(samples, self.decode_rate)}, loudness.VERSION, kept["version"])
             else:
                 self._measure(song, path, samples, self.decode_rate)
             self._put_off_in_a_row = 0

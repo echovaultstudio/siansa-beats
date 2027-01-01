@@ -643,27 +643,32 @@ def song_grid(beats, downbeats, bpm, per_bar, levels=None):
     return with_sound(found, levels)
 
 
+BARS_AROUND = 4  # bars on each side of one that say how long it usually is there
+
+
 def bars_throughout(downbeats, duration, per_bar=4):
     """The bar lines of a whole song from the model's own ``downbeats``, for one with no grid of its own: a stretch where
-    it heard none (a singer alone, a break) is split into bars of the usual length, as are the song's start and end, so no
-    singing falls outside every bar. Empty with too few downbeats to say how long a bar is. Heard as bars of 2 beats
-    (``per_bar`` 2), they're put together in fours, as in :func:`analyse`."""
+    it heard none (a singer alone, a break) is split into bars of the length usual around it (the song's tempo may change),
+    as are the song's start and end, so no singing falls outside every bar. Empty with too few downbeats to say how long a
+    bar is. Heard as bars of 2 beats (``per_bar`` 2), they're put together in fours, as in :func:`analyse`."""
     downs = sorted(d for d in downbeats if 0.0 <= d <= duration)
     if len(downs) < 3:
         return []
-    usual = statistics.median(b - a for a, b in zip(downs, downs[1:]))
-    if usual <= 0:
+    lengths = [b - a for a, b in zip(downs, downs[1:])]
+    if statistics.median(lengths) <= 0:
         return []
-    least = usual / 2
-    if per_bar == 2:
-        usual, least = 2 * usual, 1.5 * usual  # a line in the middle of a bar of 4 is passed over, one after 4 beats kept
     out = [0.0]
-    for at in [*downs, duration]:
+    for i, at in enumerate([*downs, duration]):
         gap = at - out[-1]
+        near = min(max(i - 1, 0), len(lengths) - 1)  # the bar that ends here
+        usual = statistics.median(lengths[max(0, near - BARS_AROUND):near + BARS_AROUND + 1])
+        least = usual / 2
+        if per_bar == 2:
+            usual, least = 2 * usual, 1.5 * usual  # a line in the middle of a bar of 4 is passed over, one after 4 beats kept
         # Too short for a bar of its own (the first downbeat just after the start, say); the song's end always closes one.
         if gap <= 0 or (gap < least and at != duration):
             continue
-        parts = max(1, round(gap / usual))
+        parts = max(1, round(gap / usual)) if usual > 0 else 1
         out += [out[-1] + gap * k / parts for k in range(1, parts)] + [at]
     return out
 

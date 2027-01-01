@@ -70,6 +70,10 @@ class Description:
                 found.append(f"{where}: not {part['const']!r}")
             if "enum" in part and value not in part["enum"]:
                 found.append(f"{where}: {value!r} isn't one of those described")
+            if isinstance(value, list) and not part.get("minItems", 0) <= len(value) <= part.get("maxItems", len(value)):
+                found.append(f"{where or 'the answer'}: {len(value)} items, described as {part.get('minItems', 0)} to {part.get('maxItems', 'any')}")
+            if self._is(value, "number") and not part.get("minimum", value) <= value <= part.get("maximum", value):
+                found.append(f"{where}: {value}, described as {part.get('minimum', 'any')} to {part.get('maximum', 'any')}")
         if isinstance(value, dict):
             named, others, open_to_any = {}, None, False
             for part in parts:
@@ -113,6 +117,28 @@ class Description:
     def query_names(self, call):
         return {p["name"] for p in map(self.follow, call.get("parameters", [])) if p["in"] == "query"}
 
+    def query_mismatches(self, call, query):
+        """What in ``query`` (``{name: [text]}``) isn't of the kind, or the size, its parameter is described with."""
+        found = []
+        for p in map(self.follow, call.get("parameters", [])):
+            if p["in"] == "query":
+                for text in query.get(p["name"], ()):
+                    found += self.mismatches(self.meant(text, p.get("schema", {})), p.get("schema", {}), f"?{p['name']}")
+        return found
+
+    def meant(self, text, schema):
+        """A value from an address as its ``schema`` means it: a number or true/false where it's described as one."""
+        kinds = {k for part in self._parts(schema) for k in ([part["type"]] if isinstance(part.get("type"), str) else part.get("type", ()))}
+        if "boolean" in kinds and text in ("true", "false"):
+            return text == "true"
+        for kind, made in (("integer", int), ("number", float)):
+            if kind in kinds:
+                try:
+                    return made(text)
+                except ValueError:
+                    pass
+        return text
+
     def body_schema(self, call):
         return call.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
 
@@ -124,26 +150,29 @@ class Description:
             return [f"{method} {path}: not described"]
         query = urllib.parse.parse_qs(address.partition("?")[2], keep_blank_values=True)
         found = [f"?{n}: not described" for n in sorted({*query, *(set(looked_for) - ANYWHERE)} - self.query_names(call))]
+        found += self.query_mismatches(call, query)
         shape = self.body_schema(call)
         if shape is not None:
             named = {n for part in self._parts(shape) for n in part.get("properties", {})}
             found += [f"body.{n}: looked for, not described" for n in sorted(set(looked_in_body) - ANYWHERE - named)]
-            if body:
+            if body or (body is not None and call["requestBody"].get("required")):  # {}: also what no body is read as
                 found += self.mismatches(body, shape, "body")
         elif body:
             found.append("a body: not described")
         return [f"{method} {path} {f}" for f in found]
 
-    def answer(self, method, address, status, body):
-        """What of an answer isn't as described. ``body`` is what was sent before it became JSON."""
+    def answer(self, method, address, status, body, kind="application/json"):
+        """What of an answer isn't as described. ``body`` is what was sent, of the media type ``kind``."""
         call, path = self.call(method, address), self.path_of(address)
         if call is None:
             return []  # said by request()
         about = self.follow(call["responses"].get(str(int(status))))
         if about is None:
             return [f"{method} {path}: answers {int(status)}, not described"]
-        if not isinstance(body, (dict, list)):
-            return []
+        if isinstance(body, (str, bytes)):  # written out already: JSON, or a picture or a file
+            if not kind.startswith("application/json") or not body:
+                return []
+            body = json.loads(body)
         shape = about.get("content", {}).get("application/json", {}).get("schema")
         if shape is None:
             return [f"{method} {path} {int(status)}: its JSON isn't described"]
@@ -189,7 +218,7 @@ def watch(found, seen, description=None):
         address = getattr(self, "path", "")
         asked, sent = self.__dict__.pop("_asked_query", None), self.__dict__.pop("_asked_body", None)
         if ours(address) and not (int(status) == 404 and description.call(self.command, address) is None):
-            wrong = description.answer(self.command, address, status, body)
+            wrong = description.answer(self.command, address, status, body, kind)
             if int(status) == 200:  # a refused request may well be one that isn't described
                 wrong += description.request(self.command, address, sent, asked.looked_for if asked is not None else (),
                                              sent.looked_for if sent is not None else ())

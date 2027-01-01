@@ -364,6 +364,11 @@ class BarsThroughout(unittest.TestCase):
         self.assertEqual(grid.bars_throughout(heard, 24.0, 2), [float(i) for i in range(0, 25, 2)])
         self.assertEqual(len(grid.bars_throughout(heard[:17], 16.0)), 17)
 
+    def test_a_song_that_changes_tempo_keeps_the_bars_of_each_part(self):
+        slow = [i * 8 / 3 for i in range(54)]  # 90 BPM for 144 s, then 171
+        fast = [144.0 + i * 240 / 171 for i in range(111)]
+        self.assertEqual(grid.bars_throughout([*slow, *fast], 299.0)[:165], [*slow, *fast])
+
     def test_too_few_downbeats_give_none(self):
         self.assertEqual(grid.bars_throughout([1.0, 3.0], 60.0), [])
 

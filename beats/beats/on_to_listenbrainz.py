@@ -11,6 +11,7 @@ that takes listens the same way (Koito, Maloja), as :mod:`beats.listens` sends t
 - The token is kept encrypted (:mod:`beats.vault`) and never logged or shown.
 """
 
+import contextlib
 import json
 import threading
 import time
@@ -19,6 +20,7 @@ import urllib.parse
 import urllib.request
 
 from . import __version__, log
+from .checks import is_private
 from .listens import RELAYED, TYPICAL_SECONDS, key
 
 _log = log.get("listenbrainz")
@@ -48,7 +50,8 @@ class _Stay(urllib.request.HTTPRedirectHandler):
 
 def api_root(address):
     """The address the calls go under, from what was typed: nothing (ListenBrainz itself), a server's own address
-    (Koito's) or the API's, as the Siansa app takes it too. ``ValueError`` for what isn't a web address."""
+    (Koito's) or the API's, as the Siansa app takes it too. ``ValueError`` for what isn't a web address, and for a plain
+    http one outside the home: the token would cross the internet unencrypted."""
     text = str(address or "").strip()
     if not text:
         return HOME
@@ -63,10 +66,16 @@ def api_root(address):
         raise ValueError("The address is a web address, such as https://koito.example")
     if host == "listenbrainz.org" or host.endswith(".listenbrainz.org"):
         return HOME
+    if parts.scheme == "http" and not is_private(text):
+        raise ValueError("That address needs https://: over http:// the token would cross the internet unencrypted")
     text = text.rstrip("/")
     if text.endswith("/1"):
         return text
     return text + ("/1" if text.endswith("/apis/listenbrainz") else "/apis/listenbrainz/1")
+
+
+class NoLonger(Exception):
+    """Sending on was switched off, or changed, before these listens went."""
 
 
 def place(address):
@@ -85,13 +94,16 @@ class Client:
         self.wait = wait
         self._last, self._lock = None, threading.Lock()
 
-    def call(self, keys, path, body=None):
-        """One request; the answer as JSON. Never logs or says the token."""
+    def call(self, keys, path, body=None, still=None):
+        """One request; the answer as JSON. Never logs or says the token. ``still``: asked right before it goes, after the
+        wait for its turn; :class:`NoLonger` when it says no."""
         with self._lock:
             now = time.monotonic()
             if self._last is not None and now - self._last < APART:
                 self.wait(APART - (now - self._last))
             self._last = time.monotonic()
+        if still is not None and not still():
+            raise NoLonger
         name = place(keys["address"])
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(keys["address"] + path, data=data, headers={
@@ -140,10 +152,10 @@ class Client:
                 out.append((r["listened_at"], str(meta.get("artist_name") or ""), str(meta.get("track_name") or "")))
         return out
 
-    def submit(self, keys, rows):
-        """Sends up to :attr:`MOST` listens."""
+    def submit(self, keys, rows, still=None):
+        """Sends up to :attr:`MOST` listens, if ``still`` (:meth:`call`)."""
         return self.call(keys, "/submit-listens", {"listen_type": "single" if len(rows) == 1 else "import",
-                                                   "payload": [{"listened_at": r["at"], **self._track(r)} for r in rows]})
+                                                   "payload": [{"listened_at": r["at"], **self._track(r)} for r in rows]}, still)
 
     def now_playing(self, keys, row):
         return self.call(keys, "/submit-listens", {"listen_type": "playing_now", "payload": [self._track(row)]})
@@ -189,6 +201,12 @@ class OnToListenBrainz:
         saved = self.store.setting(SETTING) or {}
         return saved if isinstance(saved, dict) else {}
 
+    @contextlib.contextmanager
+    def changing(self):
+        """While who sends on is being changed. Taken before the store's own lock, never inside a change of it."""
+        with self._edit:
+            yield
+
     def _save(self, saved):
         self.store.set_setting(SETTING, saved)
 
@@ -197,7 +215,7 @@ class OnToListenBrainz:
         if not saved or saved.get("paused") or self.vault is None:
             return None
         return {"token": self.vault.open(saved.get("token")), "address": saved.get("address") or HOME,
-                "name": saved.get("name") or ""}
+                "name": saved.get("name") or "", "since": saved.get("since")}  # since: another one once connected again
 
     def status(self, user):
         """``{"connected", "name", "place", "paused", "waiting", "sent", "turned_away", "error"}``; never the token."""
@@ -226,7 +244,7 @@ class OnToListenBrainz:
             raise ValueError("Secrets can't be kept here")
         address = api_root(address)
         name = self.client.user({"token": token, "address": address})
-        with self._edit:
+        with self._edit, self.store._write():
             self._save({**self.relays(), user: {"token": self.vault.seal(token), "address": address, "name": name,
                                                 "since": int(self.listens.now())}})
             self._let_go(user)  # what waited for another account doesn't go to this one
@@ -237,7 +255,7 @@ class OnToListenBrainz:
         """Switches sending on off (``paused``) or on again, keeping the token. Listens while it's off are never sent.
         False when they aren't connected."""
         user = self.listens.who(user)
-        with self._edit:
+        with self._edit, self.store._write():
             saved = self.relays()
             if user not in saved:
                 return False
@@ -252,7 +270,7 @@ class OnToListenBrainz:
 
     def disconnect(self, user):
         user = self.listens.who(user)
-        with self._edit:
+        with self._edit, self.store._write():
             saved = dict(self.relays())
             mine = saved.pop(user, None)
             if mine is None:
@@ -264,8 +282,9 @@ class OnToListenBrainz:
 
     def renamed(self, old, new):
         """``old``'s listens became ``new``'s: sending on moves too, unless ``new`` has its own, and so do the listens
-        since it was connected."""
-        with self._edit:
+        since it was connected. Only those: what waited for ``old``'s account from before then isn't for ``new``'s. Called
+        inside the change that moves the listens (:meth:`changing`)."""
+        with self._edit, self.store._write():
             saved = dict(self.relays())
             if old in saved:
                 mine = saved.pop(old)
@@ -273,10 +292,12 @@ class OnToListenBrainz:
                 self._save(saved)
             mine = saved.get(new) or {}
             if mine and not mine.get("paused"):
-                with self.store._write():
-                    self.store.db.execute(
-                        "UPDATE listens SET lb_relayed=0 WHERE user=? AND source IN (?, ?) AND lb_relayed IS NULL "
-                        "AND at>=?", (new, *RELAYED, mine.get("since") or 0))
+                since = mine.get("since") or 0
+                self.store.db.execute("UPDATE listens SET lb_relayed=0 WHERE user=? AND source IN (?, ?) AND "
+                                      "lb_relayed IS NULL AND at>=?", (new, *RELAYED, since))
+                self.store.db.execute("UPDATE listens SET lb_relayed=NULL WHERE user=? AND lb_relayed=0 AND at<?", (new, since))
+            else:
+                self.store.db.execute("UPDATE listens SET lb_relayed=NULL WHERE user=? AND lb_relayed=0", (new,))
             self._marked += 1
 
     def _let_go(self, user):
@@ -346,7 +367,13 @@ class OnToListenBrainz:
             try:
                 there = self._there_already(keys, rows)
                 self._mark([r for r in rows if r["id"] in there], SENT)
-                sent += self._send(user, keys, [r for r in rows if r["id"] not in there])
+                left = [r for r in rows if r["id"] not in there]
+                if left:
+                    sent += self._send(user, keys, left)
+                else:
+                    self.trouble.pop(user, None)  # it answered, and has them all
+            except NoLonger:
+                break
             except ListenBrainzError as e:
                 self.trouble[user] = {"error": f"{e}: connect again" if e.code in (401, 403) else f"{e} (tried again later)"}
                 _log.warning("Sending listens on for %s: %s", user or "the listener", e)
@@ -356,11 +383,21 @@ class OnToListenBrainz:
         return sent
 
     def _there_already(self, keys, rows):
-        """The ids of the ``rows`` the account has already: the same song, within half its length."""
+        """The ids of the ``rows`` the account has already: the same song, within half its length. A server lists so many at
+        once, so it's asked on until they reach back to the oldest of the ``rows``."""
         if not keys["name"]:
             return set()
         try:
-            kept = self.client.listens(keys, rows[-1]["at"] + TYPICAL_SECONDS)
+            kept, before = set(), rows[-1]["at"] + TYPICAL_SECONDS
+            while True:
+                more = set(self.client.listens(keys, before)) - kept
+                if not more:  # no older ones, or a server that always lists the same
+                    break
+                kept |= more
+                oldest = min(at for at, _, _ in more)
+                if oldest <= rows[0]["at"] - TYPICAL_SECONDS:
+                    break
+                before = int(oldest) + 1  # the others of that second are asked for too
         except ListenBrainzError as e:
             if e.code in (None, 429) or e.code >= 500:
                 raise  # not now: tried again later, rather than sent without looking
@@ -384,7 +421,7 @@ class OnToListenBrainz:
         if not rows:
             return 0
         try:
-            self.client.submit(keys, rows)
+            self.client.submit(keys, rows, lambda: self._keys(user) == keys)
         except ListenBrainzError as e:
             if e.code not in (400, 413):
                 raise

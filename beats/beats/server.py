@@ -721,7 +721,8 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                     return self._error(HTTPStatus.BAD_REQUEST, "what needed: " + ", ".join(AGAIN))
                 queued = app.store.one_again(song_id, what)
                 app.vocals.look_from_the_top()  # it's first in that list too now, whatever was asked for
-                app.worker.wake()
+                if queued:
+                    app.worker.asked_for(song_id)
                 return self._json({"queued": queued})
             return self._error(HTTPStatus.NOT_FOUND, "not found")
         except SubsonicError as e:
