@@ -46,7 +46,8 @@ class ChangesTest(unittest.TestCase):
     def test_a_songs_loudness_and_ends(self):
         self.counted_after("measure_changes", lambda: self.store.save_measure(self.song, {"ref_lufs": -9.0}, 1))
         self.counted_after("measure_changes", lambda: self.store.save_ends(self.song, {}, 2))
-        self.counted_after("measure_changes", lambda: self.store.save_keys(self.song, {}, 3, 1))
+        self.counted_after("measure_changes", lambda: self.store.save_keys(self.song, {}, 3, 2))
+        self.assertEqual(self.store.measure(self.song)["version"], 3)
 
     def test_a_song_removed(self):
         self.counted_after("genre_changes", lambda: self.store.remove(self.song))

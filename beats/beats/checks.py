@@ -36,12 +36,12 @@ def is_private(url):
     """Whether ``url`` stays in the home: an IP that isn't public, localhost, a bare name or a ``.local``/``.lan``/
     ``.home``/``.internal`` one. A plain-http address to anywhere else sends the password across the internet."""
     host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    if not host or host in PRIVATE_HOSTS or "." not in host:
+    if not host or host in PRIVATE_HOSTS:
         return True
     try:
-        return not ipaddress.ip_address(host).is_global
+        return not ipaddress.ip_address(host).is_global  # before the bare names: an IPv6 address has no dot either
     except ValueError:
-        return host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
+        return "." not in host or host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
 
 
 def fingerprints(models_dir):

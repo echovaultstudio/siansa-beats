@@ -9,6 +9,7 @@ tells a misread tempo from a different one.
 Pure Python, so it's tested without numpy or the model.
 """
 
+import bisect
 import math
 import statistics
 
@@ -644,26 +645,32 @@ def song_grid(beats, downbeats, bpm, per_bar, levels=None):
 
 
 BARS_AROUND = 4  # bars on each side of one that say how long it usually is there
+SAME_BEAT = 0.05  # seconds a downbeat may come after its own beat and still be it
 
 
-def bars_throughout(downbeats, duration, per_bar=4):
+def bars_throughout(downbeats, duration, per_bar=4, beats=()):
     """The bar lines of a whole song from the model's own ``downbeats``, for one with no grid of its own: a stretch where
     it heard none (a singer alone, a break) is split into bars of the length usual around it (the song's tempo may change),
     as are the song's start and end, so no singing falls outside every bar. Empty with too few downbeats to say how long a
-    bar is. Heard as bars of 2 beats (``per_bar`` 2), they're put together in fours, as in :func:`analyse`."""
+    bar is. Heard as bars of 2 beats (``per_bar`` 2), they're put together in fours, as in :func:`analyse`, but for the
+    parts that the song's ``beats`` show in bars of 4 already."""
     downs = sorted(d for d in downbeats if 0.0 <= d <= duration)
     if len(downs) < 3:
         return []
     lengths = [b - a for a, b in zip(downs, downs[1:])]
     if statistics.median(lengths) <= 0:
         return []
+    beats = sorted(beats)
+    starts = [bisect.bisect_left(beats, at - SAME_BEAT) for at in downs]
+    counts = [b - a for a, b in zip(starts, starts[1:])]  # how many beats each bar has
     out = [0.0]
     for i, at in enumerate([*downs, duration]):
         gap = at - out[-1]
         near = min(max(i - 1, 0), len(lengths) - 1)  # the bar that ends here
-        usual = statistics.median(lengths[max(0, near - BARS_AROUND):near + BARS_AROUND + 1])
+        around = slice(max(0, near - BARS_AROUND), near + BARS_AROUND + 1)
+        usual = statistics.median(lengths[around])
         least = usual / 2
-        if per_bar == 2:
+        if per_bar == 2 and (not beats or statistics.median(counts[around]) < 3):
             usual, least = 2 * usual, 1.5 * usual  # a line in the middle of a bar of 4 is passed over, one after 4 beats kept
         # Too short for a bar of its own (the first downbeat just after the start, say); the song's end always closes one.
         if gap <= 0 or (gap < least and at != duration):

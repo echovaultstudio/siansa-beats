@@ -115,7 +115,7 @@ class Addresses(unittest.TestCase):
                             ("https://notlistenbrainz.org", "https://notlistenbrainz.org/apis/listenbrainz/1")):
             self.assertEqual(O.api_root(typed), want, typed)
         for wrong in ("ftp://nas", "file:///etc/passwd", "http://", "http://a:b@nas", "http://nas:port", "http://nas/?a=1", "http://[nas",
-                      "http://koito.example", "http://203.0.114.5:4110"):  # the token would cross the internet unencrypted
+                      "http://koito.example", "http://203.0.114.5:4110", "http://[2606:4700::1111]:4110"):  # the token would cross the internet unencrypted
             with self.assertRaises(ValueError, msg=wrong):
                 O.api_root(wrong)
         self.assertEqual((O.place(O.HOME), O.place("http://nas:4110/apis/listenbrainz/1")), ("ListenBrainz", "nas:4110"))
@@ -224,6 +224,21 @@ class On(unittest.TestCase):
             with mock.patch.object(self.onward.client, "listens", side_effect=lambda *_, change=change: change() and []):
                 self.assertEqual(self.relay(), {"max": 0})
             self.assertEqual((self.fake.kept, self.onward.status("max")["waiting"]), ([], 0))
+
+    def test_what_went_before_it_was_switched_off_still_counts(self):
+        self.connect()
+        self.add(10)
+        self.add(500, "Archangel", "Burial")
+        send = self.onward.client.submit
+
+        def submit(keys, rows, still):
+            if len(rows) > 1:
+                raise O.ListenBrainzError("turned down", 400)  # so each goes by itself
+            send(keys, rows, still)
+            self.onward.pause("max", True)
+        with mock.patch.object(self.onward.client, "submit", side_effect=submit):
+            self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual(self.fake.titles(), ["Honey"])
 
     def test_a_listen_kept_while_another_account_is_connected_isnt_for_that_one(self):
         self.connect()

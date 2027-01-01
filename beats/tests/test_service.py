@@ -651,6 +651,12 @@ class ServiceTest(Service):
         self.call("/api/pause", "POST")
         self.assertEqual(self.call("/api/songs/t140/analyse", "POST", {"what": "loudness"}), {"queued": True})
         self.assertFalse(self.call("/api/status")["paused"], "asked to work, so it carries on")
+        self.call("/api/pause", "POST")
+        self.app.store.save_vocals("t140", "none", None, 1)
+        self.app.vocals.alone = True  # Only vocals: a song's vocals asked for leave the rest waiting
+        self.assertEqual(self.call("/api/songs/t140/analyse", "POST", {"what": "vocals"}), {"queued": True})
+        self.assertTrue(self.app.worker.paused)
+        self.call("/api/resume", "POST")
         self.wait_done()
         self.app.vocals._from_top = False
         self.assertEqual(self.call("/api/songs/t140/analyse", "POST", {"what": "beats"}), {"queued": True})

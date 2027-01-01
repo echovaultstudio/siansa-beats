@@ -369,6 +369,13 @@ class BarsThroughout(unittest.TestCase):
         fast = [144.0 + i * 240 / 171 for i in range(111)]
         self.assertEqual(grid.bars_throughout([*slow, *fast], 299.0)[:165], [*slow, *fast])
 
+    def test_only_the_part_heard_in_bars_of_two_is_put_together(self):
+        beats = [i * 0.5 for i in range(160)] + [80 + i * 0.6 for i in range(133)]  # 120 BPM for 80 s, then 100
+        downs = beats[:160:2] + beats[160::4]
+        lines = grid.bars_throughout(downs, 160.0, 2, beats)
+        self.assertEqual(lines[:40], [i * 2.0 for i in range(40)])
+        self.assertEqual(lines[40:-1], beats[160::4])
+
     def test_too_few_downbeats_give_none(self):
         self.assertEqual(grid.bars_throughout([1.0, 3.0], 60.0), [])
 

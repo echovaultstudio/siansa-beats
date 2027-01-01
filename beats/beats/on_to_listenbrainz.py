@@ -372,8 +372,6 @@ class OnToListenBrainz:
                     sent += self._send(user, keys, left)
                 else:
                     self.trouble.pop(user, None)  # it answered, and has them all
-            except NoLonger:
-                break
             except ListenBrainzError as e:
                 self.trouble[user] = {"error": f"{e}: connect again" if e.code in (401, 403) else f"{e} (tried again later)"}
                 _log.warning("Sending listens on for %s: %s", user or "the listener", e)
@@ -422,6 +420,8 @@ class OnToListenBrainz:
             return 0
         try:
             self.client.submit(keys, rows, lambda: self._keys(user) == keys)
+        except NoLonger:  # none of these; what an earlier half sent still counts
+            return 0
         except ListenBrainzError as e:
             if e.code not in (400, 413):
                 raise
