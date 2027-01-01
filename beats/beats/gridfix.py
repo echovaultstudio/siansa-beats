@@ -30,7 +30,7 @@ GRID_FIELDS = ("beat_ms", "bar_ms", "phrase_ms", "lock_ms")  # each end's times,
 
 def add_reports(app, body, server=None):
     """Keeps the app's reports (``{"reports": [{"id", "partner", "end", "off_ms", "kicks", "beat_ms"}]}``) and fixes
-    the ends that now call for it: ``({"kept", "fixed"}, None)``, or ``(None, why)`` when it isn't a list of reports."""
+    the ends that now call for it: ``({"kept", "fixed"}, None)``, each fixed song by the id it was reported by, or ``(None, why)`` when it isn't a list of reports."""
     reports = body.get("reports")
     if not isinstance(reports, list) or not reports:
         return None, "reports needed: a list of {id, partner, end, off_ms, kicks}"
@@ -39,7 +39,7 @@ def add_reports(app, body, server=None):
     store = app.store
     asked = [str(r.get(k) or "").strip() for r in reports if isinstance(r, dict) for k in ("id", "partner")]
     here = store.resolve([i for i in asked if i], server)
-    kept, touched = 0, set()
+    kept, touched = 0, {}
     for r in reports:
         if not isinstance(r, dict):
             continue
@@ -51,15 +51,15 @@ def add_reports(app, body, server=None):
             continue
         if not song or not partner or end not in ENDS or kicks < MIN_KICKS or abs(off) <= OFF_MS:
             continue
-        song, partner = here.get(song, song), here.get(partner, partner)
+        given, song, partner = song, here.get(song, song), here.get(partner, partner)
         used = r.get("beat_ms")
         now_at = current_beat(app, song, end)
         if isinstance(used, (int, float)) and now_at is not None and abs(float(used) - now_at) > SAME_GRID_MS:
             continue  # against a grid that has been fixed since
         store.add_grid_report(song, end, partner, off, kicks)
         kept += 1
-        touched.add((song, end))
-    fixed = [f for f in (decide(app, song, end) for song, end in sorted(touched)) if f]
+        touched[song, end] = given
+    fixed = [{**f, "id": touched[song, end]} for song, end in sorted(touched) if (f := decide(app, song, end))]
     return {"kept": kept, "fixed": fixed}, None
 
 

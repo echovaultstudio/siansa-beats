@@ -87,18 +87,9 @@ def sound(samples, rate):
 
 def clear_key(samples, rate):
     """``(key, scale)`` of a stretch when one key clearly fits it (:data:`KEY_MARGIN`), else ``None``."""
-    c = key_module.chroma(samples, rate)
-    if not c.any():
+    scores = key_module.matches(key_module.chroma(samples, rate))
+    if not scores or scores[0][0] < key_module.LEAST_STRENGTH:  # drums alone, say
         return None
-    scores = []
-    for tonic in range(12):
-        for scale, shape in (("major", key_module.MAJOR), ("minor", key_module.MINOR)):
-            value = float(np.corrcoef(c, np.roll(shape, tonic))[0, 1])
-            if np.isfinite(value):
-                scores.append((value, tonic, scale))
-    if not scores:
-        return None
-    scores.sort(reverse=True)
     best, tonic, scale = scores[0]
     # Its relative shares its notes: C major's is A minor (3 down), A minor's C major (3 up).
     relative = ((tonic + 9) % 12, "minor") if scale == "major" else ((tonic + 3) % 12, "major")

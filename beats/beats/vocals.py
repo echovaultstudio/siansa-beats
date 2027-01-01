@@ -35,6 +35,8 @@ from .subsonic import ServerAway
 _log = log.get("vocals")
 
 VERSION = 1
+NO_BARS = "No steady beat, at the start or the end, to mark the vocals on"
+NO_BARS_BEFORE = "No steady bars to mark the vocals on"  # until 1.12, also for songs whose tempo drifts: looked at again once
 RATE = 44_100
 END_SECONDS = 96.0  # each end separated: a 32-bar blend at 90 BPM is 85 s
 FRAME_SECONDS = 0.1
@@ -58,7 +60,10 @@ ONLY_SUNG_SETTING = "vocals_only_sung"
 # off until switched on under Setup, also where some were found before; what's found stays in use either way.
 ON_SETTING = "vocals_on"
 TIMED_SONGS = 100  # the latest songs whose times say how long one takes on this machine
-SUNG = 0.3  # the voice model's share at or over which a song is separated with "only songs with vocals"
+# The voice model's share at or over which a song is separated with "only songs with vocals". Low (0.3 until 1.10), so only
+# a song that's surely instrumental is left out: a sung one left out gets no marks at all and counts as instrumental in a
+# blend, while an instrumental one separated costs its few seconds.
+SUNG = 0.05
 
 
 def activity(vocal_rms, mix_rms, frame=FRAME_SECONDS):
@@ -119,8 +124,10 @@ def summary(parts, downbeats, intro_lock, outro_lock, frame=FRAME_SECONDS):
     outro = outro_lock if outro_lock is not None else downs[-1]
     bars = []  # (start, stop, sung) of the bars heard
     for a, b in zip(downs, downs[1:]):
-        for start, flags in parts:
+        for i, (start, flags) in enumerate(parts):
             lo, hi = int(round((a - start) / frame)), int(round((b - start) / frame))
+            if i == len(parts) - 1 and hi == len(flags) + 1:  # the song's end: its last, part frame wasn't kept
+                hi -= 1
             if lo >= 0 and hi <= len(flags) and hi > lo:
                 bars.append((a, b, float(np.mean(flags[lo:hi])) >= BAR_SUNG))
                 break
@@ -135,10 +142,24 @@ def summary(parts, downbeats, intro_lock, outro_lock, frame=FRAME_SECONDS):
     first_end, last_start = heard[0][1], heard[-1][0]
     in_intro = [s for s in sections if s[0] < first_end]
     in_outro = [s for s in sections if s[1] > last_start]
-    bar_length = float(np.median(np.diff(downs)))
+    # Counted along the bars themselves, which needn't be equally long (1.12: a tempo that drifts or changes). A last bar
+    # cut short by the song's end counts for its part.
+    lengths = np.diff(downs)
+    sizes = np.ones(len(lengths))
+    if len(lengths) > 1:
+        sizes[-1] = min(1.0, lengths[-1] / lengths[-2])
+    places = np.concatenate([[0.0], np.cumsum(sizes)])
+
+    def place(t):
+        """Which bar ``t`` is in, as a number of bars from the first line (before it and past the last, on at their lengths)."""
+        if t < downs[0]:
+            return (t - downs[0]) / lengths[0]
+        if t > downs[-1]:
+            return places[-1] + (t - downs[-1]) / max(lengths[-2:])
+        return float(np.interp(t, downs, places))
 
     def count(a, b):
-        return max(0, int(round((b - a) / bar_length)))
+        return max(0, int(round(place(b) - place(a))))
 
     first = next((s for s in in_intro if s[1] > intro + 1e-3), None)
     last = next((s for s in reversed(in_outro) if s[0] < outro - 1e-3), None)
@@ -280,6 +301,7 @@ class Vocals:
         # Whether the voice model is there to ask: without it (an image without the models) every song is separated.
         self.voice_known = voice_known
         self.data_dir = data_dir
+        self.path = None  # the file being separated: it may take long, and isn't a leftover (beats.checks)
         self.working = None  # {"id", "title", "artist", "since"} while a song is separated
         self.last_seconds = None
         self.last_work = time.time()
@@ -293,6 +315,7 @@ class Vocals:
         # voice score) would otherwise be asked for every round ahead of all the others.
         self.state = "starting"
         self._past = 0
+        self._from_top = False  # a song was asked for by itself (1.11): it's before those stepped past
         # Songs a whole round over the list couldn't do, none done between (0.61.1: songs that were done were still
         # reported as being looked for): the page counts them apart, and it rests longer before looking again.
         self._moved = 0
@@ -331,11 +354,19 @@ class Vocals:
         self.store.set_setting(ONLY_SUNG_SETTING, "1" if on else "0")
 
     def start(self):
+        again = self.store.vocals_retry(NO_BARS_BEFORE)
+        if again:
+            self.store.event(f"Vocals: {again} songs without steady bars are looked at again (songs whose tempo drifts can be done now)")
         threading.Thread(target=self._loop, name="vocals", daemon=True).start()
 
     def stop(self):
         self._stop.set()
         self._wake.set()
+
+    def look_from_the_top(self):
+        """Starts over at the top of the list, where a song asked for by itself is, and wakes the finder (1.11)."""
+        self._from_top = True
+        self.wake()
 
     def wake(self):
         """Looks for songs at once, not after its next rest (a minute when there was nothing to do)."""
@@ -376,7 +407,10 @@ class Vocals:
             self.state = "waits for the rest of the analysis"
             return 5.0
         only = self.only_sung() and self.voice_known()
-        waiting = self.store.without_vocals(VERSION, limit=20, again_none=not only, need_voice=only, offset=self._past)
+        if self._from_top:
+            self._from_top, self._past, self._moved = False, 0, 0
+        waiting = self.store.without_vocals(VERSION, limit=20, again_none=not only, need_voice=only, offset=self._past,
+                                             sung=SUNG)
         if not waiting:
             if self._past:  # the end of the list, with songs stepped past: from the top again in a while
                 if self._out:  # some server didn't answer: its songs are looked at again from the top
@@ -397,17 +431,18 @@ class Vocals:
             self._finish_alone()
             self.state = "all done"
             return 60
-        moved, away = 0, 0
+        moved, away, looked = 0, 0, 0
         for song_id in waiting:
-            if self._stop.is_set() or self.busy():
+            if self._stop.is_set() or self.busy() or self._from_top:
                 break
             found = self.one(song_id)
+            looked += 1
             if found == "away":
                 away += 1
             elif found != "waiting":
                 moved += 1
         if not moved:
-            self._past += len(waiting)  # none of these can be done yet: the next ones
+            self._past += looked  # none of these can be done yet: the next ones (not those it was stopped before)
         else:
             self._moved += moved
             self._away_since = None
@@ -434,8 +469,8 @@ class Vocals:
 
     def one(self, song_id):
         """Finds and keeps one song's vocals (or why not): ``"separated"``, ``"none"`` (instrumental, by the voice
-        model), ``"waiting"`` (its voice or beats aren't known yet), ``"away"`` (its music server doesn't answer) or
-        ``"failed"``."""
+        model), ``"waiting"`` (its voice or beats aren't known yet), ``"away"`` (its music server doesn't answer),
+        ``"again"`` (its bars changed meanwhile: still to be done) or ``"failed"``."""
         import os
         import tempfile
 
@@ -444,11 +479,11 @@ class Vocals:
         if found is None:
             return "waiting"
         if found is False:
-            # Its beats are found but have no steady bars to mark (0.60.3): kept as failed, or it would be asked for again
+            # Its beats are found but the app can't blend on them (0.60.3): kept as failed, or it would be asked for again
             # every round, ahead of every other song, and the vocals of the rest never found (9 of
             # 46,770, nothing being separated).
-            _log.info("%s – %s: no steady bars to mark its vocals on", song.get("artist"), song.get("title"))
-            self.store.save_vocals(song_id, "failed", None, VERSION, error="No steady bars to mark the vocals on")
+            _log.info("%s – %s: no steady beat to mark its vocals on", song.get("artist"), song.get("title"))
+            self.store.save_vocals(song_id, "failed", None, VERSION, error=NO_BARS)
             return "failed"
         downbeats, intro, outro, duration = found
         if self.only_sung() and self.voice_known():
@@ -467,6 +502,7 @@ class Vocals:
         try:
             fd, path = tempfile.mkstemp(prefix="vocals-", dir=self.data_dir)
             os.close(fd)
+            self.path = path
             self.download(song_id, path)
             self.working["step"] = "separating the voice" + ("" if self.separator.model is not None else " (loading the model)")
             parts, vocal, mix = [], [], []
@@ -483,7 +519,10 @@ class Vocals:
                 at += n
             values = summary(flags, downbeats, intro, outro)
             self.last_seconds = round(time.monotonic() - started, 1)
-            self.store.save_vocals(song_id, "separated", values, VERSION, seconds=self.last_seconds)
+            with self.store.lock:  # its bars can't change between the look and the saving
+                if self.grid(song_id) != found:  # counted anew meanwhile: these are marked on the old ones
+                    return "again"
+                self.store.save_vocals(song_id, "separated", values, VERSION, seconds=self.last_seconds)
             _log.debug("%s – %s: vocals %s in %.1fs", song.get("artist"), song.get("title"),
                        values and values["vocal_sections_ms"], self.last_seconds)
             self.last_work = time.time()
@@ -496,7 +535,7 @@ class Vocals:
             self.store.save_vocals(song_id, "failed", None, VERSION, error=str(e) or e.__class__.__name__)
             return "failed"
         finally:
-            self.working = None
+            self.working = self.path = None
             if path and os.path.exists(path):
                 os.remove(path)
 
@@ -511,7 +550,8 @@ class Vocals:
 
     def counts(self):
         """The counts :meth:`status` shows, worked out now (kept by the service, 0.93.3)."""
-        return {**self.store.vocal_counts(VERSION), **self.store.median_seconds(TIMED_SONGS)}
+        sung = SUNG if self.only_sung() and self.voice_known() else None  # as turn() asks for them
+        return {**self.store.vocal_counts(VERSION, sung), **self.store.median_seconds(TIMED_SONGS)}
 
     def status(self, fresh=False, counts=None):
         """The page's numbers: ``{"available", "only_sung", "separated", "none", "failed", "waiting", "working",

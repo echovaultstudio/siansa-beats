@@ -13,6 +13,7 @@ import urllib.error
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+from beats import grid  # noqa: E402
 from beats.mediabrowser import MediaBrowser  # noqa: E402
 from beats.store import Store  # noqa: E402
 from beats.subsonic import ServerError, Subsonic  # noqa: E402
@@ -179,7 +180,36 @@ class ServersTest(Service):
         downbeats, _intro, _outro, duration = self.app.vocal_grid("t140")
         self.assertGreater(len(downbeats), 1)
         self.assertIsNone(self.app.vocal_grid("no-such-song"))
-        self.app.store.update_result("t122", self.app.config.model, {"bpm": None})
+        # A tempo that drifts has bars too (1.12), those the app blends on; so has a song at no one tempo with a steady end.
+        store, model = self.app.store, self.app.config.model
+        full, results = store.result("t122", model, with_beats=True), store.result
+        self.addCleanup(setattr, store, "result", results)
+        drifting, at = [], 0.0
+        while at < 300:
+            drifting.append(at)
+            at += 60.0 / (123.0 + 2.5 * at / 300)
+
+        def heard(beats):
+            found = {**full, **grid.analyse(beats, beats[::4], 300.0), "beats": beats, "downbeats": beats[::4], "levels": None}
+            store.update_result("t122", model, {"ends": found["ends"]})
+            store.result = lambda song_id, *a, **k: found if song_id == "t122" else results(song_id, *a, **k)
+            return found
+
+        found = heard(drifting)
+        self.assertIsNone(grid.steady_grid(drifting, drifting[::4], found["bpm"]))
+        downbeats, *_ = self.app.vocal_grid("t122")
+        self.assertLess(max(min(abs(d - b) for b in drifting[::4]) for d in downbeats), 0.03)
+        changing = [i * 0.5 for i in range(200)] + [100 + i * 60 / 171 for i in range(570)]
+        store.db.execute("UPDATE songs SET duration = 300 WHERE id = 't122'")
+        found = heard(changing)
+        self.assertTrue(found["ends"]["end_grids"])
+        downbeats, _intro, _outro, duration = self.app.vocal_grid("t122")
+        self.assertEqual((downbeats[0], downbeats[-1]), (0.0, duration))
+        steps = [b - a for a, b in zip(downbeats, downbeats[1:])]
+        self.assertTrue(all(abs(step - 2.0) < 0.01 for step in steps[:50]), steps)
+        self.assertTrue(all(abs(step - 240 / 171) < 0.01 for step in steps[50:-1]) and len(steps) > 190, steps)
+        store.result = results
+        store.update_result("t122", model, {"bpm": None, "ends": None})
         self.assertIs(self.app.vocal_grid("t122"), False)
 
         # What's answered is the named server's own ids, by its id or its name.

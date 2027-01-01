@@ -1,10 +1,12 @@
 """TVs added from their QR code (beats.devices, 0.96): the home network only, one-time keys, sealed keys."""
 
 import base64
+import copy
 import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -21,10 +23,10 @@ class FakeStore:
         self.settings, self.events = {}, []
 
     def setting(self, key, default=None):
-        return self.settings.get(key, default)
+        return copy.deepcopy(self.settings.get(key, default))  # as the real one: each ask has its own
 
-    def set_setting(self, key, value):
-        self.settings[key] = value
+    def set_setting(self, key, value, counted=True):
+        self.settings[key] = copy.deepcopy(value)
 
     def event(self, message, **_):
         self.events.append(message)
@@ -153,13 +155,53 @@ class DevicesTest(unittest.TestCase):
         tvs = Devices(FakeStore(), now=lambda: clock[0])
         device_id, key = tvs.add("My phone", "app")
         self.assertEqual(tvs.find(key), device_id)
-        tvs.seen(device_id, "Siansa/1.9 (Pixel 8)")
+        tvs.seen(device_id, "Siansa/1.9 (Pixel 8)").join()
         clock[0] += 10
-        tvs.seen(device_id, "Someone else")
+        self.assertIsNone(tvs.seen(device_id, "Someone else"))
         self.assertEqual((tvs.listed()[0]["used"], tvs.listed()[0]["by"], tvs.listed()[0]["kind"]), (1000, "Siansa/1.9 (Pixel 8)", "app"))
         clock[0] += devices.SEEN_EVERY
-        tvs.seen(device_id, "Siansa/1.9 (Pixel 8)")
+        tvs.seen(device_id, "Siansa/1.9 (Pixel 8)").join()
         self.assertEqual(tvs.listed()[0]["used"], 1070)
+
+    def test_a_use_is_written_behind_the_request_however_busy_the_database_is(self):
+        """1.9.1: a phone's first requests all waited while the database was being written to."""
+        import threading
+
+        store, free = FakeStore(), threading.Event()
+        tvs = Devices(store)
+        device_id, _ = tvs.add("My phone", "app")
+        keep, counts = store.set_setting, []
+
+        def busy(key, value, counted=True):
+            counts.append(counted)
+            free.wait(5)
+            keep(key, value)
+        store.set_setting = busy
+        thread = tvs.seen(device_id, "Siansa")
+        self.assertIsNone(tvs.seen(device_id, "Siansa"))  # the phone's next request doesn't wait for it either
+        self.assertTrue(thread.is_alive())
+        free.set()
+        thread.join(5)
+        self.assertIsNotNone(tvs.listed()[0]["used"])
+        self.assertEqual(counts, [False])  # nothing counted has changed: the kept counts stay
+
+    def test_a_use_held_up_never_replaces_a_later_one(self):
+        clock = [1000]
+        tvs = Devices(FakeStore(), now=lambda: clock[0])
+        device_id, _ = tvs.add("My phone", "app")
+        with mock.patch.object(tvs, "_write_seen"):  # held up
+            tvs.seen(device_id, "Siansa/1.9").join(5)
+        clock[0] += devices.SEEN_EVERY
+        tvs.seen(device_id, "Siansa/2.0").join(5)
+        tvs._write_seen(device_id, 1000, "Siansa/1.9")
+        self.assertEqual((tvs.listed()[0]["used"], tvs.listed()[0]["by"]), (1000 + devices.SEEN_EVERY, "Siansa/2.0"))
+
+    def test_a_use_that_cant_be_written_is_only_logged(self):
+        store = FakeStore()
+        tvs = Devices(store)
+        device_id, _ = tvs.add("My phone", "app")
+        with mock.patch.object(store, "set_setting", side_effect=OSError("disk full")), self.assertLogs("siansa_beats", "ERROR"):
+            tvs.seen(device_id, "Siansa").join(5)
 
     def test_a_removed_key_never_comes_back_with_a_use_written_at_once(self):
         # Gitar's review of #241: seen() and remove() at once, from two requests, mustn't write back a stale list.
@@ -180,7 +222,7 @@ class DevicesTest(unittest.TestCase):
             return value
 
         store.setting = slow
-        seen = threading.Thread(target=tvs.seen, args=(device_id, "Siansa"), name="seen")
+        seen = threading.Thread(target=tvs._write_seen, args=(device_id, 1000.0, "Siansa"), name="seen")
         seen.start()
         reading.wait(1)
         remover = threading.Thread(target=lambda: (tvs.remove(device_id), removed.set()))
@@ -189,7 +231,7 @@ class DevicesTest(unittest.TestCase):
         remover.join(2)
         self.assertFalse(tvs.check(key))
         self.assertEqual(tvs.listed(), [])
-        tvs.seen(device_id, "Siansa")  # a use after it's gone writes nothing back
+        tvs.seen(device_id, "Siansa").join()  # a use after it's gone writes nothing back
         self.assertEqual(tvs.listed(), [])
 
     def test_a_tv_removed_while_waiting_has_nothing_to_take(self):

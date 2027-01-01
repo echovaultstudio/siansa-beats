@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -93,6 +94,21 @@ class Bars(unittest.TestCase):
         self.assertEqual((s["intro_vocal_free_bars"], s["outro_vocal_free_bars"]), (20, 30))
         self.assertIsNone(V.summary([(0.0, flags(seconds=10))], [0.0], None, None))
 
+    def test_bars_of_different_lengths_are_counted_as_they_are(self):
+        """1.12: 50 bars at 120 BPM, then faster ones: 40 bars before the first vocals, not 57."""
+        fast = 240.0 / 171.0
+        downs = [i * 2.0 for i in range(51)] + [100.0 + i * fast for i in range(1, 51)]
+        flags = np.zeros(int(downs[-1] / F) + 1, dtype=bool)
+        flags[int(80 / F):int(100 / F)] = True
+        found = V.summary([(0.0, flags)], downs, None, None)
+        self.assertEqual((found["intro_vocal_free_bars"], found["outro_vocal_free_bars"]), (40, 50))
+
+    def test_singing_up_to_the_end_of_a_song_that_ends_within_a_frame(self):
+        flags = np.zeros(1800, dtype=bool)  # 180.07 s: the last 0.07 s isn't a whole frame
+        flags[1700:] = True
+        found = V.summary([(0.0, flags)], [i * 2.0 for i in range(90)] + [180.07], None, None)
+        self.assertEqual(found["outro_vocal_ms"], 180070)
+
     def test_the_ends_separated(self):
         self.assertEqual(V.windows(180.0), [(0.0, 180.0)])
         self.assertEqual(V.windows(300.0), [(0.0, V.END_SECONDS), (300.0 - V.END_SECONDS, V.END_SECONDS)])
@@ -117,7 +133,7 @@ class Finder(unittest.TestCase):
         self.store = Store(os.path.join(self.tmp, "beats.db"))
         self.addCleanup(self.store.close)
         self.store.db.execute("CREATE TABLE IF NOT EXISTS traits (song_id TEXT PRIMARY KEY, voice REAL)")
-        for i, voice in (("sung", 0.9), ("instr", 0.05), ("unscored", None)):
+        for i, voice in (("sung", 0.9), ("instr", 0.01), ("unscored", None)):
             self.store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', 1)", (i,))
             if voice is not None:
                 self.store.db.execute("INSERT INTO traits VALUES (?, ?)", (i, voice))
@@ -156,6 +172,14 @@ class Finder(unittest.TestCase):
         self.assertEqual(V.fields(self.store.vocals(["instr"])["instr"]), {"vocals": "none"})
         self.assertEqual(self.store.vocal_counts(V.VERSION), {"separated": 1, "none": 1, "failed": 0, "waiting": 1})
 
+    def test_a_song_kept_as_instrumental_that_counts_as_sung_now_is_waiting(self):
+        self.store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES ('edge', 'done', 1)")
+        self.store.db.execute("INSERT INTO traits VALUES ('edge', 0.2)")
+        self.store.save_vocals("edge", "none", None, V.VERSION)
+        before = self.store.vocal_counts(V.VERSION)
+        counts = self.store.vocal_counts(V.VERSION, sung=V.SUNG)
+        self.assertEqual((counts["none"], counts["waiting"]), (before["none"] - 1, before["waiting"] + 1))
+
     def test_unticked_every_song_is_separated_also_those_kept_as_instrumental(self):
         self.finder.one("instr")
         self.finder.set_only_sung(False)
@@ -164,6 +188,33 @@ class Finder(unittest.TestCase):
         self.assertEqual(self.finder.one("instr"), "separated")
         self.assertEqual(self.finder.one("unscored"), "separated")
         self.assertEqual(self.store.vocal_counts(V.VERSION)["waiting"], 1)  # "sung" not done yet
+
+    def test_a_song_with_a_little_singing_is_separated_also_one_kept_as_instrumental_before(self):
+        """1.10: left out under 0.3 before, now only when the model is all but sure there's no voice."""
+        for i, share in (("little", 0.2), ("edge", V.SUNG)):
+            self.store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', 1)", (i,))
+            self.store.db.execute("INSERT INTO traits VALUES (?, ?)", (i, share))
+            self.store.save_vocals(i, "none", None, V.VERSION)  # as 1.9 kept it
+        self.finder.one("instr")
+        self.finder.one("sung")
+        self.downloaded.clear()
+        while self.finder.turn() not in (60, V.STUCK_REST):
+            pass
+        self.assertEqual(sorted(self.downloaded), ["edge", "little"], "each once, and not the instrumental one")
+        self.assertEqual(self.store.vocals(["little"])["little"]["how"], "separated")
+        self.assertEqual(self.store.vocals(["instr"])["instr"]["how"], "none")
+
+    def test_a_song_kept_before_is_asked_for_by_the_score_it_is_judged_by(self):
+        """The score is judged to three places: 0.0499 counts as 0.05, for a song kept as instrumental before too."""
+        for i, share in (("under", 0.0494), ("rounded", 0.0499), ("at", 0.05)):
+            self.store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', 1)", (i,))
+            self.store.db.execute("INSERT INTO traits VALUES (?, ?)", (i, share))
+            self.store.save_vocals(i, "none", None, V.VERSION)
+        self.finder.voice = lambda ids: {r["song_id"]: round(r["voice"], 3) for r in self.store._rows("SELECT * FROM traits")}
+        asked = self.store.without_vocals(V.VERSION, need_voice=True, sung=V.SUNG)
+        for i, how in (("under", "none"), ("rounded", "separated"), ("at", "separated")):
+            self.assertEqual(i in asked, how == "separated", i)
+            self.assertEqual(self.finder.one(i), how, i)
 
     def test_without_the_voice_model_every_song_is_separated(self):
         self.finder.voice_known = lambda: False
@@ -218,6 +269,30 @@ class Finder(unittest.TestCase):
         self.assertEqual(self.finder.turn(), 60)  # nothing left that can be done
         self.assertEqual(handed_back, [True])
         self.assertFalse(self.finder.alone)
+
+    def test_a_song_asked_for_isnt_missed_by_the_songs_stepped_past(self):
+        self.finder._past = 20
+        with mock.patch.object(self.store, "without_vocals", return_value=[]) as listed:
+            self.finder.look_from_the_top()
+            self.finder.turn()
+            self.finder._past = 20
+            self.finder.turn()
+        self.assertEqual([call.kwargs["offset"] for call in listed.call_args_list], [0, 20])
+
+    def test_a_song_asked_for_while_another_is_done_is_next(self):
+        done = []
+
+        def one(song_id):
+            done.append(song_id)
+            if song_id == "a":
+                self.finder.look_from_the_top()
+            return "separated"
+
+        with mock.patch.object(self.store, "without_vocals", side_effect=[["a", "b"], ["c", "b"]]), \
+                mock.patch.object(self.finder, "one", one):
+            self.finder.turn()
+            self.finder.turn()
+        self.assertEqual(done, ["a", "c", "b"])
 
     def test_songs_that_cant_be_done_yet_are_stepped_past(self):
         """0.60.3: nothing was separated. Songs at the head of the list that can't be done yet (their
@@ -305,6 +380,24 @@ class Finder(unittest.TestCase):
         self.finder.working = None
         self.assertIsNone(self.finder.status()["working"])
 
+    def test_bars_counted_anew_while_its_voice_is_pulled_out_are_waited_for(self):
+        """1.12.4: an update puts bars of two beats right in the background. A song being done just then was kept with the
+        old bars, as if it was finished."""
+        apart = {"old": [i * 1.0 for i in range(31)], "new": [i * 2.0 for i in range(16)]}
+        bars = ["old"]
+        self.finder.grid = lambda song_id: (apart[bars[0]], 0.0, 30.0, 30.0)
+        heard = self.separator.vocals
+
+        def meanwhile(stereo):
+            bars[0] = "new"
+            return heard(stereo)
+        self.separator.vocals = meanwhile
+        self.assertEqual(self.finder.one("sung"), "again")
+        self.assertIn("sung", self.store.without_vocals(V.VERSION, need_voice=True))
+        self.assertIsNone(self.finder.working)
+        self.assertEqual(self.finder.one("sung"), "separated")
+        self.assertEqual(V.fields(self.store.vocals(["sung"])["sung"])["intro_vocal_free_bars"], 5)
+
     def test_a_song_without_its_beats_waits(self):
         self.finder.grid = lambda song_id: None
         self.assertEqual(self.finder.one("sung"), "waiting")
@@ -316,9 +409,30 @@ class Finder(unittest.TestCase):
         self.assertEqual(self.finder.one("sung"), "failed")
         self.assertEqual(self.downloaded, [])
         self.assertNotIn("sung", self.store.without_vocals(V.VERSION, need_voice=True))
-        self.assertEqual(self.store.vocals(["sung"])["sung"]["error"], "No steady bars to mark the vocals on")
+        self.assertEqual(self.store.vocals(["sung"])["sung"]["error"], V.NO_BARS)
         self.finder.turn()  # the next round gets on with the rest
         self.assertEqual(self.store.vocal_counts(V.VERSION)["none"], 1)
+
+    def test_songs_that_failed_for_want_of_steady_bars_are_looked_at_again_once(self):
+        """1.12: songs whose tempo drifts can be done now. Those that still can't, and other failures, are left alone."""
+        for song_id, error in (("sung", V.NO_BARS_BEFORE), ("instr", "ffmpeg couldn't read the song")):
+            self.store.save_vocals(song_id, "failed", None, V.VERSION, error=error)
+        self.finder.stop()  # started, its loop ends at once
+        self.finder.start()
+        self.assertEqual(self.store.without_vocals(V.VERSION, need_voice=True), ["sung"])
+        self.finder.grid = lambda song_id: False
+        self.finder.one("sung")
+        self.assertEqual(self.store.vocals_retry(V.NO_BARS_BEFORE), 0)
+        self.assertEqual(self.store.vocal_counts(V.VERSION)["failed"], 2)
+
+    def test_songs_it_was_stopped_before_are_not_stepped_past(self):
+        """1.12: with the analysis starting again in the middle of a round, the songs not looked at counted as ones that
+        can't be done yet, and waited for the next time through the list."""
+        self.finder.grid = lambda song_id: None
+        asked = iter([False, False])  # as the round starts, then before its first song; busy from then on
+        self.finder.busy = lambda: next(asked, True)
+        self.finder.turn()
+        self.assertEqual(self.finder.status()["stepped_past"], 1)
 
 
 if __name__ == "__main__":

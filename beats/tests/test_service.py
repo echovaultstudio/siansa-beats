@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -20,7 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 from beats import __version__, grid  # noqa: E402
 from beats import ai as A  # noqa: E402
-from beats.server import App, Config, make_server  # noqa: E402
+from beats.server import App, Config, _Server, make_server  # noqa: E402
 
 # The status waits only 0.2 s for its numbers (0.93.3), so a busy machine answers with the last ones; these tests read
 # the numbers straight after a change, so they wait as long as it takes (#234: a slow runner saw 2 styles of 3).
@@ -28,7 +29,7 @@ App.STATUS_SETTLE = 10
 from beats.store import Store  # noqa: E402
 from beats.worker import Worker  # noqa: E402
 from beats.subsonic import Subsonic, SubsonicError  # noqa: E402
-from fakes import PASSWORD, TOKEN, USER, FakeServer  # noqa: E402
+from fakes import PASSWORD, TOKEN, USER, FakeServer, uses_written  # noqa: E402
 
 CATALOG = [
     {"id": "t140", "title": "Control", "artist": "Ecsape", "genre": "Trance", "bpm": 140, "duration": 60,
@@ -217,6 +218,21 @@ class StoreTest(unittest.TestCase):
         self.addCleanup(store.close)
         return store
 
+    def test_a_long_write_is_named_and_one_that_counts_nothing_leaves_the_counts(self):
+        """1.9.1: the log didn't say what kept the database busy while everything else waited."""
+        store = self.fresh()
+        before = store.writes
+        with mock.patch("beats.store.SLOW_WRITE", 0.0), self.assertLogs("siansa_beats", "INFO") as said:
+            store.set_setting("devices", [1], counted=False)
+        self.assertRegex(said.output[-1], r"Writing to the database took 0\.\ds \(set_setting, in MainThread\)")
+        self.assertEqual((store.setting("devices"), store.writes), ([1], before))
+        store.set_setting("devices", [2])
+        self.assertEqual(store.writes, before + 1)
+        with mock.patch("beats.store.SLOW_WRITE", 0.0), self.assertLogs("siansa_beats", "INFO") as said, \
+                self.assertRaises(TypeError):
+            store.set_setting("slow", object())  # one that fails is said too
+        self.assertIn("(set_setting, in MainThread)", said.output[-1])
+
     def test_which_songs_sound_was_kept_since(self):
         """1.4.5: only those are read into memory again."""
         with mock.patch("beats.store.SOUND_LOG", 4):
@@ -263,6 +279,43 @@ class StoreTest(unittest.TestCase):
         self.assertFalse(changed(lambda: store.remove_items("emby", ["not-here"])))
         self.assertTrue(changed(lambda: store.remove_items("emby", ["b"])))
         self.assertTrue(changed(lambda: store.remove("a")))
+
+    def test_a_library_read_that_brings_nothing_new_changes_nothing(self):
+        """1.12.1: every read counted as a change, so all that's made from the songs was worked out again after it."""
+        store = self.fresh()
+        songs = [{**self.SONG, "id": i, "title": f"Title {i}", "path": f"A/B/{i}.flac", "genres": ["House"], "artists": ["A", "B"]}
+                 for i in ("a", "b")]
+
+        def moved(songs, server="main", folder="1", twins=()):
+            before = store.library_changes, store.song_changes
+            store.link_songs(server, folder, songs, twins)
+            now = store.library_changes, store.song_changes
+            self.assertIn((now[0] - before[0], now[1] - before[1]), ((0, 0), (1, 1)))
+            return now != before
+        self.assertTrue(moved(songs))
+        self.assertFalse(moved(songs))
+        self.assertTrue(moved(songs, "kids", "9", ("main",)))  # another user of the same server
+        self.assertFalse(moved(songs, "kids", "9", ("main",)))
+        self.assertFalse(moved(songs, folder=None))  # a read that doesn't say the library
+        self.assertFalse(moved([{**songs[0], "path": None, "artists": []}]))  # nor what's known already
+        for changed in ({"title": "Other"}, {"artist": "C"}, {"album": "D"}, {"duration": 7.0}, {"suffix": "ogg"}, {"tag_bpm": 99.0},
+                        {"tag_bpm": None}, {"path": "A/C/a.flac"}, {"artists": ["A"]}, {"genres": ["House", "Techno"]}, {"genres": []}):
+            songs[0] = {**songs[0], **changed}
+            self.assertTrue(moved(songs), changed)
+            self.assertFalse(moved(songs), changed)
+        self.assertTrue(moved(songs, folder="2"))
+        self.assertEqual({folder for _, _, folder in store.links_of("main")}, {"2"})
+        self.assertTrue(moved([*songs, {**self.SONG, "id": "c", "title": "New"}], folder="2"))
+        row = store._rows("SELECT title, artist, album, duration, suffix, tag_bpm, path, artists, folder FROM songs WHERE id='a'")[0]
+        self.assertEqual(tuple(row.values()), ("Other", "C", "D", 7.0, "ogg", None, "A/C/a.flac", '["A"]', "2"))
+        # A song gone from the server counts too: a read that finds the others as they were doesn't tell of it.
+        before = store.library_changes
+        self.assertEqual(store.remove_items("main", ["not-here"]), 0)
+        self.assertEqual(store.library_changes, before)
+        store.remove_items("main", ["c"])
+        self.assertEqual(store.library_changes, before + 1)
+        store.remove("a")
+        self.assertEqual(store.library_changes, before + 2)
 
     def test_a_library_counts_as_read_once_its_written(self):
         """Who looked while it was being written kept the songs' old names in memory until the next read."""
@@ -533,6 +586,15 @@ class Service(Base):
 
 
 class ServiceTest(Service):
+    def test_many_connections_at_once_all_get_in(self):
+        """1.9.1: with five waiting, the next one's phone tried again a second later."""
+        import socket
+
+        waiting = socket.create_server(("127.0.0.1", 0), backlog=_Server.request_queue_size)
+        self.addCleanup(waiting.close)
+        for _ in range(30):  # none is taken, as when they all come at the same moment
+            self.addCleanup(socket.create_connection(waiting.getsockname(), timeout=0.5).close)
+
     def test_a_library_analysed_and_compared(self):
         self.start()
         self.assertEqual(self.call("/api/libraries", "POST", {"ids": ["1"]}), {"songs": 4, "queued": 4})
@@ -581,8 +643,31 @@ class ServiceTest(Service):
 
         # One thing again by itself (0.45): beats queue every song; loudness and key are measured
         # again while what's known stays in use; a paused service starts again, as it was just asked to work.
+        heard = self.app.store.measure("t140")["measured_at"]
         self.assertEqual(self.call("/api/analyse-again", "POST", {"what": "beats"}), {"what": "beats", "songs": 4})
         self.wait_done()
+        self.assertEqual(self.app.store.measure("t140")["measured_at"], heard, "the beats alone (1.11)")
+        # One part of one song (1.11).
+        self.call("/api/pause", "POST")
+        self.assertEqual(self.call("/api/songs/t140/analyse", "POST", {"what": "loudness"}), {"queued": True})
+        self.assertFalse(self.call("/api/status")["paused"], "asked to work, so it carries on")
+        self.call("/api/pause", "POST")
+        self.app.store.save_vocals("t140", "none", None, 1)
+        self.app.vocals.alone = True  # Only vocals: a song's vocals asked for leave the rest waiting
+        self.assertEqual(self.call("/api/songs/t140/analyse", "POST", {"what": "vocals"}), {"queued": True})
+        self.assertTrue(self.app.worker.paused)
+        self.call("/api/resume", "POST")
+        self.wait_done()
+        self.app.vocals._from_top = False
+        self.assertEqual(self.call("/api/songs/t140/analyse", "POST", {"what": "beats"}), {"queued": True})
+        self.assertTrue(self.app.vocals._from_top, "the song moved up in the vocals' list too")
+        self.wait_done()
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/songs/t140/analyse", "POST", {"what": "everything"})
+        self.assertEqual(caught.exception.code, 400)
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.call("/api/songs/t140/analyse", "POST", {"what": ["beats"]})
+        self.assertEqual(caught.exception.code, 400)
         self.app.store.save_measure("t140", {"ref_lufs": -9.0, "key": "A", "scale": "minor"}, 99)
         self.call("/api/pause", "POST")
         self.assertEqual(self.call("/api/analyse-again", "POST", {"what": "loudness"})["what"], "loudness")
@@ -687,14 +772,14 @@ class ServiceTest(Service):
 
         from beats import log
         with self.assertLogs(log.logger, logging.DEBUG) as got:
-            self.call("/api/v1/capabilities?user=max", headers={"User-Agent": "Siansa/1.4.2 (Pixel 8) okhttp/4.12",
+            self.call("/api/v1/listens/totals?user=max", headers={"User-Agent": "Siansa/1.4.2 (Pixel 8) okhttp/4.12",
                                                                "X-Request-Id": "r42"})
             self.call("/api/status")
             time.sleep(0.2)  # the line is written as the answer starts
         lines = [(r.levelname, r.getMessage()) for r in got.records if r.name.endswith("requests")]
-        app_line = [m for level, m in lines if level == "INFO" and "/api/v1/capabilities" in m]
+        app_line = [m for level, m in lines if level == "INFO" and "/api/v1/listens/totals" in m]
         self.assertEqual(1, len(app_line), lines)
-        self.assertRegex(app_line[0], r"^max · Siansa/1\.4\.2 \(Pixel 8\) · GET /api/v1/capabilities\?user=max → 200 · "
+        self.assertRegex(app_line[0], r"^max · Siansa/1\.4\.2 \(Pixel 8\) · GET /api/v1/listens/totals\?user=max → 200 · "
                                       r"\d+ (B|kB) · .* · id r42$")
         self.assertIn("DEBUG", [level for level, m in lines if "/api/status" in m])
 
@@ -718,6 +803,29 @@ class ServiceTest(Service):
         brewed = [r.getMessage() for r in got.records if r.name.endswith("requests") and "BREW" in r.getMessage()]
         self.assertEqual(1, len(brewed), brewed)
         self.assertNotRegex(brewed[0], r"\d+ (B|kB|MB) ·")  # no size: none was sent with it
+
+    def test_a_song_counted_in_twos_is_counted_in_fours_after_the_update(self):
+        # 1.10: only the songs with bars of 2 beats are worked out again, and only their vocals found again.
+        self.start()
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        store, model = self.app.store, self.app.config.model
+        beats = [round(0.5 + 0.5 * i, 2) for i in range(240)]
+        for song_id in ("t140", "t128"):
+            store.save_vocals(song_id, "separated", {"intro_vocal_free_bars": 8}, 1)
+        with store.lock, store.db:
+            store.db.execute("UPDATE results SET analysis_version = ?", (grid.ANALYSIS_VERSION - 1,))
+            store.db.execute("UPDATE results SET beats = ?, downbeats = ?, beats_per_bar = 2 WHERE song_id = 't140'",
+                             (json.dumps(beats), json.dumps(beats[::2])))
+            store.db.execute("CREATE TRIGGER refused BEFORE UPDATE ON vocals BEGIN SELECT RAISE(ABORT, 'refused'); END")
+        self.app.worker.regrid()  # the vocals can't be marked: the song isn't either, so the next start does both
+        self.assertEqual(store.stale_results(grid.ANALYSIS_VERSION), [("t140", model)])
+        with store.lock, store.db:
+            store.db.execute("DROP TRIGGER refused")
+        self.assertEqual(self.app.worker.regrid(), 1)
+        self.assertEqual(store.result("t140", model)["beats_per_bar"], 4)
+        versions = {r["song_id"]: r["version"] for r in store._rows("SELECT song_id, version FROM vocals")}
+        self.assertEqual(versions, {"t140": 0, "t128": 1})
 
     def test_a_result_without_saved_beats_is_analysed_again_once(self):
         # 0.94.1: a result whose saved beats were empty was "worked out again" at every start, and never was.
@@ -1112,7 +1220,7 @@ class ServiceTest(Service):
                 self.call(path)
             self.assertEqual(caught.exception.code, 400, path)
         self.app.store.set_setting("about:trance", {"summary": "Fast.", "url": "https://en.wikipedia.org/wiki/Trance_music",
-                                                    "source": "Wikipedia", "at": time.time()})
+                                                    "source": "Wikipedia", "title": "Trance music", "at": time.time(), "v": 2})
         about = self.call("/api/v1/genre/about?name=Trance")  # kept: not looked up on Wikipedia in the tests
         self.assertEqual((about["name"], about["about"]["summary"]), ("Trance", "Fast."))
         self.assertEqual(about["status"], "found")
@@ -1144,7 +1252,9 @@ class ServiceTest(Service):
         self.assertFalse(self.call("/api/v1/capabilities")["features"]["similar"]["available"])
         albums = self.call("/api/v1/similar/albums?track_id=t140")
         self.assertEqual((albums["source"], albums["similar"]), ("beats", []))  # not known yet: empty, never an error
-        for path, code in (("/api/v1/similar/albums", 400), ("/api/v1/similar/albums?artist=x", 400)):
+        for path, code in (("/api/v1/similar/albums", 400), ("/api/v1/similar/albums?artist=x", 400),
+                           ("/api/v1/similar/albums?track_id=t140&server=nowhere", 400),
+                           ("/api/v1/similar/artists?track_id=t140&server=nowhere", 400)):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.call(path)
             self.assertEqual(caught.exception.code, code, path)
@@ -1205,6 +1315,7 @@ class ServiceTest(Service):
         self.assertEqual(self.call(f"/api/tv/claim?code={code}", password=""), {"waiting": True})
         # The device's key works as an app's key does, its use written down, and only until it's removed.
         self.assertEqual(self.call("/api/v1/capabilities", password="", headers={**bearer, "User-Agent": "Siansa TV/1.9"})["api"], 1)
+        uses_written()
         listed = self.call("/api/devices", password="", headers=cookie)["devices"][0]
         self.assertEqual((listed["name"], listed["kind"]), ("Living room", "tv"))
         self.assertIsNotNone(listed["used"])
@@ -1477,6 +1588,104 @@ class ServiceTest(Service):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.call("/api/v1/songs/genres")
         self.assertEqual(caught.exception.code, 400)
+
+    def test_the_genres_are_sorted_again_only_when_something_changed(self):
+        """1.11.1: they were for their age alone, each time the app was opened after a while, and every other answer
+        waited behind it."""
+        from beats.kept import Kept
+
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        sorts, sort = [], self.app._genre_songs_of
+
+        def counted(server):
+            sorts.append(server)
+            return sort(server)
+
+        def songs(name):
+            return next((g["songs"] for g in self.app.genre_list() if g["name"] == name), 0)
+
+        def soon(name, count):
+            end = time.monotonic() + 10
+            while songs(name) != count and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertEqual(songs(name), count)
+
+        self.app._kept.clear()
+        self.app._genre_songs_of = counted
+        before = songs("Trance")
+        self.assertGreater(before, 0)
+        self.assertEqual(len(sorts), 1)
+        for kept in self.app._kept.values():
+            kept.at -= 7200  # nobody asked for two hours, and nothing changed
+        with mock.patch.object(Kept, "refresh") as again:
+            self.assertEqual(songs("Trance"), before)
+            self.app.genre_songs("Trance")
+        again.assert_not_called()
+        self.assertEqual(len(sorts), 1)
+
+        # Everything it's made from is noticed: a library read with a new song in it, a song heard, the rules, a song gone.
+        store = self.app.store
+        for song_id, tags in (("new", ["Christian"]), ("plain", [])):
+            store.link_songs("main", "1", [{"id": song_id, "title": song_id, "artist": "A", "album": "B", "duration": 60,
+                                            "suffix": "mp3", "tag_bpm": None, "genres": tags, "path": f"A/B/{song_id}.mp3"}])
+        soon("Christian", 1)
+        store.set_genres("plain", "sound", ["Electronic---Trance"], [0.9])
+        soon("Trance", before + 1)
+        self.app.set_genre_rules({"tags": False})
+        soon("Christian", 0)
+        self.app.set_genre_rules({"tags": True})
+        soon("Christian", 1)
+        store.remove("new")
+        soon("Christian", 0)
+
+    def test_the_genre_list_follows_a_sort_that_takes_long(self):
+        """A list asked for while the songs were still being sorted is of the old ones: it mustn't stay (1.11.1)."""
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.app.genre_list()
+        gate, sorting, sort = threading.Event(), threading.Event(), self.app._genre_songs_of
+
+        def slow(server):
+            sorting.set()
+            gate.wait(10)
+            return sort(server)
+
+        self.app._genre_songs_of = slow
+        for kept in self.app._kept.values():
+            kept.took = 0.0  # however long it took here: a change is looked at straight away
+        self.app.store.set_genres("t96w", "tag", ["Christian"])
+        self.assertNotIn("Christian", [g["name"] for g in self.app.genre_list()])  # the last one, at once
+        self.assertTrue(sorting.wait(5))
+        self.assertNotIn("Christian", [g["name"] for g in self.app.genre_list()])
+        gate.set()
+        end = time.monotonic() + 10
+        while "Christian" not in [g["name"] for g in self.app.genre_list()] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertIn("Christian", [g["name"] for g in self.app.genre_list()])
+
+    def test_the_genre_list_follows_the_songs_when_a_server_is_added_meanwhile(self):
+        """With a second server the songs are kept under another name: the list has to follow those (1.11.1)."""
+        self.start(style=FakeStyle(os.path.join(self.tmp, "models")))
+        self.call("/api/libraries", "POST", {"ids": ["1"]})
+        self.wait_done()
+        self.app._kept.clear()
+        only, sort = self.app.only, self.app._genre_songs_of
+
+        def added_meanwhile(server):
+            self.app.only = lambda server: server  # as it answers with two servers
+            return sort(server)
+
+        self.app._genre_songs_of = added_meanwhile
+        self.assertIsNone(only("main"))
+        self.app.genre_list()
+        self.app.store.set_genres("t96w", "tag", ["Christian"])
+        end = time.monotonic() + 10
+        while "Christian" not in [g["name"] for g in self.app.genre_list()] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertIn("Christian", [g["name"] for g in self.app.genre_list()])
 
     def test_genres_voted_before_are_removed(self):
         style = FakeStyle(os.path.join(self.tmp, "models"))

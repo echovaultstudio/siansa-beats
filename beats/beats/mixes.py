@@ -441,7 +441,7 @@ class Mixes:
         # (listener, day, mix id, its songs) -> (when it's asked for again, how often it was, which AI was asked): the
         # AI gave it no name that could be used (#308)
         self._unnamed = {}
-        self._drawing = set()  # (listener, the mixes) whose covers are being drawn ahead
+        self._drawing = {}  # (listener, the mixes, the sizes) -> the covers last drawn ahead for them
         self._draw_lock = threading.Lock()  # one cover drawn at a time: twelve at once were each slower
         self._last_art = None  # (a mix's songs, a style) -> its pictures, for the same mix's next size
         self._by = None  # (the songs they're of, the library's albums, its artists): see _albums
@@ -617,15 +617,15 @@ class Mixes:
         # In colours of its own it's kept in memory alone: there are as many of those as a client asks for, and the folder
         # is on the same disk as the database.
         path = self.cover_dir and colours in ("", "glow", "none") and os.path.join(self.cover_dir, hashlib.sha256(repr(token).encode()).hexdigest()[:32] + ".jpg")
+        # One that's there already is read, never waited for behind the ones being drawn (1.9.1).
+        drawn = self._cover_file(path)
+        if drawn:
+            return self._hold(token, drawn)
         with self._draw_lock:
             with self._lock:
                 drawn = self._drawn.get(token)  # drawn while this ask waited
-            if drawn is None and path and os.path.exists(path):
-                try:
-                    with open(path, "rb") as kept:
-                        drawn = kept.read() or None
-                except OSError:
-                    drawn = None
+            if drawn is None:
+                drawn = self._cover_file(path)
             if drawn is None:
                 drawn = cover.draw(design, name, size, art=self._art_once(design["songs"], design["look"]), colours=colours, tiny=tiny)
                 if drawn and path:
@@ -636,11 +636,26 @@ class Mixes:
                         os.replace(path + ".part", path)
                     except OSError:
                         _log.warning("A mix's cover couldn't be kept in %s", self.cover_dir)
-            with self._lock:
-                if len(self._drawn) > 600:
-                    self._drawn.clear()
-                self._drawn[token] = drawn
+            return self._hold(token, drawn)
+
+    def _hold(self, token, drawn):
+        """Keeps a cover in memory, and gives it back."""
+        with self._lock:
+            if len(self._drawn) > 600:
+                self._drawn.clear()
+            self._drawn[token] = drawn
         return drawn
+
+    @staticmethod
+    def _cover_file(path):
+        """The cover kept at ``path``, or None when there's none."""
+        if not path or not os.path.exists(path):
+            return None
+        try:
+            with open(path, "rb") as kept:
+                return kept.read() or None
+        except OSError:
+            return None
 
     def _art_once(self, songs, look):
         """A mix's pictures for its cover, the last mix's kept: its other sizes are drawn from the same."""
@@ -652,15 +667,18 @@ class Mixes:
     def covers_ahead(self, user, answer, sizes=COVERS_AHEAD):
         """Draws the covers of ``answer``'s mixes in the background (0.90), in
         the sizes the page and the Siansa app ask for (``sizes``: each with its name on it or not, and its colour), so they're
-        there before anyone looks. Not while the AI is still naming them: a cover drawn then would be drawn again."""
+        there before anyone looks. Not while the AI is still naming them: a cover drawn then would be drawn again. Mixes made
+        again under the same keys (another light, other songs) have theirs drawn too (1.12.1): each cover's address says
+        which it is."""
         keys = tuple(m["key"] for shelf in answer["shelves"] for m in shelf["mixes"])
+        covers = tuple(m["cover"] for shelf in answer["shelves"] for m in shelf["mixes"])
         token = (user, keys, sizes)
         with self._lock:
-            if answer.get("naming") or not keys or not self.cover_dir or token in self._drawing:
+            if answer.get("naming") or not keys or not self.cover_dir or self._drawing.get(token) == covers:
                 return None
             if len(self._drawing) > 200:
                 self._drawing.clear()
-            self._drawing.add(token)
+            self._drawing[token] = covers
 
         def work():
             started, drawn = time.monotonic(), 0
@@ -675,7 +693,8 @@ class Mixes:
             except Exception:  # noqa: BLE001 - drawn when asked for, then
                 _log.exception("The mixes' covers weren't drawn ahead")
                 with self._lock:
-                    self._drawing.discard(token)
+                    if self._drawing.get(token) is covers:  # not what another set's drawing left there meanwhile
+                        del self._drawing[token]
         if self.background:
             thread = threading.Thread(target=work, name="mix-covers", daemon=True)
             thread.start()

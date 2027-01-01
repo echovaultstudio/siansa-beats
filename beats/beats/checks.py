@@ -9,8 +9,11 @@ import glob
 import hashlib
 import ipaddress
 import logging
+import math
 import os
+import re
 import shutil
+import socket
 import time
 import urllib.parse
 
@@ -21,8 +24,10 @@ _log = logging.getLogger("beats.checks")
 
 SPACE_FAIL_MB = 500  # a song's file and the database's growth need this much free
 SPACE_WARN_MB = 2000
-STALE_HOURS = 1  # a song's temporary file older than this is from a run that was cut off
-STALE_PREFIXES = ("song-", "style-", "sound-", "loudness-")
+STALE_HOURS = 1  # a song's temporary file at least this old, and from before this start, is from a run that was cut off
+# What a song's temporary file is named by the job that reads it (test_checks finds them all in the code); the last two
+# are older versions'.
+STALE_PREFIXES = ("song-", "style-", "catch-up-", "ahead-", "vocals-", "sound-", "loudness-")
 PRIVATE_HOSTS = ("localhost", "host.docker.internal")
 
 
@@ -33,13 +38,24 @@ def _mb(n):
 def is_private(url):
     """Whether ``url`` stays in the home: an IP that isn't public, localhost, a bare name or a ``.local``/``.lan``/
     ``.home``/``.internal`` one. A plain-http address to anywhere else sends the password across the internet."""
-    host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    if not host or host in PRIVATE_HOSTS or "." not in host:
+    host = (urllib.parse.urlsplit(url).hostname or "").lower().removesuffix(".")  # "localhost." is localhost
+    if not host or host in PRIVATE_HOSTS:
         return True
+    try:  # as a connection asks for it: büro.local is xn--bro-hoa.local, and other scripts' digits are plain ones
+        host = host.encode("idna").decode()
+    except UnicodeError:
+        return False
     try:
-        return not ipaddress.ip_address(host).is_global
+        return not ipaddress.ip_address(host).is_global  # before the bare names: an IPv6 address has no dot either
     except ValueError:
-        return host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
+        pass
+    try:  # an address written as a number or cut short (134744072, 8.8.8), which a connection takes too
+        return not ipaddress.ip_address(socket.inet_aton(host)).is_global
+    except OSError:
+        pass
+    if not re.fullmatch(r"[a-z0-9._-]+", host):  # %38: a connection may read a public address in it
+        return False
+    return "." not in host or host.rsplit(".", 1)[-1] in ("local", "lan", "home", "internal", "localdomain")
 
 
 def fingerprints(models_dir):
@@ -137,11 +153,13 @@ class Checks:
     def _space(self, server, ids):
         data_dir = self.app.config.data_dir
         stale, freed = 0, 0
-        cutoff = time.time() - STALE_HOURS * 3600
+        # One made since the start may still be waiting for its turn, however long the song before it takes.
+        cutoff = min(time.time() - STALE_HOURS * 3600, getattr(self.app, "started", math.inf))
+        in_use = os.path.abspath(getattr(getattr(self.app, "vocals", None), "path", None) or "")  # may take long without a GPU
         for prefix in STALE_PREFIXES:
             for path in glob.glob(os.path.join(data_dir, prefix + "*")):
                 try:
-                    if os.path.isfile(path) and os.path.getmtime(path) < cutoff:
+                    if os.path.abspath(path) != in_use and os.path.isfile(path) and os.path.getmtime(path) < cutoff:
                         freed += os.path.getsize(path)
                         os.remove(path)
                         stale += 1

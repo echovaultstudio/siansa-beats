@@ -3,6 +3,7 @@ the page's safety; a song's download has a size cap on every server."""
 
 import io
 import os
+import re
 import urllib.error
 import shutil
 import sys
@@ -23,9 +24,14 @@ from test_service import Base, FakeStyle, Service  # noqa: E402
 class PrivateAddressTest(unittest.TestCase):
     def test_a_home_address_is_told_from_a_public_one(self):
         for url in ("http://192.168.1.10:4533", "http://10.0.0.2", "http://172.16.5.5", "http://localhost:4533",
-                    "http://navidrome:4533", "http://nas.local", "http://music.lan", "http://127.0.0.1", "http://[::1]:4533"):
+                    "http://navidrome:4533", "http://nas.local", "http://music.lan", "http://127.0.0.1", "http://[::1]:4533",
+                    "http://[fd00::5]:4533", "http://[fe80::1]", "http://127.1", "http://my_nas-2",
+                    "http://localhost.:4533", "http://nas.lan.", "http://büro.local", "http://xn--bro-hoa.local", "http://büro"):
             self.assertTrue(checks.is_private(url), url)
-        for url in ("http://music.example.com", "http://8.8.8.8:4533", "http://my-nas.duckdns.org"):
+        for url in ("http://music.example.com", "http://8.8.8.8:4533", "http://my-nas.duckdns.org",
+                    "http://[2606:4700::1111]:4533",
+                    "http://134744072:4533", "http://0x08080808", "http://8.8.8", "http://010.010.010.010",
+                    "http://¹34744072", "http://８８８８８８８８", "http://%31%33%34744072", "http://8.8.8.8."):
             self.assertFalse(checks.is_private(url), url)
 
 
@@ -41,6 +47,41 @@ class FingerprintTest(unittest.TestCase):
         self.assertEqual(found["a.onnx"]["size"], 3)
         self.assertEqual(found["a.onnx"]["sha256"], "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         self.assertEqual(checks.fingerprints(os.path.join(folder, "none")), {})
+
+
+class LeftoverTest(unittest.TestCase):
+    def test_every_name_a_songs_file_is_kept_under_is_cleaned_up(self):
+        """The names are read from the code, so a new job's can't be forgotten here again (three were, until 1.10)."""
+        folder = os.path.join(os.path.dirname(__file__), "..", "beats")
+        names = set()
+        for module in ("worker.py", "vocals.py"):
+            with open(os.path.join(folder, module), encoding="utf-8") as f:
+                names |= set(re.findall(r'mkstemp\(prefix="([^"]+)", dir=self\.data_dir', f.read()))
+        self.assertLessEqual({"song-", "style-", "catch-up-", "ahead-", "vocals-"}, names)
+        data = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, data, True)
+        for name in names:
+            for age, hours in (("old", 2), ("now", 0)):
+                path = os.path.join(data, name + age)
+                with open(path, "wb") as f:
+                    f.write(b"x")
+                os.utime(path, (time.time() - hours * 3600,) * 2)
+        with open(os.path.join(data, "beats.db"), "wb") as f:
+            f.write(b"x")
+        os.utime(os.path.join(data, "beats.db"), (1, 1))
+        app = type("App", (), {"config": type("Config", (), {"data_dir": os.path.relpath(data)})})  # as it may be set
+        app.started = time.time() - 60
+        app.vocals = type("Vocals", (), {"path": os.path.join(data, "vocals-long")})
+        with open(app.vocals.path, "wb") as f:
+            f.write(b"x")
+        os.utime(app.vocals.path, (time.time() - 7200,) * 2)
+        line = checks.Checks(app)._space(None, None)
+        self.assertEqual(sorted(os.listdir(data)), sorted(["beats.db", "vocals-long", *(n + "now" for n in names)]), "one being read now stays")
+        self.assertIn(f"{len(names)} temporary files", line["detail"])
+        app.started = time.time() - 3 * 3600
+        os.utime(os.path.join(data, "ahead-now"), (time.time() - 7200,) * 2)
+        checks.Checks(app)._space(None, None)
+        self.assertIn("ahead-now", os.listdir(data), "fetched ahead by this run, waiting for a long song")
 
 
 class IntegrityTest(unittest.TestCase):

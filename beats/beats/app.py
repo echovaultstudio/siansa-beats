@@ -10,6 +10,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 import os
 
 import numpy as np
@@ -155,7 +156,7 @@ class App:
         from .sound import Sound
 
         self.sound = Sound(self.store)
-        # What was listened to (0.29): from the app as it happens, from exports, and on to Last.fm.
+        # What was listened to (0.29): from the app as it happens, from exports, and on to Last.fm and ListenBrainz.
         from .listens import Listens
 
         self.listens = Listens(self.store, self.vault)
@@ -200,19 +201,25 @@ class App:
 
 
     def vocal_grid(self, song_id):
-        """``(downbeats, intro lock, outro lock, duration)`` in seconds of a song with its beats found (its steady
-        grid's bars, as the app blends on them), for :mod:`beats.vocals`; None before its beats are found, False when
-        they are but have no steady bars (0.60.3)."""
+        """``(downbeats, intro lock, outro lock, duration)`` in seconds of a song with its beats found (its bars
+        as the app blends on them), for :mod:`beats.vocals`; None before its beats are found, False when they are but
+        the app can't blend on them (0.60.3).
+
+        The bars are its grid's, even or following a tempo that drifts; for a song at no one tempo with a steady start or
+        end (:func:`beats.grid.end_grids`), which the app blends there, the model's own (1.12)."""
         full = self.store.result(song_id, self.config.model, with_beats=True)
         if not full:
             return None
-        steady = self.steady_grid(full)
-        if not steady or len(steady.get("downbeats") or []) < 2:
-            return False
         kept = self.store.ends([song_id], self.config.model).get(song_id) or {}
         song = self.store.song(song_id) or {}
-        downs = steady["downbeats"]
-        duration = float(song.get("duration") or 0) or downs[-1] + 2.0
+        steady = grid.song_grid(full["beats"], full["downbeats"], full["bpm"], full.get("beats_per_bar") or 4,
+                                full.get("levels")) if full.get("bpm") else None
+        downs = (steady or {}).get("downbeats") or []
+        duration = float(song.get("duration") or 0) or max([*downs, *full["beats"]], default=0.0) + 2.0
+        if not steady and kept.get("end_grids"):
+            downs = grid.bars_throughout(full["beats"], full["downbeats"], duration, full.get("beats_per_bar"))
+        if len(downs) < 2:
+            return False
         lock = lambda ms: ms / 1000.0 if ms is not None else None  # noqa: E731
         return downs, lock(kept.get("intro_lock_ms")), lock(kept.get("outro_lock_ms")), duration
 
@@ -244,20 +251,22 @@ class App:
         except Exception as e:  # never the timer's end
             _log.debug("Minding the memory failed: %s", e)
 
-    RELAY_EVERY = 30  # seconds between tries to send waiting listens on to Last.fm
+    RELAY_EVERY = 30  # seconds between tries to send waiting listens on
 
     def relay_now_and_then(self):
-        """Sends listens on to Last.fm in the background, for the listeners who connected it."""
+        """Sends listens on to Last.fm and ListenBrainz in the background, for the listeners who connected them."""
         def loop():
             while True:
                 time.sleep(self.RELAY_EVERY)
-                try:
-                    self.listens.relay()
-                    self.listens.tidy()
-                except Exception:  # nothing here may take the service down
-                    _log.exception("Sending listens on to Last.fm went wrong")
+                for what, work in (("Sending listens on to Last.fm", self.listens.relay),
+                                   ("Sending listens on to ListenBrainz", self.listens.onward.relay),
+                                   ("Tidying the listens in memory", self.listens.tidy)):
+                    try:
+                        work()
+                    except Exception:  # nothing here may take the service down, or the next one's turn
+                        _log.exception("%s went wrong", what)
 
-        threading.Thread(target=loop, name="lastfm-relay", daemon=True).start()
+        threading.Thread(target=loop, name="listens-relay", daemon=True).start()
 
     def server_of_listener(self, user):
         """The server listener ``user``'s own songs are on, or None when it can't be told: the one whose login has
@@ -1194,8 +1203,15 @@ class App:
         for a tag the sound can't hear (Christian), "sound" for a style or family it knows; ``libraries``: the songs in
         each of the server's libraries, by its id."""
         server = server or self.servers.default_id
-        return self.kept("genres", server, lambda only: self._genre_list(server, only), 60,
-                         lambda: self.store.genre_changes).get()
+        self.genre_songs_of(server)  # sorted again behind this when something changed
+
+        def made_from():  # looked up each time: with a second server added, another kept answer holds the songs
+            songs = self._genre_songs_kept(server)
+            return id(songs), songs.value is None, songs.seen
+
+        # Counted again only when the sorted songs it's made from are others: by the store's own counts, a list made
+        # while they were still being sorted would pass for the new one, and stay.
+        return self.kept("genres", server, lambda only: self._genre_list(server, only), math.inf, made_from).get()
 
     RULES_SETTING = "genre_rules"
 
@@ -1218,9 +1234,15 @@ class App:
     def genre_songs_of(self, server=None):
         """Every song of ``server``'s with the genres it's browsed under (:func:`beats.genres.song_genres`), kept ready:
         ``{song id: (its ids there, its libraries, [(id, name, score)])}``; ``None`` without a style model."""
-        server = server or self.servers.default_id
-        return self.kept("genre-songs", server, lambda only: self._genre_songs_of(server), 60,
-                         lambda: self.store.genre_changes).get()
+        return self._genre_songs_kept(server or self.servers.default_id).get()
+
+    def _genre_songs_kept(self, server):
+        """:meth:`genre_songs_of`'s kept answer. Never sorted again for its age alone (1.11.1): on a big library that
+        takes seconds of the processor, which every other answer waits behind, and it came each time the app was opened
+        after a while. What it's made from is counted: the genres and their rules (``genre_changes``) and which songs a
+        server has, in which library, with which tags (``song_changes``)."""
+        return self.kept("genre-songs", server, lambda only: self._genre_songs_of(server), math.inf,
+                         lambda: (self.store.genre_changes, self.store.song_changes))
 
     def _genre_songs_of(self, server):
         taxonomy = self.worker.taxonomy()
@@ -1400,7 +1422,7 @@ class App:
         status = self.status()
         status.pop("events", None)
         report = {"made_at": time.strftime("%Y-%m-%d %H:%M:%S"), "versions": versions, "setup": setup,
-                  "status": status,
+                  "status": status, "failures": self.store.failure_reasons(),
                   "database_mb": round(os.path.getsize(db) / 1e6, 1) if os.path.exists(db) else None,
                   "threads": stacks, "activity": self.store.events(200), "log": log.lines(limit=2000)}
         return json.loads(log.redact(json.dumps(report, default=str)))

@@ -63,3 +63,11 @@ jobs:
           python3 tests/test_demo.py
           python3 demo/build.py "$RUNNER_TEMP/beats-demo" | tail -1
           test -s "$RUNNER_TEMP/beats-demo/beats-demo.html"
+
+      # The guides in docs/: every page listed is there, fits the forum and has no broken link, and the app's calls in
+      # docs/api.md are the described ones. Here because a change to docs/ alone doesn't run Siansa Beats' own tests.
+      - name: Guides
+        run: |
+          cd beats
+          python3 -P tests/test_docs.py
+          python3 -P tests/test_api_described.py

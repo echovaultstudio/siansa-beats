@@ -46,7 +46,7 @@ class FakeLastFm(L.LastFm):
     def scrobble(self, keys, rows):
         if self.fail:
             raise self.fail
-        assert keys == {"api_key": "key", "secret": "shh", "session": "session-max"}, keys
+        assert keys == {"api_key": "key", "secret": "shh!", "session": "session-max"}, keys
         self.sent.append([(r["at"], r["artist"], r["title"]) for r in rows])
         self.sent_rows.append(rows)
 
@@ -208,7 +208,7 @@ class History(unittest.TestCase):
         # A real case: Koito's export brought in without a name, then the app scrobbling as "max".
         self.listens.add("", [self.row("2026-11-01T10:00:00"), self.row("2026-11-02T10:00:00")], source="koito")
         self.listens.add("max", [self.row("2026-11-02T10:00:00")])
-        self.listens.connect_lastfm("", "key", "shh", "max", "right")
+        self.listens.connect_lastfm("", "key", "shh!", "max", "right")
         self.listens.set_playing("max", {"artist": "Moby", "title": "Honey"})
         self.assertEqual([u["user"] for u in self.listens.users()], ["", "max"])
         self.assertEqual(self.listens.rename("", "max"), 1)  # the one max had already is kept once
@@ -221,7 +221,7 @@ class History(unittest.TestCase):
         # Last.fm was connected while the listens without a name were shown; the app's came in as "max" meanwhile.
         self.listens.add("", [self.row("2026-11-01T10:00:00")], source="koito")
         self.now = at("2026-11-11T10:30:00")
-        self.listens.connect_lastfm("", "key", "shh", "max", "right")
+        self.listens.connect_lastfm("", "key", "shh!", "max", "right")
         self.listens.add("max", [self.row("2026-11-11T10:00:00", "Before", "Connecting")])  # not sent: from before
         self.now = at("2026-11-11T12:00:00")
         self.listens.add("max", [self.row("2026-11-11T11:00:00", "Moby", "Honey")])
@@ -288,17 +288,17 @@ class History(unittest.TestCase):
         self.assertIsNone(self.listens.now_playing("max"))
 
     def connect(self):
-        return self.listens.connect_lastfm("max", "key", "shh", "max", "right")
+        return self.listens.connect_lastfm("max", "key", "shh!", "max", "right")
 
     def test_new_listens_go_on_to_last_fm_and_files_never(self):
         with self.assertRaises(L.LastFmError):
-            self.listens.connect_lastfm("max", "key", "shh", "max", "wrong")
+            self.listens.connect_lastfm("max", "key", "shh!", "max", "wrong")
         with self.assertRaises(ValueError):
             self.listens.connect_lastfm("max", "key", "", "max", "right")
         self.listens.add("max", [self.row("2026-11-10T10:00:00")])  # before it was connected: not sent
         self.assertEqual(self.connect()["connected"], True)
         saved = json.dumps(self.store.setting("lastfm_relay"))
-        self.assertNotIn("shh", saved)  # the keys are encrypted, the password isn't kept at all
+        self.assertNotIn("shh!", saved)  # encrypted (never with a !), the password isn't kept at all
         self.assertNotIn("right", saved)
         self.assertNotIn("session-max", saved)
         self.listens.add("max", [self.row("2026-11-11T10:00:00"), self.row("2026-11-11T10:05:00", "Moby", "Honey"),
@@ -396,19 +396,19 @@ class History(unittest.TestCase):
             seen.update(urllib.parse.parse_qsl(request.data.decode()))
             return Answer()
 
-        L.LastFm(opener).scrobble({"api_key": "key", "secret": "shh", "session": "sk"},
+        L.LastFm(opener).scrobble({"api_key": "key", "secret": "shh!", "session": "sk"},
                                   [{"at": 1, "artist": "Moby • Sinéad O'Connor", "title": "Honey", "album": "Play",
                                     "album_artist": "Moby", "duration": 200}])
         import hashlib
         signed = {k: v for k, v in seen.items() if k not in ("api_sig", "format")}
-        self.assertEqual(seen["api_sig"], hashlib.md5(("".join(k + signed[k] for k in sorted(signed)) + "shh").encode()).hexdigest())
+        self.assertEqual(seen["api_sig"], hashlib.md5(("".join(k + signed[k] for k in sorted(signed)) + "shh!").encode()).hexdigest())
         self.assertEqual((seen["artist[0]"], seen["track[0]"], seen["timestamp[0]"], seen["method"]),
                          ("Moby • Sinéad O'Connor", "Honey", "1", "track.scrobble"))
         # The album's artist too (0.37): Last.fm finds the album, and its cover, by it when the song's artist is a
         # collaboration or the album a compilation.
         self.assertEqual((seen["album[0]"], seen["albumArtist[0]"]), ("Play", "Moby"))
         seen.clear()
-        L.LastFm(opener).now_playing({"api_key": "key", "secret": "shh", "session": "sk"},
+        L.LastFm(opener).now_playing({"api_key": "key", "secret": "shh!", "session": "sk"},
                                      {"artist": "Moby", "title": "Honey", "album": "Play", "album_artist": "Moby"})
         self.assertEqual((seen["method"], seen["albumArtist"]), ("track.updateNowPlaying", "Moby"))
 
@@ -553,18 +553,18 @@ class ListeningService(Service):
     def test_last_fm_is_connected_on_the_page_without_showing_a_key(self):
         self.started()
         with self.assertRaises(urllib.error.HTTPError) as e:
-            self.call("/api/listens/lastfm", "POST", {"user": "max", "api_key": "key", "secret": "shh", "name": "max", "password": "wrong"})
+            self.call("/api/listens/lastfm", "POST", {"user": "max", "api_key": "key", "secret": "shh!", "name": "max", "password": "wrong"})
         self.assertEqual(e.exception.code, 502)
-        status = self.call("/api/listens/lastfm", "POST", {"user": "max", "api_key": "key", "secret": "shh", "name": "max", "password": "right"})
+        status = self.call("/api/listens/lastfm", "POST", {"user": "max", "api_key": "key", "secret": "shh!", "name": "max", "password": "right"})
         self.assertEqual((status["connected"], status["name"]), (True, "max"))
         self.call("/api/v1/listens", "POST", {"user": "max", "listens": [{"at": int(time.time()) - 60, "artist": "Moby", "title": "Honey"}]})
         self.assertEqual(self.app.listens.relay(), {"max": 1})
         page = json.dumps(self.call("/api/listens?user=max"))
         self.assertIn('"sent": 1', page)
-        for secret in ("shh", "session-max", "right"):
+        for secret in ("shh!", "session-max", "right"):
             self.assertNotIn(secret, page)
         _, report = self.call("/api/debug", raw=True)
-        for secret in ("shh", "session-max"):
+        for secret in ("shh!", "session-max"):
             self.assertNotIn(secret, report.decode())
         self.assertEqual(self.call("/api/v1/loves", "POST", {"user": "max", "artist": "Moby", "title": "Honey", "loved": True}), {"passed_on": True})
         self.assertEqual(self.call("/api/v1/loves", "POST", {"user": "kids", "artist": "Moby", "title": "Honey"}), {"passed_on": False})
@@ -978,7 +978,7 @@ class EveryArtistOfASong(Fresh):
         self.assertIsNone(self.listens.artist("max", "Nobody"))
 
     def test_lastfm_gets_the_songs_first_artist(self):
-        self.listens.connect_lastfm("max", "key", "shh", "max", "right")
+        self.listens.connect_lastfm("max", "key", "shh!", "max", "right")
         self.now = at("2026-11-11T12:00:00")
         self.listens.add("max", [self.row("2026-11-11T11:00:00", self.LINE, "Ignite", id="ignite", album="Oxygen"),
                                  self.row("2026-11-11T11:10:00", "Someone & Friends", "Theirs")])
@@ -1069,7 +1069,7 @@ class InMemory(Fresh):
         self.assertEqual(self.listens.summary("max", 2026, 11, "UTC")["totals"]["listens"], 0)
 
     def test_what_was_sent_on_is_counted_as_it_changes(self):
-        self.listens.connect_lastfm("max", "key", "shh", "max", "right")
+        self.listens.connect_lastfm("max", "key", "shh!", "max", "right")
         self.listens.add("max", [self.row("2026-11-11T11:00:00")])
         self.assertEqual(self.listens.lastfm_status("max")["waiting"], 1)
         self.listens.relay()

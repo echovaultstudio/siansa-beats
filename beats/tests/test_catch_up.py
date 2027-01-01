@@ -4,12 +4,18 @@ and the song is downloaded once for all of it. Before, each of the three had a l
 import os
 import sys
 import shutil
+import sqlite3
 import tempfile
+import threading
+import time
 import unittest
+import unittest.mock
+
+import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from beats import fingerprint as fp  # noqa: E402
-from beats import loudness  # noqa: E402
+from beats import loudness, worker  # noqa: E402
 from beats.store import Store  # noqa: E402
 from beats.worker import Worker  # noqa: E402
 
@@ -112,6 +118,9 @@ class OneDownloadASong(unittest.TestCase):
         w.fingerprinter = type("P", (), {"available": True})()
         w.hearer = type("H", (), {"available": True, "loaded": True})()
         w.decode_ends = None
+        w._put_off, w._put_off_in_a_row, w._rests_until = {}, 0, 0.0
+        w.away = lambda: ()
+        w.ticked = lambda: None
         w.decode_rate = 22_050
         w.decode = lambda path: [0.0]
         w._hear = lambda song, path: self.made.append(("sound", song["id"], os.path.exists(path)))
@@ -120,6 +129,61 @@ class OneDownloadASong(unittest.TestCase):
         w._print_from = lambda song_id, path, prints=None: (self.made.append(("map", song_id, os.path.exists(path))),
                                                            store.save_map(song_id, a_map(), fp.VERSION))
         return w
+
+    def rounds(self, w, n):
+        """``w``'s loops run for ``n`` rounds: what stops them says so after that many."""
+        w._stop = unittest.mock.Mock(wait=unittest.mock.Mock(side_effect=[False] * n + [True]), is_set=lambda: False)
+        w.paused = w.held = w.styling = w.regridding = False
+        w.current, w.preparing = None, []
+        w.queue_waits = lambda: False
+
+    def test_a_song_asked_for_isnt_kept_waiting_by_the_list_under_way(self):
+        """1.11: the catch-up and the style loop leave the songs they had listed for a list that starts with it."""
+        w = self.worker(self.a_store())
+        done = []
+
+        def lacking():
+            return [("c", {"sound"}), ("b", {"sound"})] if w.store.asks else [("a", {"sound"}), ("b", {"sound"})]
+
+        def catch_up(song_id, lacks, fetched=None):
+            done.append(song_id)
+            if song_id == "a":
+                w.store.ask_first("c")
+
+        w._lacking, w._catch_up, w._try_again, w._fetch_ahead = lacking, catch_up, lambda: None, lambda *a, **k: None
+        w.CATCH_UP_REST = 0
+        self.rounds(w, 5)  # a round, the rest after a; a round, the rest after c and after b
+        w._catch_up_loop()
+        self.assertEqual(done, ["a", "c", "b"])
+
+        heard = []
+
+        def style_pass(group):
+            heard.extend(g["song"] for g in group)
+            w.store.ask_first("z")
+
+        w.style, w._fetch_for_style, w._style_pass = None, lambda song_id: {"song": song_id}, style_pass
+        self.assertEqual(w._style_round(["a", "b", "c"], w.store.asks), 1)
+        self.assertEqual(heard, ["a"])
+
+    def test_a_fetch_that_breaks_leaves_no_file_of_the_others(self):
+        store = self.a_store()
+        w = self.worker(store)
+        w.paused, w.held, w.queue_waits = False, False, lambda: False
+        w._stop = threading.Event()
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+
+        def fetch(song_id):
+            if song_id == "b":
+                raise OSError("no room for its file")
+            path = os.path.join(folder, song_id)
+            open(path, "w").close()
+            return {"song": {"id": song_id}, "path": path, "samples": None, "rate": 1}
+        w.style, w._fetch_for_style = unittest.mock.Mock(songs_at_once=2), fetch
+        with self.assertRaisesRegex(OSError, "no room"):
+            w._style_round(["a", "b", "c"])
+        self.assertEqual(os.listdir(folder), [])
 
     def a_store(self):
         folder = tempfile.mkdtemp()
@@ -185,6 +249,208 @@ class OneDownloadASong(unittest.TestCase):
         kept = store.measure("t1")
         self.assertEqual((kept["ref_lufs"], kept["key"], kept["error"]), (-9.5, "A", None))
         self.assertEqual(store.missing(loudness.VERSION), [])
+
+    def test_a_song_measured_before_gets_its_keys_alone_read_again(self):
+        """1.10: keys are found another way. The loudness and fades stay to the letter, and nothing measures them again."""
+        store = self.a_store()
+        store.save_measure("t1", {"ref_lufs": -9.5, "start_ramp": "AAAA", "end_ramp": "BBBB", "duration_ms": 60_000,
+                                  "key": "A", "scale": "minor", "key_strength": 0.4, "outro_key": "A", "outro_scale": "minor"},
+                           loudness.KEYS_VERSION - 1)
+        self.assertEqual(store.missing(loudness.VERSION), [("t1", {"loudness"})])
+        w = self.worker(store)
+        t = np.arange(60 * 22_050) / 22_050
+        w.decode = lambda path: sum(0.2 * np.sin(2 * np.pi * f * t) for f in (185.0, 369.99, 466.16, 554.37)).astype(np.float32)
+        w._catch_up("t1", {"loudness"})
+        kept = store.measure("t1")
+        self.assertEqual(self.made, [], "its loudness isn't measured again")
+        self.assertEqual((kept["ref_lufs"], kept["start_ramp"], kept["end_ramp"], kept["duration_ms"]), (-9.5, "AAAA", "BBBB", 60_000))
+        self.assertEqual((kept["key"], kept["scale"], kept["outro_key"], kept["outro_scale"]), ("F#", "major", "F#", "major"))
+        self.assertEqual(store.missing(loudness.VERSION), [])
+
+    def test_a_song_whose_key_was_only_its_drums_has_none_after(self):
+        store = self.a_store()
+        store.save_measure("t1", {"ref_lufs": -9.5, "key": "A", "scale": "minor", "intro_key": "A", "intro_scale": "minor"}, 2)
+        w = self.worker(store)
+        w.decode = lambda path: np.random.default_rng(1).standard_normal(60 * 22_050).astype(np.float32) * 0.1
+        w._catch_up("t1", {"loudness"})
+        kept = store.measure("t1")
+        self.assertEqual((kept["ref_lufs"], kept["key"], kept["scale"], kept["intro_key"], kept["error"]), (-9.5, None, None, None, None))
+
+    def test_a_full_disk_doesnt_mark_old_keys_as_read_again(self):
+        store = self.a_store()
+        store.save_measure("t1", {"ref_lufs": -9.5, "key": "A", "scale": "minor"}, loudness.KEYS_VERSION - 1)
+
+        def broken(song_id, path):
+            raise RuntimeError("stream: HTTP 500")
+
+        w = self.worker(store, broken)
+        for _ in range(worker.TRIES_AGAIN):
+            w._catch_up("t1", {"loudness"})
+            self.assertEqual(store.missing(loudness.VERSION), [("t1", {"loudness"})], "still due")
+            self.assertGreater(w._put_off["t1"][1], time.monotonic() + 3000, "but not at once")
+        w._catch_up("t1", {"loudness"})  # and not for ever
+        self.assertEqual(store.missing(loudness.VERSION), [])
+        self.assertEqual((store.measure("t1")["ref_lufs"], w._put_off), (-9.5, {}))
+
+    def test_a_full_disk_rests_the_catching_up_and_costs_no_song_a_try(self):
+        store = self.a_store()
+        store.save_measure("t1", {"ref_lufs": -9.5, "key": "A", "scale": "minor"}, loudness.KEYS_VERSION - 1)
+
+        def full(song_id, path):
+            raise OSError(28, "No space left on device")
+
+        w = self.worker(store, full)
+        for _ in range(worker.TRIES_AGAIN + 2):
+            w._catch_up("t1", {"loudness"})
+            self.assertEqual(w._lacking(), [("t1", {"loudness", "map", "sound"})], "still due")
+            self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
+        self.assertEqual(w._put_off, {})
+
+    def test_a_full_disk_after_the_last_try_doesnt_mark_the_old_key_as_read(self):
+        store, _ = self.songs_measured_before(1)
+        why = ["stream: HTTP 500"]
+
+        def failing(song_id, path):
+            raise RuntimeError(why[0])
+
+        w = self.worker(store, failing)
+        for _ in range(worker.TRIES_AGAIN):
+            w._catch_up("s00", {"loudness"})
+        why[0] = "[Errno 28] No space left on device"
+        w._catch_up("s00", {"loudness"})
+        self.assertEqual(store.measure("s00")["version"], loudness.KEYS_VERSION - 1)
+        why[0] = "stream: HTTP 500"
+        w._catch_up("s00", {"loudness"})  # its own last try, once there's room
+        self.assertEqual(store.measure("s00")["version"], loudness.VERSION)
+
+    def test_a_loudness_asked_for_while_the_keys_are_read_is_still_measured(self):
+        store, _ = self.songs_measured_before(1)
+        seen = store.measure("s00")["version"]
+        store.measure_again(["s00"])  # asked for while the song was being decoded
+        store.save_keys("s00", {"key": "C", "scale": "major"}, loudness.VERSION, seen)
+        self.assertEqual(store.without_measure(loudness.VERSION), ["s00"])
+        self.assertEqual(store.measure("s00")["version"], 0)
+
+    def test_a_song_asked_for_by_itself_isnt_put_off_any_longer(self):
+        store, names = self.songs_measured_before(2)
+        w = self.worker(store)
+        w.fingerprinter = w.hearer = None
+        w._put_off = {"s01": (1, time.monotonic() + 3000)}
+        w.paused = True
+        store.one_again("s01", "loudness")
+        w._wake, asks = threading.Event(), store.asks
+        w.asked_for("s01")
+        self.assertGreater(store.asks, asks, "a list made without it is left")
+        self.assertEqual([s for s, _ in w._lacking()], ["s01", "s00"])
+        self.assertFalse(w.paused)
+
+    def songs_measured_before(self, count, version=loudness.KEYS_VERSION - 1):
+        store = self.a_store()
+        names = [f"s{i:02d}" for i in range(count)]
+        with store._write():
+            store.db.execute("DELETE FROM jobs")
+            for name in names:
+                store.db.execute("INSERT INTO songs (id, title) VALUES (?, ?)", (name, name))
+                store.db.execute("INSERT INTO jobs (song_id, state, finished_at) VALUES (?, 'done', 1.0)", (name,))
+        for name in names:
+            store.save_measure(name, {"ref_lufs": -9.5, "start_ramp": "AAAA", "key": "A", "scale": "minor"}, version)
+        return store, names
+
+    def test_a_song_asked_for_while_its_keys_couldnt_be_read_isnt_put_off(self):
+        store, (name,) = self.songs_measured_before(1)
+        w = self.worker(store)
+        w.paused, w.wake = False, lambda: None
+
+        def decode(path):
+            store.one_again(name, "loudness")
+            w.asked_for(name)
+            raise RuntimeError("stream: HTTP 500")
+        w.decode = decode
+        w._measure_from(store.song(name), "x")
+        self.assertEqual(w._put_off, {})
+        self.assertIn("loudness", dict(w._lacking())[name])
+
+    def test_songs_put_off_dont_hold_up_the_ones_after_them(self):
+        store, names = self.songs_measured_before(25)
+        w = self.worker(store)
+        w.fingerprinter = w.hearer = None
+        later = time.monotonic() + 3000
+        w._put_off = {name: (1, later) for name in names[:20]}
+        self.assertEqual([s for s, _ in w._lacking()], names[20:])
+        w._put_off = {name: (1, time.monotonic() - 1) for name in names[:20]}
+        self.assertEqual([s for s, _ in w._lacking()], names[:20], "their hour is over")
+
+    def test_a_song_put_off_still_gets_its_map(self):
+        store, _ = self.songs_measured_before(1)
+        w = self.worker(store)
+        w.hearer = None
+        w._put_off = {"s00": (1, time.monotonic() + 3000)}
+        self.assertEqual(w._lacking(), [("s00", {"map"})])
+
+    def test_a_server_failing_every_song_rests_the_catching_up(self):
+        store, names = self.songs_measured_before(12)
+
+        def broken(song_id, path):
+            raise RuntimeError("stream: HTTP 503")
+
+        w = self.worker(store, broken)
+        for name in names[:worker.PUT_OFF_IN_A_ROW - 1]:
+            w._catch_up(name, {"loudness"})
+        self.assertEqual(w._rests_until, 0.0)
+        w._catch_up(names[worker.PUT_OFF_IN_A_ROW - 1], {"loudness"})
+        self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
+
+    def test_so_does_one_that_reads_but_cant_have_its_keys_found(self):
+        store, names = self.songs_measured_before(5)
+        w = self.worker(store)
+        w.decode = lambda path: np.ones(22_050 * 8, dtype=np.float32)
+        with unittest.mock.patch.object(worker.key_finder, "find", side_effect=MemoryError("Unable to allocate 1 GiB")):
+            for name in names:
+                w._catch_up(name, {"loudness"})
+        self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
+
+    def test_a_full_disk_marks_no_songs_map_or_sound_as_failed(self):
+        store = self.a_store()
+
+        def full(song_id, path):
+            raise OSError(28, "No space left on device")
+
+        w = self.worker(store, full)
+        w._catch_up("t1", {"map", "sound"})
+        self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
+        self.assertEqual(w._lacking(), [("t1", {"loudness", "map", "sound"})])
+
+    def test_a_database_with_no_room_for_the_new_key_leaves_the_old_one_due(self):
+        store, _ = self.songs_measured_before(1)
+        w = self.worker(store)
+        w.decode = lambda path: np.zeros(22_050 * 8, dtype=np.float32)
+        with unittest.mock.patch.object(store, "save_keys", side_effect=sqlite3.OperationalError("database or disk is full")):
+            w._catch_up("s00", {"loudness"})
+        self.assertEqual(store.measure("s00")["version"], loudness.KEYS_VERSION - 1)
+        self.assertGreater(w._rests_until, time.monotonic() + worker.TRY_AGAIN_EVERY - 60)
+
+    def test_a_song_over_a_limit_set_since_isnt_decoded_for_its_keys(self):
+        for table, field, length in (("songs", "duration", 7200), ("measures", "duration_ms", 7_200_000)):
+            with self.subTest(known_from=table), unittest.mock.patch.dict(os.environ, {"BEATS_MAX_MINUTES": "60"}):
+                store, _ = self.songs_measured_before(1)
+                with store._write():
+                    store.db.execute(f"UPDATE {table} SET {field} = ?", (length,))
+                w = self.worker(store)
+                w.decode = unittest.mock.Mock()
+                w._catch_up("s00", {"loudness"})
+                w.decode.assert_not_called()
+                kept = store.measure("s00")
+                self.assertEqual((kept["ref_lufs"], kept["key"], kept["error"]), (-9.5, "A", None))
+                self.assertEqual(store.without_measure(loudness.VERSION), [], "not asked for again")
+
+    def test_the_loudness_of_the_first_version_stays_when_its_keys_are_read_again(self):
+        store, _ = self.songs_measured_before(1, version=1)
+        w = self.worker(store)
+        w.decode = lambda path: np.zeros(22_050 * 8, dtype=np.float32)
+        w._catch_up("s00", {"loudness"})
+        self.assertEqual(self.made, [], "its loudness isn't measured again")
+        kept = store.measure("s00")
+        self.assertEqual((kept["ref_lufs"], kept["version"], kept["key"]), (-9.5, loudness.VERSION, None))
 
     def test_one_part_failing_doesnt_stop_the_others(self):
         store = self.a_store()

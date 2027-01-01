@@ -604,16 +604,22 @@ function drawCommon(d) {
   $("tm-memory-state").textContent = memory.listens ? `${num(memory.listens)} listens are in memory now, about ${Math.max(1, Math.round(memory.listens / 2000))} MB.` : "None are in memory now.";
   drawImport(d.importing);
   $("tm-remove-box").hidden = !users.some((u) => u.user === d.user && u.listens);
-  const lf = (users.find((u) => u.user === d.user) || {}).lastfm || {};
-  $("tm-lastfm").hidden = !!lf.connected;
-  $("tm-lf-off-box").hidden = !lf.connected;
-  $("tm-lf-send").checked = !!lf.connected && !lf.paused;
-  $("tm-lastfm-state").textContent = lf.connected && lf.paused
-    ? `${d.user || "This listener"}'s listens aren't sent to Last.fm (${lf.name}): switched off. Still connected; switch it on to send new ones again.`
-    : lf.connected
-    ? `${d.user || "This listener"}'s new listens are sent on to ${lf.name} on Last.fm: ${num(lf.sent)} sent` + (lf.waiting ? `, ${num(lf.waiting)} waiting` : "") +
-      (lf.turned_away ? `, ${num(lf.turned_away)} not taken (too old, or turned away)` : "") + (lf.error ? `. ${lf.error}` : ".")
-    : `Send ${d.user ? d.user + "'s" : "this listener's"} new listens on to a Last.fm account, as they come in. Listens from a file aren't sent.`;
+  const mine = users.find((u) => u.user === d.user) || {};
+  drawOnward("lastfm", "lf", mine.lastfm || {}, "Last.fm", d.user);
+  drawOnward("listenbrainz", "lb", mine.to_listenbrainz || {}, "ListenBrainz", d.user);
+}
+// Where this listener's listens are sent on to (Last.fm, ListenBrainz): the form to connect it, or how it goes.
+function drawOnward(id, short, on, where, user) {
+  const place = on.place || where, account = on.name || "your account", who = user ? `${user}'s` : "This listener's";
+  $(`tm-${id}`).hidden = !!on.connected;
+  $(`tm-${short}-off-box`).hidden = !on.connected;
+  $(`tm-${short}-send`).checked = !!on.connected && !on.paused;
+  $(`tm-${id}-state`).textContent = on.connected && on.paused
+    ? `${who} listens aren't sent to ${place} (${account}): switched off. Still connected; switch it on to send new ones again.`
+    : on.connected
+    ? `${who} new listens are sent on to ${account} on ${place}: ${num(on.sent)} sent` + (on.waiting ? `, ${num(on.waiting)} waiting` : "") +
+      (on.turned_away ? `, ${num(on.turned_away)} not taken (too old, or turned away)` : "") + (on.error ? `. ${on.error}` : ".")
+    : `Send ${user ? who : "this listener's"} new listens on to a ${where} account, as they come in. Listens from a file aren't sent.`;
 }
 // An answer had before counts while it's the chosen listener's.
 const tmMine = (d) => d && (tm.user == null || d.user === tm.user) ? d : null;
@@ -632,7 +638,7 @@ function drawHero() {
     const p = tmMine(tm.profile);
     sub = p && p.totals.listens ? `${lxPlays(p.totals.listens)} since ${new Date(p.totals.first * 1000).toLocaleDateString(undefined, {month: "long", year: "numeric"})}` : NBSP;
     face = p && (p.artists.find((a) => a.face) || {}).face;
-  } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories and Last.fm"; }
+  } else if (tab === "settings") { kicker = "Listening"; label = "Settings"; sub = "Listeners, memory, histories, Last.fm and ListenBrainz"; }
   else if (tab === "discover") { kicker = "Discover"; label = "Music you don't have yet"; sub = "From the artists you play, most of all this month. New each night."; }
   if (shown && shown.top) face = (shown.top.artists.find((a) => a.face) || {}).face;
   $("tm-kicker").textContent = kicker;
@@ -725,7 +731,8 @@ $("tm-cog").addEventListener("click", () => { tmTab(tm.tab === "settings" ? (tm.
 function drawPeople(users) {
   const name = (u) => u.user || "(no name)";
   $("tm-people").innerHTML = users.map((u, i) => `<li><div class="t"><b>${esc(name(u))}</b><span>${num(u.listens)} ${u.listens === 1 ? "listen" : "listens"}${esc(listenerFrom(u))}` +
-    `${u.lastfm && u.lastfm.connected ? ` · sent on to ${esc(u.lastfm.name)} on Last.fm` : ""}</span></div>` +
+    `${u.lastfm && u.lastfm.connected ? ` · sent on to ${esc(u.lastfm.name)} on Last.fm` : ""}` +
+    `${u.to_listenbrainz && u.to_listenbrainz.connected ? ` · sent on to ${esc(u.to_listenbrainz.name || "an account")} on ${esc(u.to_listenbrainz.place)}` : ""}</span></div>` +
     (users.length > 1 ? `<span class="controls"><select data-from="${i}" aria-label="Join ${esc(name(u))}'s listens into"><option value="">Join into…</option>` +
       users.map((o, j) => j === i ? "" : `<option value="${j}">${esc(name(o))}</option>`).join("") + `</select><button type="button" data-join="${i}" disabled>Join</button></span>` : "") + "</li>").join("") ||
     '<li class="sub">No one yet.</li>';
@@ -901,26 +908,34 @@ $("tm-remove").addEventListener("click", async () => {
   try { await api("api/listens/remove", {method: "POST", body: JSON.stringify({user: tm.user || "", source})}); tm.year = tm.month = null; tm.picked = false; void refreshListening(); }
   catch (e) { banner(e.message); }
 });
-$("tm-lastfm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  $("tm-lastfm-state").textContent = "Signing in to Last.fm…";
-  try {
-    await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", api_key: $("tm-lf-key").value.trim(),
-      secret: $("tm-lf-secret").value.trim(), name: $("tm-lf-name").value.trim(), password: $("tm-lf-password").value})});
-    ["tm-lf-key", "tm-lf-secret", "tm-lf-name", "tm-lf-password"].forEach((id) => { $(id).value = ""; });
-    void refreshListening();
-  } catch (err) { $("tm-lastfm-state").textContent = err.message; }
-});
-// Each listener's own switch (0.92): off sends nothing of theirs, still connected.
-$("tm-lf-send").addEventListener("change", async (e) => {
-  try { await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", paused: !e.target.checked})}); void refreshListening(); }
-  catch (err) { e.target.checked = !e.target.checked; banner(err.message); }
-});
-$("tm-lf-off").addEventListener("click", async () => {
-  if (!confirm("Stop sending listens on to Last.fm?")) return;
-  try { await api("api/listens/lastfm", {method: "POST", body: JSON.stringify({user: tm.user || "", disconnect: true})}); void refreshListening(); }
-  catch (e) { banner(e.message); }
-});
+// Where listens are sent on to: connecting it, each listener's own switch (0.92: off sends nothing of theirs, still
+// connected) and disconnecting. `fields`: what the form asks for, by the name the service knows it as.
+function setUpOnward(id, short, call, where, busy, fields) {
+  const send = (what) => api(call, {method: "POST", body: JSON.stringify({user: tm.user || "", ...what})});
+  $(`tm-${id}`).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $(`tm-${id}-state`).textContent = busy;
+    try {
+      // a password goes as it was typed: a space can be part of it
+      await send(Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, name === "password" ? $(field).value : $(field).value.trim()])));
+      Object.values(fields).forEach((field) => { $(field).value = ""; });
+      void refreshListening();
+    } catch (err) { $(`tm-${id}-state`).textContent = err.message; }
+  });
+  $(`tm-${short}-send`).addEventListener("change", async (e) => {
+    try { await send({paused: !e.target.checked}); void refreshListening(); }
+    catch (err) { e.target.checked = !e.target.checked; banner(err.message); }
+  });
+  $(`tm-${short}-off`).addEventListener("click", async () => {
+    if (!confirm(`Stop sending listens on to ${where}?`)) return;
+    try { await send({disconnect: true}); void refreshListening(); }
+    catch (e) { banner(e.message); }
+  });
+}
+setUpOnward("lastfm", "lf", "api/listens/lastfm", "Last.fm", "Signing in to Last.fm…",
+  {api_key: "tm-lf-key", secret: "tm-lf-secret", name: "tm-lf-name", password: "tm-lf-password"});
+setUpOnward("listenbrainz", "lb", "api/listens/to-listenbrainz", "ListenBrainz", "Checking the token…",
+  {token: "tm-lb-token", address: "tm-lb-address"});
 
 
 // Settings › Other apps (1.1): the ListenBrainz address, and a token per listener for the tools that send to it.

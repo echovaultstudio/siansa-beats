@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Runs every tests/test_*.py, each in a process of its own (as CI always has), and fails if any of them fails.
 
+Each runs under ``api_check.py``, which holds the answers the app gets to their description (``beats/openapi.json``). When
+every file ran, a described call that no test got an answer from fails the run too: nothing would have checked it.
+
 CI used to list each test file by name, so a new file that wasn't added to the list never ran. This finds them all.
 
     cd beats && python3 -P tests/run_all.py              # every test file
@@ -16,18 +19,23 @@ import concurrent.futures
 import os
 import subprocess
 import sys
+import tempfile
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from api_check import SEEN_FILE, Description  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BEATS = os.path.dirname(HERE)
 
 
-def run(name, coverage, seconds_allowed):
+def run(name, coverage, seconds_allowed, seen):
     command = [sys.executable, "-P"]
     if coverage:
         command += ["-m", "coverage", "run", "--parallel-mode", "--source=beats"]
-    command.append(os.path.join("tests", name))
-    environment = dict(os.environ, PYTHONPATH=BEATS + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    command += [os.path.join("tests", "api_check.py"), os.path.join("tests", name)]  # its answers to the app checked too
+    environment = dict(os.environ, PYTHONPATH=BEATS + os.pathsep + os.environ.get("PYTHONPATH", ""),
+                       **{SEEN_FILE: seen})
     started = time.monotonic()
     # A file that hangs is stopped and counted as failed, so the others' results and the coverage report still come.
     try:
@@ -38,6 +46,14 @@ def run(name, coverage, seconds_allowed):
         partial = stopped.stdout.decode(errors="replace") if isinstance(stopped.stdout, bytes) else stopped.stdout
         code, output = 1, f"Stopped: still running after {seconds_allowed} s.\n{partial or ''}"
     return name, code, time.monotonic() - started, output
+
+
+def never_answered(seen):
+    """The described calls that no test got an answer from."""
+    with open(seen, encoding="utf-8") as f:
+        answered = set(f.read().splitlines())
+    paths = Description().spec["paths"]
+    return sorted({f"{method.upper()} {path}" for path, calls in paths.items() for method in calls} - answered - {"GET /api/health"})
 
 
 def main():
@@ -55,8 +71,10 @@ def main():
         sys.exit("No test files found.")
 
     failed = []
+    handle, seen = tempfile.mkstemp(prefix="beats-api-seen-")
+    os.close(handle)
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, arguments.jobs)) as pool:
-        running = [pool.submit(run, n, arguments.coverage, arguments.timeout) for n in names]
+        running = [pool.submit(run, n, arguments.coverage, arguments.timeout, seen) for n in names]
         for finished in concurrent.futures.as_completed(running):
             name, code, seconds, output = finished.result()
             print(f"{'ok  ' if code == 0 else 'FAIL'} {seconds:6.1f}s  {name}", flush=True)
@@ -66,7 +84,11 @@ def main():
     for name, output in failed:
         print(f"\n===== {name} =====\n{output.rstrip()}")
     print(f"\n{len(names) - len(failed)} of {len(names)} test files passed.")
-    sys.exit(1 if failed else 0)
+    unasked = never_answered(seen) if not failed and not arguments.only else []
+    os.remove(seen)
+    if unasked:
+        print("Described in beats/openapi.json, but no test gets an answer from them:\n  " + "\n  ".join(unasked))
+    sys.exit(1 if failed or unasked else 0)
 
 
 if __name__ == "__main__":

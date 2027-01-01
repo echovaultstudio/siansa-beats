@@ -73,11 +73,15 @@ id or name: the default server's without it.
                                       and ?show= as the table, every song without them; the CSV takes them too)
     POST /api/songs/<id>/marks        {"seconds": 67.4}: a section was heard to start there
     DELETE /api/songs/<id>/marks/<n>  takes a mark away
-    POST /api/songs/<id>/analyse      analyse it again
+    POST /api/songs/<id>/analyse      analyse it again; with {"what": "beats" | "loudness" | "genres" | "sound" | "vocals"}
+                                      that alone (1.11)
     POST /api/libraries {"ids"}       analyse these libraries (and no others); read them now, and every 6 hours
     POST /api/libraries/read          read the chosen libraries now, for new songs
     DELETE /api/libraries/<id>/songs  forget the songs of a library that's left out, with what was found in them
     POST /api/analyse-all             analyse every song again
+    POST /api/analyse-again           {"what": "all" | "beats" | "loudness" | "genres" | "sound" | "vocals"}: that again,
+                                      for every song, a library's ("library", its id) or those it failed for
+                                      ("only_failed": true): {"what", "songs"}
     GET  /api/bad-blends              the song changes marked as bad in Siansa Dev, newest first
     GET  /api/bad-blends/export       all of them with both songs' beats, sound levels and results, as a file
     GET  /api/failed/export           the songs that couldn't be analysed, with why, as a file
@@ -145,6 +149,33 @@ STATIC_FILE = re.compile(r"(?:^|/)static/([A-Za-z0-9_.-]{1,80})$")
 
 # What can be analysed again by itself (0.45), as the page names it.
 AGAIN = {"beats": "Beats", "loudness": "Loudness and key", "sound": "Sound", "genres": "Genres", "vocals": "Vocals"}
+
+
+def _again(app, body, server):
+    """Does what ``body`` asks for again (``POST /api/analyse-again``): ``{"what", "songs"}``, how many songs. Raises
+    ValueError for something that can't be asked for."""
+    what, failed, library = str(body.get("what") or ""), body.get("only_failed", False), body.get("library")
+    if what not in AGAIN and what != "all":
+        raise ValueError("what needed: all, " + ", ".join(AGAIN))
+    if not isinstance(failed, bool):
+        raise ValueError('"only_failed" is true or false')
+    if library is not None and str(library) not in app.store.folder_counts(server):
+        raise ValueError(f"no songs of a library {library} here")
+    there = None if library is None else set(app.store.library_ids(library, server))
+    if what == "all" and not failed:
+        songs = app.store.all_again(there)
+    elif failed:  # of one kind of analysis, or of each: a song that failed in two of them is one song
+        ids = set()
+        for each in AGAIN if what == "all" else (what,):
+            among = app.store.wanting(each, [i for i in app.store.failed_ids(each) if there is None or i in there])
+            app.store.again(each, among)
+            ids.update(among)
+        songs = len(ids)
+    else:
+        songs = app.store.again(what, there)
+    of = " that failed" if failed else " of one library" if library is not None else ""
+    app.store.event(f"{AGAIN.get(what, 'Everything')} again for {'the songs' + of if of else 'every song'}: {songs} songs", analysis=True)
+    return {"what": what, "songs": songs}
 
 
 class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
@@ -218,7 +249,7 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
         if not self._guard():
             return
         path = self.path.split("?", 1)[0]
-        query = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+        query = self._query()
         app = self.app
         try:
             if path == "/add-tv":  # a Siansa TV's QR code (0.96), once signed in
@@ -238,9 +269,7 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
             if path == "/api/servers":
                 return self._json({"servers": app.server_list(), "default": app.servers.default_id,
                                    "kinds": [{"id": k, "name": v} for k, v in KINDS.items()]})
-            # Similar music: the server is named as the app names it.
-            server = app.servers.find((query.get("server") or [""])[0]) or app.servers.default_id \
-                if path.startswith("/api/v1/similar/") else self._server(query, path)
+            server = self._server(query, path)
             if server is None:
                 return None
             if path.startswith("/api/v1/") and api_v1.get(self, path, query, server):
@@ -548,11 +577,15 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
                 except LastFmError as e:
                     return self._error(HTTPStatus.BAD_GATEWAY, str(e))
+            if path == "/api/listens/to-listenbrainz":  # on to ListenBrainz, or a server like it, with the listener's token (1.9)
+                return self._to_listenbrainz(body)
             if path == "/api/listens/memory":  # {"minutes"}: how long listens stay in memory after they were asked for
                 if not app.listens.set_memory(body.get("minutes")):
                     return self._error(HTTPStatus.BAD_REQUEST, "minutes needed: 0 (not kept), 30, 240 or -1 (always)")
                 return self._json(app.listens.memory())
             if path == "/api/listens/rename":  # {"from", "to"}: one listener's listens become another's
+                if not self._signed_in_here():  # where they're sent on to, and the tokens, move with them
+                    return self._error(HTTPStatus.FORBIDDEN, "Sign in on Siansa Beats' page to join listeners")
                 if "from" not in body or not str(body.get("to") or "").strip():
                     return self._error(HTTPStatus.BAD_REQUEST, "from and to needed: whose listens, and whose they become")
                 moved = app.listens.rename(body["from"], body["to"])
@@ -631,22 +664,16 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 app.store.event(f"Analysing every song again: {queued} queued", analysis=True)
                 app.worker.wake()
                 return self._json({"queued": queued})
-            if path == "/api/analyse-again":  # one kind of analysis again, for every song (0.45): {"what"}
-                what = str(body.get("what") or "")
-                if what not in AGAIN:
-                    return self._error(HTTPStatus.BAD_REQUEST, "what needed: " + ", ".join(AGAIN))
-                if what == "beats":
-                    songs = sum(app.store.queue(song_id, force=True) for song_id in app.store.song_ids())
-                elif what == "vocals":
-                    songs = app.store.vocals_again()
-                    app.vocals.wake()
-                else:
-                    songs = {"loudness": app.store.measure_again, "sound": app.store.sound_again, "genres": app.store.styles_again}[what]()
-                app.store.event(f"{AGAIN[what]} again for every song: {songs} songs", analysis=True)
+            if path == "/api/analyse-again":  # one kind of analysis again (0.45), for the songs chosen (1.11)
+                try:
+                    done = _again(app, body, server)
+                except ValueError as e:
+                    return self._error(HTTPStatus.BAD_REQUEST, str(e))
+                app.vocals.wake()
                 if app.worker.paused:
                     app.worker.pause(False)  # asked for now: a paused service would leave it waiting unseen
                 app.worker.wake()
-                return self._json({"what": what, "songs": songs})
+                return self._json(done)
             if path == "/api/log/level":
                 if str(body.get("level") or "").lower() not in ("debug", "info"):
                     return self._error(HTTPStatus.BAD_REQUEST, 'level needed: "debug" or "info"')
@@ -691,8 +718,13 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
                 song_id = _id(m[1])
                 if not app.store.song(song_id):
                     return self._error(HTTPStatus.NOT_FOUND, "no such song")
-                queued = app.store.queue(song_id, force=True)
-                app.worker.wake()
+                what = body.get("what")  # one part of it alone (1.11): {"what"}
+                if what is not None and (not isinstance(what, str) or what not in AGAIN):
+                    return self._error(HTTPStatus.BAD_REQUEST, "what needed: " + ", ".join(AGAIN))
+                queued = app.store.one_again(song_id, what)
+                app.vocals.look_from_the_top()  # it's first in that list too now, whatever was asked for
+                if queued and not (what == "vocals" and app.vocals.alone):  # Only vocals finds them, the rest still waits
+                    app.worker.asked_for(song_id)
                 return self._json({"queued": queued})
             return self._error(HTTPStatus.NOT_FOUND, "not found")
         except SubsonicError as e:
@@ -781,6 +813,10 @@ class Handler(Access, Answers, Listening, Devices, BaseHTTPRequestHandler):
 
 
 class _Server(ThreadingHTTPServer):
+    # Connections waiting to be taken: five without this, and one more waited a whole second to try again (1.9.1). A page or an
+    # app opens more than that at once for its pictures.
+    request_queue_size = 128
+
     def handle_error(self, request, client_address):  # a request that broke: the traceback goes to the log
         import sys
 

@@ -1,12 +1,20 @@
 # <img src="beats/brand/siansa-beats-icon.svg" alt="" width="40" height="40" align="top"> Siansa Beats
 
-The companion service for [Siansa](https://github.com/echovaultstudio/Siansa), the music player for your own
-Navidrome, Emby or Jellyfin server. It's one Docker container beside your music server: it listens to every song in
-your library once and tells the app what it heard. Siansa makes its DJ mixes, even volume, genres, radios and your
-listening history from that.
+**The companion for [Siansa](https://github.com/echovaultstudio/Siansa), the music app for Navidrome, Emby and
+Jellyfin.** Siansa plays your music on your phone and TV. Siansa Beats is the complete package for everything smart
+around it, in one Docker container on your own server: mixes made from your listening, DJ mixes on the beat, radios and
+similar music, search by sound, genres, even volume and new music to discover. It's also your own scrobbler, with your
+whole listening history.
 
-Your music server keeps doing what it does (your library, playback). Nothing leaves your home, and nothing is ever
-changed on the server or in your files.
+It listens to every song in your library once, remembers what you play, and tells Siansa what it knows.
+
+New here? Start with the app: **[get Siansa](https://siansa.app/#get)**, then add Siansa Beats beside your music server.
+
+Your music server keeps doing what it does (your library, playback). Siansa Beats only reads it for its analysis and
+never changes your files. Your listening stays home unless you connect Last.fm or ListenBrainz; Discover asks Deezer about artists by name.
+
+> 💬 **The forum is open, and everyone is invited!** Ask a question, share an idea or show your setup at
+> [forum.siansa.app](https://forum.siansa.app).
 
 > 💬 **The forum is open, and everyone is invited!** Ask a question, share an idea or show your setup at
 > [forum.siansa.app](https://forum.siansa.app).
@@ -31,42 +39,29 @@ install, and nothing you change there is kept.
 
 <sub>The pictures are of the demo: every artist, album and song in them is made up.</sub>
 
+> ⭐ **Like Siansa Beats? A star helps others find it.** It takes one click, at the top of this page. Ideas and problems
+> are just as welcome, in the [issues](https://github.com/echovaultstudio/siansa-beats/issues). Thank you!
+
 ## What it does
 
-- **Beats and bars.** Every beat and downbeat of each song ([Beat This!](https://github.com/CPJKU/beat_this)),
-  so the app can mix one song into the next on the beat (DJ mixes), and each song's tempo.
-- **Loudness, fades and key.** How loud each song is (EBU R128) for levelling, how it starts and ends for smooth
-  crossfades, and its key for mixing.
-- **How songs sound.** Similar songs, albums and artists, song paths, blends, mood radios, "your sound", and
-  finding music by describing it in words (vibes and their sliders, sound cards). Siansa Beats hears every song
-  itself, with MusiCNN for each song's sound and a distilled CLAP for the search by words (see the
-  [credits](beats/README.md#credits)); it needs no other service.
-- **Genres from the sound.** Each song's genres from what it sounds like (400 styles, from Progressive Trance to
-  Boom Bap), for the app's genre list, genre pages and genre radios, with a short description of each genre.
-- **Voices and moods.** Whether a song is sung or instrumental, by a woman or a man, how it feels (happy, sad,
-  relaxed, party). Switch on Find vocals and it also finds where in each song the singing is, so a DJ blend never
-  lays two voices over each other.
-- **Your listening history.** Siansa sends it your listens ("Scrobble to Siansa Beats"); its Listening page is a
-  time machine of any month or year: top songs, artists and albums, hours, when you listen, records. It takes in
-  exports of Koito, Last.fm and ListenBrainz, and can send your listens on to Last.fm.
-- **Mixes from your listening.** For now, Made for you and More of you, made from what you play, the part of the day
-  and whether it's dark outside. **On this day** brings back what you played a year ago and last month. Each gets a
-  cover Siansa Beats draws from its own album covers and artist pictures. They show on Siansa's Home, on the phone and on
-  the TV.
-- **Discover.** Once a night it works out artists like the ones you play most, their new releases and the albums of
-  theirs you don't have. Deezer is asked about artists by name, and after that only by its own ids; your listening and
-  your library stay home.
-- **A key for each phone and TV.** Add a phone with one button in the app, and a TV when you set it up from the
-  phone. Each gets a key of its own, which you can take away again on the page.
-- **Other apps.** Any OpenSubsonic app can sign in to Siansa Beats instead of the music server and get the same
-  library with Siansa Beats' similar songs, song paths and mixes
-  ([how](beats/README.md#other-apps-siansa-beats-as-an-opensubsonic-server)).
-- **Yours alone.** What goes wrong stays with you too, unless you switch on Help improve Siansa Beats: it then tells its
-  makers about errors, slow answers and bad blends, without your music or names
-  ([what is sent](beats/README.md#help-improve-siansa-beats)).
-- **Housekeeping.** Songs removed from the server are forgotten; new ones are analysed as they arrive.
+- **DJ mixes on the beat.** It finds every beat and bar of a song, so the app can mix one into the next.
+- **Even volume and smooth crossfades**, from each song's loudness, its key, and how it starts and ends.
+- **Music by how it sounds.** Similar songs, albums and artists, song radios, song paths, moods, and searching in your own
+  words.
+- **Genres** for the app's genre list and radios, from your files' tags and from the sound itself.
+- **Your own scrobbler.** Turn on **Scrobble to Siansa Beats** in the app, and it keeps every play. [Other apps](docs/scrobbling.md)
+  can send theirs too. It takes in exports of Koito, Last.fm and ListenBrainz, and can
+  [send your listens on](docs/page.md#listening) to Last.fm and ListenBrainz.
+- **Your listening history.** Your month, your profile, and a Time Machine of any month or year.
+- **Your Sound.** The kinds of music you play most, a map of your songs, and where your listening is heading.
+- **Mixes** made from what you play, for this part of the day and for your taste, each with a cover of its own. **On this
+  day** brings back what you played a year ago.
+- **Discover.** Artists like the ones you play, their new releases, and the albums you don't have yet. Deezer is asked
+  about artists by name; your listening and your library stay home.
+- **Backups** of your Siansa apps, [locked with your own password](docs/backups.md).
+- **Other apps.** Any OpenSubsonic app can [sign in to Siansa Beats](docs/other-apps.md) and get its mixes and similar songs.
 
-It reads Navidrome, Emby and Jellyfin, several servers and several users of one, without changing anything on them
+It reads Navidrome, Emby and Jellyfin, several servers and several users of one, and its analysis changes nothing on them
 or in your music files. It runs on a CPU or an NVIDIA GPU, and everything is set up on its own web page (port 8090).
 
 ## Quick start
@@ -82,12 +77,12 @@ docker compose up -d
 Then open `http://<the server>:8090`. The page's **Get started** card walks through the rest: add your music server,
 choose the libraries to analyse, and connect the Siansa app (Settings › Services › Siansa Beats).
 
-- **What you need:** Docker, about 3 GB of disk, 2–3 GB of memory while it works. An NVIDIA GPU makes it many times
+- **What you need:** Docker, about 3 GB of disk and about 4 GB of memory while it works. An NVIDIA GPU makes it many times
   faster; it isn't needed.
 - **Images:** `ghcr.io/echovaultstudio/siansa-beats` (`:latest` for the CPU, `:cuda` for an NVIDIA GPU; `:dev` and
   `:dev-cuda` to try what's coming).
 - **Everything else** (a GPU, TrueNAS, several servers and users, every page, the settings, the API, a forgotten
-  password): [`beats/README.md`](beats/README.md).
+  password): [the guides](https://siansa.app/docs/beats).
 
 ## How it works, in short
 
@@ -95,19 +90,19 @@ choose the libraries to analyse, and connect the Siansa app (Settings › Servic
 |---|---|
 | Beats, bars and tempo | [Beat This!](https://github.com/CPJKU/beat_this) |
 | Loudness and fades | The broadcast standard (ITU-R BS.1770 / EBU R128); no AI model |
-| Key | Krumhansl–Kessler key profiles; no AI model |
+| Key | Albrecht–Shanahan key profiles on the notes' peaks; no AI model |
 | Genres | Discogs-EffNet or MAEST (your choice, under Settings) |
 | How songs sound, moods, search by words | MusiCNN and CLAP |
 
-Everything is kept in one SQLite file in the container's volume (`/data/beats.db`): copy it and you have a backup.
-Nothing is ever written to your music server or your files.
+Siansa Beats runs all of these itself. Whose work they are: [credits](beats/README.md#credits).
 
-## Good to know
+Everything is kept in one SQLite file in the container's volume (`/data/beats.db`). A copy of it is made every day
+([how to put one back](docs/backups.md#copies-of-the-database)).
+Siansa Beats never changes your files, and nothing on your music server by itself. What you change in an app connected
+through it, such as a playlist, goes on to your music server.
 
-- **Siansa never needs it.** The app plays from a music server alone; Siansa Beats adds DJ mixes, similar music,
-  genres from the sound, mixes and the listening history.
-- **In the app:** [Siansa's page about Siansa Beats](https://github.com/echovaultstudio/Siansa/blob/main/docs/siansa-beats.md).
-- **On the web:** [siansa.app/beats](https://siansa.app/beats).
+Nothing about you is sent to us, unless you switch on **Help improve Siansa Beats**. It then sends errors and slow answers,
+without your music or names ([what is sent](docs/settings.md#help-improve-siansa-beats)).
 
 ## License
 

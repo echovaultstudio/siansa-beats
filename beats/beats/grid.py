@@ -9,6 +9,7 @@ tells a misread tempo from a different one.
 Pure Python, so it's tested without numpy or the model.
 """
 
+import bisect
 import math
 import statistics
 
@@ -16,9 +17,10 @@ from . import ends, features, phrase
 
 # What a version changed (0.77): results worked out by the version before that this holds for come out the same, so
 # they're only marked as the new version, not worked out again. 12 only gave songs without a grid their ends' own grids;
-# 13 can drop any song's bars, so every song is worked out again from its saved beats (nothing is analysed again).
-UNCHANGED_FOR = {12: "grid_bpm IS NOT NULL"}
-ANALYSIS_VERSION = 13  # what's worked out from the beats: older results are worked out again from their saved beats (12, 0.75: each end's own grid for a song without one; 13, 0.79: bars that aren't known aren't sent)
+# 13 can drop any song's bars, so every song is worked out again from its saved beats (nothing is analysed again); 14
+# only counts bars of 2 beats in fours.
+UNCHANGED_FOR = {12: "grid_bpm IS NOT NULL", 14: "beats_per_bar IS NOT 2"}
+ANALYSIS_VERSION = 14  # what's worked out from the beats: older results are worked out again from their saved beats (12, 0.75: each end's own grid for a song without one; 13, 0.79: bars that aren't known aren't sent; 14, 1.10: no bars of 2 beats)
 END_SECONDS = 30.0  # each end, as the plugin's beats.SECONDS
 MIN_BEATS = 8  # fewer, and there's no tempo worth reporting
 GRID_MS = 30.0  # a beat this close to the straight grid sits on it
@@ -631,6 +633,100 @@ def end_grids(beats, downbeats, duration, end_seconds=END_SECONDS):
     return out
 
 
+def song_grid(beats, downbeats, bpm, per_bar, levels=None):
+    """The grid the app blends the song on, its bars checked against the sound (:func:`with_sound`), or None: one even
+    grid, or, when the DJ rode the pitch (a track off a mixed CD), one that follows it: also when the even grid holds but
+    the following one fits clearly better (India in Me: 79 % of the beats on the even grid, all of them on the following
+    one)."""
+    even = steady_grid(beats, downbeats, bpm, per_bar)
+    follows = following_grid(beats, downbeats, bpm, per_bar)
+    found = follows if follows and (not even or follows["on_grid"] >= even["on_grid"] + FOLLOW_BETTER) else even
+    return with_sound(found, levels)
+
+
+BEATS_AROUND = 8  # beats on each side of a gap that say how long one is, when the gap has too few of its own
+SAME_BEAT = 0.05  # seconds a downbeat may be off its own beat and still be it
+SLOWEST_BEAT = 2.05  # seconds: beats heard further apart than this (30 BPM, the slowest heard) are strays, not a tempo
+
+
+def _usual(lengths):
+    """How long a beat usually is among ``lengths``: the mean of those near the median. Each is heard to 0.02 s only, which
+    over a long stretch would come to a bar."""
+    middle = statistics.median_low(lengths)  # one of them, so there's always one near it
+    return statistics.fmean(length for length in lengths if abs(length - middle) <= middle / 4)
+
+
+def _paced(beats):
+    """``(when, how long, how long usually around there)`` from each beat to the next, without the strays. Around there:
+    before it or after it, whichever it fits better, as the tempo may change right at it. A side with a step or two says
+    nothing: a stray beat at the very start or end would be its own tempo."""
+    steps = [(a, b - a) for a, b in zip(beats, beats[1:]) if 0 < b - a <= SLOWEST_BEAT]
+    lengths = [length for _, length in steps]
+    paced = []
+    for i, (at, length) in enumerate(steps):
+        sides = [side for side in (lengths[max(0, i - BEATS_AROUND):i + 1], lengths[i:i + BEATS_AROUND + 1]) if len(side) > 2]
+        paced.append((at, length, min(map(_usual, sides or [lengths]), key=lambda pace: abs(math.log(length / pace)))))
+    return paced
+
+
+def _beats_between(steps, start, end):
+    """``[(when, how many beats since start)]`` from ``start`` to ``end``, as fractions too: each beat by the tempo around
+    it, so one missed or heard twice changes nothing and the tempo may change on the way. Where hardly any were heard, by
+    those around."""
+    first = bisect.bisect_left(steps, (start - SAME_BEAT,))
+    last = max(first, bisect.bisect_left(steps, (end - SAME_BEAT,)))
+    here = steps[first:last]
+    if len(here) < 3:
+        usual = _usual([length for _, length, _ in steps[max(0, first - BEATS_AROUND):last + BEATS_AROUND]])
+        return [(start, 0.0), (end, (end - start) / usual)]
+    at, count, before = start, 0.0, here[0][2]
+    along = [(at, count)]
+    for when, length, pace in here:
+        # A silence up to the beat, then the beat. Where the tempo changes, the slower one says how long the silence is:
+        # a slow beat or two that weren't heard are likelier than as many quick ones in a row.
+        for to, each in ((when, max(before, pace)), (when + length, pace)):
+            if at < min(to, end):
+                count += (min(to, end) - at) / each
+                at = min(to, end)
+                along.append((at, count))
+        before = pace
+    return [*along, (end, count + (end - at) / before)]
+
+
+def _when(along, count):
+    """When beat ``count`` of ``along`` (:func:`_beats_between`) is."""
+    for (a, before), (b, after) in zip(along, along[1:]):
+        if count <= after and after > before:
+            return a + (b - a) * (count - before) / (after - before)
+    return along[-1][0]
+
+
+def bars_throughout(beats, downbeats, duration, per_bar=4):
+    """The bar lines of a whole song from the model's own ``beats`` and ``downbeats``, for one with no grid of its own: a
+    stretch where it heard no downbeat (a singer alone, a break) is split into as many bars as its beats make (the song's
+    tempo may change), as are the song's start and end, so no singing falls outside every bar. Empty with too few
+    downbeats or beats to say how long a bar is. Heard as bars of 2 beats (``per_bar`` 2), they're put together in fours, as
+    in :func:`analyse`; a part heard in bars of 4 already keeps them."""
+    steps = _paced(sorted(beats))
+    downs = sorted(d for d in downbeats if 0.0 <= d <= duration)
+    if len(downs) < 3 or not steps:
+        return []
+    # A line this much of a bar after the last is passed over: a stray beat, or the middle of a bar of 4 heard as two.
+    counted, least = (4, 0.7) if per_bar == 2 else (per_bar or 4, 0.4)
+    out = [0.0]
+    for at in [*downs, duration]:
+        gap = at - out[-1]
+        along = _beats_between(steps, out[-1], at) if gap > 0 else [(at, 0.0)]
+        beats_in = along[-1][1]
+        bars = beats_in / counted
+        # The first downbeat may come just after the start; the song's end always closes a bar.
+        if gap <= 0 or (bars < least and at != duration):
+            continue
+        parts = max(1, round(bars))
+        out += [_when(along, beats_in * k / parts) for k in range(1, parts)] + [at]
+    return out
+
+
 def analyse(beats, downbeats, duration, levels=None):
     """Everything Siansa's comparison shows for one song, from Beat This!'s beats and downbeats (seconds), the
     song's length (seconds) and its sound's ``levels`` (:func:`beats.features.measure`, for bars and phrases).
@@ -649,13 +745,11 @@ def analyse(beats, downbeats, duration, levels=None):
     intro_bpm, intro_share, _ = end_tempo(beats, 0.0, intro_end)
     outro_bpm, outro_share, _ = end_tempo(beats, outro_start, duration + 1.0)
     per_bar, bar_share = bars(beats, downbeats)
-    # One even grid, or, when the DJ rode the pitch (a track off a mixed CD), one that follows it: also when the even
-    # grid holds but the following one fits clearly better (India in Me: 79 % of the beats on the even grid, all of
-    # them on the following one).
-    even = steady_grid(beats, downbeats, bpm, per_bar or 4)
-    follows = following_grid(beats, downbeats, bpm, per_bar or 4)
-    found = follows if follows and (not even or follows["on_grid"] >= even["on_grid"] + FOLLOW_BETTER) else even
-    steady = with_sound(found, levels) or {}
+    # A bar of 2 beats is counted as half of one of 4 (1.10). The model often hears a downbeat in the middle of a bar of
+    # dance music too, and about one song in 20 got bars half as long as they are, so every phrase of "8 bars" was 4. The
+    # vote and the sound's changes say which half comes first; music really in two is counted in fours as well.
+    counted = 4 if per_bar == 2 else per_bar or 4
+    steady = song_grid(beats, downbeats, bpm, counted, levels) or {}
     if steady:  # the even grid's bars, not the model's downbeats, which wander in breakdowns
         per_bar = steady["per_bar"]
     return {

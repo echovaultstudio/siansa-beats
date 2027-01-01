@@ -13,7 +13,7 @@ then gets Siansa Beats' answers, signed in to Navidrome as it is now.
 A song or an artist Siansa Beats hasn't heard yet is answered by Navidrome's next agent, as before.
 
 This is one of two ways for other apps to use Siansa Beats. The other needs no plugin: the app signs in to Siansa
-Beats itself ([Other apps](../beats/README.md#other-apps-siansa-beats-as-an-opensubsonic-server)), which also gives it
+Beats itself ([Other apps](../docs/other-apps.md)), which also gives it
 your mixes as playlists. Use this one when you'd rather keep your apps signed in to Navidrome.
 
 ## Install
@@ -37,9 +37,9 @@ You need Navidrome 0.64 or later and a running Siansa Beats that has analysed yo
    file, and `ND_AGENTS` must say the same name (a file called `siansabeats-1.0.0.ndp` is the agent
    `siansabeats-1.0.0`). Restart Navidrome; its log then says `Loaded plugin … plugin=siansabeats`.
 3. **In Navidrome, open Plugins** (in the menu at the top right) and then **Siansa Beats**. Enter:
-   - **Siansa Beats' address**, as its page shows under Setup (`http://<the server>:8090`). Navidrome must be able
+   - **Siansa Beats' address**, as its page shows under Settings › Connect apps (`http://<the server>:8090`). Navidrome must be able
      to reach it.
-   - **Key**: the app's key from Siansa Beats (Setup › Access), or its page's password. Empty when it has none.
+   - **Key**: the app's key from Siansa Beats (Settings › Access), or its page's password. Empty when it has none.
    - **Music server's name in Siansa Beats**: only when Siansa Beats reads several music servers.
 
    Switch the plugin on.

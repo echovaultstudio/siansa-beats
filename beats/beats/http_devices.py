@@ -6,7 +6,6 @@ Moved out of beats/server.py (1.2.2): nothing here changed in the move.
 import re
 import urllib.error
 import urllib.parse
-import urllib.request
 from http import HTTPStatus
 
 from . import log
@@ -15,9 +14,9 @@ from .servers import KINDS
 from .subsonic import ServerError
 
 _log = log.get("server")
-def _id(text):
-    import urllib.parse
 
+
+def _id(text):
     return urllib.parse.unquote(text)
 
 
@@ -99,7 +98,7 @@ class Devices:
         """The device taking its key (0.96): encrypted to its public key, so no good to anyone else."""
         if not self._from_home():
             return self._error(HTTPStatus.FORBIDDEN, "Only from your home network")
-        query = urllib.parse.parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+        query = self._query()
         code = claim_code((query.get("code") or [""])[0])
         if not code:
             return self._error(HTTPStatus.BAD_REQUEST, "code needed")

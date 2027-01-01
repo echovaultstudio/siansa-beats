@@ -494,6 +494,10 @@ class AnswersTest(Service):
         own = "/api/v1/sound"
         self.assertEqual(self.call(f"{own}/similar?item_id=t140&n=5"), like)
         self.assertEqual(self.call(f"{own}/songs?ids=t122,t140,bad&include_embeddings=false")["tracks"], feats)
+        # One measured here with no clear key has none, whatever was taken over; one not measured has what was.
+        self.app.store.save_measure("t122", {"ref_lufs": -9.0}, 3)
+        self.app.store.db.execute("DELETE FROM measures WHERE song_id = 't140'")
+        self.assertEqual([(t["key"], t["scale"]) for t in self.call(f"{own}/songs?ids=t122,t140")["tracks"]], [(None, None), ("A", "minor")])
         self.assertEqual(self.call(f"{own}/path?start_song_id=t140&end_song_id=t96w&max_steps=3&path_fix_size=true")["path"], path)
         self.assertEqual(self.call(f"{own}/blend", "POST", {"items": [{"id": "t140", "op": "ADD", "type": "song"}], "n": 5}), blend)
         self.assertEqual(self.call(f"{own}/moods"), self.call(f"{am}/api/mood_centroids"))
@@ -567,8 +571,8 @@ class AnswersTest(Service):
         loaded = threading.Event()
         self.words.loaded, self.words.ready = False, loaded.set
         with mock.patch.object(A.Ai, "ready", True), mock.patch.object(
-                self.app.ai, "plan", side_effect=lambda brief: {"title": "t", "query": "q", "loaded": loaded.wait(5)}):
-            self.assertTrue(self.call("/api/v1/plan", "POST", {"brief": "Time slot: Morning"})["loaded"])
+                self.app.ai, "plan", side_effect=lambda brief: {"title": "t", "query": "loaded" if loaded.wait(5) else "not yet"}):
+            self.assertEqual("loaded", self.call("/api/v1/plan", "POST", {"brief": "Time slot: Morning"})["query"])
         self.words.loaded = True
         self.assertIsNone(self.app.ready_search())  # there already
         self.words.loaded, self.words.ready = False, mock.Mock(side_effect=OSError("no memory"))
@@ -900,6 +904,21 @@ class WordsTest(unittest.TestCase):
         finally:
             for path in made:
                 os.remove(path)
+
+
+class PiecesTest(unittest.TestCase):
+    """1.10: the pieces CLAP hears cover the whole song, each part of it once."""
+
+    def test_a_song_is_heard_once_to_its_end(self):
+        from beats import hear
+
+        song = np.linspace(-1.0, 1.0, 480_000 * 3 + 1000, dtype=np.float32)
+        cut = hear.pieces(song)
+        self.assertEqual([len(p) for p in cut], [480_000] * 4)
+        for piece, start in zip(cut, (0, 480_000, 960_000, len(song) - 480_000)):
+            self.assertAlmostEqual(float(piece[0]), float(song[start]), delta=1e-4)
+        self.assertEqual(len(hear.pieces(song[:960_000])), 2)
+        self.assertEqual([len(p) for p in hear.pieces(song[:1000])], [480_000])
 
 
 if __name__ == "__main__":

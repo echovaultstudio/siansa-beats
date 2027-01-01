@@ -237,8 +237,9 @@ def get(handler, path, query, server=None):
     if path.startswith(AUDIOMUSE + "/"):  # as apps from before 0.44 ask
         return sound_get(handler, path[len(AUDIOMUSE):], arg, server)
     if path in ("/api/v1/similar/albums", "/api/v1/similar/artists"):
-        asked = {k: arg(k) for k in SIMILAR_ASKED if arg(k)}
-        if not asked.get("track_id") and not (path.endswith("artists") and asked.get("artist")):
+        by_name = path.endswith("artists")  # an album is asked by a song of it only
+        asked = {k: arg(k) for k in SIMILAR_ASKED if (by_name or k != "artist") and arg(k)}
+        if not asked.get("track_id") and not asked.get("artist"):
             return handler._error(HTTPStatus.BAD_REQUEST, "track_id needed (or artist, for artists)") or True
         kind = path.rsplit("/", 1)[1]
         own = similar_here(app, kind, asked, server)
@@ -610,12 +611,13 @@ def features(app, ids, server):
         r = rows.get(here.get(asked))
         if r is None:
             continue
-        own = measured.get(r["song_id"]) or {}
+        own = measured.get(r["song_id"])
+        keyed = r if own is None else own  # one measured here with no clear key has none, whatever was taken over
         tempo = tempos.get(r["song_id"])
         tracks.append({"id": asked, "title": r["title"], "artist": r["artist"], "album_artist": r["album_artist"],
                        "album": r["album"], "year": r["year"], "tempo": round(tempo, 2) if tempo else None,
                        "tempo_source": "beat_this" if tempo else None,
-                       "key": own.get("key") or r["key"], "scale": (own.get("scale") if own.get("key") else r["scale"]),
+                       "key": keyed["key"], "scale": keyed["scale"],
                        "mood_vector": r["moods"],
                        # The energy is AudioMuse-AI's measure, a song's loudness on 0..1. energy_source says where it
                        # is from: "beats" (heard here), "converted" (taken over on AudioMuse-AI's old scale and put
