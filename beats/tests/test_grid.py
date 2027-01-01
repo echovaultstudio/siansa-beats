@@ -421,6 +421,15 @@ class BarsThroughout(unittest.TestCase):
             heard = beats[:missed] + beats[missed + 1:]
             self.assertEqual(len(grid.bars_throughout(heard, downs[:3] + downs[55:], end)), len(downs) + 1, missed)
 
+    def test_a_beat_missed_where_the_tempo_changes_adds_or_takes_no_bar(self):
+        for parts in (((140, 20), (40, 40)), ((40, 20), (140, 40)), ((70, 20), (160, 40)), ((160, 20), (70, 40))):
+            beats, downs, end = self.song(*parts)
+            for missed in range(77, 84):
+                heard = beats[:missed] + beats[missed + 1:]
+                for step in (None, 0.02):  # as they are, and as the model gives them
+                    given = [[round(t / step) * step if step else t for t in some] for some in (heard, downs[:3] + downs[55:])]
+                    self.assertEqual(len(grid.bars_throughout(*given, end)), len(downs) + 1, (parts, missed, step))
+
     def test_a_beat_too_many_at_a_change_of_tempo_splits_no_bar(self):
         beats, downs, end = self.song((40, 30), (140, 30), (50, 30))
         beats, downs = [[round(t / 0.02) * 0.02 for t in heard] for heard in (beats, downs)]

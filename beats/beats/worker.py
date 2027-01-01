@@ -732,7 +732,9 @@ class Worker:
                     if (self._stop.is_set() or self.paused or self.held or self.queue_waits()
                             or (asks is not None and self.store.asks != asks)):
                         break
-                    group = [fetched.pop(0).result() for _ in range(min(at_once(), len(fetched)))]
+                    many = min(at_once(), len(fetched))
+                    group = [f.result() for f in fetched[:many]]  # one that broke leaves the others to be let go below
+                    del fetched[:many]
                     try:
                         ahead()
                     finally:

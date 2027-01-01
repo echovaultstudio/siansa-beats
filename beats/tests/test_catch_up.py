@@ -166,6 +166,25 @@ class OneDownloadASong(unittest.TestCase):
         self.assertEqual(w._style_round(["a", "b", "c"], w.store.asks), 1)
         self.assertEqual(heard, ["a"])
 
+    def test_a_fetch_that_breaks_leaves_no_file_of_the_others(self):
+        store = self.a_store()
+        w = self.worker(store)
+        w.paused, w.held, w.queue_waits = False, False, lambda: False
+        w._stop = threading.Event()
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+
+        def fetch(song_id):
+            if song_id == "b":
+                raise OSError("no room for its file")
+            path = os.path.join(folder, song_id)
+            open(path, "w").close()
+            return {"song": {"id": song_id}, "path": path, "samples": None, "rate": 1}
+        w.style, w._fetch_for_style = unittest.mock.Mock(songs_at_once=2), fetch
+        with self.assertRaisesRegex(OSError, "no room"):
+            w._style_round(["a", "b", "c"])
+        self.assertEqual(os.listdir(folder), [])
+
     def a_store(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
