@@ -139,8 +139,8 @@ class Client:
         answer = self.call(keys, "/validate-token")
         if answer.get("valid") is False:
             raise ListenBrainzError(f"{place(keys['address'])} didn't take the token", 401)
-        if answer.get("valid") is not True and not answer.get("user_name"):
-            raise ListenBrainzError(f"{place(keys['address'])} doesn't say whose token it is: is the address right?")
+        if answer.get("valid") is not True:
+            raise ListenBrainzError(f"{place(keys['address'])} doesn't say if the token is right: is the address right?")
         return str(answer.get("user_name") or "").strip()
 
     def listens(self, keys, before):
@@ -344,11 +344,11 @@ class OnToListenBrainz:
 
     def playing(self, user, playing):
         """Says on what's playing, in the background."""
-        keys = self._keys(user)
-        if not keys or not keys["token"]:
-            return
         now, song = self.listens.now(), (key(playing["artist"]), key(playing["title"]))
-        with self._edit:
+        with self._edit:  # the account too: another one has been told nothing yet
+            keys = self._keys(user)
+            if not keys or not keys["token"]:
+                return
             before = self._said.get(user)
             if before and before[0] == song and 0 <= now - before[1] < SAME_PLAYING:
                 return

@@ -380,6 +380,24 @@ class Finder(unittest.TestCase):
         self.finder.working = None
         self.assertIsNone(self.finder.status()["working"])
 
+    def test_bars_counted_anew_while_its_voice_is_pulled_out_are_waited_for(self):
+        """1.12.4: an update puts bars of two beats right in the background. A song being done just then was kept with the
+        old bars, as if it was finished."""
+        apart = {"old": [i * 1.0 for i in range(31)], "new": [i * 2.0 for i in range(16)]}
+        bars = ["old"]
+        self.finder.grid = lambda song_id: (apart[bars[0]], 0.0, 30.0, 30.0)
+        heard = self.separator.vocals
+
+        def meanwhile(stereo):
+            bars[0] = "new"
+            return heard(stereo)
+        self.separator.vocals = meanwhile
+        self.assertEqual(self.finder.one("sung"), "again")
+        self.assertIn("sung", self.store.without_vocals(V.VERSION, need_voice=True))
+        self.assertIsNone(self.finder.working)
+        self.assertEqual(self.finder.one("sung"), "separated")
+        self.assertEqual(V.fields(self.store.vocals(["sung"])["sung"])["intro_vocal_free_bars"], 5)
+
     def test_a_song_without_its_beats_waits(self):
         self.finder.grid = lambda song_id: None
         self.assertEqual(self.finder.one("sung"), "waiting")

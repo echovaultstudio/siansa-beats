@@ -256,12 +256,16 @@ class Address(Service):
         token = self.token("old")
         self.app.set_password("the-pages-password")
         key = self.app.devices.add("Phone", "app")[1]
+        onward = self.app.listens.onward
+        onward._save({"old": {"name": "elsewhere", "since": 1}})
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.call("/api/listens/rename", "POST", {"from": "old", "to": "max"}, password="", headers={"Authorization": "Bearer " + key})
         self.assertEqual(caught.exception.code, 403)
         self.assertEqual(self.lb("validate-token", token)[1]["user_name"], "old")
+        self.assertEqual(list(onward.relays()), ["old"])
         self.call("/api/listens/rename", "POST", {"from": "old", "to": "max"}, password="the-pages-password")
         self.assertEqual(self.lb("validate-token", token)[1]["user_name"], "max")
+        self.assertEqual(list(onward.relays()), ["max"])
 
     def test_the_tokens_are_the_pages_to_hand_out(self):
         self.app.set_password("the-pages-password")

@@ -86,6 +86,8 @@ class Access:
             return True
         if self.headers.get("Sec-Fetch-Site"):  # the browser's own word, whatever name a proxy passes on
             return self.headers["Sec-Fetch-Site"] == "same-origin"
+        if origin.startswith("http:") and self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https":
+            return False  # the proxy got this over https: a page of the same name over http is another page
         places, usual = [], 443 if origin.startswith("https:") else 80  # a browser leaves the usual port out
         for address in (origin, *("//" + self.headers.get(h, "").split(",")[0].strip() for h in ("Host", "X-Forwarded-Host"))):
             try:

@@ -267,6 +267,26 @@ class On(unittest.TestCase):
         self.assertTrue(until(lambda: not self.onward._saying))
         self.assertEqual(len(self.fake.playing), 2)
 
+    def test_an_account_connected_just_as_a_song_starts_is_told_the_next_time(self):
+        self.connect()
+        read, others = self.onward._keys, []
+
+        def meanwhile(user):
+            keys = read(user)
+            if not others:
+                others.append(threading.Thread(target=self.connect))
+                others[0].start()
+                others[0].join(1)
+            return keys
+        with mock.patch.object(self.onward, "_keys", side_effect=meanwhile):
+            self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+            others[0].join(5)
+            self.assertTrue(until(lambda: not self.onward._saying))
+        self.fake.playing.clear()
+        self.onward.playing("max", {"artist": "Moby", "title": "Honey"})
+        self.assertTrue(until(lambda: not self.onward._saying))
+        self.assertEqual(len(self.fake.playing), 1)
+
     def test_a_new_listen_with_a_removed_ones_id_still_waits(self):
         self.connect()
         self.add(10)
@@ -486,8 +506,9 @@ class On(unittest.TestCase):
     def test_an_address_that_isnt_one_keeps_what_was_connected(self):
         self.connect()
         self.add(10)
-        with mock.patch.object(self.onward.client, "call", return_value={"message": "hello"}), self.assertRaises(O.ListenBrainzError):
-            self.onward.connect("max", TOKEN, "https://elsewhere.example")
+        for answer in ({"message": "hello"}, {"user_name": "someone"}):
+            with mock.patch.object(self.onward.client, "call", return_value=answer), self.assertRaises(O.ListenBrainzError):
+                self.onward.connect("max", TOKEN, "https://elsewhere.example")
         self.assertEqual(self.onward.status("max")["waiting"], 1)
 
     def test_what_went_before_the_rest_failed_counts(self):
@@ -559,6 +580,7 @@ class OnThePage(Service):
         for headers in ({"Origin": "https://elsewhere.example"}, {"Origin": "null"}, {"Origin": "http://[bad"},
                         {"Origin": "http://127.0.0.1:1"}, {"Origin": "http://127.0.0.1"}, {"Origin": "http://127.0.0.1:port"},
                         {"Origin": "https://beats.example:8443", "X-Forwarded-Host": "beats.example"},
+                        {"Origin": "http://beats.example", "X-Forwarded-Host": "beats.example", "X-Forwarded-Proto": "https"},
                         {"Origin": f"http://{host}", "Sec-Fetch-Site": "cross-site"}):
             with self.assertRaises(urllib.error.HTTPError, msg=headers) as e:
                 self.call(where, "POST", off, headers=headers)
@@ -566,6 +588,7 @@ class OnThePage(Service):
         for headers in ({}, {"Origin": f"http://{host}"}, {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example"},
                         {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example:443"},
                         {"Origin": "https://beats.example:8443", "X-Forwarded-Host": "beats.example:8443"},
+                        {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example", "X-Forwarded-Proto": "https"},
                         {"Origin": "https://beats.example", "Sec-Fetch-Site": "same-origin"}):
             self.assertFalse(self.call(where, "POST", off, headers=headers)["connected"], headers)
 

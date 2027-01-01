@@ -10,8 +10,8 @@ It listens to every song in your library once, remembers what you play, and tell
 
 New here? Start with the app: **[get Siansa](https://siansa.app/#get)**, then add Siansa Beats beside your music server.
 
-Your music server keeps doing what it does (your library, playback). Siansa Beats only reads it and never changes
-your files. Your listening stays home unless you connect Last.fm or ListenBrainz; Discover asks Deezer about artists by name.
+Your music server keeps doing what it does (your library, playback). Siansa Beats only reads it for its analysis and
+never changes your files. Your listening stays home unless you connect Last.fm or ListenBrainz; Discover asks Deezer about artists by name.
 
 > 💬 **The forum is open, and everyone is invited!** Ask a question, share an idea or show your setup at
 > [forum.siansa.app](https://forum.siansa.app).
@@ -95,7 +95,8 @@ Siansa Beats runs all of these itself. Whose work they are: [credits](beats/READ
 
 Everything is kept in one SQLite file in the container's volume (`/data/beats.db`). A copy of it is made every day
 ([how to put one back](docs/backups.md#copies-of-the-database)).
-Nothing is ever written to your music server or your files.
+Siansa Beats never changes your files, and nothing on your music server by itself. What you change in an app connected
+through it, such as a playlist, goes on to your music server.
 
 Nothing about you is sent to us, unless you switch on **Help improve Siansa Beats**. It then sends errors and slow answers,
 without your music or names ([what is sent](docs/settings.md#help-improve-siansa-beats)).
