@@ -415,6 +415,7 @@ class BarsThroughout(unittest.TestCase):
 
     def test_a_beat_too_many_at_a_change_of_tempo_splits_no_bar(self):
         beats, downs, end = self.song((40, 30), (140, 30), (50, 30))
+        beats, downs = [[round(t / 0.02) * 0.02 for t in heard] for heard in (beats, downs)]
         for extra in (177.16, 180.2, 231.0, 231.9):
             self.close(grid.bars_throughout([*beats, extra], downs, end), [*downs, end])
 
