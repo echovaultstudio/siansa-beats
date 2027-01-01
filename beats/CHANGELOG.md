@@ -39,7 +39,7 @@ at again by themselves.
 **Songs that failed for a passing reason are tried again.** When the graphics card's memory or the disk was full, or the
 music server broke off, a song stayed failed. It's now tried again by itself, up to three times, an hour apart, and so
 are songs that failed that way before. A file that can't be read stays failed. The debug report says why songs failed.
-Temporary files left by a stopped run are all cleared when an analysis starts.
+Every temporary file a stopped run left more than an hour before is cleared when an analysis starts.
 
 **Choose what is analysed again.** **Settings › Maintenance › Start over** can now do every song, one library, or only
 the songs that failed. On a song's page, choose beside **Analyse again** which part to do. That song goes before the
