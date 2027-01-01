@@ -4,10 +4,12 @@ import hashlib
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from beats import tidy  # noqa: E402
@@ -125,6 +127,45 @@ class CollectedDataTest(Folder):
         self.assertEqual(self.read("beats.db"), "the database")
 
 
+class WhoseFolderTest(Folder):
+    def test_a_tmp_that_is_a_link_to_another_place_is_not_cleared(self):
+        elsewhere = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, elsewhere, True)
+        theirs = os.path.join(elsewhere, "song-abcd1234")
+        with open(theirs, "w", encoding="utf-8") as f:
+            f.write("not ours")
+        os.symlink(elsewhere, os.path.join(self.data, "tmp"))
+        self.put("ahead-rhk_4pvv")
+        with self.assertLogs("beats.tidy", "WARNING"):
+            self.assertEqual(tidy.at_start(self.data), (1, 1))  # the data folder's own still goes
+        self.assertTrue(os.path.exists(theirs))
+
+    def test_nothing_goes_while_another_siansa_beats_uses_the_folder_and_all_once_it_is_killed(self):
+        song = self.put("tmp", "song-abcd1234")
+        code = ("import sys, time; sys.path.insert(0, sys.argv[1]); from beats import tidy; "
+                "tidy._clear = lambda *a: (0, 0); tidy.at_start(sys.argv[2]); print('up', flush=True); time.sleep(60)")
+        other = subprocess.Popen([sys.executable, "-P", "-c", code, os.path.join(os.path.dirname(__file__), ".."), self.data],
+                                 stdout=subprocess.PIPE)
+        self.addCleanup(other.stdout.close)
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        self.assertEqual(other.stdout.readline().strip(), b"up")
+        with self.assertLogs("beats.tidy", "WARNING"):
+            self.assertEqual(tidy.at_start(self.data), (0, 0))
+        self.assertTrue(os.path.exists(song))
+        other.kill()
+        other.wait()
+        self.assertEqual(tidy.at_start(self.data), (1, 1))
+
+    def test_a_disk_that_knows_no_locks_is_left_alone(self):
+        song = self.put("tmp", "song-abcd1234")
+        with mock.patch.object(tidy.fcntl, "flock", side_effect=OSError("not supported")), \
+                self.assertLogs("beats.tidy", "WARNING"):
+            self.assertEqual(tidy.at_start(self.data), (0, 0))
+        self.assertTrue(os.path.exists(song))
+        self.assertEqual(self.read("README.txt"), tidy.ABOUT)
+
+
 class ReadmeTest(Folder):
     def test_it_is_written_and_brought_up_to_date_but_never_over_someones_own(self):
         tidy.at_start(self.data)
@@ -136,9 +177,21 @@ class ReadmeTest(Folder):
         tidy.at_start(self.data)
         self.assertEqual(self.read("README.txt"), "my notes")
 
-    def test_a_folder_that_cannot_be_changed_does_not_stop_the_start(self):
-        os.makedirs(os.path.join(self.data, "README.txt"))  # can't be read or written as a file
-        with self.assertLogs("beats.tidy", "WARNING"):
+    def test_a_link_in_its_place_is_never_written_through(self):
+        for there in (None, tidy.ABOUT.split("\n", 1)[0] + "\nanother file that begins the same"):
+            target = os.path.join(self.data, "elsewhere.txt")
+            if there is not None:
+                self.put("elsewhere.txt", text=there)
+            link = os.path.join(self.data, "README.txt")
+            os.symlink(target, link)
+            tidy.at_start(self.data)
+            self.assertTrue(os.path.islink(link))
+            self.assertEqual(self.read("elsewhere.txt") if os.path.exists(target) else None, there)
+            os.remove(link)
+
+    def test_a_file_that_cannot_be_written_does_not_stop_the_start(self):
+        with mock.patch.object(tidy, "_no_link", side_effect=PermissionError("read-only")), \
+                self.assertLogs("beats.tidy", "WARNING"):
             self.assertEqual(tidy.at_start(self.data), (0, 0))
 
 

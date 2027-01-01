@@ -11,6 +11,8 @@ its copies, the key, the apps' backups, the pictures and anything unknown stay a
 
 It also writes ``README.txt``, which says what everything in the folder is, for whoever opens it on the server.
 """
+import contextlib
+import fcntl
 import logging
 import os
 import re
@@ -67,46 +69,95 @@ def temporary(data_dir, prefix):
 
 
 def at_start(data_dir):
-    """Before any job or upload of this run: clears what a stopped run left, and writes the folder's README. ``(files removed, their bytes)``. Nothing here stops the start."""
+    """Before any job or upload of this run: clears what a stopped run left, unless another Siansa Beats uses the folder
+    right now, and writes the folder's README. ``(files removed, their bytes)``. Nothing here stops the start."""
     gone = freed = 0
-    for folder, ours in ((data_dir, IN_DATA), (os.path.join(data_dir, TMP), IN_TMP)):
-        n, size = _clear(folder, ours)
-        gone, freed = gone + n, freed + size
+    try:
+        with _alone(data_dir) as alone:
+            if alone:
+                for folder, ours, follow in ((data_dir, IN_DATA, True), (os.path.join(data_dir, TMP), IN_TMP, False)):
+                    n, size = _clear(folder, ours, follow)
+                    gone, freed = gone + n, freed + size
+    except OSError as e:  # a disk that knows no locks: nobody can tell who else uses it, so nothing is cleared
+        _log.warning("Old temporary files weren't cleared, the data folder can't be locked: %s", e)
     if gone:
         _log.info("Cleared %d temporary files a stopped run left (%.0f MB)", gone, freed / 1e6)
     _write_about(data_dir)
     return gone, freed
 
 
-def _clear(folder, ours):
+_held = {}  # {data folder: its open handle}: this run's share of the lock, held until it ends, however it ends
+
+
+@contextlib.contextmanager
+def _alone(data_dir):
+    """Whether no other Siansa Beats uses ``data_dir`` now (two containers on one folder, say): every one holds a shared
+    lock on it from its start to its end, and the system lets go of a killed one's. While inside, no other gets past
+    here, so none makes a file that's then cleared; afterwards this run holds its share."""
+    folder = os.path.realpath(data_dir)
+    before = _held.pop(folder, None)
+    if before is not None:
+        os.close(before)
+    handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            alone = True
+        except BlockingIOError:
+            alone = False
+            _log.warning("Another Siansa Beats uses this data folder: its temporary files are left alone")
+        yield alone
+        fcntl.flock(handle, fcntl.LOCK_SH)
+    except BaseException:
+        os.close(handle)
+        raise
+    _held[folder] = handle
+
+
+def _clear(folder, ours, follow):
+    """Removes the plain files of ``folder`` that ``ours`` names. Unless ``follow``, a folder that's a link to another
+    place is left alone: what's there may not be Siansa Beats'. The names are looked up and removed in the folder that
+    was opened, wherever its path leads by then."""
     gone = freed = 0
     try:
-        names = os.listdir(folder)
-    except OSError:  # no tmp yet
+        handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | (0 if follow else os.O_NOFOLLOW))
+    except FileNotFoundError:  # no tmp yet
         return 0, 0
-    for name in names:
-        if not ours.fullmatch(name):
-            continue
-        path = os.path.join(folder, name)
-        try:
-            found = os.lstat(path)
-            if stat.S_ISREG(found.st_mode):
-                os.remove(path)
-                gone, freed = gone + 1, freed + found.st_size
-        except OSError as e:
-            _log.warning("A temporary file couldn't be removed: %s", e)
+    except OSError as e:
+        _log.warning("%s wasn't cleared, it's no folder of its own: %s", folder, e)
+        return 0, 0
+    try:
+        for name in os.listdir(handle):
+            if not ours.fullmatch(name):
+                continue
+            try:
+                found = os.stat(name, dir_fd=handle, follow_symlinks=False)
+                if stat.S_ISREG(found.st_mode):
+                    os.remove(name, dir_fd=handle)
+                    gone, freed = gone + 1, freed + found.st_size
+            except OSError as e:
+                _log.warning("A temporary file couldn't be removed: %s", e)
+    finally:
+        os.close(handle)
     return gone, freed
 
 
 def _write_about(data_dir):
+    """Writes the README where there's none, or an older one of ours; never over someone's own, nor through a link."""
     path = os.path.join(data_dir, README)
     try:
-        if os.path.exists(path):
-            with open(path, encoding="utf-8", errors="replace") as f:
+        if os.path.lexists(path):
+            if not stat.S_ISREG(os.lstat(path).st_mode):
+                return
+            with open(path, encoding="utf-8", errors="replace", opener=_no_link) as f:
                 there = f.read()
             if there == ABOUT or not there.startswith(ABOUT.split("\n", 1)[0]):  # up to date, or someone's own
                 return
-        with open(path, "w", encoding="utf-8") as f:
+        with open(path, "w", encoding="utf-8", opener=_no_link) as f:
             f.write(ABOUT)
     except OSError as e:
         _log.warning("The data folder's %s couldn't be written: %s", README, e)
+
+
+def _no_link(path, flags):
+    return os.open(path, flags | os.O_NOFOLLOW, 0o644)
