@@ -78,6 +78,10 @@ class TheCheckItself(unittest.TestCase):
         self.assertEqual([at + "?only: str, described as boolean"], ask("?only=5", {"all": []}))
         self.assertEqual([at + "body.all: 3 items, described as 0 to 2"], ask("", {"all": [1, 2, 3]}))
         self.assertEqual([at + "body.all: missing"], ask("", {}))
+        self.assertEqual([at + "body: missing"], ask("", None))
+        about.spec["paths"]["/api/v1/many"]["post"]["requestBody"]["required"] = False
+        self.assertEqual([], ask("", None))
+        self.assertEqual([at + "body.all: missing"], ask("", {}))  # one that came is held to it, needed or not
         said = lambda body, kind="application/json": about.answer("POST", "/api/v1/many", 200, body, kind)  # noqa: E731
         self.assertEqual([at + "200 .n: str, described as integer"], said(b'{"n": "1"}'))
         self.assertEqual([at + "200 the answer: bool, described as object"], said("false"))

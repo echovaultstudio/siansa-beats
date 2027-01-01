@@ -149,11 +149,11 @@ class Checks:
         data_dir = self.app.config.data_dir
         stale, freed = 0, 0
         cutoff = time.time() - STALE_HOURS * 3600
-        in_use = getattr(getattr(self.app, "vocals", None), "path", None)  # separating a voice may take long without a GPU
+        in_use = os.path.abspath(getattr(getattr(self.app, "vocals", None), "path", None) or "")  # may take long without a GPU
         for prefix in STALE_PREFIXES:
             for path in glob.glob(os.path.join(data_dir, prefix + "*")):
                 try:
-                    if path != in_use and os.path.isfile(path) and os.path.getmtime(path) < cutoff:
+                    if os.path.abspath(path) != in_use and os.path.isfile(path) and os.path.getmtime(path) < cutoff:
                         freed += os.path.getsize(path)
                         os.remove(path)
                         stale += 1

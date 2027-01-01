@@ -436,7 +436,10 @@ class Store:
             return False
         if what == "sound" and self._rows("SELECT 1 FROM sound WHERE song_id=? AND source IS NOT 'beats'", (song_id,)):
             return False  # taken over from elsewhere: it stays (sound_again)
-        if not self._rows("SELECT 1 FROM jobs WHERE song_id=? AND state='failed'", (song_id,)):
+        job = self._rows("SELECT state FROM jobs WHERE song_id=?", (song_id,))
+        if not job:
+            return False  # only in a library that isn't analysed (any more)
+        if job[0]["state"] != "failed":
             # Never made for it, as its library left it out until now: it's waiting already, and is first now. Its vocals
             # need its beats.
             return bool(self.wanting(what, [song_id]))

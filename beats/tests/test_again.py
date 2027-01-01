@@ -177,6 +177,13 @@ class Again(unittest.TestCase):
         self.assertEqual(self.ask(what="vocals", library="1")["songs"], 1)
         self.assertEqual(self.lacking(), {"vocals": ["b"]})
 
+    def test_nothing_is_promised_for_a_song_no_library_has_analysed(self):
+        with self.store._write():
+            for table in ("jobs", "measures", "sound", "vocals"):
+                self.store.db.execute(f"DELETE FROM {table} WHERE song_id='a'")
+        for what in ("loudness", "sound", "vocals"):
+            self.assertFalse(self.store.one_again("a", what), what)
+
     def test_the_catch_ups_list_starts_with_a_song_asked_for(self):
         self.ask(what="loudness", library="1")
         self.ask(what="sound", library="1")

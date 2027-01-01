@@ -79,20 +79,21 @@ class Access:
 
     def _from_this_page(self):
         """False for what another site's page has a browser at home ask for. A browser says which page a change comes from
-        (``Origin``); an app or a script says nothing, and is no other site. By the name alone, as a proxy in front may
-        leave out or change the port."""
+        (``Origin``); an app or a script says nothing, and is no other site. By name and port: another port is another
+        page, so a proxy in front passes on the address as the browser has it (``Host`` or ``X-Forwarded-Host``)."""
         origin = self.headers.get("Origin")
         if origin is None:
             return True
         if self.headers.get("Sec-Fetch-Site"):  # the browser's own word, whatever name a proxy passes on
             return self.headers["Sec-Fetch-Site"] == "same-origin"
-        names = []
+        places, usual = [], 443 if origin.startswith("https:") else 80  # a browser leaves the usual port out
         for address in (origin, *("//" + self.headers.get(h, "").split(",")[0].strip() for h in ("Host", "X-Forwarded-Host"))):
             try:
-                names.append(urllib.parse.urlsplit(address).hostname)
+                parts = urllib.parse.urlsplit(address)
+                places.append((parts.hostname, parts.port or usual) if parts.hostname else None)
             except ValueError:
-                names.append(None)
-        return names[0] is not None and names[0] in names[1:]
+                places.append(None)
+        return places[0] is not None and places[0] in places[1:]
 
     def _session(self):
         """The session token in this request's cookie, or None."""

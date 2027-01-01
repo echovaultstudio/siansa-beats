@@ -159,8 +159,10 @@ class Description:
         if shape is not None:
             named = {n for part in self._parts(shape) for n in part.get("properties", {})}
             found += [f"body.{n}: looked for, not described" for n in sorted(set(looked_in_body) - ANYWHERE - named)]
-            if body or (body is not None and call["requestBody"].get("required")):  # {}: also what no body is read as
+            if body is not None:
                 found += self.mismatches(body, shape, "body")
+            elif call["requestBody"].get("required"):
+                found.append("body: missing")
         elif body:
             found.append("a body: not described")
         return [f"{method} {path} {f}" for f in found]
@@ -218,22 +220,24 @@ def watch(found, seen, description=None):
 
     description, lock = description or Description(), threading.Lock()
     send, read_body, read_query = Answers._send, Answers._body, Answers._query
+    asked_query, asked_body = f"_asked_query_{id(found)}", f"_asked_body_{id(found)}"  # its own: one watch may be inside another
 
     def _query(self):
-        self._asked_query = Noted(read_query(self))
-        return self._asked_query
+        setattr(self, asked_query, Noted(read_query(self)))
+        return getattr(self, asked_query)
 
     def _body(self):
-        self._asked_body = Noted(read_body(self))
-        return self._asked_body
+        setattr(self, asked_body, Noted(read_body(self)))
+        return getattr(self, asked_body)
 
     def _send(self, status, body=b"", kind="application/json", headers=None):
         address = getattr(self, "path", "")
-        asked, sent = self.__dict__.pop("_asked_query", None), self.__dict__.pop("_asked_body", None)
+        asked, sent = self.__dict__.pop(asked_query, None), self.__dict__.pop(asked_body, None)
         if ours(address) and not (int(status) == 404 and description.call(self.command, address) is None):
             wrong = description.answer(self.command, address, status, body, kind)
             if int(status) == 200:  # a refused request may well be one that isn't described
-                wrong += description.request(self.command, address, sent, asked.looked_for if asked is not None else (),
+                came = sent if (self.headers.get("Content-Length") or "0") != "0" else None  # none is read as {} too
+                wrong += description.request(self.command, address, came, asked.looked_for if asked is not None else (),
                                              sent.looked_for if sent is not None else ())
             with lock:
                 found.update(wrong)

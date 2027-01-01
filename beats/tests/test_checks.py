@@ -69,7 +69,7 @@ class LeftoverTest(unittest.TestCase):
         with open(os.path.join(data, "beats.db"), "wb") as f:
             f.write(b"x")
         os.utime(os.path.join(data, "beats.db"), (1, 1))
-        app = type("App", (), {"config": type("Config", (), {"data_dir": data})})
+        app = type("App", (), {"config": type("Config", (), {"data_dir": os.path.relpath(data)})})  # as it may be set
         app.vocals = type("Vocals", (), {"path": os.path.join(data, "vocals-long")})
         with open(app.vocals.path, "wb") as f:
             f.write(b"x")

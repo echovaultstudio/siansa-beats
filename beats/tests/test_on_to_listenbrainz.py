@@ -121,6 +121,11 @@ class Addresses(unittest.TestCase):
         self.assertEqual((O.place(O.HOME), O.place("http://nas:4110/apis/listenbrainz/1")), ("ListenBrainz", "nas:4110"))
 
 
+    def test_a_token_goes_out_encrypted_however_https_is_written(self):
+        for address, safe in (("HTTPS://koito.example", True), ("https://koito.example", True), ("http://koito.example", False), ("http://nas", True)):
+            self.assertEqual(O.OnToListenBrainz._safe(address), safe, address)
+
+
 class On(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -202,6 +207,15 @@ class On(unittest.TestCase):
         self.add(5000, "Archangel", "Burial")
         self.assertEqual(self.relay(), {"max": 1})
         self.assertEqual(self.fake.titles()[9:], ["Archangel"])
+
+    def test_a_second_that_fills_a_whole_list_doesnt_hide_whats_before_it(self):
+        self.connect()
+        self.fake.page = 3
+        self.fake.kept = [listen(NOW + 10)] + [listen(NOW + 1000, f"Imported {n}") for n in range(4)]
+        self.add(10)
+        self.add(5000, "Archangel", "Burial")
+        self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual(self.fake.titles()[5:], ["Archangel"])
 
     def test_an_error_goes_once_everything_is_found_there(self):
         self.connect()
@@ -518,11 +532,15 @@ class OnThePage(Service):
         where, off = "/api/listens/to-listenbrainz", {"user": "max", "disconnect": True}
         host = urllib.parse.urlsplit(self.base).netloc
         for headers in ({"Origin": "https://elsewhere.example"}, {"Origin": "null"}, {"Origin": "http://[bad"},
+                        {"Origin": "http://127.0.0.1:1"}, {"Origin": "http://127.0.0.1"}, {"Origin": "http://127.0.0.1:port"},
+                        {"Origin": "https://beats.example:8443", "X-Forwarded-Host": "beats.example"},
                         {"Origin": f"http://{host}", "Sec-Fetch-Site": "cross-site"}):
             with self.assertRaises(urllib.error.HTTPError, msg=headers) as e:
                 self.call(where, "POST", off, headers=headers)
             self.assertEqual(e.exception.code, 403)
         for headers in ({}, {"Origin": f"http://{host}"}, {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example"},
+                        {"Origin": "https://beats.example", "X-Forwarded-Host": "beats.example:443"},
+                        {"Origin": "https://beats.example:8443", "X-Forwarded-Host": "beats.example:8443"},
                         {"Origin": "https://beats.example", "Sec-Fetch-Site": "same-origin"}):
             self.assertFalse(self.call(where, "POST", off, headers=headers)["connected"], headers)
 

@@ -217,7 +217,7 @@ class OnToListenBrainz:
     @staticmethod
     def _safe(address):
         """Whether a token may go to ``address``: one kept before plain http was refused (:func:`api_root`) may not be."""
-        return address.startswith("https://") or is_private(address)
+        return urllib.parse.urlsplit(address).scheme == "https" or is_private(address)
 
     def _keys(self, user):
         saved = self.relays().get(user)
@@ -425,16 +425,19 @@ class OnToListenBrainz:
         if not keys["name"]:
             return set()
         try:
-            kept, before = set(), rows[-1]["at"] + TYPICAL_SECONDS
+            kept, before, oldest = set(), rows[-1]["at"] + TYPICAL_SECONDS, None
             while True:
                 more = set(self.client.listens(keys, before)) - kept
-                if not more:  # no older ones, or a server that always lists the same
+                if more:
+                    kept |= more
+                    oldest = int(min(at for at, _, _ in more))
+                    if oldest <= rows[0]["at"] - TYPICAL_SECONDS:
+                        break
+                    before = oldest + 1  # the others of that second are asked for too
+                elif oldest is not None and before > oldest:
+                    before = oldest  # that second may fill all it lists at once: on to what's before it
+                else:  # no older ones, or a server that always lists the same
                     break
-                kept |= more
-                oldest = min(at for at, _, _ in more)
-                if oldest <= rows[0]["at"] - TYPICAL_SECONDS:
-                    break
-                before = int(oldest) + 1  # the others of that second are asked for too
         except ListenBrainzError as e:
             if e.code in (None, 429) or e.code >= 500:
                 raise  # not now: tried again later, rather than sent without looking
