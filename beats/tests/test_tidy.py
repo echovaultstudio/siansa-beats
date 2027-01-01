@@ -1,4 +1,5 @@
 """The data folder kept tidy (beats/tidy.py)."""
+import fcntl
 import glob
 import hashlib
 import os
@@ -156,6 +157,15 @@ class WhoseFolderTest(Folder):
         other.kill()
         other.wait()
         self.assertEqual(tidy.at_start(self.data), (1, 1))
+
+    def test_a_folder_that_cannot_be_listed_still_leaves_this_run_its_lock(self):
+        with mock.patch.object(tidy.os, "listdir", side_effect=OSError("input/output error")), \
+                self.assertLogs("beats.tidy", "WARNING"):
+            self.assertEqual(tidy.at_start(self.data), (0, 0))
+        other = os.open(self.data, os.O_RDONLY)  # as a second one would open it
+        self.addCleanup(os.close, other)
+        with self.assertRaises(BlockingIOError):
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_a_disk_that_knows_no_locks_is_left_alone(self):
         song = self.put("tmp", "song-abcd1234")

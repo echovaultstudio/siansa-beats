@@ -138,6 +138,8 @@ def _clear(folder, ours, follow):
                     gone, freed = gone + 1, freed + found.st_size
             except OSError as e:
                 _log.warning("A temporary file couldn't be removed: %s", e)
+    except OSError as e:  # said here, so this run's lock (_when_alone) doesn't go with it
+        _log.warning("%s wasn't cleared: %s", folder, e)
     finally:
         os.close(handle)
     return gone, freed
