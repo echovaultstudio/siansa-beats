@@ -4,12 +4,62 @@ Notes on each change and how it works inside, for the curious and for developers
 came with. A note tells how things were at that version, so a later one may have changed it again. For how things are now,
 see [the guides](../docs/README.md).
 
-A new note goes at the top of the list below.
+A new note goes at the top, above the last release's.
+
+## Siansa Beats 1.12.4
+
+What's new since 1.8.3.
+
+**After this update, Siansa Beats is busy for a while.** It reads the keys of all your songs again, once, by itself, and
+only while nothing else is being analysed. Each song is downloaded from your music server once more for it. Bars and
+vocals are done again only for the songs that need it. Beats, loudness, genres and sound stay as they are, and there's
+nothing to press. On one server with 48,000 songs, the keys took about 20 hours. With **Find vocals** on, the vocals took
+about 11 hours more on an RTX 3050.
+
+**Your listens go on to ListenBrainz.** Siansa Beats can send a listener's new listens on to ListenBrainz, as it does to
+Last.fm: those of the Siansa app, and of the apps that send to its ListenBrainz address (Navidrome, Jellyfin, Pano
+Scrobbler). What's playing now goes too. Connect it under **Listening › Settings › On to ListenBrainz** with your user
+token. A Koito of your own works as well. A play your account already has isn't sent again.
+
+**Songs' keys are right far more often.** Drums used to pull a song's key towards A minor. The key now comes from the
+notes alone, also when the song is tuned a little off. Of 200 dance tracks with known keys, 90 come out right, where it
+was 48. A song with no clear key (only drums, say) now has none instead of a wrong one. DJ mixes in the app use the new
+keys as they come.
+
+**Bars of dance songs are no longer cut in half.** About one dance song in 20 was counted in bars of 2 beats, so a DJ mix
+could change songs in the middle of a phrase. They're counted in fours now. Your songs are put right from their saved
+beats when Siansa Beats starts.
+
+**Vocals are found for many more songs.** This is for those who have **Find vocals** on. Songs whose tempo drifts, and
+songs with a steady beat only at the start or end, get their vocals marked too. In a library of 48,000 songs, about two
+thirds of the 14,600 songs that had failed are now done. With **Only songs with vocals** ticked, only songs that are all
+but surely instrumental are left out, so fewer songs with a little singing are missed. Songs left out before are looked
+at again by themselves.
+
+**Songs that failed for a passing reason are tried again.** When the graphics card's memory or the disk was full, or the
+music server broke off, a song stayed failed. It's now tried again by itself, up to three times, an hour apart, and so
+are songs that failed that way before. A file that can't be read stays failed. The debug report says why songs failed.
+Temporary files left by a stopped run are all cleared when an analysis starts.
+
+**Choose what is analysed again.** **Settings › Maintenance › Start over** can now do every song, one library, or only
+the songs that failed. On a song's page, choose beside **Analyse again** which part to do. That song goes before the
+others waiting for the same part. **Beats again** now does only the beats, not the loudness, genres and sound too.
+
+**Opening the Siansa app is quicker.** Siansa Beats no longer works everything out again when nothing in your library
+changed. Mix covers are drawn before the app asks for them, also when the mixes of now change during the day. A busy
+database no longer holds up a phone as it connects, and many pictures can be asked for at once. The log names database
+writes that take half a second or more.
+
+**Hearing a song takes less work.** The step that hears how a song sounds takes about a fifth less time on the processor,
+with practically the same result.
+
+**`BEATS_OPENSUBSONIC` in `.env` works.** It did nothing before. To use it, get the new `docker-compose.yml` or add the
+line to yours.
+
+**New guides.** Setting up, graphics cards, scrobbling, settings, backups and more now have
+[pages of their own](https://github.com/echovaultstudio/siansa-beats/tree/main/docs).
 
 ## Notes
-
-**`BEATS_OPENSUBSONIC` in `.env` (1.12.4).** It did nothing there, because `docker-compose.yml` didn't pass it on. Now
-it does: with a `docker-compose.yml` from before, get the new one, or add the line to yours.
 
 **How energetic a song is (0.35).** Beside a song's energy (how loud its frames are), every song with a
 sound gets its **arousal**: about 1 (calm) to 9, from Essentia's emoMusic model (MTG, UPF; CC BY-NC-SA 4.0), which
@@ -298,67 +348,6 @@ AI is no longer asked for covers. What was chosen there is left alone and does n
 `api/mixes/cover/<key>` takes `name=0` as before and now `colour=glow` (all of the pictures' colours) or
 `colour=rrggbb-rrggbb` (one or two colours of your own) and `tiny=1` (for a picture shown small: one artist, not a circle), and each mix says `cover_named`, whether its cover can have
 its name on it; `covered` is always `beats`. `GET /api/mixes/cover-samples` is gone.
-
-**Fewer waits when the app is opened (1.12.1).** The libraries are read every six hours. Everything made from the songs was
-worked out again after each read, even one with nothing new, and the next look at the app waited for it. Now only a read that
-changed something does that. And when the mixes of now are made again, as when the light around you changes, their new covers
-are drawn ahead too, not only when the app asks for them.
-
-**Vocals for songs whose tempo drifts (1.12.0).** Where someone sings was only found for songs at one exact tempo from
-start to end. The app also blends songs whose tempo drifts slowly (a track off a mixed CD, a band that speeds up a
-little) and songs with a steady start or end alone, so two singers could be heard at once there. Those songs get their
-vocals now too. The ones that couldn't be done for this reason before are looked at again by themselves after the
-update, about as long for each as for a new song's vocals; what else is known of them stays as it is. The log also no
-longer counts songs that simply hadn't had their turn as songs that can't be done yet.
-
-**No more slow moment when the app is opened after a while (1.11.1).** Siansa Beats sorted every song into its genres
-again whenever the last time was more than a minute ago, even with nothing changed, and on a big library everything else
-the app asked for waited meanwhile. They're sorted again only when a library, a song's genres or the genre rules changed.
-
-**Choose what is analysed again (1.11.0).** Settings › Maintenance › **Start over** does one kind of analysis again, or
-everything, for every song, for one library, or only for the songs it failed for. On a song's page, choose beside
-**Analyse again** what to do: its beats, loudness and key, genres, sound or vocals. One song asked for like this goes before
-the others waiting for the same thing; songs waiting for their beats are still done before any other part. **Beats again** now works out the beats alone; it did the loudness, genres and sound over too, which took most of
-the time. After an update nothing needs to be pressed: what changed is done again by itself.
-
-**Songs' keys are right far more often (1.10.0).** Drums used to pull a song's key towards A minor: a drum track alone
-nearly always got it, and so did many dance songs. The key now comes from the notes alone, also when the song is tuned a
-little off, and a song or an end with no key to speak of (only drums, say) has none instead of a wrong one. Your songs'
-keys are read again by themselves while nothing else is being done, the newest first, which takes a big library most of
-a day; their loudness and fades stay as they are, and *Loudness & key* shows how far it is. DJ mixes in the app go by
-the new keys as they come.
-
-**Bars of dance songs are no longer cut in half (1.10.0).** About one dance song in 20 was counted in bars of 2 beats,
-so its "8 bars" were 4 and a DJ mix could change songs in the middle of a phrase. They're counted in fours now. Your
-songs are put right from their saved beats when Siansa Beats starts, without being analysed again; where the vocals of
-those songs are is found again in the background.
-
-**Songs with a little singing get their vocals too (1.10.0).** With *Only songs with vocals* ticked, a song the voice model
-wasn't fairly sure of was kept as instrumental, so a DJ mix could lay another singer over it. Now only a song that's all
-but surely instrumental is left out. The ones left out before are separated in the background.
-
-**Hearing a song takes less work (1.10.0).** One of the two models that hear how a song sounds heard every part twice.
-It hears it once now, which takes about a fifth off this step on the processor and gives as good as the same result, so
-nothing is analysed again.
-
-**Songs that failed for a passing reason are tried again (1.10.0).** When the graphics card's memory or the disk was
-full, or the music server broke off, a song's vocals, loudness, sound, genres or beats were marked as failed for good.
-They're now tried again by themselves, up to three times, an hour apart, and those that failed that way before too. A
-file that can't be read stays failed. The debug report says why songs failed, and how many for each reason. Start
-analysis also clears every kind of temporary file a stopped run left behind; three kinds stayed before.
-
-**Opening the Siansa app is quicker (1.9.1).** The covers of the Portal's mixes are drawn ahead as the app shows them too,
-not only as this page does: the app waited while they were drawn one after the other. A cover that's there already no
-longer waits behind one being drawn, and more than a few pictures asked for at once no longer wait a second to get in.
-And when each phone's key was last used is written down behind its request, so a busy
-database doesn't hold up everything the phone asks for as it opens. A write to the database that takes half a second or
-more is named in the log.
-
-**Your listens go on to ListenBrainz (1.9.0).** Siansa Beats can send a listener's new listens on to ListenBrainz, as it
-does to Last.fm: the Siansa app's, and those of the apps that send to its ListenBrainz address (Navidrome, Jellyfin, Pano
-Scrobbler). What's playing now goes too. On the page: **Listening › Settings › On to ListenBrainz**, with your user token;
-a Koito of your own works as well. A song your account has already isn't sent again. More under
-[Use it](README.md#use-it).
 
 **A music server that's away no longer costs you songs (1.8.3).** When your music server restarted, or your network went
 down, while songs were being analysed, every song asked for meanwhile was marked as failed and stayed so. Siansa Beats now
