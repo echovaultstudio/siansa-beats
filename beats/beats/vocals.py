@@ -469,8 +469,8 @@ class Vocals:
 
     def one(self, song_id):
         """Finds and keeps one song's vocals (or why not): ``"separated"``, ``"none"`` (instrumental, by the voice
-        model), ``"waiting"`` (its voice or beats aren't known yet), ``"away"`` (its music server doesn't answer) or
-        ``"failed"``."""
+        model), ``"waiting"`` (its voice or beats aren't known yet), ``"away"`` (its music server doesn't answer),
+        ``"again"`` (its bars changed meanwhile: still to be done) or ``"failed"``."""
         import os
         import tempfile
 
@@ -519,7 +519,10 @@ class Vocals:
                 at += n
             values = summary(flags, downbeats, intro, outro)
             self.last_seconds = round(time.monotonic() - started, 1)
-            self.store.save_vocals(song_id, "separated", values, VERSION, seconds=self.last_seconds)
+            with self.store.lock:  # its bars can't change between the look and the saving
+                if self.grid(song_id) != found:  # counted anew meanwhile: these are marked on the old ones
+                    return "again"
+                self.store.save_vocals(song_id, "separated", values, VERSION, seconds=self.last_seconds)
             _log.debug("%s – %s: vocals %s in %.1fs", song.get("artist"), song.get("title"),
                        values and values["vocal_sections_ms"], self.last_seconds)
             self.last_work = time.time()

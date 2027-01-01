@@ -486,8 +486,9 @@ class On(unittest.TestCase):
     def test_an_address_that_isnt_one_keeps_what_was_connected(self):
         self.connect()
         self.add(10)
-        with mock.patch.object(self.onward.client, "call", return_value={"message": "hello"}), self.assertRaises(O.ListenBrainzError):
-            self.onward.connect("max", TOKEN, "https://elsewhere.example")
+        for answer in ({"message": "hello"}, {"user_name": "someone"}):
+            with mock.patch.object(self.onward.client, "call", return_value=answer), self.assertRaises(O.ListenBrainzError):
+                self.onward.connect("max", TOKEN, "https://elsewhere.example")
         self.assertEqual(self.onward.status("max")["waiting"], 1)
 
     def test_what_went_before_the_rest_failed_counts(self):

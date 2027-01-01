@@ -139,8 +139,8 @@ class Client:
         answer = self.call(keys, "/validate-token")
         if answer.get("valid") is False:
             raise ListenBrainzError(f"{place(keys['address'])} didn't take the token", 401)
-        if answer.get("valid") is not True and not answer.get("user_name"):
-            raise ListenBrainzError(f"{place(keys['address'])} doesn't say whose token it is: is the address right?")
+        if answer.get("valid") is not True:
+            raise ListenBrainzError(f"{place(keys['address'])} doesn't say if the token is right: is the address right?")
         return str(answer.get("user_name") or "").strip()
 
     def listens(self, keys, before):
