@@ -143,7 +143,7 @@ class WhoseFolderTest(Folder):
     def test_nothing_goes_while_another_siansa_beats_uses_the_folder_and_all_once_it_is_killed(self):
         song = self.put("tmp", "song-abcd1234")
         code = ("import sys, time; sys.path.insert(0, sys.argv[1]); from beats import tidy; "
-                "tidy._clear = lambda *a: (0, 0); tidy.at_start(sys.argv[2]); print('up', flush=True); time.sleep(60)")
+                "tidy._clear_both = lambda folder: (0, 0); tidy.at_start(sys.argv[2]); print('up', flush=True); time.sleep(60)")
         other = subprocess.Popen([sys.executable, "-P", "-c", code, os.path.join(os.path.dirname(__file__), ".."), self.data],
                                  stdout=subprocess.PIPE)
         self.addCleanup(other.stdout.close)
