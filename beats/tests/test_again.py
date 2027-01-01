@@ -144,6 +144,16 @@ class Again(unittest.TestCase):
         self.assertFalse(self.store.one_again("b", "sound"), "taken over from elsewhere: it stays")
         self.assertEqual(self.lacking()["beats"], ["a"])
 
+    def test_a_song_whose_beats_alone_are_being_worked_on_gets_the_rest_after(self):
+        self.ask(what="beats", library="1")
+        self.store.set_state("a", "analysing")
+        self.assertTrue(self.store.one_again("a"))
+        self.store.set_state("a", "done")
+        self.assertEqual({k: v for k, v in self.lacking().items() if k != "beats"}, {"loudness": ["a"], "genres": ["a"], "sound": ["a"]})
+        self.store.queue("a", force=True)
+        self.store.set_state("a", "analysing")
+        self.assertFalse(self.store.one_again("a"), "all of it is being done already")
+
     def test_one_part_of_a_song_that_never_had_it(self):
         for what, table in (("loudness", "measures"), ("genres", "genres"), ("sound", "sound"), ("vocals", "vocals")):
             self.store.db.execute(f"DELETE FROM {table} WHERE song_id = 'a'")

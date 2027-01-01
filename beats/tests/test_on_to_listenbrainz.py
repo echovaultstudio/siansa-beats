@@ -427,6 +427,39 @@ class On(unittest.TestCase):
         self.listens = self.again()
         self.assertEqual(self.onward.relay(), {"max": 1})
 
+    def test_songs_changed_fast_are_said_one_at_a_time_and_only_the_latest(self):
+        self.connect()
+        going, go, said = threading.Event(), threading.Event(), []
+
+        def slow(keys, row, still):
+            said.append((row["title"], still()))
+            going.set()
+            go.wait(5)
+        with mock.patch.object(self.onward.client, "now_playing", side_effect=slow):
+            self.onward.playing("max", {"artist": "Moby", "title": "Song 0"})
+            self.assertTrue(going.wait(5))
+            for i in range(1, 6):
+                self.onward.playing("max", {"artist": "Moby", "title": f"Song {i}"})
+            go.set()
+            self.assertTrue(until(lambda: not self.onward._saying))
+        self.assertEqual(said, [("Song 0", True), ("Song 5", True)])
+
+    def test_an_address_that_isnt_one_keeps_what_was_connected(self):
+        self.connect()
+        self.add(10)
+        with mock.patch.object(self.onward.client, "call", return_value={"message": "hello"}), self.assertRaises(O.ListenBrainzError):
+            self.onward.connect("max", TOKEN, "https://elsewhere.example")
+        self.assertEqual(self.onward.status("max")["waiting"], 1)
+
+    def test_what_went_before_the_rest_failed_counts(self):
+        self.connect()
+        self.add(10)
+        self.add(500, "Archangel", "Burial")
+        answers = [O.ListenBrainzError("turned down", 400), None, O.ListenBrainzError("away", 503)]
+        with mock.patch.object(self.onward.client, "submit", side_effect=answers):
+            self.assertEqual(self.relay(), {"max": 1})
+        self.assertEqual((self.onward.status("max")["sent"], self.onward.status("max")["waiting"]), (1, 1))
+
     def test_a_public_http_address_from_before_gets_nothing(self):
         self.connect()
         self.add(10)

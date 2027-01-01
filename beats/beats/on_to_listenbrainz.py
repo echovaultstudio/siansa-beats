@@ -139,6 +139,8 @@ class Client:
         answer = self.call(keys, "/validate-token")
         if answer.get("valid") is False:
             raise ListenBrainzError(f"{place(keys['address'])} didn't take the token", 401)
+        if answer.get("valid") is not True and not answer.get("user_name"):
+            raise ListenBrainzError(f"{place(keys['address'])} doesn't say whose token it is: is the address right?")
         return str(answer.get("user_name") or "").strip()
 
     def listens(self, keys, before):
@@ -189,6 +191,7 @@ class OnToListenBrainz:
         self._edit, self._sending = threading.RLock(), threading.Lock()
         self._came = {}  # listener -> when the first and the last new listen of theirs came since any were sent
         self._said = {}  # listener -> (the song last said to be playing, when)
+        self._next, self._saying = {}, set()  # listener -> (their account, what to say is playing next); who has a thread at it
         self._marked, self._counts = 0, None
         with self.store._write():
             if "lb_relayed" not in {r[1] for r in self.store.db.execute("PRAGMA table_info(listens)")}:
@@ -349,11 +352,28 @@ class OnToListenBrainz:
             if before and before[0] == song and 0 <= now - before[1] < SAME_PLAYING:
                 return
             self._said[user] = (song, now)
-        threading.Thread(target=self._say_playing, args=(user, keys, playing), name="listenbrainz-now", daemon=True).start()
+            self._next[user] = (keys, playing)  # in place of one that still waits: only the latest is playing
+            if user in self._saying:
+                return
+            self._saying.add(user)
+        threading.Thread(target=self._say_the_next, args=(user,), name="listenbrainz-now", daemon=True).start()
+
+    def _say_the_next(self, user):
+        """Says on what ``user`` is playing until there's nothing newer: one at a time, however fast the songs change."""
+        while True:
+            with self._edit:
+                if user not in self._next:
+                    self._saying.discard(user)
+                    return
+                keys, playing = self._next.pop(user)
+            try:
+                self._say_playing(user, keys, playing)
+            except Exception:  # the next song is said all the same
+                _log.exception("What %s is playing wasn't said on", user or "the listener")
 
     def _say_playing(self, user, keys, playing):
         try:
-            self.client.now_playing(keys, playing, lambda: self._keys(user) == keys)
+            self.client.now_playing(keys, playing, lambda: self._keys(user) == keys and user not in self._next)
             if (self.trouble.get(user) or {}).get("playing"):
                 self.trouble.pop(user, None)
         except NoLonger:
@@ -377,7 +397,7 @@ class OnToListenBrainz:
         return sent
 
     def _relay_user(self, user, keys):
-        sent = 0
+        sent = []  # how many at a time: those of a batch that went before the rest failed count too
         while self._keys(user) == keys:  # disconnected, or another account, meanwhile: the rest isn't this one's
             rows = self.store._rows("SELECT id, at, artist, title, album, album_artist, duration, source, client FROM listens "
                                     "WHERE user=? AND lb_relayed=0 ORDER BY at LIMIT ?", (user, Client.MOST))
@@ -388,7 +408,7 @@ class OnToListenBrainz:
                 self._mark(user, keys, [r for r in rows if r["id"] in there], SENT)
                 left = [r for r in rows if r["id"] not in there]
                 if left:
-                    sent += self._send(user, keys, left)
+                    self._send(user, keys, left, sent)
                 else:
                     self.trouble.pop(user, None)  # it answered, and has them all
             except ListenBrainzError as e:
@@ -396,8 +416,8 @@ class OnToListenBrainz:
                 _log.warning("Sending listens on for %s: %s", user or "the listener", e)
                 break
         if sent:
-            _log.info("Sent %d listens on to %s for %s", sent, place(keys["address"]), user or "the listener")
-        return sent
+            _log.info("Sent %d listens on to %s for %s", sum(sent), place(keys["address"]), user or "the listener")
+        return sum(sent)
 
     def _there_already(self, keys, rows):
         """The ids of the ``rows`` the account has already: the same song, within half its length. A server lists so many at
@@ -432,28 +452,28 @@ class OnToListenBrainz:
                 found.add(r["id"])
         return found
 
-    def _send(self, user, keys, rows):
-        """Sends ``rows``; how many were taken. One listen the server won't have turns the whole request down, so then
+    def _send(self, user, keys, rows, sent):
+        """Sends ``rows``, and adds how many were taken to ``sent``. One listen the server won't have turns the whole request down, so then
         each half is tried by itself, until only that one is left out."""
-        if not rows:
-            return 0
         try:
             self.client.submit(keys, rows, lambda: self._keys(user) == keys)
         except NoLonger:  # none of these; what an earlier half sent still counts
-            return 0
+            return
         except ListenBrainzError as e:
             if e.code not in (400, 413):
                 raise
             if len(rows) > 1:
                 half = len(rows) // 2
-                return self._send(user, keys, rows[:half]) + self._send(user, keys, rows[half:])
+                self._send(user, keys, rows[:half], sent)
+                self._send(user, keys, rows[half:], sent)
+                return
             self._mark(user, keys, rows, TURNED_AWAY)
             self.trouble[user] = {"error": str(e)}
             _log.warning("A listen of %s wasn't taken: %s", user or "the listener", e)
-            return 0
+            return
         self._mark(user, keys, rows, SENT)
         self.trouble.pop(user, None)
-        return len(rows)
+        sent.append(len(rows))
 
     def _mark(self, user, keys, rows, state):
         """Keeps what became of ``rows`` at ``user``'s account (``keys``). Not for one that's another listener's by now, or

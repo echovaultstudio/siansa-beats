@@ -658,13 +658,14 @@ def _usual(lengths):
 
 def _paced(beats):
     """``(when, how long, how long usually around there)`` from each beat to the next, without the strays. Around there:
-    before it or after it, whichever it fits better, as the tempo may change right at it."""
+    before it or after it, whichever it fits better, as the tempo may change right at it. A side with a step or two says
+    nothing: a stray beat at the very start or end would be its own tempo."""
     steps = [(a, b - a) for a, b in zip(beats, beats[1:]) if 0 < b - a <= SLOWEST_BEAT]
     lengths = [length for _, length in steps]
     paced = []
     for i, (at, length) in enumerate(steps):
-        sides = _usual(lengths[max(0, i - BEATS_AROUND):i + 1]), _usual(lengths[i:i + BEATS_AROUND + 1])
-        paced.append((at, length, min(sides, key=lambda pace: abs(math.log(length / pace)))))
+        sides = [side for side in (lengths[max(0, i - BEATS_AROUND):i + 1], lengths[i:i + BEATS_AROUND + 1]) if len(side) > 2]
+        paced.append((at, length, min(map(_usual, sides or [lengths]), key=lambda pace: abs(math.log(length / pace)))))
     return paced
 
 

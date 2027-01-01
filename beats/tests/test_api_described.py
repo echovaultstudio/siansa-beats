@@ -82,6 +82,8 @@ class TheCheckItself(unittest.TestCase):
         self.assertEqual([at + "200 .n: str, described as integer"], said(b'{"n": "1"}'))
         self.assertEqual([at + "200 the answer: bool, described as object"], said("false"))
         self.assertEqual([at.strip() + " 200: image/jpeg, described as application/json"], said(b"\xff\xd8", "image/jpeg"))
+        for body in ({"n": float("inf")}, b'{"n": -Infinity}'):
+            self.assertEqual([at.strip() + " 200: a number in it can't be written as JSON"], said(body))
         for body in (b"", "not JSON"):
             self.assertEqual([at.strip() + " 200: its JSON can't be read"], said(body))
 

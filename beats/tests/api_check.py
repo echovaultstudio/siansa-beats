@@ -187,7 +187,10 @@ class Description:
         if shape is None:
             return [f"{method} {path} {int(status)}: its JSON isn't described"]
         # As the app gets it: a tuple is a list, a number as a name is text.
-        body = json.loads(json.dumps(body))
+        try:
+            body = json.loads(json.dumps(body, allow_nan=False))
+        except ValueError:
+            return [f"{method} {path} {int(status)}: a number in it can't be written as JSON"]
         return [f"{method} {path} {int(status)} {f}" for f in self.mismatches(body, shape)]
 
 

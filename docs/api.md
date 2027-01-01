@@ -20,7 +20,7 @@ answer to that description (`tests/api_check.py`): a call, a parameter or a fiel
 | `GET /api/v1/listens/since?user=&after=&limit=` | A listener's listens one by one, for the copy an app keeps: `{"listens": [{"n", "at", "artist", "title", "album", "duration", "id"}], "next", "more", "taken_away"}`, in the order they were kept here, at most 5,000 at a time. Ask again with `after` = the last `next` while `more` is true, and later for what came since. `id` is the song's on the named server (`null` when it hasn't the song). When `taken_away` isn't what it was, listens were removed or joined to another name's: start the copy again from `after=0`. |
 | `GET /api/v1/on-this-day?user=&tz=&day=` | On this day: what the listener played a year ago today, this month last year, last month and last year, each a list as a mix is (`key`, `cover`), its songs with their `plays` and its artists (`people`). `day` (`2026-12-23`) is the date looked back from; today without it. |
 | `GET /api/v1/songs/genres?ids=a,b` | The genres each of up to 500 songs is in by its sound, its best first: `{"songs": {"<id>": [{"name", "genre", "style", "score"}]}}`. Siansa picks a vibe's sound dials from it: what that mix has to offer. |
-| `GET /api/v1/genre/about?name=` | A short description of a genre, from Wikipedia. Every genre's (the sound's and the songs' tags) is fetched in the background every 6 hours and kept; one not fetched yet waits up to 3 s and then answers `"pending": true`, to ask again shortly. |
+| `GET /api/v1/genre/about?name=` | A short description of a genre, from Wikipedia. Every genre's (the sound's and the songs' tags) is fetched in the background and kept for 90 days, or 7 when Wikipedia has none; one not fetched yet waits up to 3 s and then answers `"pending": true`, to ask again shortly. |
 | `GET /api/v1/similar/albums?track_id=` | Albums that sound like that song's album, among the named server's own (`?server=`; `source`: `beats`). An empty list, with a `note`, while that song's sound isn't known here yet. |
 | `GET /api/v1/similar/artists?track_id=` or `?artist=` | Artists that sound like that one, the same way. |
 | `GET /api/v1/sound/similar?item_id=&n=` | Songs that sound like a song (`mood_similarity=true`: only in its mood; `mood=&centroid_index=`: around a mood centre). |
@@ -55,7 +55,9 @@ answer to that description (`tests/api_check.py`): a call, a parameter or a fiel
 With several music servers, every one of these takes `?server=`: the id (or name) of the server the app plays from,
 from the capabilities' `servers` (each with its `kind`, `url` and `user`, to tell which is the app's). Ids asked about
 (`profiles`, `bad-blends`) are understood from any server; ids answered (`genre`) are that server's own, and the counts
-(`capabilities`, `genres`) are of its songs. Without `server` the default one is meant.
+(`capabilities`, `genres`) are of its songs. Without `server` the
+default one is meant, or, where a listener is named (`user=`), the one that listener's songs are on: name the server
+when it has to be a certain one.
 
 What songs sound like is asked under `/api/v1/sound/`. The capabilities' `sound` says what's answered and for
 how many songs, and its `paths` where each answer is. Older apps ask the same things under

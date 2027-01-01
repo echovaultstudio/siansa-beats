@@ -421,6 +421,11 @@ class BarsThroughout(unittest.TestCase):
         for extra in (177.16, 180.2, 231.0, 231.9):
             self.close(grid.bars_throughout([*beats, extra], downs, end), [*downs, end])
 
+    def test_a_stray_beat_at_the_very_start_or_end_is_no_tempo_of_its_own(self):
+        beats, downs, end = self.song((100, 30))
+        for strays in ((0.08, 0.16), (end - 0.5, end - 0.45, end - 0.4)):
+            self.close(grid.bars_throughout(sorted([*beats, *strays]), downs, end), [*downs, end])
+
     def test_a_very_slow_song_has_bars(self):
         beats, downs, end = self.song((32, 30), (38, 30))
         self.close(grid.bars_throughout(beats, downs, end), [*downs, end])

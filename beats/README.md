@@ -91,7 +91,7 @@ python3 tests/make_test_songs.py /tmp/songs         # needs ffmpeg
 python3 tests/preview.py /tmp/songs                 # http://127.0.0.1:8090
 ```
 
-GitHub Actions runs more on every change:
+GitHub Actions runs more on every change to the service (`beats/`) or to how it's checked (`.github/workflows/beats.yml`):
 
 - **Real servers** (`tests/real_servers.py`): real Navidrome, Emby and Jellyfin with the same music, in their newest and
   their oldest supported releases.

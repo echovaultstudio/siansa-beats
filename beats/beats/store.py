@@ -400,7 +400,15 @@ class Store:
         libraries leave the beats out never goes through the queue, so what they do want of it is asked for by itself."""
         among = self.song_ids() if among is None else list(among)
         beats = set(self.wanting("beats", among))
-        songs = sum(self.queue(song_id, force=True) for song_id in among if song_id in beats)
+        songs = 0
+        for song_id in among:
+            if song_id in beats:
+                if self.queue(song_id, force=True):
+                    songs += 1
+                elif self.only_beats(song_id):  # being worked on for its beats alone: the rest is made after them
+                    for what in ("loudness", "genres", "sound"):
+                        self.again(what, [song_id])
+                    songs += 1
         rest, others = [song_id for song_id in among if song_id not in beats], set()
         for what in ("loudness", "genres", "sound") if rest else ():
             wanting = self.wanting(what, rest)

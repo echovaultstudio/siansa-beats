@@ -611,12 +611,13 @@ def features(app, ids, server):
         r = rows.get(here.get(asked))
         if r is None:
             continue
-        own = measured.get(r["song_id"]) or {}
+        own = measured.get(r["song_id"])
+        keyed = r if own is None else own  # one measured here with no clear key has none, whatever was taken over
         tempo = tempos.get(r["song_id"])
         tracks.append({"id": asked, "title": r["title"], "artist": r["artist"], "album_artist": r["album_artist"],
                        "album": r["album"], "year": r["year"], "tempo": round(tempo, 2) if tempo else None,
                        "tempo_source": "beat_this" if tempo else None,
-                       "key": own.get("key") or r["key"], "scale": (own.get("scale") if own.get("key") else r["scale"]),
+                       "key": keyed["key"], "scale": keyed["scale"],
                        "mood_vector": r["moods"],
                        # The energy is AudioMuse-AI's measure, a song's loudness on 0..1. energy_source says where it
                        # is from: "beats" (heard here), "converted" (taken over on AudioMuse-AI's old scale and put
