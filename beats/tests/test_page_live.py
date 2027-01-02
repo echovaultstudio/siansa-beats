@@ -448,11 +448,14 @@ for (const now of [[{key: "now", note: "", mixes: []}], []]) {
   answer["api/mixes"] = mixes(...now, daily);
   await open("#portal"); await pass(500);
   seen.push([at("mx-now-card").hidden, at("mx-none").hidden]);
+  for (const work of at("mx-parts").on.click) work({target: {closest: () => ({dataset: {part: "night"}})}});
+  await pass(500); seen.push([at("mx-now-card").hidden, at("mx-none").hidden]);
+  for (const work of at("mx-parts").on.click) work({target: {closest: () => ({dataset: {part: ""}})}});
   await open("#overview"); await pass(500);
 }
 return seen;
 """, quiet=("refreshPortal",))
-        self.assertEqual(got, [[False, False], [True, False]])
+        self.assertEqual(got, [[False, False], [False, False], [True, False], [True, False]])
 
     def test_nothing_is_waited_for_once_its_known_that_there_are_no_listens(self):
         got = self.steps("""
