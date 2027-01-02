@@ -456,7 +456,8 @@ def tidy(answers, vocals, address):
 
 
 # A font of the page, as web.whole writes it: its weight, and its file as a data address.
-FONT = re.compile(r'@font-face \{ font-family: "Poppins"; font-weight: (\d+);[^}]*url\("data:font/woff2;base64,([^"]+)"\)[^}]*\}\n')
+FONT = re.compile(r'@font-face \{ font-family: "Poppins"; font-weight: (\d{3}); font-display: swap; '
+                  r'src: url\("data:font/woff2;base64,([^"]+)"\) format\("woff2"\); \}\n')
 
 
 def write(out, answers, details, at, name="beats-demo"):

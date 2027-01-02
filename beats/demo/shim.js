@@ -9,9 +9,7 @@
 
   // ---- the page's letters, which the build took out of its styles ----
   for (const [weight, file] of data.fonts) {
-    const font = new FontFace("Poppins", Uint8Array.from(atob(file), (c) => c.charCodeAt(0)), {weight});
-    document.fonts.add(font);
-    font.load();
+    document.fonts.add(new FontFace("Poppins", Uint8Array.from(atob(file), (c) => c.charCodeAt(0)), {weight}));
   }
 
   // ---- the clock: the day the demo was made, moving on from there, so "today" is where its listening ends ----
