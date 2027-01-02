@@ -412,17 +412,18 @@ return seen;
         """1.13: the button's own address, so Back closes them too; a link to the former Mixes page opens Your Sound."""
         got = self.steps("""
 answer["api/mixes"] = {user: "max", part: "evening", days: "weekdays", said: "evening", based: "", parts: [], shelves: []};
-const looks = () => [at("pt-mixes").hidden, at("mx-set").hidden, at("pt-set-open").attrs["aria-pressed"], at("page-name").textContent, location.hash];
+const looks = () => [at("pt-mixes").hidden, at("mx-set").hidden, at("pt-set-open").attrs["aria-pressed"], document.title, location.hash];
 const press = () => { for (const work of at("pt-set-open").on.click) work({}); };
 await open("#portal"); await pass(1000);
 const seen = [looks()];
 press(); await open(location.hash); await pass(500); seen.push(looks());
 press(); await open(location.hash); await pass(500); seen.push(looks());
-await open("#mixes"); await pass(500); seen.push(looks().slice(0, 4));
+await open("#overview"); await pass(500);
+await open("#mixes"); await pass(500); seen.push(looks());
 return seen;
 """, quiet=("loadMixSettings", "refreshPortal"))
-        mixes = [False, True, "false", "Portal · Your Sound"]
-        self.assertEqual(got, [[*mixes, "#portal"], [True, False, "true", "Portal · Mix settings", "#mixsettings"], [*mixes, "#portal"], mixes])
+        mixes = [False, True, "false", "Portal · Your Sound · Siansa Beats", "#portal"]
+        self.assertEqual(got, [mixes, [True, False, "true", "Mix settings · Siansa Beats", "#mixsettings"], mixes, mixes])
 
     def test_a_former_listeners_late_answer_is_let_go(self):
         """1.13: it put the former listener's name back at the top, over the chosen one's settings."""
