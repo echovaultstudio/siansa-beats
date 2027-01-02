@@ -361,6 +361,62 @@ class TheMixes(Library):
         self.assertEqual(self.mixes.again("max", tz=TZ), 1)
         self.assertNotEqual(songs(next_day), songs(self.make()))
 
+    def faces(self, **more):
+        """Who is in front on each Made for you cover: ``[(artist, whether it's one the listener plays)]``."""
+        got = self.make(**more)
+        out = []
+        for m in next(s for s in got["shelves"] if s["key"] == "daily")["mixes"]:
+            songs = self.mixes.kept("max", m["key"])[0]["cover"]["songs"]
+            self.assertEqual(len(songs), len(set(songs)))
+            out.append(next((s["artist"], s["own"]) for s in m["songs"] if s["id"] == songs[0]))
+        return out
+
+    def test_a_made_for_you_cover_shows_another_artist_from_day_to_day(self):
+        """The favourite of a kind, two songs in nearly every mix of it, was on its cover every day."""
+        for kind in ("rock", "piano"):
+            self.play(kind, "2026-09-10 12:00", songs=range(30))
+            self.play(kind, "2026-09-12 12:00", songs=(0, 1, 2), times=5)
+        with self.store._write():  # the three played most are by one artist
+            self.store.db.execute("UPDATE songs SET artist='Rock Favourite' WHERE id IN ('rock0', 'rock1', 'rock2')")
+        self.store.writes += 1
+        days = []
+        for day in range(10):
+            self.clock[0] = NOW + day * 86400
+            days.append(self.faces())
+            self.assertTrue(all(own for _, own in days[-1]))  # one the listener plays
+        for n in range(len(days[0])):
+            shown = [faces[n][0] for faces in days]
+            for day in range(1, len(shown)):
+                self.assertNotIn(shown[day], shown[max(0, day - 3):day], shown)
+
+    def test_a_cover_keeps_its_artist_all_day_and_over_a_restart(self):
+        self.play("rock", "2026-09-10 12:00")
+        self.play("piano", "2026-09-10 12:00")
+        self.faces()
+        self.clock[0] = NOW + 86400
+        first = self.faces()
+        self.assertEqual(first, self.faces(part="evening", days="weekend"))  # made again for another time of day
+        self.mixes = M.Mixes(self.store, self.sound, self.listens, now=lambda: self.clock[0])
+        self.assertEqual(first, self.faces())
+
+    def test_made_again_by_hand_the_covers_change_too(self):
+        self.play("rock", "2026-09-10 12:00")
+        self.play("piano", "2026-09-10 12:00")
+        seen = {tuple(self.faces())}
+        for _ in range(3):
+            self.mixes.again("max", tz=TZ)
+            seen.add(tuple(self.faces()))
+        self.assertGreater(len(seen), 2)
+
+    def test_two_covers_of_a_day_show_two_artists(self):
+        song = lambda i, artist, own=True: {"id": i, "artist": artist, "own": own}  # noqa: E731
+        for turn in range(20):
+            mixes = [{"songs": [song("1", "A"), song("2", "B")]}, {"songs": [song("3", "a"), song("4", "b"), song("5", "C", False)]}]
+            self.mixes._faces("max", None, 739000, mixes, turn)
+            front, other = (m["design"]["songs"] for m in mixes)
+            self.assertNotEqual({"1": "a", "2": "b"}[front[0]], {"3": "a", "4": "b"}[other[0]])
+            self.assertEqual(other[-1], "5")  # an artist the listener doesn't play comes last
+
     def test_another_slot_can_be_looked_at(self):
         self.play("techno", "2026-11-14 19:00")
         got = self.make(part="evening", days="weekend")

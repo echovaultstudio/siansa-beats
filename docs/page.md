@@ -36,7 +36,8 @@ with a song that failed.
 The mixes Siansa Beats makes from your listening, as the app's Home shows them:
 
 - **For now**: for this part of the day and the week, and whether it's dark outside.
-- **Made for you**: one for each kind of music you play most, the same all day.
+- **Made for you**: one for each kind of music you play most, the same all day. The cover shows one of the artists you
+  play in it, and changes from day to day.
 - **More of you**: On repeat, Rediscover, New for you, Your sound, Deep cuts and Forgotten artists.
 
 Each mix has some songs you know and, around them, songs that sound alike that you haven't played for a while. A song

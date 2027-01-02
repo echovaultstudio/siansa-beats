@@ -1,7 +1,9 @@
 """Covers for the mixes, drawn here from each mix's own pictures (0.85, 1.4): one look for each group of mixes.
 
 - ``slices`` (For now): up to three of its albums' covers, cut side by side on a slant.
-- ``portrait`` (Made for you, On this day): the picture of the artist it has most of, running into the mix's colour.
+- ``portrait`` (Made for you, On this day): one artist's picture, running into the mix's colour. On this day shows the
+  artist played most in it; Made for you one of the artists the listener plays in it, another from day to day
+  (:meth:`beats.mixes.Mixes._faces`).
 - ``circle`` (Your sound): the artists it has most of as discs, the first one big in the middle.
 
 The colour comes from the pictures themselves (:func:`lights`): a black and white picture leaves it to the next one with

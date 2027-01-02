@@ -6,7 +6,10 @@ see [the guides](../docs/README.md).
 
 A new note goes at the top, above the last release's.
 
-## Siansa Beats 1.12.5
+## Siansa Beats 1.12.6
+
+**The covers of your daily mixes change.** Each shows another artist you play in the mix from day to day, and when you
+make the mixes again. It was nearly always the same one before, your most played artist of that kind of music.
 
 **The data folder keeps itself tidy.** Songs being read now go into `tmp`, and each is deleted once it's done. Every start
 clears what a stopped run left there, and the old `ahead-`, `catch-up-`, `vocals-` and similar files in the data folder
