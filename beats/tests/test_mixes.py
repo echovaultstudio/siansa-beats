@@ -440,6 +440,34 @@ class TheMixes(Library):
         self.mixes._tidy()
         self.assertEqual(self.mixes._faces_shown("max", None, today), noon)
 
+    def test_the_day_the_clocks_go_back_is_looked_back_on_to_its_end(self):
+        self.play("rock", "2026-09-10 12:00")
+        self.mixes.set_keep_days(2)
+        self.clock[0] = at("2026-10-23 23:55")
+        self.make(at=at("2026-10-24 00:05"))
+        self.clock[0] = at("2026-10-25 23:58")  # 25 hours long in Helsinki
+        self.mixes._tidy()
+        self.assertTrue(self.mixes._faces_shown("max", None, datetime.date(2026, 10, 25).toordinal()))
+
+    def test_made_for_you_switched_off_and_on_forgets_no_turn(self):
+        songs = [{"id": i, "artist": i, "own": True} for i in "ABC"]
+        front = []
+        for again, given in ((0, songs), (0, None), (1, songs), (2, songs)):
+            mixes = [{"songs": given}] if given else []
+            self.mixes._faces("max", None, 739000, mixes, again)
+            front += [m["design"]["songs"][0] for m in mixes]
+        self.assertEqual(sorted(front), ["A", "B", "C"])
+
+    def test_made_again_by_hand_tomorrows_made_ahead_are_made_anew(self):
+        self.play("rock", "2026-09-10 12:00")
+        self.clock[0] = at("2026-11-17 23:55")
+        self.make()
+        self.make(at=at("2026-11-18 00:05"))
+        days = lambda: {k[3] - datetime.date(2026, 11, 17).toordinal() for k in self.mixes._kept}  # noqa: E731
+        self.assertEqual(days(), {0, 1})
+        self.mixes.again("max", tz=TZ)
+        self.assertEqual(days(), {0})
+
     def test_two_covers_of_a_day_show_two_artists(self):
         song = lambda i, artist, own=True: {"id": i, "artist": artist, "own": own}  # noqa: E731
         for turn in range(20):

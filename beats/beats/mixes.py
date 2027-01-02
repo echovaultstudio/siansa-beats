@@ -829,6 +829,8 @@ class Mixes:
             day, times = self._again.get(user, (ordinal, 0))
             times = times + 1 if day == ordinal else 1
             self._again[user] = (ordinal, times)
+            # Tomorrow's, made ahead: their covers go by today's, which are others now.
+            self._kept = {k: v for k, v in self._kept.items() if k[0] != user or k[3] <= ordinal}
             # Made again by hand: the AI is asked at once, whatever it left unnamed before (#308).
             self._unnamed = {k: v for k, v in self._unnamed.items() if k[0] != user}
         self.store.set_setting(PIN + (user or ""), None)  # made again by hand: a new set from now, whatever the schedule
@@ -928,10 +930,10 @@ class Mixes:
         return self.now() - self.keep_days() * 86400
 
     def _tidy(self):
-        # Mixes made ahead are as much older than their day: kept that much longer, so the covers of a day go by the
-        # same days before to its last minute (:meth:`_faces_shown`).
+        # Mixes made ahead are as much older than their day, and the day the clocks go back has an hour more: kept that
+        # much longer, so the covers of a day go by the same days before to its last minute (:meth:`_faces_shown`).
         with self.store._write():
-            self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self._kept_since() - AHEAD_MINUTES * 60,))
+            self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self._kept_since() - AHEAD_MINUTES * 60 - 3600,))
 
     def kept(self, user, key=None, server=None):
         """``user``'s kept mixes, the newest first (or the one by ``key``): ``[{"key", "name", "about", "why", "made",
@@ -1596,9 +1598,8 @@ class Mixes:
         the others: which they were is remembered until a restart, as ``again`` is."""
         shown = self._faces_shown(user, server, ordinal)
         today = set()
-        # Each day's own: tomorrow's mixes are made before today is over. Days gone by are let go of.
-        days = {day: kept for day, kept in self._fronts.get((user, server), {}).items() if day >= ordinal - 1}
-        fronts = dict(days.get(ordinal, {}))
+        with self._lock:
+            fronts = dict(self._fronts.get((user, server), {}).get(ordinal, {}))
         earlier = {artist: n for n in sorted(fronts) if n < again for artist in fronts[n]}  # the last time each was
         for m in mixes:
             first = {}  # each artist's first song here, one of the listener's own where there is one
@@ -1611,7 +1612,11 @@ class Mixes:
             order = sorted(first, key=place)
             today.update(order[:1])
             m["design"] = {"look": cover.SHELVES["daily"], "songs": [first[artist]["id"] for artist in order[:cover.SONGS]]}
-        self._fronts[user, server] = {**days, ordinal: {**fronts, again: today}}
+        with self._lock:  # read anew: another thread may have added its own meanwhile
+            # Each day's own: tomorrow's mixes are made before today is over. Days gone by are let go of.
+            days = {day: kept for day, kept in self._fronts.get((user, server), {}).items() if day >= ordinal - 1}
+            fronts = days.get(ordinal, {})
+            self._fronts[user, server] = {**days, ordinal: {**fronts, again: fronts.get(again, set()) | today}}
 
     def _faces_shown(self, user, server, ordinal):
         """``{artist: day}``: who was in front on the Made for you covers of the :data:`RESTED` days before ``ordinal``,
