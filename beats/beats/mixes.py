@@ -439,6 +439,7 @@ class Mixes:
         # Made again by hand (0.60.4: a button to make the mixes again after changing how they're made):
         # listener -> (the day, how many times), so the same day's mixes are picked anew; a new day starts afresh.
         self._again = {}
+        self._fronts = {}  # (listener, server) -> (day, {times made again: the artists in front on the Made for you covers})
         self._naming = set()  # what's being named now
         # (listener, day, mix id, its songs) -> (when it's asked for again, how often it was, which AI was asked): the
         # AI gave it no name that could be used (#308)
@@ -1581,25 +1582,31 @@ class Mixes:
                            "artist": self.sound.rows[row]["artist"] or "", "album": self.sound.rows[row]["album"] or "",
                            "own": own} for row, own in picked]}
 
-    def _faces(self, user, server, ordinal, mixes, turn):
+    def _faces(self, user, server, ordinal, mixes, again=0):
         """Gives each of the Made for you ``mixes`` its cover's ``design``, with another artist in front than on the
         days before: the artist with most songs was nearly always the listener's favourite of that kind, so a cover
         never changed. In front come the artists of the listener's own songs in it, those not on another of today's
-        covers first, then those shown the longest ago (not in :data:`RESTED` days, or never, is the same), by chance
-        among equals. ``turn`` is that chance: the same all day, another when the mixes are made again by hand."""
+        covers first, then those shown the longest ago (not in :data:`RESTED` days, or never, is the same), by the
+        day's chance among equals. Made again by hand (``again`` times today), those in front earlier today come after
+        the others: which they were is remembered until a restart, as ``again`` is."""
         shown = self._faces_shown(user, server, ordinal)
         today = set()
+        day, fronts = self._fronts.get((user, server), (ordinal, {}))
+        fronts = dict(fronts) if day == ordinal else {}
+        earlier = {artist: n for n in sorted(fronts) if n < again for artist in fronts[n]}  # the last time each was
         for m in mixes:
             first = {}  # each artist's first song here, one of the listener's own where there is one
             for s in sorted(m["songs"], key=lambda s: not s["own"]):
                 first.setdefault((s["artist"] or s["id"]).casefold(), s)
 
             def place(artist, first=first):
-                chance = hashlib.sha256(f"{user}|{turn}|{artist}".encode()).hexdigest()
-                return not first[artist]["own"], artist in today, shown.get(artist, 0), chance
+                chance = hashlib.sha256(f"{user}|{ordinal}|{artist}".encode()).hexdigest()
+                return not first[artist]["own"], artist in today, earlier.get(artist, -1), shown.get(artist, 0), chance
             order = sorted(first, key=place)
             today.update(order[:1])
             m["design"] = {"look": cover.SHELVES["daily"], "songs": [first[artist]["id"] for artist in order[:cover.SONGS]]}
+        fronts[again] = today
+        self._fronts[user, server] = (ordinal, fronts)
 
     def _faces_shown(self, user, server, ordinal):
         """``{artist: day}``: who was in front on the Made for you covers of the :data:`RESTED` days before ``ordinal``,
@@ -1849,7 +1856,7 @@ class Mixes:
                 # Named and described by the songs in it, not by the listening it grew from (0.61.5).
                 mixes.append(self._mix(f"daily-{n + 1}", picked, "Like " + _and(like["artists"]) + "." if like["artists"] else "", taken,
                                        used=used, turn=n + 1))
-        self._faces(user, server, ordinal, mixes, f"{ordinal}{mark}")
+        self._faces(user, server, ordinal, mixes, again)
         if mixes:
             shelves.append({"key": "daily", "title": "Made for you", "note": "The kinds of music you play most, each with more like it.", "mixes": mixes})
 

@@ -35,8 +35,8 @@ Siansa Beats makes mixes from your listening. They're all on **Portal › Your S
 
 - **For now**: for this part of the day and the week, and whether it's dark outside. The buttons above them show another
   time of day.
-- **Daily mixes**: one for each kind of music you play most, the same all day. The cover shows one of the artists you
-  play in it, and changes from day to day.
+- **Daily mixes**: one for each kind of music you play most, the same all day. The artists you play in it take
+  turns on its cover.
 - **More of you**: On repeat, Rediscover, New for you, Your sound, Deep cuts and Forgotten artists.
 - **On this day**: what you played a year ago and last month.
 

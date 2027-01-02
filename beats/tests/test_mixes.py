@@ -408,11 +408,21 @@ class TheMixes(Library):
             seen.add(tuple(self.faces()))
         self.assertGreater(len(seen), 2)
 
+    def test_made_again_another_is_in_front_though_one_was_shown_the_longest_ago(self):
+        songs = [{"id": i, "artist": i, "own": True} for i in "ABC"]
+        with mock.patch.object(self.mixes, "_faces_shown", return_value={"a": 738997, "b": 738998, "c": 738999}):
+            front = []
+            for again in (0, 1, 1, 2, 3):  # made twice for one time, as for another time of day: the same
+                mixes = [{"songs": songs}]
+                self.mixes._faces("max", None, 739000, mixes, again)
+                front.append(mixes[0]["design"]["songs"][0])
+        self.assertEqual(front, ["A", "B", "B", "C", "A"])
+
     def test_two_covers_of_a_day_show_two_artists(self):
         song = lambda i, artist, own=True: {"id": i, "artist": artist, "own": own}  # noqa: E731
         for turn in range(20):
             mixes = [{"songs": [song("1", "A"), song("2", "B")]}, {"songs": [song("3", "a"), song("4", "b"), song("5", "C", False)]}]
-            self.mixes._faces("max", None, 739000, mixes, turn)
+            self.mixes._faces("max", None, 739000 + turn, mixes)
             front, other = (m["design"]["songs"] for m in mixes)
             self.assertNotEqual({"1": "a", "2": "b"}[front[0]], {"3": "a", "4": "b"}[other[0]])
             self.assertEqual(other[-1], "5")  # an artist the listener doesn't play comes last
