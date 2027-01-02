@@ -881,7 +881,7 @@ $("tm-memory").addEventListener("change", async () => {
 function pickListener(user) {
   tm.user = pt.user = mx.user = user;
   tm.year = tm.month = null; tm.picked = false; pt.data = mx.data = null; mx.shows = "";
-  for (const id of ["tm-user", "lt-user", "pt-user", "mx-user"]) $(id).value = user;
+  for (const id of ["tm-user", "lt-user", "pt-user"]) $(id).value = user;
   dropMixSettings();
   $("tm-import-user").value = user;
 }

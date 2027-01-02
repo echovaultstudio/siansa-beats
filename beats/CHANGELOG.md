@@ -6,6 +6,13 @@ see [the guides](../docs/README.md).
 
 A new note goes at the top, above the last release's.
 
+## Siansa Beats 1.13.0
+
+**Every mix and its settings on one page.** Portal › **Your Sound** now holds all your mixes: **For now** with its times of
+day, **Daily mixes**, **More of you** and **On this day**. The **Mix settings** button at the top opens the settings in
+their place, and pressed again brings the mixes back. The separate Mixes page is gone, and old links to it open Your Sound.
+**Last 90 days**, **Last year** and **All time** now stand further down, above the part they change.
+
 ## Siansa Beats 1.12.5
 
 **The data folder keeps itself tidy.** Songs being read now go into `tmp`, and each is deleted once it's done. Every start

@@ -3,7 +3,8 @@
 // seen: the answers had in the last minutes by their address, so a time looked at before shows at once (0.89.1).
 // data: the answer a mix opens from, the Portal's too. shows: the address whose answer this page shows ("": none of the
 // chosen listener's), and of: the part and days it's of. now: the part it is now.
-const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0, seen: new Map(), shows: "", of: [null, null], parts: [], now: "", strip: "", again: 0};
+const mx = {user: null, part: null, days: null, data: null, open: "", asked: 0, seen: new Map(), shows: "", of: [null, null], parts: [], now: "", strip: "", again: 0, shown: {}};
+function mixesOf(d, key) { const shelf = d.shelves.find((s) => s.key === key); return shelf ? shelf.mixes : []; }
 function mixesUrl() {
   const q = new URLSearchParams({tz: TM_ZONE});
   if (mx.user !== null) q.set("user", mx.user);
@@ -21,6 +22,7 @@ async function refreshMixes(quiet) {
   const asked = ++mx.asked, url = mixesUrl(), had = !quiet && mixesHad(url);
   clearTimeout(mx.again);
   if (had) { showMixes(had, url); drawMixes(had); }  // shown at once, then made sure of
+  if (!mx.shows) { $("mx-now-card").hidden = false; $("mx-rest").hidden = true; }  // the ones there were are another listener's
   markMixes(mx.shows !== url);
   let d;
   try { d = await askMixes(url); } catch (e) {
@@ -29,17 +31,18 @@ async function refreshMixes(quiet) {
     markMixes(false);
     if (!mx.shows) { loading("mx-loads", null); $("mx-based").textContent = ""; }
     $("mx-note").textContent = SILENT;
+    if (!mxSettings) $("mx-set-note").textContent = SILENT;
     return null;
   }
   if (asked !== mx.asked) return null;
   markMixes(false);
-  const listener = mx.data ? mx.data.user : undefined;
   showMixes(d, url);
   mx.tries = quiet ? (mx.tries || 0) + 1 : 0;
   drawMixes(d);
   // The AI is still naming them (a look at another time doesn't wait for it): asked again shortly, a few times.
   if (d.naming && mx.tries < 4) mx.again = setTimeout(() => refreshMixes(true), 4000);
-  if (!mxSettings || listener !== d.user) void loadMixSettings();  // the settings of the listener shown
+  if (mxSettings && (mxSettings.user || "") !== (d.user || "")) dropMixSettings();
+  if (!mxSettings && currentView === "mixsettings") void loadMixSettings();  // the settings of the listener shown
   return d;
 }
 function showMixes(d, url) { mx.data = d; mx.shows = url; mx.of = [mx.part, mx.days]; mx.parts = d.parts; if (!mx.part) mx.now = d.part; }
@@ -55,40 +58,35 @@ function markMixes(waits) {
   loading("mx-loads", waits ? "Making your mixes…" : "");
 }
 function nameMixes(said) {
-  $("mx-title").textContent = `Your ${said}`;
-  if (currentView === "mixes") $("page-name").textContent = `Mixes · ${said[0].toUpperCase()}${said.slice(1)}`;
+  $("mx-title").textContent = mx.part ? `For the ${said}` : "For now";
 }
-// The heading's two colours for each day of the week, Sunday first.
-const MX_DAY_COLOURS = [["--c8", "--c4"], ["--c1", "--c3"], ["--c3", "--c4"], ["--c7", "--c1"], ["--c2", "--c5"], ["--c5", "--c7"], ["--c4", "--c2"]];
 function drawMixes(d) {
-  // Today's colours; a look at the weekend on a weekday has Saturday's, at weekdays on a weekend Monday's.
-  const today = new Date().getDay(), weekend = today === 0 || today === 6;
-  const day = !mx.part || (d.days === "weekend") === weekend ? today : d.days === "weekend" ? 6 : 1;
-  $("mx-hero").style.setProperty("--day-a", `var(${MX_DAY_COLOURS[day][0]})`);
-  $("mx-hero").style.setProperty("--day-b", `var(${MX_DAY_COLOURS[day][1]})`);
   nameMixes(d.said);
   const now = d.shelves.find((s) => s.key === "now");
   $("mx-note").textContent = now ? now.note : "";
   $("mx-based").textContent = d.based;
   if (mxSettings) drawMixSettings();  // how long mixes are kept is shown there
-  const users = d.listeners || [];
-  $("mx-who").hidden = users.length < 2;
-  $("mx-user").innerHTML = users.map((u) => `<option value="${esc(u)}"${u === d.user ? " selected" : ""}>${esc(u || "No name")}</option>`).join("");
+  drawListeners(d);
   // Written once, then only marked (markMixes): the one pressed keeps the focus.
   const parts = '<button type="button" data-part="">Now</button>' +
     d.parts.map((p) => `<button type="button" data-part="${p.key}" title="${p.hours}">${esc(p.said[0].toUpperCase() + p.said.slice(1))}</button>`).join("");
   if (parts !== mx.strip) { $("mx-parts").innerHTML = mx.strip = parts; markMixes(false); }
   const any = d.shelves.some((s) => s.mixes.length);
-  $("mx-none").hidden = any;
-  $("mx-none-text").textContent = d.songs ? "Not enough music sounds alike yet to make a mix." : "No song's sound is known yet. Mixes come once Sound has analysed your music.";
+  // Switched off in Mix settings, For now isn't there at all; looked at another time of day, it stays, to come back from.
+  const here = mixesOf(d, "now").length > 0;
+  $("mx-now-card").hidden = !here && any && !mx.part;
+  $("mx-none").hidden = here;
+  $("mx-none").textContent = d.songs ? "Not enough music sounds alike yet to make a mix." : "No song's sound is known yet. Mixes come once Sound has analysed your music.";
   // Covers wait for the AI's names (0.90): a cover
   // shown before them was drawn, loaded, then replaced by the one with its name and style. A plain tile until then.
   mx.plain = !!d.naming && (mx.tries || 0) < 3;
-  const shelves = d.shelves.filter((s) => s.mixes.length).map((s) => `<div class="card mx-shelf"><h3>${esc(s.key !== "now" ? s.title : mx.part ? `For the ${d.said}` : "For now")}</h3>` +
-    (s.key !== "now" && s.note ? `<p class="sub">${esc(s.note)}</p>` : "") +
-    `<div class="mx-tiles">${s.mixes.map(mixTile).join("")}</div></div>`).join("");
-  // Drawn again only when something of it changed: the same answer leaves every picture where it is.
-  if (shelves !== mx.shown) { mx.shown = shelves; $("mx-shelves").innerHTML = shelves; }
+  for (const key of ["now", "daily", "more"]) {
+    const tiles = mixesOf(d, key).map(mixTile).join("");
+    if (key !== "now") $(`mx-${key}-card`).hidden = !tiles;
+    // Drawn again only when something of it changed: the same answer leaves every picture where it is.
+    if (tiles !== mx.shown[key]) { mx.shown[key] = tiles; $(`mx-${key}`).innerHTML = tiles; }
+  }
+  $("mx-rest").hidden = false;
 }
 function mixTile(m) {
   const first = m.songs[0] || {};
@@ -106,7 +104,7 @@ function mixCoverElse(img) { const other = img.dataset.else; if (other) { delete
 async function openMix(id) {
   const d = mx.data || await refreshMixes();
   const m = d && d.shelves.flatMap((s) => s.mixes).find((one) => one.id === id);
-  if (!m) { location.hash = "#mixes"; return; }
+  if (!m) { location.hash = "#portal"; return; }
   mx.open = m.name;
   showView("mix", true);
   $("mx-name").textContent = m.name;
@@ -130,17 +128,16 @@ $("mx-days").addEventListener("click", (e) => {
   mx.days = b.dataset.days;
   void refreshMixes();
 });
-$("mx-user").addEventListener("change", () => { pickListener($("mx-user").value); void refreshMixes(); });
-$("mx-back").addEventListener("click", () => { location.hash = "#mixes"; });
-// Mix settings (0.63): a page of its own. 0.89 (easier to find and set,
+$("mx-back").addEventListener("click", () => { location.hash = "#portal"; });
+// Mix settings (0.63), opened in the mixes' place on Your Sound. 0.89 (easier to find and set,
 // on small phone screens too): topics as tabs, each a few cards; a card is a mix
 // (with its switch) or a part of what every mix shares, and its settings are plain rows always in view. Drawn from
 // what Siansa Beats says each setting is, so a new one shows by itself (under More) until it's given a place here.
 var MX_PARTS = [
   ["Mixes", "Which mixes are made, and how many.", [
     {key: "now", name: "For now", say: "Mixes for this part of the day", on: "now", more: ["now_count"]},
-    {key: "daily", name: "Made for you", say: "The kinds of music you play most", on: "daily", more: ["daily_count"]},
-    {key: "yours", name: "Your sound", say: "From your own listening", more: ["repeat", "rediscover", "new", "sound", "deep", "forgotten", "repeat_days", "forgotten_days"]},
+    {key: "daily", name: "Daily mixes", say: "The kinds of music you play most", on: "daily", more: ["daily_count"]},
+    {key: "yours", name: "More of you", say: "From your own listening", more: ["repeat", "rediscover", "new", "sound", "deep", "forgotten", "repeat_days", "forgotten_days"]},
   ]],
   ["Songs", "What goes into every mix.", [
     {key: "in", name: "What's in a mix", more: ["size", "familiar", "per_artist"]},
@@ -185,7 +182,10 @@ function mxTuned(line, d, by) {
 }
 // Another listener was picked: an edit is sent for the listener the settings were read for, so they're read again, and a
 // first tap on Everything back was for the other one.
-function dropMixSettings() { mxSettings = null; mxResetAsked = 0; }
+function dropMixSettings() {
+  mxSettings = null; mxResetAsked = 0;
+  for (const id of ["mx-set-groups", "mx-set-who", "mx-set-note"]) $(id).textContent = "";
+}
 async function loadMixSettings() {
   const user = mx.data ? mx.data.user : "", picked = mx.user;
   let got;
@@ -193,6 +193,7 @@ async function loadMixSettings() {
   catch (e) { $("mx-set-note").textContent = e.message; return; }
   if (picked !== mx.user) return;  // another listener was picked meanwhile: theirs are asked for
   mxSettings = got;
+  $("mx-set-note").textContent = "";
   drawMixSettings();
 }
 // How often new mixes come, in words: "at most every 6 hours", "at most once a day", "at most every 3 days".
@@ -260,7 +261,8 @@ $("mx-set-groups").addEventListener("click", (e) => {
     if (line) void saveMixSettings(Object.fromEntries([line.on, ...line.more].filter((n) => by[n]).map((n) => [n, by[n].default])));
   }
 });
-$("mx-set-back").addEventListener("click", () => { location.hash = "#mixes"; });
+// The button at the top opens the settings in the mixes' place, and pressed again goes back to the mixes.
+$("pt-set-open").addEventListener("click", () => { location.hash = currentView === "mixsettings" ? "#portal" : "#mixsettings"; });
 $("mx-set-groups").addEventListener("change", async (e) => {
   const el = e.target.closest("[data-set]");
   if (!el || !mxSettings) return;

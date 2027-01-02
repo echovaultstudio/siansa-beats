@@ -265,65 +265,9 @@
       </div>
     </section>
 
-    <!-- Mixes (0.53): made for a listener from their own listening (beats/mixes.py): by when they listen, what
-         they listen to and the light outside. The Siansa app reads the same from /api/v1/mixes. -->
-    <section data-view="mixes">
-      <div class="tm-hero mx-hero" id="mx-hero">
-        <div class="tm-kicker">Made for you</div>
-        <a class="btn mx-set-open" href="#mixsettings" id="mx-set-open">Mix settings</a>
-        <h2 id="mx-title">Mixes</h2>
-        <p class="sub" id="mx-note" role="status">&nbsp;</p>
-        <p class="sub" id="mx-based"></p>
-        <div class="tm-who" id="mx-who" hidden>
-          <label for="mx-user" class="sub">Listener</label>
-          <select id="mx-user" title="Whose mixes are shown"></select>
-        </div>
-        <div class="tm-strip" id="mx-parts" role="group" aria-label="Time of day"></div>
-        <div class="tm-strip" id="mx-days" role="group" aria-label="Days" hidden>
-          <button type="button" data-days="weekdays" aria-pressed="false">Weekdays</button>
-          <button type="button" data-days="weekend" aria-pressed="false">Weekend</button>
-        </div>
-      </div>
-      <div class="loads" id="mx-loads">
-        <div class="card loading" role="status"></div>
-        <div class="card" id="mx-none" hidden><p class="sub" id="mx-none-text"></p></div>
-        <div id="mx-shelves" class="mx-shelves"></div>
-      </div>
-      <div class="card">
-        <details class="how"><summary>How these are made</summary>
-          <p class="sub">Siansa Beats looks at when you play what. The week is cut in ten parts: early morning, morning, afternoon, evening and night, on weekdays and at the weekend. The songs you play in a part fall into a few kinds that sound alike, and each kind is a mix: some of your own songs, and around them songs that sound like them and that you haven't played for a while. A recent listen counts for more, and so does one from this time of year in earlier years.</p>
-          <p class="sub">The sun is worked out from the date and your time zone's city: no weather service is asked. In the dark the calmer mixes come first. A mix is named by its sound, never by the weather, and stays the same all day.</p>
-          <p class="sub">With too little listening in a part, it borrows from that time on other days, then from all your listening, then from your library. A song you skip before it counts as a listen isn't one. The app tells Siansa Beats about it (Siansa Beats 0.64 and an app that sends skips): each skip halves what that song's listens count for, a skipped song doesn't come back as a new find for a while, and a skip fades as a listen does. Made around › Songs you skip count for less switches this off.</p>
-          <p class="sub">The next part of the day's mixes are made ten minutes before it starts, so the app finds them ready. With an AI service set up in Setup, each mix of a kind of music gets a name and a short line from it.</p>
-        </details>
-      </div>
-    </section>
-
-    <!-- Mix settings (0.63: not hidden at the foot of Mixes, organised and
-         easy to follow): a page of its own (#mixsettings), every choice
-         the mixes make by themselves, for the listener shown on Mixes. 0.89 (easier to use and
-         to follow, on small phone screens too): five topics as tabs
-         (#mixsettings=covers), each a few cards of plain rows that are always in view, saved as they're changed.
-         The app's Settings › Connections › Siansa Beats › Mixes changes the same (/api/v1/mixes/settings). -->
-    <section data-view="mixsettings">
-      <div class="page-head"><button type="button" id="mx-set-back">‹ Mixes</button><h2>Mix settings</h2>
-        <p class="sub">Your mixes make themselves. Change only what you want: each change is saved as you make it.</p>
-        <p class="sub" id="mx-set-who"></p></div>
-      <nav class="family-tabs mx-tabs" id="mx-set-tabs" aria-label="Mix settings"></nav>
-      <div id="mx-set-groups" class="mx-set"></div>
-      <div class="mx-set-bar">
-        <span class="sub" id="mx-set-note" role="status"></span>
-        <!-- The mixes made again now, picked anew, not only at the next ask (0.60.4). -->
-        <button type="button" class="btn primary" id="mx-again" title="Makes the listener's mixes again now, a new pick from the same songs">Make the mixes again</button>
-      </div>
-      <div class="controls mx-set-foot">
-        <button type="button" class="btn" id="mx-set-reset" title="Every setting back to how it came">Everything back to how it came</button>
-      </div>
-    </section>
-
     <!-- One mix: its songs (#mixes=<id>). -->
     <section data-view="mix">
-      <div class="page-head"><button type="button" id="mx-back">‹ Mixes</button><h2 id="mx-name">Mix</h2><p class="sub" id="mx-why" role="status"></p>
+      <div class="page-head"><button type="button" id="mx-back">‹ Portal</button><h2 id="mx-name">Mix</h2><p class="sub" id="mx-why" role="status"></p>
         <div class="mx-tags" id="mx-tags"></div></div>
       <div class="card">
         <ul class="tm-listens mx-songs" id="mx-songs" data-cap="12"></ul>
@@ -409,17 +353,67 @@
     <!-- Activity -->
     <!-- The Portal (1.3): a stretch of a listener's listening as things to play. Two parts, as tabs: Your Sound
          (#portal) and the Time Machine (#machine), which was a part of Listening before. -->
+    <!-- Your Sound: every mix and, in their place while the button is pressed, the Mix settings (#mixsettings, or
+         #mixsettings=<topic>). First what follows today (For now, Daily mixes, More of you, On this day, Then and now,
+         Forgotten favourites), then what follows the stretch picked. The Siansa app reads the mixes from /api/v1/mixes. -->
     <section data-view="portal">
       <div class="page-head pt-head">
         <div>
           <h2>Your Sound</h2>
-          <p class="sub" id="pt-sub" role="status">&nbsp;</p>
-          <a class="sub" href="#mixes">All mixes and their settings ›</a>
+          <p class="sub" id="pt-about">Mixes made from your listening. The Siansa app shows them on Home and under Portal.</p>
+          <p class="sub" id="mx-set-about" hidden>Your mixes make themselves. Change only what you want: each change is saved as you make it.</p>
         </div>
         <div class="pt-picks">
           <div class="tm-who" id="pt-who" hidden>
             <label for="pt-user" class="sub">Listener</label>
             <select id="pt-user" title="Whose Portal is shown"></select>
+          </div>
+          <button type="button" class="btn pt-set-open" id="pt-set-open" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.35a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+            Mix settings
+          </button>
+        </div>
+      </div>
+      <div class="pt-body" id="pt-mixes">
+        <div class="card" id="mx-now-card">
+          <h3 id="mx-title">For now</h3>
+          <p class="sub" id="mx-note" role="status">&nbsp;</p>
+          <p class="sub" id="mx-based"></p>
+          <div class="tm-strip" id="mx-parts" role="group" aria-label="Time of day"></div>
+          <div class="tm-strip" id="mx-days" role="group" aria-label="Days" hidden>
+            <button type="button" data-days="weekdays" aria-pressed="false">Weekdays</button>
+            <button type="button" data-days="weekend" aria-pressed="false">Weekend</button>
+          </div>
+          <div class="loads" id="mx-loads">
+            <div class="card loading" role="status"></div>
+            <p class="sub" id="mx-none" hidden></p>
+            <div class="mx-tiles" id="mx-now"></div>
+          </div>
+        </div>
+        <div class="pt-body" id="mx-rest" hidden>
+          <div class="card" id="mx-daily-card" hidden>
+            <div class="pt-shelf-head"><h3>Daily mixes</h3><p class="sub">The kinds of music you play most.</p></div>
+            <div class="mx-tiles" id="mx-daily"></div>
+          </div>
+          <div class="card" id="mx-more-card" hidden>
+            <div class="pt-shelf-head"><h3>More of you</h3></div>
+            <div class="mx-tiles" id="mx-more"></div>
+          </div>
+        </div>
+        <div class="pt-body" id="pt-same" hidden>
+          <div class="card pt-shelf" id="pt-onday-card" hidden>
+            <div class="pt-shelf-head"><h3>On this day</h3><p class="sub">What you played a year ago, and last month.</p></div>
+            <div class="mx-tiles" id="pt-onday"></div>
+          </div>
+          <div class="pt-fit">
+            <div class="card" id="pt-then-card" hidden><div class="pt-shelf-head"><h3>Then and now</h3><p class="sub">A month of yours beside this one.</p></div><div class="mx-tiles" id="pt-then"></div></div>
+            <div class="card" id="pt-forgotten-card" hidden><div class="pt-shelf-head"><h3>Forgotten favourites</h3><p class="sub">Played a lot, then left alone.</p></div><div class="mx-tiles pt-one" id="pt-forgotten"></div></div>
+          </div>
+        </div>
+        <div class="pt-head pt-period">
+          <div>
+            <h2>Your listening</h2>
+            <p class="sub" id="pt-sub" role="status">&nbsp;</p>
           </div>
           <div class="seg" role="group" aria-label="Made from" id="pt-ranges">
             <button type="button" data-range="90" aria-pressed="true">Last 90 days</button>
@@ -427,45 +421,57 @@
             <button type="button" data-range="all" aria-pressed="false">All time</button>
           </div>
         </div>
-      </div>
-      <div class="loads" id="pt-loads">
-        <div class="card loading" role="status"></div>
-        <div class="tm-empty card" id="pt-empty" hidden></div>
-        <div class="pt-body" id="pt-body">
-          <div class="card pt-shelf" id="pt-daily-card" hidden>
-            <div class="pt-shelf-head"><h3>Daily mixes</h3></div>
-            <div class="mx-tiles" id="pt-daily"></div>
-          </div>
-          <div class="card pt-shelf" id="pt-onday-card" hidden>
-            <div class="pt-shelf-head"><h3>On this day</h3><p class="sub">What you played a year ago, and last month.</p></div>
-            <div class="mx-tiles" id="pt-onday"></div>
-          </div>
-          <div class="card pt-shelf" id="pt-sides-card" hidden>
-            <div class="pt-shelf-head"><h3>Your sides</h3><p class="sub">The kinds of music you play most, each its own mix.</p></div>
-            <div class="pt-sides" id="pt-sides"></div>
-          </div>
-          <div class="pt-two">
-            <div class="card" id="pt-map-card" hidden>
-              <div class="pt-shelf-head"><h3>Sound map</h3><p class="sub">Each dot is a song you played. Songs that sound alike sit together.</p></div>
-              <div class="pt-map" id="pt-map"></div>
-              <ul class="lx-legend" id="pt-map-legend"></ul>
+        <div class="loads" id="pt-loads">
+          <div class="card loading" role="status"></div>
+          <div class="tm-empty card" id="pt-empty" hidden></div>
+          <div class="pt-body" id="pt-body">
+            <div class="card pt-shelf" id="pt-sides-card" hidden>
+              <div class="pt-shelf-head"><h3>Your sides</h3><p class="sub">The kinds of music you play most, each its own mix.</p></div>
+              <div class="pt-sides" id="pt-sides"></div>
             </div>
-            <div class="card pt-heading" id="pt-heading-card" hidden>
-              <div class="pt-kicker">Where you're heading</div>
-              <h3 id="pt-heading-said">Where you're heading</h3>
-              <dl class="pt-moves" id="pt-moves"></dl>
-              <div class="mx-tiles pt-one" id="pt-next"></div>
+            <div class="pt-two">
+              <div class="card" id="pt-map-card" hidden>
+                <div class="pt-shelf-head"><h3>Sound map</h3><p class="sub">Each dot is a song you played. Songs that sound alike sit together.</p></div>
+                <div class="pt-map" id="pt-map"></div>
+                <ul class="lx-legend" id="pt-map-legend"></ul>
+              </div>
+              <div class="card pt-heading" id="pt-heading-card" hidden>
+                <div class="pt-kicker">Where you're heading</div>
+                <h3 id="pt-heading-said">Where you're heading</h3>
+                <dl class="pt-moves" id="pt-moves"></dl>
+                <div class="mx-tiles pt-one" id="pt-next"></div>
+              </div>
             </div>
-          </div>
-          <div class="pt-three">
-            <div class="card" id="pt-then-card" hidden><div class="pt-shelf-head"><h3>Then and now</h3><p class="sub">A month of yours beside this one.</p></div><div class="mx-tiles" id="pt-then"></div></div>
-            <div class="card" id="pt-forgotten-card" hidden><div class="pt-shelf-head"><h3>Forgotten favourites</h3><p class="sub">Played a lot, then left alone.</p></div><div class="mx-tiles pt-one" id="pt-forgotten"></div></div>
             <div class="card" id="pt-times-card" hidden><div class="pt-shelf-head"><h3>Your times</h3><p class="sub">When you listen most, and what to.</p></div><ul class="pt-rows" id="pt-times"></ul></div>
+            <div class="card" id="pt-charts-card" hidden>
+              <div class="pt-shelf-head"><h3>Play from your charts</h3><p class="sub">Your most played genres, each as a mix nearest your own sound.</p></div>
+              <ul class="pt-charts" id="pt-charts"></ul>
+            </div>
           </div>
-          <div class="card" id="pt-charts-card" hidden>
-            <div class="pt-shelf-head"><h3>Play from your charts</h3><p class="sub">Your most played genres, each as a mix nearest your own sound.</p></div>
-            <ul class="pt-charts" id="pt-charts"></ul>
-          </div>
+        </div>
+        <div class="card">
+          <details class="how"><summary>How these are made</summary>
+            <p class="sub">Siansa Beats looks at when you play what. The week is cut in ten parts: early morning, morning, afternoon, evening and night, on weekdays and at the weekend. The songs you play in a part fall into a few kinds that sound alike, and each kind is a mix: some of your own songs, and around them songs that sound like them and that you haven't played for a while. A recent listen counts for more, and so does one from this time of year in earlier years.</p>
+            <p class="sub">The sun is worked out from the date and your time zone's city: no weather service is asked. In the dark the calmer mixes come first. A mix is named by its sound, never by the weather, and stays the same all day.</p>
+            <p class="sub">With too little listening in a part, it borrows from that time on other days, then from all your listening, then from your library. A song you skip before it counts as a listen isn't one. The app tells Siansa Beats about it (Siansa Beats 0.64 and an app that sends skips): each skip halves what that song's listens count for, a skipped song doesn't come back as a new find for a while, and a skip fades as a listen does. Made around › Songs you skip count for less switches this off.</p>
+            <p class="sub">The next part of the day's mixes are made ten minutes before it starts, so the app finds them ready. With an AI service set up in Setup, each mix of a kind of music gets a name and a short line from it.</p>
+          </details>
+        </div>
+      </div>
+      <!-- Every choice the mixes make by themselves, for the listener picked above: topics as tabs, each a few cards of
+           plain rows, saved as they're changed. The app's Settings › Connections › Siansa Beats › Mixes changes the same
+           (/api/v1/mixes/settings). -->
+      <div id="mx-set" hidden>
+        <p class="sub" id="mx-set-who"></p>
+        <nav class="family-tabs mx-tabs" id="mx-set-tabs" aria-label="Mix settings"></nav>
+        <div id="mx-set-groups" class="mx-set"></div>
+        <div class="mx-set-bar">
+          <span class="sub" id="mx-set-note" role="status"></span>
+          <!-- The mixes made again now, picked anew, not only at the next ask (0.60.4). -->
+          <button type="button" class="btn primary" id="mx-again" title="Makes the listener's mixes again now, a new pick from the same songs">Make the mixes again</button>
+        </div>
+        <div class="controls mx-set-foot">
+          <button type="button" class="btn" id="mx-set-reset" title="Every setting back to how it came">Everything back to how it came</button>
         </div>
       </div>
     </section>
