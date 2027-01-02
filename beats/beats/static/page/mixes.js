@@ -72,9 +72,10 @@ function drawMixes(d) {
     d.parts.map((p) => `<button type="button" data-part="${p.key}" title="${p.hours}">${esc(p.said[0].toUpperCase() + p.said.slice(1))}</button>`).join("");
   if (parts !== mx.strip) { $("mx-parts").innerHTML = mx.strip = parts; markMixes(false); }
   const any = d.shelves.some((s) => s.mixes.length);
-  // Switched off in Mix settings, For now isn't there at all; looked at another time of day, it stays, to come back from.
+  // Switched off in Mix settings, For now has no shelf and its card goes; a shelf without a mix keeps it, and so does
+  // another time of day, as its buttons lead to the times that have some.
   const here = mixesOf(d, "now").length > 0;
-  $("mx-now-card").hidden = !here && any && !mx.part;
+  $("mx-now-card").hidden = !now && any && !mx.part;
   $("mx-none").hidden = here;
   $("mx-none").textContent = d.songs ? "Not enough music sounds alike yet to make a mix." : "No song's sound is known yet. Mixes come once Sound has analysed your music.";
   // Covers wait for the AI's names (0.90): a cover

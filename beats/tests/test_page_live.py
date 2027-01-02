@@ -424,6 +424,36 @@ return seen;
         mixes = [False, True, "false", "Portal · Your Sound"]
         self.assertEqual(got, [[*mixes, "#portal"], [True, False, "true", "Portal · Mix settings", "#mixsettings"], [*mixes, "#portal"], mixes])
 
+    def test_a_former_listeners_late_answer_is_let_go(self):
+        """1.13: it put the former listener's name back at the top, over the chosen one's settings."""
+        got = self.steps("""
+const portal = (user) => ({user, range: "90", listeners: ["max", "johanna"], sides: [], times: [], charts: [], then_now: [], forgotten: null, heading: null, map: {points: []}, songs: 1, listens: 1});
+answer["api/portal"] = (address) => portal(new URL(address, "http://beats/").searchParams.get("user") || "max");
+answer["api/mixes"] = (address) => ({user: new URL(address, "http://beats/").searchParams.get("user") || "max", listeners: ["max", "johanna"], said: "evening", parts: [], shelves: []});
+slow["api/portal"] = 5000;
+await open("#portal"); await pass(500);
+at("tm-user").value = "johanna"; for (const work of at("tm-user").on.change) work({});
+await open("#mixsettings"); await pass(8000);
+return at("pt-user").value;
+""", quiet=("loadMixSettings",))
+        self.assertEqual(got, "johanna")
+
+    def test_for_now_keeps_its_times_of_day_when_this_one_has_no_mix(self):
+        """1.13: only For now switched off in the settings takes its card, and the way to another time of day, away."""
+        got = self.steps("""
+const daily = {key: "daily", mixes: [{id: "daily-1", name: "One", songs: [], energy: null, cover: null}]};
+const mixes = (...shelves) => ({user: "max", said: "evening", parts: [], songs: 40, based: "", shelves});
+const seen = [];
+for (const now of [[{key: "now", note: "", mixes: []}], []]) {
+  answer["api/mixes"] = mixes(...now, daily);
+  await open("#portal"); await pass(500);
+  seen.push([at("mx-now-card").hidden, at("mx-none").hidden]);
+  await open("#overview"); await pass(500);
+}
+return seen;
+""", quiet=("refreshPortal",))
+        self.assertEqual(got, [[False, False], [True, False]])
+
     def test_nothing_is_waited_for_once_its_known_that_there_are_no_listens(self):
         got = self.steps("""
 answer["api/listens"] = listens(1, 0);

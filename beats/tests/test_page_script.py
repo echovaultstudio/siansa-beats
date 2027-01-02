@@ -69,7 +69,7 @@ class PageScriptTest(unittest.TestCase):
         portal = page[page.index('<section data-view="portal">'):page.index('<section data-view="portalmix">')]
         # 1.13: every mix is on Your Sound, in this order, and the stretch stands over only what it changes.
         places = [portal.index(f'id="{one}"') for one in ("pt-set-open", "mx-now-card", "mx-parts", "mx-daily-card", "mx-more-card", "pt-onday-card",
-                                                          "pt-then-card", "pt-forgotten-card", "pt-ranges", "pt-sides-card", "pt-times-card", "pt-charts-card", "mx-set-groups")]
+                                                          "pt-ranges", "pt-sides-card", "pt-then-card", "pt-forgotten-card", "pt-times-card", "pt-charts-card", "mx-set-groups")]
         self.assertEqual(places, sorted(places))
         self.assertNotIn("mixes", sections)
         self.assertIn('if (location.hash === "#mixes") history.replaceState(null, "", "#portal")', page)  # an old link still opens them

@@ -354,8 +354,8 @@
     <!-- The Portal (1.3): a stretch of a listener's listening as things to play. Two parts, as tabs: Your Sound
          (#portal) and the Time Machine (#machine), which was a part of Listening before. -->
     <!-- Your Sound: every mix and, in their place while the button is pressed, the Mix settings (#mixsettings, or
-         #mixsettings=<topic>). First what follows today (For now, Daily mixes, More of you, On this day, Then and now,
-         Forgotten favourites), then what follows the stretch picked. The Siansa app reads the mixes from /api/v1/mixes. -->
+         #mixsettings=<topic>). First what is the same whatever stretch is picked (For now, Daily mixes, More of
+         you, On this day), then what is made from the stretch. The Siansa app reads the mixes from /api/v1/mixes. -->
     <section data-view="portal">
       <div class="page-head pt-head">
         <div>
@@ -405,10 +405,6 @@
             <div class="pt-shelf-head"><h3>On this day</h3><p class="sub">What you played a year ago, and last month.</p></div>
             <div class="mx-tiles" id="pt-onday"></div>
           </div>
-          <div class="pt-fit">
-            <div class="card" id="pt-then-card" hidden><div class="pt-shelf-head"><h3>Then and now</h3><p class="sub">A month of yours beside this one.</p></div><div class="mx-tiles" id="pt-then"></div></div>
-            <div class="card" id="pt-forgotten-card" hidden><div class="pt-shelf-head"><h3>Forgotten favourites</h3><p class="sub">Played a lot, then left alone.</p></div><div class="mx-tiles pt-one" id="pt-forgotten"></div></div>
-          </div>
         </div>
         <div class="pt-head pt-period">
           <div>
@@ -441,6 +437,10 @@
                 <dl class="pt-moves" id="pt-moves"></dl>
                 <div class="mx-tiles pt-one" id="pt-next"></div>
               </div>
+            </div>
+            <div class="pt-fit">
+              <div class="card" id="pt-then-card" hidden><div class="pt-shelf-head"><h3>Then and now</h3><p class="sub">A month of yours beside this one.</p></div><div class="mx-tiles" id="pt-then"></div></div>
+              <div class="card" id="pt-forgotten-card" hidden><div class="pt-shelf-head"><h3>Forgotten favourites</h3><p class="sub">Played a lot, then left alone.</p></div><div class="mx-tiles pt-one" id="pt-forgotten"></div></div>
             </div>
             <div class="card" id="pt-times-card" hidden><div class="pt-shelf-head"><h3>Your times</h3><p class="sub">When you listen most, and what to.</p></div><ul class="pt-rows" id="pt-times"></ul></div>
             <div class="card" id="pt-charts-card" hidden>

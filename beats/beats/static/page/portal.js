@@ -1,6 +1,6 @@
 // ---- the Portal (1.3): a stretch of a listener's listening as things to play ----
-// Your Sound, below the mixes of mixes.js: On this day (1.5), then and now and forgotten favourites, then what follows the
-// stretch picked: the sides, the sound map, where the listening is heading, the times of the week and the charts. range: the stretch it's made from ("90", "year" or "all");
+// Your Sound, below the mixes of mixes.js: On this day (1.5), then what is made from the stretch picked: the sides,
+// the sound map, where the listening is heading, then and now, forgotten favourites, the times of the week and the charts. range: the stretch it's made from ("90", "year" or "all");
 // On this day is the same in each. onDay: On this day's lists; days: its answers, by what was asked.
 const pt = {user: null, range: "90", data: null, asked: 0, open: "", shown: "", onDay: [], days: new Map()};
 try { const kept = localStorage.getItem("beats-portal-range"); if (["90", "year", "all"].includes(kept)) pt.range = kept; } catch (e) { /* private window */ }
@@ -86,14 +86,14 @@ function drawListeners(d) {
 function drawPortal(d) {
   drawListeners(d);
   drawPortalRange(d.range);
-  const any = d.sides.length || d.heading || d.times.length || d.charts.length || d.map.points.length >= 3;
+  const any = d.sides.length || d.heading || d.times.length || d.charts.length || d.then_now.length || d.forgotten || d.map.points.length >= 3;
   $("pt-sub").textContent = ptSaid(d.range);
   $("pt-empty").hidden = !!any;
   $("pt-empty").textContent = !d.songs ? `No song's sound is known yet. This part comes once your music is analysed.` :
     d.listens ? `Not enough was played in ${PT_RANGE_SAID[d.range]} yet. Try a longer stretch.` :
     "Nothing here yet. Turn on Scrobble to Siansa Beats in the Siansa app (Settings › Scrobbling), or bring in a history under Listening's cog.";
   $("pt-body").hidden = !any;
-  $("pt-same").hidden = !pt.onDay.length && !d.then_now.length && !d.forgotten;
+  $("pt-same").hidden = !pt.onDay.length;
   // Drawn again only when something of it changed: the same answer leaves every picture where it is.
   // Everything shown counts, the numbers too; not the hour it was asked at.
   const key = JSON.stringify([{...d, at: 0}, pt.onDay.map((m) => [m.key, m.name, m.cover, m.songs.length])]);

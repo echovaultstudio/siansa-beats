@@ -37,13 +37,14 @@ Siansa Beats makes mixes from your listening. They're all on **Portal › Your S
   time of day.
 - **Daily mixes**: one for each kind of music you play most, the same all day.
 - **More of you**: On repeat, Rediscover, New for you, Your sound, Deep cuts and Forgotten artists.
-- **On this day**, **Then and now** and **Forgotten favourites**, from your older listening.
+- **On this day**: what you played a year ago and last month.
 
 Each mix has some songs you know and, around them, songs that sound alike that you haven't played for a while. A song
 you skip counts for less.
 
 **Your listening**, below them, is made from the last 90 days, the last year or all of it, as you pick there: your sides
-(the kinds of music you play most), a map of your songs, where you're heading, your times and your charts.
+(the kinds of music you play most), a map of your songs, where you're heading, then and now, forgotten favourites,
+your times and your charts.
 
 **Mix settings**, at the top, opens the settings in the mixes' place. Press it again to go back to the mixes. They change
 what goes into the mixes, for each listener: which mixes are made and how many, how many songs you
