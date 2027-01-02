@@ -19,26 +19,31 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
 
 # The parts of each page, in order: a later part builds on the ones before it (a style further down wins; the script
-# runs top to bottom).
+# runs top to bottom). The letters (fonts.css) are the same on every page.
 PAGES = {
     "page": {
-        "css": ["page/base.css", "page/listening.css", "page/lists.css", "page/settings.css", "page/scale.css",
+        "css": ["fonts.css", "page/base.css", "page/listening.css", "page/lists.css", "page/settings.css", "page/scale.css",
                 "page/mixes.css", "page/portal.css", "page/voice.css"],
         "js": ["page/core.js", "page/browse.js", "page/libraries.js", "page/song.js", "page/clean.js", "page/work.js",
                "page/servers.js", "page/menu.js", "page/mixes.js", "page/portal.js", "page/listening.js", "page/genres.js", "page/log.js",
                "page/overview.js", "page/setup.js", "page/loudness.js", "page/sound.js", "page/similar.js"],
     },
-    "signin": {"css": ["signin.css"], "js": ["signin.js"]},
-    "add_tv": {"css": ["add_tv.css"], "js": ["add_tv.js"]},
+    "signin": {"css": ["fonts.css", "signin.css"], "js": ["signin.js"]},
+    "add_tv": {"css": ["fonts.css", "add_tv.css"], "js": ["add_tv.js"]},
 }
 ICON = "icon.svg"
+FONTS = [f"fonts/poppins-{weight}.woff2" for weight in (400, 500, 600, 700, 800)]
 
 # How a page names its files: each exactly once.
 ICON_TAG = '<link rel="icon" type="image/svg+xml" href="static/icon.svg">'
 CSS_TAG = '<link rel="stylesheet" href="static/{name}.css">'
 JS_TAG = '<script src="static/{name}.js"></script>'
 
-KINDS = {"css": "text/css; charset=utf-8", "js": "text/javascript; charset=utf-8", "svg": "image/svg+xml"}
+# How the styles name a font's file: each exactly once.
+FONT_URL = 'url("{part}")'
+
+KINDS = {"css": "text/css; charset=utf-8", "js": "text/javascript; charset=utf-8", "svg": "image/svg+xml",
+         "woff2": "font/woff2"}
 
 # What a browser may do with a page (sent with each page, :data:`HEADERS`): scripts, styles, pictures, sound and
 # requests only from Siansa Beats itself, so a script slipped into a song's title or a server's name is never run. Two
@@ -57,8 +62,8 @@ HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
 }
-# With each styles, script or icon file: kept for a year (its name changes when it does), and not for another site to
-# load into its own pages.
+# With each styles, script, icon or font file: kept for a year (its name changes when it does), and not for another
+# site to load into its own pages.
 FILE_HEADERS = {"Cache-Control": "public, max-age=31536000, immutable", "Cross-Origin-Resource-Policy": "same-origin"}
 
 
@@ -72,6 +77,22 @@ def _joined(name, kind):
     return b"".join(_read(STATIC, part) for part in PAGES[name][kind])
 
 
+def _styles(name, address):
+    """A page's styles, whole, with each font's file at ``address(part)``."""
+    css = _joined(name, "css").decode("utf-8")
+    for part in FONTS:
+        url = FONT_URL.format(part=part)
+        if css.count(url) != 1:
+            raise ValueError(f"{name}'s styles should have this once: {url}")
+        css = css.replace(url, FONT_URL.format(part=address(part)))
+    return css
+
+
+def _data(part, kind):
+    """A file under ``static/`` as a data address."""
+    return f"data:{KINDS[kind]};base64," + base64.b64encode(_read(STATIC, part)).decode()
+
+
 def _shell(name):
     """A page's HTML as it's kept, checked to name its icon, its styles and its script once each."""
     html = _read(HERE, name + ".html").decode("utf-8")
@@ -82,19 +103,18 @@ def _shell(name):
 
 
 def whole(name="page"):
-    """A page as one file that needs nothing else (text): its styles and script written into it and its icon as a data
-    address, as the page was kept until 0.99. For the demo, which is built from it (demo/build.py), and for the tests
-    that read the page."""
-    icon = "data:image/svg+xml;base64," + base64.b64encode(_read(STATIC, ICON)).decode()
+    """A page as one file that needs nothing else (text): its styles and script written into it, its icon and
+    fonts as data addresses. For the demo, which is built from it (demo/build.py), and for the tests that read the
+    page."""
     html = _shell(name)
-    html = html.replace(ICON_TAG, ICON_TAG.replace("static/icon.svg", icon))
-    html = html.replace(CSS_TAG.format(name=name), "<style>\n" + _joined(name, "css").decode("utf-8") + "</style>")
+    html = html.replace(ICON_TAG, ICON_TAG.replace("static/icon.svg", _data(ICON, "svg")))
+    html = html.replace(CSS_TAG.format(name=name), "<style>\n" + _styles(name, lambda part: _data(part, "woff2")) + "</style>")
     return html.replace(JS_TAG.format(name=name), "<script>\n" + _joined(name, "js").decode("utf-8") + "</script>")
 
 
 def _sources():
     """Every file the pages are made from."""
-    found = [os.path.join(STATIC, ICON)]
+    found = [os.path.join(STATIC, part) for part in [ICON, *FONTS]]
     for name, parts in PAGES.items():
         found.append(os.path.join(HERE, name + ".html"))
         found += [os.path.join(STATIC, part) for kind in ("css", "js") for part in parts[kind]]
@@ -130,11 +150,14 @@ class Site:
             return "static/" + name
 
         icon = named("icon", "svg", _read(STATIC, ICON))
+        # Each font beside the styles that name it, so its name alone is its address.
+        fonts = {part: named(os.path.basename(part)[:-len(".woff2")], "woff2", _read(STATIC, part))[len("static/"):]
+                 for part in FONTS}
         for name in PAGES:
             html = _shell(name)
             html = html.replace(ICON_TAG, ICON_TAG.replace("static/icon.svg", icon))
             html = html.replace(CSS_TAG.format(name=name), CSS_TAG.format(name=name).replace(
-                f"static/{name}.css", named(name, "css", _joined(name, "css"))))
+                f"static/{name}.css", named(name, "css", _styles(name, fonts.__getitem__).encode("utf-8"))))
             html = html.replace(JS_TAG.format(name=name), JS_TAG.format(name=name).replace(
                 f"static/{name}.js", named(name, "js", _joined(name, "js"))))
             pages[name] = html.encode("utf-8")
@@ -150,7 +173,7 @@ class Site:
             return self._pages[name]
 
     def file(self, name):
-        """``(bytes, kind)`` for a styles, script or icon file by the name a page gave it, or None. Only an exact name
+        """``(bytes, kind)`` for a styles, script, icon or font file by the name a page gave it, or None. Only an exact name
         this made is found."""
         with self._lock:
             if self._seen is None:

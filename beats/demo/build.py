@@ -13,6 +13,7 @@ import datetime
 import json
 import os
 import random
+import re
 import sys
 import tempfile
 import threading
@@ -454,6 +455,10 @@ def tidy(answers, vocals, address):
     return renamed(answers)
 
 
+# A font of the page, as web.whole writes it: its weight, and its file as a data address.
+FONT = re.compile(r'@font-face \{ font-family: "Poppins"; font-weight: (\d+);[^}]*url\("data:font/woff2;base64,([^"]+)"\)[^}]*\}\n')
+
+
 def write(out, answers, details, at, name="beats-demo"):
     """The demo, in ``out``, as four plain files side by side, so a website with strict rules can serve it (no script
     in the page itself, no folders): ``<name>.html`` (the page), ``<name>.js`` (the answers and demo/shim.js),
@@ -468,6 +473,11 @@ def write(out, answers, details, at, name="beats-demo"):
     page = web.whole("page")  # the page as one file: its styles and script are kept apart (0.99)
     with open(os.path.join(HERE, "shim.js"), encoding="utf-8") as f:
         shim = f.read()
+    # The website's rules let no font in from a data address: the demo's script hands them to the browser instead.
+    fonts = FONT.findall(page)
+    if len(fonts) != len(web.FONTS):
+        raise SystemExit("The page's fonts aren't as the demo knows them: update FONT in demo/build.py")
+    page = FONT.sub("", page)
     # The page's pictures come from the music server: in the demo they're drawn (shim.js).
     if page.count(ART) != 1:
         raise SystemExit("The page's artUrl isn't as the demo knows it: update ART in demo/build.py")
@@ -485,7 +495,7 @@ def write(out, answers, details, at, name="beats-demo"):
         f"{name}-page.js": own,
     }
     version = lambda text: hashlib.sha256(text.encode()).hexdigest()[:8]  # noqa: E731
-    data = json.dumps({"at": int(at * 1000), "version": __version__, "answers": answers,
+    data = json.dumps({"at": int(at * 1000), "version": __version__, "answers": answers, "fonts": fonts,
                        "songs": f"{name}-songs.js?v={version(files[f'{name}-songs.js'])}"}, separators=(",", ":"))
     files[f"{name}.js"] = "window.demoData = " + data + ";\n" + shim
     tags = "".join(f'<script src="{file}?v={version(files[file])}"></script>\n' for file in (f"{name}.js", f"{name}-page.js"))

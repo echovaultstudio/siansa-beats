@@ -34,7 +34,11 @@ def _tags(html):
 
 class FilesTest(unittest.TestCase):
     def test_every_file_is_listed_once_and_every_listed_file_is_there(self):
-        listed = [part for parts in web.PAGES.values() for kind in ("css", "js") for part in parts[kind]] + [web.ICON]
+        """Only the letters (fonts.css) are in more than one page: they're the first styles of each."""
+        for parts in web.PAGES.values():
+            self.assertEqual(parts["css"][0], "fonts.css")
+        listed = [part for parts in web.PAGES.values() for part in parts["css"][1:] + parts["js"]] + [
+            "fonts.css", web.ICON, *web.FONTS]
         self.assertEqual(len(listed), len(set(listed)))
         there = []
         for folder, _, names in os.walk(web.STATIC):
@@ -48,6 +52,18 @@ class FilesTest(unittest.TestCase):
             self.assertEqual((page.count("<script>"), page.count("</script>")), (1, 1), name)
             self.assertIn('href="data:image/svg+xml;base64,', page)
             self.assertNotIn('"static/', page)
+
+    def test_every_page_is_in_poppins_with_every_weight_it_uses(self):
+        for name in web.PAGES:
+            css = web._joined(name, "css").decode()
+            self.assertEqual(css.count("--sans:"), 1, name)
+            self.assertIn('--sans: "Poppins", ', css)
+            self.assertIn("var(--sans)", css)
+            self.assertEqual(re.findall(r'url\("([^"]+)"\)', css), web.FONTS, name)  # no font from anywhere else
+            page = web.whole(name)
+            self.assertEqual(page.count('url("data:font/woff2;base64,'), len(web.FONTS), name)
+        for part in web.FONTS:
+            self.assertEqual(web._read(web.STATIC, part)[:4], b"wOF2", part)
 
     def test_no_script_or_styles_are_written_into_a_page(self):
         """The browser is told to run only script files from Siansa Beats (web.POLICY), so a script in the markup, or
@@ -164,6 +180,14 @@ class ServedTest(Service):
             self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
             self.assertEqual(headers["Cross-Origin-Resource-Policy"], "same-origin")
             self.assertTrue(body)
+        # The styles name each font's file, found beside them and kept as they are.
+        styles = self.get("/" + names[1].decode())[2]
+        fonts = re.findall(rb'url\("([^"]+)"\)', styles)
+        self.assertEqual(len(fonts), len(web.FONTS))
+        for font in fonts:
+            status, headers, body = self.get(urllib.parse.urljoin("/" + names[1].decode(), font.decode()))
+            self.assertEqual((status, headers["Content-Type"], body[:4]), (200, "font/woff2", b"wOF2"))
+            self.assertEqual(headers["Cache-Control"], "public, max-age=31536000, immutable")
         # Sent squeezed to a browser that takes it.
         status, headers, body = self.get("/" + names[2].decode(), {"Accept-Encoding": "gzip"})
         self.assertEqual(headers["Content-Encoding"], "gzip")

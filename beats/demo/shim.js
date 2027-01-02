@@ -7,6 +7,13 @@
   const misses = window.demoMisses = [];  // what the page asked that the demo can't answer: the build's check reads it
   const NOT_HERE = "This is the demo, with made-up music: that needs a real Siansa Beats. Nothing was changed.";
 
+  // ---- the page's letters, which the build took out of its styles ----
+  for (const [weight, file] of data.fonts) {
+    const font = new FontFace("Poppins", Uint8Array.from(atob(file), (c) => c.charCodeAt(0)), {weight});
+    document.fonts.add(font);
+    font.load();
+  }
+
   // ---- the clock: the day the demo was made, moving on from there, so "today" is where its listening ends ----
   const RealDate = Date, opened = RealDate.now();
   const nowMs = () => data.at + (RealDate.now() - opened);
@@ -289,7 +296,7 @@
     note.querySelector(".exit").setAttribute("href", back);
     const style = document.createElement("style");
     style.textContent = "#demo-note{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:1000;display:flex;gap:10px;align-items:center;" +
-      "max-width:calc(100vw - 24px);padding:6px 8px 6px 6px;border-radius:999px;background:#12161c;color:#f4f6f8;font:500 13px/1.3 system-ui,sans-serif;" +
+      "max-width:calc(100vw - 24px);padding:6px 8px 6px 6px;border-radius:999px;background:#12161c;color:#f4f6f8;font:500 13px/1.3 Poppins,system-ui,sans-serif;" +
       "box-shadow:0 6px 24px rgba(0,0,0,.28)}#demo-note .what b{color:#ffb547;letter-spacing:.06em;text-transform:uppercase;font-size:11px;margin-right:6px}" +
       "#demo-note a{border-radius:999px;padding:7px 12px;text-decoration:none;white-space:nowrap;font-weight:600;min-height:20px}" +
       "#demo-note .exit{color:#f4f6f8;background:#2a313b}#demo-note .exit:hover{background:#38414d}" +
