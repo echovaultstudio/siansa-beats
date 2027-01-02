@@ -29,10 +29,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       # Python 3.12, the image's: the runner's own (3.14 on ubuntu-26.04) has no wheels for numpy 1.26.4, which pip then
       # built from source, and every install here takes wheels only (--only-binary :all:).
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
       # Everything the tests need, in one go. ffmpeg comes from pip and is put on the PATH: the runner's package
@@ -65,7 +65,7 @@ jobs:
           python3 -m coverage report --format=total | sed 's/^/Total coverage: /;s/$/ %/'
       - name: Keep coverage.xml
         if: success() || failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: coverage
           path: beats/coverage.xml
@@ -91,8 +91,8 @@ jobs:
             emby: 4.8.10.0
             jellyfin: 10.10.7
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: echovaultstudio/Siansa
           # A fixed commit, so the script that starts the test servers can't change under this run: move it on when
@@ -102,7 +102,7 @@ jobs:
           sparse-checkout: scripts/servers
       # Python 3.12, the image's: the runner's own (3.14 on ubuntu-26.04) has no wheels for numpy 1.26.4, which pip then
       # built from source, and every install here takes wheels only (--only-binary :all:).
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
       - name: numpy and ffmpeg (for making the test library)
@@ -150,7 +150,7 @@ jobs:
     env:
       IMAGE: ghcr.io/echovaultstudio/siansa-beats
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       # CUDA's libraries are several GB, and the image is in the builder and in Docker both: room for them.
       - name: Free disk space
