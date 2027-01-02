@@ -60,7 +60,7 @@ class Answers:
         return self._send(HTTPStatus.OK, SITE.page(name), "text/html; charset=utf-8", {**web.HEADERS, **(headers or {})})
 
     def _static(self, name):
-        """A page's styles, script or icon (0.99). Open without signing in, as the sign-in page needs its own and
+        """A page's styles, script, icon or font (0.99). Open without signing in, as the sign-in page needs its own and
         there's nothing in them that isn't in the public source; found only by an exact name beats/web.py made."""
         found = SITE.file(name)
         if not found:

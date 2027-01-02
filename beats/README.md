@@ -137,6 +137,8 @@ Siansa Beats is built on other people's work, each under its own licence:
   them itself and is not affiliated with that project.
 - **The letters on the mix covers:** Roboto by The Roboto Project Authors, cut down to the letters used
   (`beats/fonts`), under the SIL Open Font License 1.1.
+- **The letters on the pages:** Poppins by The Poppins Project Authors, cut down to its Latin letters and given digits of
+  one width (`brand/poppins.py`), under the SIL Open Font License 1.1 (`beats/fonts/OFL-poppins.txt`).
 - **Where the vocals are:** Hybrid Demucs by Alexandre Défossez (Meta, 2021), the weights torchaudio publishes as
   `HDEMUCS_HIGH_MUSDB_PLUS` (trained on MUSDB-HQ and 150 more songs), MIT licence.
 - **Genre descriptions:** Wikipedia (CC BY-SA), named and linked wherever one is shown.

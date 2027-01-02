@@ -32,6 +32,7 @@ class TheDemo(unittest.TestCase):
         # Pictures and the player are the page's own lines, swapped for the demo's when it's built.
         self.assertEqual(self.page.count(build.ART), 1)
         self.assertEqual(self.page.count(build.AUDIO), 1)
+        self.assertEqual([weight for weight, _ in build.FONT.findall(self.page)], ["400", "500", "600", "700", "800"])
         self.assertEqual((self.page.count("<script>"), self.page.count("</script>")), (1, 1))
 
     def test_the_made_up_library_is_the_same_each_time_and_no_song_twice(self):

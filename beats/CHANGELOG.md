@@ -6,6 +6,12 @@ see [the guides](../docs/README.md).
 
 A new note goes at the top, above the last release's.
 
+## Siansa Beats 1.14.0
+
+**The pages are in Poppins.** Every page, the sign-in page and the page that adds a TV now use the Poppins letters instead of
+your device's own. They come from Siansa Beats itself, so nothing is asked of a font service. Letters Poppins doesn't
+have, such as Cyrillic or Japanese, still come from your device. The letters on the mix covers stay as they were.
+
 ## Siansa Beats 1.13.1
 
 **The covers of your daily mixes change.** The artists you play in a mix take turns on its cover, from day to day and

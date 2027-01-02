@@ -3,7 +3,6 @@
   --line: rgba(175, 194, 211, 0.16); --line-strong: rgba(175, 194, 211, 0.32);
   --amber: #FFB547; --on-amber: #1A1200; --amber-text: #FFC56E; --frost: #9DB4C8;
   --ok: #7FD1A0; --warn: #FFB547; --bad: #FF8A80; --mark: #E879F9; --cut: #6EC6FF; --drop: #FF9E6E;
-  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
   --nav-w: 232px; --header-h: 58px;
   color-scheme: dark;

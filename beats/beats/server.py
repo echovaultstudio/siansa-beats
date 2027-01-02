@@ -143,7 +143,7 @@ from .subsonic import ServerError, SubsonicError
 
 _log = log.get("server")
 
-# A page's styles, script or icon, by the name the page gave it: "static/" and one plain file name, nothing else.
+# A page's styles, script, icon or font, by the name the page gave it: "static/" and one plain file name, nothing else.
 STATIC_FILE = re.compile(r"(?:^|/)static/([A-Za-z0-9_.-]{1,80})$")
 
 
