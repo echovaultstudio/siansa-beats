@@ -6,6 +6,11 @@ see [the guides](../docs/README.md).
 
 A new note goes at the top, above the last release's.
 
+## Siansa Beats 1.13.1
+
+**The covers of your daily mixes change.** The artists you play in a mix take turns on its cover, from day to day and
+when you make the mixes again. It was nearly always the same one before, your most played artist of that kind of music.
+
 ## Siansa Beats 1.13.0
 
 **Every mix and its settings on one page.** Portal › **Your Sound** now holds all your mixes: **For now** with its times of

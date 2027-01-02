@@ -22,7 +22,8 @@ the listening; with none at all the mixes are made from the library, so there is
 
 Beside the slot's mixes: the listener's all-time groups ("Made for you"), **On repeat** (the most played of the last
 ``repeat_days`` days), **Rediscover** (played often, not for ``forgotten_days`` days) and **New for you**
-(never played, close to what is).
+(never played, close to what is). Each Made for you cover shows one of the mix's artists, another from day to day
+(:meth:`Mixes._faces`).
 
 A mix is the same all day: what's picked by chance is picked by the day's date, and what's made is kept until the
 part of the day, the light or the date changes (or the library or the listening grows by much: :meth:`Mixes._grown`),
@@ -148,6 +149,7 @@ AHEAD_MINUTES = 10  # the next part of the day's mixes are made this long before
 KEEP_DAYS = 7  # how long a mix given out is kept, unless the page says otherwise (setting "mixes_keep_days")
 KEEP_MOST = 90
 KEEP_SETTING = "mixes_keep_days"
+RESTED = 5  # days an artist shown on a Made for you cover makes way for the mix's others
 # The fixed mixes' lines.
 ABOUT = {"repeat": "Your most played, lately", "rediscover": "Old favourites, back again", "new": "Fresh finds near your taste",
          "sound": "The sound of what you play most",
@@ -437,6 +439,7 @@ class Mixes:
         # Made again by hand (0.60.4: a button to make the mixes again after changing how they're made):
         # listener -> (the day, how many times), so the same day's mixes are picked anew; a new day starts afresh.
         self._again = {}
+        self._fronts = {}  # (listener, server) -> {day: {times made again: the artists in front on the Made for you covers}}
         self._naming = set()  # what's being named now
         # (listener, day, mix id, its songs) -> (when it's asked for again, how often it was, which AI was asked): the
         # AI gave it no name that could be used (#308)
@@ -806,7 +809,7 @@ class Mixes:
                 mixes.append({k: v for k, v in m.items() if k != "signature"} |
                              {"sound_name": m["name"], "sound_about": m["about"], "key": key, "name": name, "about": about, "named": named,
                               # Its cover: its group's look, from its own songs' pictures (1.4).
-                              "design": cover.design(cover.look_of(shelf["key"], m["id"]), m["songs"]), "covered": "beats",
+                              "design": m.get("design") or cover.design(cover.look_of(shelf["key"], m["id"]), m["songs"]), "covered": "beats",
                               "cover_named": bool(cover.said(name))})
             shelves.append(dict(shelf, mixes=mixes))
         shelves = one_row(shelves, self.settings(user))
@@ -826,6 +829,8 @@ class Mixes:
             day, times = self._again.get(user, (ordinal, 0))
             times = times + 1 if day == ordinal else 1
             self._again[user] = (ordinal, times)
+            # Tomorrow's, made ahead: their covers go by today's, which are others now.
+            self._kept = {k: v for k, v in self._kept.items() if k[0] != user or k[3] <= ordinal}
             # Made again by hand: the AI is asked at once, whatever it left unnamed before (#308).
             self._unnamed = {k: v for k, v in self._unnamed.items() if k[0] != user}
         self.store.set_setting(PIN + (user or ""), None)  # made again by hand: a new set from now, whatever the schedule
@@ -909,21 +914,26 @@ class Mixes:
             return
         # The old ones go first: one still given out is kept anew, from today, not changed and then let go of.
         self._tidy()
+        since = self._kept_since()
         with self.store._write():
-            # A mix kept before keeps the day it was first made: it's let go of that many days after.
+            # A mix kept before keeps the day it was first made: it's let go of that many days after. One that's old but
+            # still there (:meth:`_tidy`) is kept anew.
             self.store.db.executemany(
                 "INSERT INTO kept_mixes (user, key, name, about, why, songs, made, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                 # Its songs too (0.91.3): a mix made again later that day has other songs, and its cover is drawn from them.
                 "ON CONFLICT (user, key) DO UPDATE SET name=excluded.name, about=excluded.about, why=excluded.why, "
-                "songs=excluded.songs, cover=excluded.cover", rows)
+                "songs=excluded.songs, cover=excluded.cover, "
+                "made=CASE WHEN kept_mixes.made < ? THEN excluded.made ELSE kept_mixes.made END", [(*row, since) for row in rows])
 
     def _kept_since(self):
         """A mix kept before this second is an old one."""
         return self.now() - self.keep_days() * 86400
 
     def _tidy(self):
+        # Mixes made ahead are as much older than their day, and the day the clocks go back has an hour more: kept that
+        # much longer, so the covers of a day go by the same days before to its last minute (:meth:`_faces_shown`).
         with self.store._write():
-            self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self._kept_since(),))
+            self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self._kept_since() - AHEAD_MINUTES * 60 - 3600,))
 
     def kept(self, user, key=None, server=None):
         """``user``'s kept mixes, the newest first (or the one by ``key``): ``[{"key", "name", "about", "why", "made",
@@ -1579,6 +1589,48 @@ class Mixes:
                            "artist": self.sound.rows[row]["artist"] or "", "album": self.sound.rows[row]["album"] or "",
                            "own": own} for row, own in picked]}
 
+    def _faces(self, user, server, ordinal, mixes, again=0):
+        """Gives each of the Made for you ``mixes`` its cover's ``design``, with another artist in front than on the
+        days before: the artist with most songs was nearly always the listener's favourite of that kind, so a cover
+        never changed. In front come the artists of the listener's own songs in it, those not on another of today's
+        covers first, then those shown the longest ago (not in :data:`RESTED` days, or never, is the same), by the
+        day's chance among equals. Made again by hand (``again`` times today), those in front earlier today come after
+        the others: which they were is remembered until a restart, as ``again`` is."""
+        shown = self._faces_shown(user, server, ordinal)
+        today = set()
+        with self._lock:
+            fronts = dict(self._fronts.get((user, server), {}).get(ordinal, {}))
+        earlier = {artist: n for n in sorted(fronts) if n < again for artist in fronts[n]}  # the last time each was
+        for m in mixes:
+            first = {}  # each artist's first song here, one of the listener's own where there is one
+            for s in sorted(m["songs"], key=lambda s: not s["own"]):
+                first.setdefault((s["artist"] or s["id"]).casefold(), s)
+
+            def place(artist, first=first):
+                chance = hashlib.sha256(f"{user}|{ordinal}|{artist}".encode()).hexdigest()
+                return not first[artist]["own"], artist in today, earlier.get(artist, -1), shown.get(artist, 0), chance
+            order = sorted(first, key=place)
+            today.update(order[:1])
+            m["design"] = {"look": cover.SHELVES["daily"], "songs": [first[artist]["id"] for artist in order[:cover.SONGS]]}
+        with self._lock:  # read anew: another thread may have added its own meanwhile
+            # Each day's own: tomorrow's mixes are made before today is over. Days gone by are let go of.
+            days = {day: kept for day, kept in self._fronts.get((user, server), {}).items() if day >= ordinal - 1}
+            fronts = days.get(ordinal, {})
+            self._fronts[user, server] = {**days, ordinal: {**fronts, again: fronts.get(again, set()) | today}}
+
+    def _faces_shown(self, user, server, ordinal):
+        """``{artist: day}``: who was in front on the Made for you covers of the :data:`RESTED` days before ``ordinal``,
+        and the last day they were. Only whole days that are still kept count, so the answer is the same all day."""
+        shown = {}
+        for day in range(ordinal - min(RESTED, self.keep_days() - 1), ordinal):
+            start = f"{datetime.date.fromordinal(day).isoformat()}-daily-"
+            for r in self.store._rows("SELECT key, cover FROM kept_mixes WHERE user=? AND key >= ? AND key < ?", (user, start, start + "~")):
+                songs = json.loads(r["cover"])["songs"] if r["cover"] else []
+                row = self.sound.index.get(songs[0]) if songs else None
+                if row is not None and (r["key"].partition("@")[2] or None) == (server or None):
+                    shown[(self.sound.rows[row]["artist"] or songs[0]).casefold()] = day
+        return shown
+
     def _albums(self):
         """``({album: [rows]}, {artist: [rows]})`` of the library, each in lower case (an album by its album artist,
         else its artist), made again when the songs change."""
@@ -1814,6 +1866,7 @@ class Mixes:
                 # Named and described by the songs in it, not by the listening it grew from (0.61.5).
                 mixes.append(self._mix(f"daily-{n + 1}", picked, "Like " + _and(like["artists"]) + "." if like["artists"] else "", taken,
                                        used=used, turn=n + 1))
+        self._faces(user, server, ordinal, mixes, again)
         if mixes:
             shelves.append({"key": "daily", "title": "Made for you", "note": "The kinds of music you play most, each with more like it.", "mixes": mixes})
 
