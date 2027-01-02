@@ -160,6 +160,5 @@ canvas { width: 100%; display: block; border-radius: 12px; background: var(--rai
 .fact .k { font-size: 0.75rem; color: var(--faint); text-transform: uppercase; letter-spacing: 0.04em; }
 .fact .v { font-size: 1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 label.toggle { display: inline-flex; gap: 8px; align-items: center; font-size: 0.875rem; color: var(--muted); }
-.mx-set-open { float: right; margin-left: 12px; }
 .mx-set { max-width: 44rem; display: grid; gap: 16px; }
 .mx-set > .sub { margin: 0; }

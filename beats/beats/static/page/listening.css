@@ -4,10 +4,6 @@
 /* The time's most played artist, faint behind its name. */
 .tm-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--face, none) center 22% / cover no-repeat; opacity: 0.34;
   -webkit-mask-image: linear-gradient(to left, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); mask-image: linear-gradient(to left, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 85%); }
-/* Mixes' heading is its own (0.89.1): no picture, two colours for the day of the week, a different pair each day. */
-.mx-hero { background: radial-gradient(120% 150% at 0% 0%, color-mix(in srgb, var(--day-a, var(--amber)) 38%, transparent), transparent 62%),
-  radial-gradient(110% 150% at 100% 100%, color-mix(in srgb, var(--day-b, var(--amber)) 30%, transparent), transparent 62%), var(--raised); }
-.mx-hero::before { content: none; }
 .tm-kicker { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber-text); font-weight: 700; }
 .tm-hero h2 { font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.05; letter-spacing: -0.03em; margin: 8px 0 4px; }
 .tm-hero .sub { font-size: 0.9375rem; color: var(--muted); }

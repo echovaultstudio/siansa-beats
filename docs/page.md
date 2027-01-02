@@ -26,24 +26,29 @@ with a song that failed.
 
 ## Portal
 
-- **Your Sound** shows what your listening is made of, over 90 days, a year or all of it: your sides (the kinds of music
-  you play most), a map of your songs, where you're heading, forgotten favourites and your times. Each is also a mix.
+- **Your Sound** holds your mixes and, below them, what your listening is made of.
 - **Time Machine** shows any year or month: the most played artists, albums and songs, and the days.
-- **All mixes and their settings**, at the top, opens Mixes.
 
 ## Mixes
 
-The mixes Siansa Beats makes from your listening, as the app's Home shows them:
+Siansa Beats makes mixes from your listening. They're all on **Portal › Your Sound**:
 
-- **For now**: for this part of the day and the week, and whether it's dark outside.
-- **Made for you**: one for each kind of music you play most, the same all day. The cover shows one of the artists you
+- **For now**: for this part of the day and the week, and whether it's dark outside. The buttons above them show another
+  time of day.
+- **Daily mixes**: one for each kind of music you play most, the same all day. The cover shows one of the artists you
   play in it, and changes from day to day.
 - **More of you**: On repeat, Rediscover, New for you, Your sound, Deep cuts and Forgotten artists.
+- **On this day**: what you played a year ago and last month.
 
 Each mix has some songs you know and, around them, songs that sound alike that you haven't played for a while. A song
 you skip counts for less.
 
-**Mix settings** changes what goes into them, for each listener: which mixes are made and how many, how many songs you
+**Your listening**, below them, is made from the last 90 days, the last year or all of it, as you pick there: your sides
+(the kinds of music you play most), a map of your songs, where you're heading, then and now, forgotten favourites,
+your times and your charts.
+
+**Mix settings**, at the top, opens the settings in the mixes' place. Press it again to go back to the mixes. They change
+what goes into the mixes, for each listener: which mixes are made and how many, how many songs you
 already know, genres and artists to leave out, and how often new ones come. **Make the mixes again** makes them again
 at once. You can change the same settings from the Siansa app. A mix stays playable for 7 days, so one from the app's
 recent plays still opens; **Keep a mix playable for** changes that.

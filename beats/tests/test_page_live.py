@@ -83,7 +83,7 @@ return asked.map(([at, one]) => [at, one.replace(/\\?.*/, "")]);
 
     def test_the_rest_waits_three_seconds_at_most(self):
         got = self.steps("""
-slow["api/portal"] = 20000; answer["api/portal"] = answer["api/mixes"] = {};
+slow["api/portal"] = 20000; answer["api/portal"] = {}; answer["api/mixes"] = {said: "evening", parts: [], shelves: []};
 await open("#portal");
 await pass(3500);
 return asked.map(([at, one]) => [at, one.replace(/\\?.*/, "")]);
@@ -221,7 +221,7 @@ return [away, at("tm-now-what").innerHTML.includes("Porcelain")];
         got = self.steps("""
 const portal = (range) => ({user: "max", range, listeners: ["max"], sides: [], times: [], charts: [], then_now: [], forgotten: null, heading: null, map: {points: []}, songs: 1, listens: 1});
 answer["api/portal"] = (address) => portal(new URL(address, "http://beats/").searchParams.get("range"));
-answer["api/mixes"] = {user: "max", shelves: []};
+answer["api/mixes"] = {user: "max", said: "evening", parts: [], shelves: []};
 const box = at("pt-loads"), sign = box.querySelector(".loading"), old = at("pt-body");
 box.children = [sign, old];
 const buttons = at("pt-ranges").all = ["90", "year", "all"].map((range) => Object.assign(at("range-" + range), {dataset: {range}}));
@@ -247,7 +247,7 @@ return {seen, mixes: count("api/mixes"), kept: stored["beats-portal-range"]};
             {**nothing, "marked": "all"},
             {**nothing, "marked": "all", "note": SILENT},  # no answer: the one there was stays, marked as what it is
         ])
-        self.assertEqual(got["mixes"], 1)  # the daily mixes are the same for every stretch
+        self.assertEqual(got["mixes"], 1)  # the mixes are the same for every stretch
         self.assertEqual(got["kept"], "all")  # the stretch it opens on next time is the one shown, too
 
     def test_a_month_pressed_while_a_year_is_on_its_way_is_that_years(self):
@@ -325,7 +325,7 @@ plays = 7; await pass(60000); seen.push(looks());
 const kept = years.innerHTML.includes("as it was written");
 slow["api/listens"] = 1000;
 for (const user of ["johanna", "anna", "new", "max"]) { pick(user); seen.push(looks()); await pass(1500); seen.push(looks()); }
-return {seen, kept, lists: ["tm-user", "lt-user", "pt-user", "mx-user"].map((id) => at(id).value)};
+return {seen, kept, lists: ["tm-user", "lt-user", "pt-user"].map((id) => at(id).value)};
 """, inside='drawMachine = () => { $("lt-empty").hidden = true; };')
         waits = ["", "", False, True]
         self.assertEqual(got["seen"], [
@@ -337,7 +337,7 @@ return {seen, kept, lists: ["tm-user", "lt-user", "pt-user", "mx-user"].map((id)
             ["", "", False, False], ["All time20262025", "2026 · 7 plays", False, True],  # and back: drawn again, though it's what was drawn last
         ])
         self.assertTrue(got["kept"])
-        self.assertEqual(got["lists"], ["max"] * 4)  # one listener for all of them
+        self.assertEqual(got["lists"], ["max"] * 3)  # one listener for all of them
 
     def test_a_year_with_nothing_played_is_in_the_list_while_its_shown(self):
         """1.5.1: a listener's last month opens first, also when it's in a year they played nothing in."""
@@ -358,16 +358,16 @@ return seen;
         self.assertEqual(got, [["2026", "All time202620242009"], ["2009", "All time20242009", "2009"], ["", "All time20242009", "All time"]])
 
     def test_on_this_day_is_the_same_in_every_stretch(self):
-        """1.5: asked for once, and there with no song's sound known as well: the note then says that the rest comes."""
+        """1.5: asked for once, and there with no song's sound known as well: the note then says that the part below comes."""
         got = self.steps("""
 const portal = (range, songs) => ({user: "max", range, listeners: ["max"], sides: [], times: [], charts: [], then_now: [], forgotten: null, heading: null, map: {points: []}, songs, listens: 9});
 let known = 0;
 answer["api/portal"] = (address) => portal(new URL(address, "http://beats/").searchParams.get("range"), known);
-answer["api/mixes"] = {user: "max", shelves: []};
+answer["api/mixes"] = {user: "max", said: "evening", parts: [], shelves: []};
 const list = (id, name, about, count) => ({id, name, about, why: "What you played then.", key: id, cover: null, genres: [], tags: [], own: count,
   songs: Array.from({length: count}, (_, n) => ({id: `s${n}`, title: `Song ${n}`, artist: "A", album: "", own: true, plays: n ? 1 : 1200}))});
 answer["api/on-this-day"] = {user: "max", lists: [list("day", "A year ago today", "23 December 2025", 3), list("year_ago", "December, last year", "December 2025", 5)]};
-const looks = () => ({card: !at("pt-onday-card").hidden, body: !at("pt-body").hidden, note: at("pt-empty").hidden ? "" : at("pt-empty").textContent.split(".")[1].trim()});
+const looks = () => ({card: !at("pt-onday-card").hidden && !at("pt-same").hidden, body: !at("pt-body").hidden, note: at("pt-empty").hidden ? "" : at("pt-empty").textContent.split(".")[1].trim()});
 const press = (range) => { for (const work of at("pt-ranges").on.click) work({target: {closest: () => Object.assign(at("range-" + range), {dataset: {range}})}}); };
 await open("#portal"); await pass(500);
 const seen = [looks()], tiles = at("pt-onday").textContent;
@@ -379,8 +379,8 @@ await open("#portal"); await pass(301000); press("all"); await pass(500); seen.p
 return {seen, tiles, songs, why, asked: count("api/on-this-day")};
 """)
         self.assertEqual(got["seen"], [
-            {"card": True, "body": True, "note": "The rest of the Portal comes once your music is analysed"},
-            {"card": True, "body": True, "note": "Try a longer stretch"},
+            {"card": True, "body": False, "note": "This part comes once your music is analysed"},
+            {"card": True, "body": False, "note": "Try a longer stretch"},
             {"card": False, "body": False, "note": "Try a longer stretch"}])
         # When it's from where the name doesn't say it, else how many songs; and on a list's own page how often each was played.
         self.assertRegex(got["tiles"], r"A year ago today23 December 2025.*December, last year5 songs")
@@ -388,7 +388,7 @@ return {seen, tiles, songs, why, asked: count("api/on-this-day")};
         self.assertEqual(got["why"], "23 December 2025 · What you played then. 3 songs.")
         self.assertEqual(got["asked"], 2)  # once for the first two stretches, and again minutes later
 
-    def test_the_portals_mixes_are_not_taken_for_the_ones_on_the_mixes_page(self):
+    def test_another_listeners_mixes_are_never_the_chosen_ones(self):
         """The former listener's stayed there in full, when the chosen one's couldn't be had."""
         got = self.steps("""
 answer["api/portal"] = {user: "johanna", range: "90"};
@@ -397,17 +397,66 @@ answer["api/mixes"] = (address) => {
   if (user === "johanna" && part === "night") throw new TypeError("Failed to fetch");
   return {user, part, days: "weekdays", said: part, based: `${user}'s ${part}.`, parts: ["evening", "night"].map((key) => ({key, said: key, hours: ""})), shelves: []};
 };
-const looks = () => [at("mx-title").textContent, at("mx-based").textContent, at("mx-note").textContent, at("mx-loads").classList.contains("bare")];
+const looks = () => [at("mx-title").textContent, at("mx-based").textContent, at("mx-note").textContent, at("mx-loads").classList.contains("bare"), at("mx-rest").hidden];
 const press = (part) => { for (const work of at("mx-parts").on.click) work({target: {closest: () => ({dataset: {part}})}}); };
-await open("#mixes"); await pass(1000);
+await open("#portal"); await pass(1000);
 press("night"); await pass(1000);
 const seen = [looks()];
-await open("#portal"); at("pt-user").value = "johanna"; for (const work of at("pt-user").on.change) work({}); await pass(1000);
-await open("#mixes"); await pass(1000); seen.push(looks());
+at("pt-user").value = "johanna"; for (const work of at("pt-user").on.change) work({}); await pass(1000); seen.push(looks());
 press(""); await pass(1000); seen.push(looks());
 return seen;
 """, quiet=("loadMixSettings", "drawPortal"))
-        self.assertEqual(got, [["Your night", "max's night.", "", False], ["Your night", "", SILENT, True], ["Your evening", "johanna's evening.", "", False]])
+        self.assertEqual(got, [["For the night", "max's night.", "", False, False], ["For the night", "", SILENT, True, True], ["For now", "johanna's evening.", "", False, False]])
+
+    def test_the_mix_settings_open_in_the_mixes_place_and_close_again(self):
+        """1.13: the button's own address, so Back closes them too; a link to the former Mixes page opens Your Sound."""
+        got = self.steps("""
+answer["api/mixes"] = {user: "max", part: "evening", days: "weekdays", said: "evening", based: "", parts: [], shelves: []};
+const looks = () => [at("pt-mixes").hidden, at("mx-set").hidden, at("pt-set-open").attrs["aria-pressed"], document.title, location.hash];
+const press = () => { for (const work of at("pt-set-open").on.click) work({}); };
+await open("#portal"); await pass(1000);
+const seen = [looks()];
+press(); await open(location.hash); await pass(500); seen.push(looks());
+press(); await open(location.hash); await pass(500); seen.push(looks());
+await open("#overview"); await pass(500);
+await open("#mixes"); await pass(500); seen.push(looks());
+return seen;
+""", quiet=("loadMixSettings", "refreshPortal"))
+        mixes = [False, True, "false", "Portal · Your Sound · Siansa Beats", "#portal"]
+        self.assertEqual(got, [mixes, [True, False, "true", "Mix settings · Siansa Beats", "#mixsettings"], mixes, mixes])
+
+    def test_a_former_listeners_late_answer_is_let_go(self):
+        """1.13: it put the former listener's name back at the top, over the chosen one's settings."""
+        got = self.steps("""
+const portal = (user) => ({user, range: "90", listeners: ["max", "johanna"], sides: [], times: [], charts: [], then_now: [], forgotten: null, heading: null, map: {points: []}, songs: 1, listens: 1});
+answer["api/portal"] = (address) => portal(new URL(address, "http://beats/").searchParams.get("user") || "max");
+answer["api/mixes"] = (address) => ({user: new URL(address, "http://beats/").searchParams.get("user") || "max", listeners: ["max", "johanna"], said: "evening", parts: [], shelves: []});
+slow["api/portal"] = 5000;
+await open("#portal"); await pass(500);
+at("tm-user").value = "johanna"; for (const work of at("tm-user").on.change) work({});
+await open("#mixsettings"); await pass(8000);
+return at("pt-user").value;
+""", quiet=("loadMixSettings",))
+        self.assertEqual(got, "johanna")
+
+    def test_for_now_keeps_its_times_of_day_when_this_one_has_no_mix(self):
+        """1.13: only For now switched off in the settings takes its card, and the way to another time of day, away."""
+        got = self.steps("""
+const daily = {key: "daily", mixes: [{id: "daily-1", name: "One", songs: [], energy: null, cover: null}]};
+const mixes = (...shelves) => ({user: "max", said: "evening", parts: [], songs: 40, based: "", shelves});
+const seen = [];
+for (const now of [[{key: "now", note: "", mixes: []}], []]) {
+  answer["api/mixes"] = mixes(...now, daily);
+  await open("#portal"); await pass(500);
+  seen.push([at("mx-now-card").hidden, at("mx-none").hidden]);
+  for (const work of at("mx-parts").on.click) work({target: {closest: () => ({dataset: {part: "night"}})}});
+  await pass(500); seen.push([at("mx-now-card").hidden, at("mx-none").hidden]);
+  for (const work of at("mx-parts").on.click) work({target: {closest: () => ({dataset: {part: ""}})}});
+  await open("#overview"); await pass(500);
+}
+return seen;
+""", quiet=("refreshPortal",))
+        self.assertEqual(got, [[False, False], [False, False], [True, False], [True, False]])
 
     def test_nothing_is_waited_for_once_its_known_that_there_are_no_listens(self):
         got = self.steps("""
@@ -434,7 +483,7 @@ const press = (id, button) => { for (const work of at(id).on.click) work({target
 const marked = (id) => at(id).all.filter((b) => b.attrs["aria-pressed"] === "true").map((b) => Object.values(b.dataset)[0]).join();
 const looks = () => [at("mx-title").textContent, marked("mx-parts"), at("mx-days").hidden ? "" : marked("mx-days"), at("mx-loads").querySelector(".loading").textContent,
   at("mx-note").classList.contains("unsaid") ? "" : at("mx-note").textContent];
-await open("#mixes"); await pass(1000);
+await open("#portal"); await pass(1000);
 const seen = [looks()];
 slow["api/mixes"] = 1000;
 press("mx-parts", "part-early"); seen.push(looks());
@@ -443,14 +492,14 @@ delete answer["api/mixes"];
 press("mx-days", "days-weekend"); seen.push(looks());
 await pass(1500); seen.push(looks());
 return seen;
-""", quiet=("loadMixSettings",))
+""", quiet=("loadMixSettings", "refreshPortal"))
         making = "Making your mixes…"
         self.assertEqual(got, [
-            ["Your evening", "", "", "", "Note on the evening"],
-            ["Your early morning", "early", "weekdays", making, ""],
-            ["Your early morning", "early", "weekdays", "", "Note on the early"],
-            ["Your early morning", "early", "weekend", making, ""],
-            ["Your early morning", "early", "weekdays", "", SILENT],
+            ["For now", "", "", "", "Note on the evening"],
+            ["For the early morning", "early", "weekdays", making, ""],
+            ["For the early morning", "early", "weekdays", "", "Note on the early"],
+            ["For the early morning", "early", "weekend", making, ""],
+            ["For the early morning", "early", "weekdays", "", SILENT],
         ])
 
     def test_the_time_machine_names_and_marks_the_year_at_once_and_asks_for_it_beside_the_rest(self):

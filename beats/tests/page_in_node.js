@@ -57,7 +57,7 @@ const listeners = {};
 const browser = {
   document, fetch, Date: Clock, performance: {now: () => clock.now}, navigator: {}, innerWidth: 1000, innerHeight: 800,
   console: {...console, error: (e) => wrong.push(String(e && e.stack || e))}, location: {hash: "", href: "http://beats/", reload() {}},
-  history: {replaceState() {}, length: 1}, localStorage: {getItem: (name) => stored[name] ?? null, setItem: (name, value) => { stored[name] = String(value); }, removeItem: (name) => { delete stored[name]; }}, matchMedia: () => element("media"),
+  history: {replaceState(state, title, to) { const at = String(to).indexOf("#"); if (at >= 0) browser.location.hash = to.slice(at); }, length: 1}, localStorage: {getItem: (name) => stored[name] ?? null, setItem: (name, value) => { stored[name] = String(value); }, removeItem: (name) => { delete stored[name]; }}, matchMedia: () => element("media"),
   setTimeout: (work, ms) => later(work, ms), setInterval: (work, ms) => later(work, ms, ms), clearTimeout: stop, clearInterval: stop, requestAnimationFrame: (work) => later(work, 16),
   scrollTo() {}, addEventListener: (what, work) => { (listeners[what] = listeners[what] || []).push(work); }, AbortSignal: {timeout: () => undefined},
   window: globalThis,

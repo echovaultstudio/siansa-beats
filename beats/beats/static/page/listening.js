@@ -880,8 +880,9 @@ $("tm-memory").addEventListener("change", async () => {
 // One listener for Listening, both parts of the Portal and the mixes: picked on any of them, it's theirs on all.
 function pickListener(user) {
   tm.user = pt.user = mx.user = user;
+  pt.asked += 1; mx.asked += 1;  // an answer still on its way is the former listener's: let go when it comes
   tm.year = tm.month = null; tm.picked = false; pt.data = mx.data = null; mx.shows = "";
-  for (const id of ["tm-user", "lt-user", "pt-user", "mx-user"]) $(id).value = user;
+  for (const id of ["tm-user", "lt-user", "pt-user"]) $(id).value = user;
   dropMixSettings();
   $("tm-import-user").value = user;
 }
