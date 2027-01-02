@@ -439,7 +439,7 @@ class Mixes:
         # Made again by hand (0.60.4: a button to make the mixes again after changing how they're made):
         # listener -> (the day, how many times), so the same day's mixes are picked anew; a new day starts afresh.
         self._again = {}
-        self._fronts = {}  # (listener, server) -> (day, {times made again: the artists in front on the Made for you covers})
+        self._fronts = {}  # (listener, server) -> {day: {times made again: the artists in front on the Made for you covers}}
         self._naming = set()  # what's being named now
         # (listener, day, mix id, its songs) -> (when it's asked for again, how often it was, which AI was asked): the
         # AI gave it no name that could be used (#308)
@@ -912,21 +912,26 @@ class Mixes:
             return
         # The old ones go first: one still given out is kept anew, from today, not changed and then let go of.
         self._tidy()
+        since = self._kept_since()
         with self.store._write():
-            # A mix kept before keeps the day it was first made: it's let go of that many days after.
+            # A mix kept before keeps the day it was first made: it's let go of that many days after. One that's old but
+            # still there (:meth:`_tidy`) is kept anew.
             self.store.db.executemany(
                 "INSERT INTO kept_mixes (user, key, name, about, why, songs, made, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                 # Its songs too (0.91.3): a mix made again later that day has other songs, and its cover is drawn from them.
                 "ON CONFLICT (user, key) DO UPDATE SET name=excluded.name, about=excluded.about, why=excluded.why, "
-                "songs=excluded.songs, cover=excluded.cover", rows)
+                "songs=excluded.songs, cover=excluded.cover, "
+                "made=CASE WHEN kept_mixes.made < ? THEN excluded.made ELSE kept_mixes.made END", [(*row, since) for row in rows])
 
     def _kept_since(self):
         """A mix kept before this second is an old one."""
         return self.now() - self.keep_days() * 86400
 
     def _tidy(self):
+        # Mixes made ahead are as much older than their day: kept that much longer, so the covers of a day go by the
+        # same days before to its last minute (:meth:`_faces_shown`).
         with self.store._write():
-            self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self._kept_since(),))
+            self.store.db.execute("DELETE FROM kept_mixes WHERE made < ?", (self._kept_since() - AHEAD_MINUTES * 60,))
 
     def kept(self, user, key=None, server=None):
         """``user``'s kept mixes, the newest first (or the one by ``key``): ``[{"key", "name", "about", "why", "made",
@@ -1591,8 +1596,9 @@ class Mixes:
         the others: which they were is remembered until a restart, as ``again`` is."""
         shown = self._faces_shown(user, server, ordinal)
         today = set()
-        day, fronts = self._fronts.get((user, server), (ordinal, {}))
-        fronts = dict(fronts) if day == ordinal else {}
+        # Each day's own: tomorrow's mixes are made before today is over. Days gone by are let go of.
+        days = {day: kept for day, kept in self._fronts.get((user, server), {}).items() if day >= ordinal - 1}
+        fronts = dict(days.get(ordinal, {}))
         earlier = {artist: n for n in sorted(fronts) if n < again for artist in fronts[n]}  # the last time each was
         for m in mixes:
             first = {}  # each artist's first song here, one of the listener's own where there is one
@@ -1605,8 +1611,7 @@ class Mixes:
             order = sorted(first, key=place)
             today.update(order[:1])
             m["design"] = {"look": cover.SHELVES["daily"], "songs": [first[artist]["id"] for artist in order[:cover.SONGS]]}
-        fronts[again] = today
-        self._fronts[user, server] = (ordinal, fronts)
+        self._fronts[user, server] = {**days, ordinal: {**fronts, again: today}}
 
     def _faces_shown(self, user, server, ordinal):
         """``{artist: day}``: who was in front on the Made for you covers of the :data:`RESTED` days before ``ordinal``,

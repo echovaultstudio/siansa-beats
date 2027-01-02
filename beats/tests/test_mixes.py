@@ -418,6 +418,28 @@ class TheMixes(Library):
                 front.append(mixes[0]["design"]["songs"][0])
         self.assertEqual(front, ["A", "B", "B", "C", "A"])
 
+    def test_tomorrows_mixes_made_ahead_leave_todays_turns_alone(self):
+        songs = [{"id": i, "artist": i, "own": True} for i in "ABC"]
+        front = []
+        for day, again in ((739000, 0), (739001, 0), (739000, 1), (739001, 0), (739000, 2)):
+            mixes = [{"songs": songs}]
+            self.mixes._faces("max", None, day, mixes, again)
+            front += [mixes[0]["design"]["songs"][0]] if day == 739000 else []
+        self.assertEqual(sorted(front), ["A", "B", "C"])
+
+    def test_a_day_made_ahead_counts_to_the_last_minute_it_is_looked_back_on(self):
+        self.play("rock", "2026-09-10 12:00")
+        self.mixes.set_keep_days(2)
+        self.clock[0] = at("2026-11-17 23:55")
+        self.make(at=at("2026-11-18 00:05"))  # made ahead, as the service does
+        today = datetime.date(2026, 11, 19).toordinal()
+        self.clock[0] = at("2026-11-19 12:00")
+        noon = self.mixes._faces_shown("max", None, today)
+        self.assertTrue(noon)
+        self.clock[0] = at("2026-11-19 23:58")
+        self.mixes._tidy()
+        self.assertEqual(self.mixes._faces_shown("max", None, today), noon)
+
     def test_two_covers_of_a_day_show_two_artists(self):
         song = lambda i, artist, own=True: {"id": i, "artist": artist, "own": own}  # noqa: E731
         for turn in range(20):
