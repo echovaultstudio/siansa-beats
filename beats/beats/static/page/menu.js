@@ -79,7 +79,7 @@ window.addEventListener("scroll", () => { toTop.hidden = window.scrollY < window
 // ---- pages ----
 // One page at a time, chosen in the side menu (tabs on a phone) and kept in the address (#songs, #song=<id>), so Back
 // and a bookmark work.
-const VIEWS = ["overview", "libraries", "songs", "portal", "portalmix", "machine", "listening", "mixes", "mix", "mixsettings", "artist", "loudness", "keys", "genres", "voice", "trait", "similar", "blends", "activity", "setup", "report"];
+const VIEWS = ["overview", "libraries", "songs", "portal", "portalmix", "machine", "listening", "mix", "artist", "loudness", "keys", "genres", "voice", "trait", "similar", "blends", "activity", "setup", "report"];
 // 0.83: three pages hold several parts, shown as tabs. A tab is a page of its own (Your music, Activity's others), a
 // part of Settings (its cards are marked data-part), or the log, which is Activity with Show detail on. The old
 // addresses (#setup, #log, #blends…) still open the same thing.
@@ -93,15 +93,15 @@ const FAMILIES = {
   settings: {name: "Settings", tabs: [["setup", "Servers"], ["analysis", "Analysis"], ["ai", "AI"], ["access", "Access"], ["connect", "Connect apps"], ["maintenance", "Maintenance"]]},
   activity: {name: "Activity", tabs: [["activity", "Activity"], ["blends", "Bad blends"], ["report", "Debug report"]]},
 };
-const TAB_OF = {trait: "voice", log: "activity", portalmix: "portal"};  // marked as that tab
+const TAB_OF = {trait: "voice", log: "activity", portalmix: "portal", mix: "portal", mixsettings: "portal"};  // marked as that tab
 function familyOf(view) { return Object.keys(FAMILIES).find((f) => FAMILIES[f].tabs.some(([v]) => v === (TAB_OF[view] || view))) || null; }
 let currentView = null;
 function showView(view, keepHash) {
-  if (!VIEWS.includes(view) && !SETUP_TABS[view] && view !== "log") view = "overview";
+  if (!VIEWS.includes(view) && !SETUP_TABS[view] && !["log", "mixsettings"].includes(view)) view = "overview";
   const before = currentView;
   currentView = view;
   if (UNCOUNTED.includes(before) && !UNCOUNTED.includes(view)) void statusLoop();  // the numbers it shows may be 15 s old
-  const section = SETUP_TABS[view] ? "setup" : view === "log" ? "activity" : view;
+  const section = SETUP_TABS[view] ? "setup" : view === "log" ? "activity" : view === "mixsettings" ? "portal" : view;
   const family = familyOf(view), tab = TAB_OF[view] || view;
   document.querySelectorAll("main > section[data-view]").forEach((sec) => sec.classList.toggle("on", sec.dataset.view === section));
   document.querySelectorAll(".nav [data-view]").forEach((a) => {
@@ -136,23 +136,25 @@ function showView(view, keepHash) {
   }
   if (view === "listening" || view === "machine") void refreshListening();
   if (view === "listening") void watchPlaying();
-  if (view === "portal") void refreshPortal();
+  if (section === "portal") {  // the Mix settings are Your Sound with the settings in the mixes' place
+    const set = view === "mixsettings";
+    $("pt-set-open").setAttribute("aria-pressed", String(set));
+    $("pt-mixes").hidden = $("pt-about").hidden = set; $("mx-set").hidden = $("mx-set-about").hidden = !set;
+  }
+  if (view === "portal") { void refreshMixes(); void refreshPortal(); }
   if (view === "portalmix") {
     $("page-name").textContent = "Portal · " + (pt.open || "Mix");
     document.title = `${pt.open || "Mix"} · Siansa Beats`;
   }
-  if (view === "mixes") { void refreshMixes(); document.title = "Mixes · Siansa Beats"; document.querySelector('.nav [data-view="portal"]')?.setAttribute("aria-current", "page"); }
   if (section === "setup") { void refreshAi(); void refreshVocals(); void refreshFollow(); }
   if (view === "access") { void drawDevices(); void drawBackups(); }
-  if (view === "mix") {  // part of Mixes: its menu entry stays marked
-    document.querySelector('.nav [data-view="portal"]')?.setAttribute("aria-current", "page");
-    $("page-name").textContent = "Mixes · " + (mx.open || "Mix");
+  if (view === "mix") {
+    $("page-name").textContent = "Portal · " + (mx.open || "Mix");
     document.title = `${mx.open || "Mix"} · Siansa Beats`;
   }
   document.body.classList.toggle("no-top", view === "mixsettings");  // its own bar is at the foot there
-  if (view === "mixsettings") {  // part of Mixes: its menu entry stays marked
-    document.querySelector('.nav [data-view="portal"]')?.setAttribute("aria-current", "page");
-    $("page-name").textContent = "Mixes · Settings";
+  if (view === "mixsettings") {
+    $("page-name").textContent = "Portal · Mix settings";
     document.title = "Mix settings · Siansa Beats";
     if (!mx.data) void refreshMixes(); else if (!mxSettings) void loadMixSettings();
   }
@@ -165,6 +167,7 @@ function showView(view, keepHash) {
 // call for the same address straight after the first is let go, so each page asks the service once.
 let lastRoute = {hash: null, at: 0};
 function route() {
+  if (location.hash === "#mixes") history.replaceState(null, "", "#portal");  // a page of its own before 1.13
   const now = performance.now();
   if (location.hash === lastRoute.hash && now - lastRoute.at < 150) return;
   lastRoute = {hash: location.hash, at: now};

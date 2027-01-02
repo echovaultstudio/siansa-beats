@@ -59,7 +59,7 @@ $("pause").addEventListener("click", async () => { await api(status?.paused ? "a
 // page is in a tab nobody's looking at (0.23.0: it asked every 2 s whatever happened, with the log and the genres).
 // Every 15 s while the page shown has none of its numbers (1.4.5): they're counted over the whole library, and that
 // slowed the Portal's and Listening's own answers down.
-const UNCOUNTED = ["portal", "portalmix", "machine", "listening", "artist", "mixes", "mix", "mixsettings"];
+const UNCOUNTED = ["portal", "portalmix", "machine", "listening", "artist", "mix", "mixsettings"];
 let statusTimer = null, statusTurn = 0;
 // Whether something is analysed now: for 15 s after the last sign of it, so the log doesn't come and go between songs.
 let analysedAt = 0;

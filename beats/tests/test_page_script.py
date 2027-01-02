@@ -60,14 +60,19 @@ class PageScriptTest(unittest.TestCase):
         self.assertEqual({b for _, b in menu} - sections, set())
         self.assertEqual(sections, views)
         # 0.83: eight entries. Your music, Settings and Activity hold the rest as tabs, and every tab opens something.
-        # 1.3: the Portal is one of them, with Your Sound and the Time Machine as its tabs; Mixes opens from it.
+        # 1.3: the Portal is one of them, with Your Sound and the Time Machine as its tabs.
         self.assertEqual([b for _, b in menu], ["overview", "libraries", "songs", "portal", "listening", "loudness", "setup", "activity"])
         tabs = re.findall(r'\["(\w+)", "[^"]+"\]', page[page.index("const FAMILIES"):page.index("const TAB_OF")])
         parts = {x.split(":")[0].strip() for x in re.search(r"const SETUP_TABS = \{(.*?)\}", page).group(1).split(",")}
         self.assertEqual(set(tabs) - sections - parts, set())
         self.assertEqual({"portal", "machine", "loudness", "keys", "genres", "voice", "similar", "blends", "report", "activity", "setup"} - set(tabs), set())
         portal = page[page.index('<section data-view="portal">'):page.index('<section data-view="portalmix">')]
-        self.assertIn('href="#mixes"', portal)  # Mixes left the menu: it opens from the Portal's daily mixes
+        # 1.13: every mix is on Your Sound, in this order, and the stretch stands over only what it changes.
+        places = [portal.index(f'id="{one}"') for one in ("pt-set-open", "mx-now-card", "mx-parts", "mx-daily-card", "mx-more-card", "pt-onday-card",
+                                                          "pt-ranges", "pt-sides-card", "pt-then-card", "pt-forgotten-card", "pt-times-card", "pt-charts-card", "mx-set-groups")]
+        self.assertEqual(places, sorted(places))
+        self.assertNotIn("mixes", sections)
+        self.assertIn('if (location.hash === "#mixes") history.replaceState(null, "", "#portal")', page)  # an old link still opens them
         # Every part of Settings has a card, and every card a part; what was doubled is said once.
         self.assertEqual(set(re.findall(r'data-part="(\w+)"', page)), {"servers", "analysis", "ai", "access", "connect", "maintenance"})
         self.assertEqual(page.count("<button data-vocals-alone"), 1)  # under Settings only
@@ -75,7 +80,7 @@ class PageScriptTest(unittest.TestCase):
         self.assertEqual(page.count('id="work"'), 1)
         # 0.52: Voice and mood has its own page, and each of its lines one for its songs.
         self.assertIn("trait", sections)
-        # 0.53: Mixes, and one mix's songs.
+        # 0.53: one mix's songs.
         self.assertIn("mix", sections)
         for gone in ("audiomuse", "plugin"):
             self.assertNotIn(gone, page.lower(), gone)
@@ -118,16 +123,16 @@ class LoadingSignTest(unittest.TestCase):
 
 
 class PageDownloadsTest(unittest.TestCase):
-    def test_mix_settings_have_a_page_of_their_own_with_a_place_for_every_setting(self):
-        """0.63 (not hidden at the foot of Mixes, and organised): the settings are a page, opened from the top of Mixes, and every setting Siansa Beats has is
-        placed on one of its cards, once, so none is left under More. 0.89 (7 Dec: "a lot more user-friendly… even on
+    def test_mix_settings_open_on_your_sound_with_a_place_for_every_setting(self):
+        """1.13: a button in Your Sound's heading opens the settings in the mixes' place. Every setting Siansa Beats has is
+        placed on one of their cards (0.63), once, so none is left under More. 0.89 (7 Dec: "a lot more user-friendly… even on
         small mobile screens"): five topics as tabs, each of the three groups of mixes with a card for its covers."""
         from beats import mix_settings
         page = web.whole("page")
-        self.assertIn('<section data-view="mixsettings">', page)
-        mixes = page[page.index('<section data-view="mixes">'):page.index('<section data-view="mixsettings">')]
-        self.assertIn('href="#mixsettings"', mixes)
-        self.assertNotIn('id="mx-set-groups"', mixes)
+        portal = page[page.index('<section data-view="portal">'):page.index('<section data-view="portalmix">')]
+        self.assertRegex(portal, r'(?s)id="pt-set-open" aria-pressed="false">.*?Mix settings\s*</button>')
+        self.assertIn('<div id="mx-set" hidden>', portal)
+        self.assertIn('id="mx-set-groups"', portal)
         parts = page[page.index("var MX_PARTS = ["):page.index("var MX_WORDS")]
         placed = re.findall(r'on: "(\w+)"', parts)
         for names in re.findall(r"more: \[(.*?)\]", parts):
